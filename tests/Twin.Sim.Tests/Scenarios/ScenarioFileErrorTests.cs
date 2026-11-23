@@ -93,7 +93,7 @@ public class ScenarioFileErrorTests
     [InlineData(false, "\"answer\": \"grant\"", "\"answer\": \"yes\"", "$.leader.answer")]
     [InlineData(true, "{ \"id\": \"k1\", \"role\": \"rifleman\"", "{ \"id\": \"k1\", \"role\": \"captain\"", "$.squad.members[2].role")]
     [InlineData(false, "\"dtSeconds\": 0.5", "\"dtSeconds\": 0", "$.dtSeconds")]
-    [InlineData(false, "\"schemaVersion\": 1", "\"schemaVersion\": 2", "$.schemaVersion")]
+    [InlineData(false, "\"schemaVersion\": 1", "\"schemaVersion\": 3", "$.schemaVersion")]
     [InlineData(false, "\"seed\": 1", "\"seed\": -1", "$.seed")]
     public void A_malformed_value_names_its_JSON_path(bool squad, string find, string replace, string path)
     {
