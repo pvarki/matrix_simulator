@@ -24,6 +24,7 @@
 - NuGet vulnerability auditing is on; a vulnerable package fails the build.
 - Actions are pinned by commit SHA, images by digest, pip packages by hash, and NuGet by lock files with
   locked-mode restore; Dependabot (14-day cooldown) proposes upgrades, one per PR.
+- .NET tools are pinned exactly in `.config/dotnet-tools.json` under the same 14-day and one-upgrade-per-PR rules.
 
 ## Consequences
 Builds are reproducible and stricter. Occasionally a warning must be fixed before a change can merge.

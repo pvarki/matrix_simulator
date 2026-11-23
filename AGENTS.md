@@ -21,6 +21,7 @@ The world model is 2.5D: one ground height per map position (ADR 0004).
 | Headless demo | `./dev run -- --seconds 60` |
 | Check commits for unapproved test edits (CI runs it) | `./dev test-edits` |
 | Acceptance tests on real map data only | `./dev smoke` |
+| Mutation test the simulation code you changed (slow, ≥8 min) | `./dev mutate` — all of Twin.Sim: `./dev mutate --full` |
 | Run a scenario and replay its event log | `./dev replay st1 --answer Grant --every 60` |
 | Watch that replay on the map in Godot | `./dev replay st1 --godot` |
 | Watch a fire fight (built-in demo) | `./dev replay st1-combat --godot` |
@@ -78,8 +79,8 @@ AGENTS.md and the paths in `.claude/human-only` are human-only: agents propose e
 - Public simulation types get XML doc comments.
 - New simulation behaviour goes in an `ISimSystem` (`src/Twin.Sim/Systems`). Orders are immutable
   records in `src/Twin.Sim/Orders`, validated in `Simulation.Issue`.
-- Package versions live only in `Directory.Packages.props`. Adding or upgrading a package is its own PR,
-  together with the regenerated `packages.lock.json` files.
+- NuGet versions live only in `Directory.Packages.props`, .NET tool versions only in `.config/dotnet-tools.json`.
+  Adding or upgrading either is its own PR, for NuGet together with the regenerated `packages.lock.json` files.
 
 ## Shared team knowledge (`matrix-docs`)
 

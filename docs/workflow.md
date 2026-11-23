@@ -42,7 +42,7 @@ blocks. Running it again with the same phase re-records the baseline, for exampl
      Make sure that the tests now fail on an assertion.
    - If the tests pass before you add behaviour, do a mutation check: break the code that makes them pass,
      run the tests, record which tests fail, then restore the code. A test that never fails does not
-     show that it can catch an error.
+     show that it can catch an error. Or run `./dev mutate` and read the survivors.
    - An implementation commit does not touch existing tests. If a person agrees that an existing test must
      change, the commit that changes it carries a `Test-change-approved-by: <name>` line (see below).
 5. **Refactor** while green, then `./dev check`.

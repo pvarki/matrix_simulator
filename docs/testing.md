@@ -57,3 +57,23 @@ Expected unit 'alpha' to be at (500, 500, 40) (±0.01 m), but it is 40 m away.
 Add vocabulary when two tests would otherwise duplicate setup or assertion logic. Each addition gets a doc
 comment and a failure message that says what was expected and what happened. Keep it small: the kit is
 read far more often than it is written.
+
+## Mutation testing
+
+Mutation testing (Stryker.NET) asks whether the tests notice when the code is wrong: it changes the code in small
+ways (a `<` becomes `<=`, a `+` becomes `-`) and runs the tests against each change, called a mutant.
+
+- `./dev mutate` mutates the `src/Twin.Sim` files changed since `origin/main`; `./dev mutate --full` mutates all of
+  Twin.Sim. Expect more than an hour even for one file: Stryker first measures which tests cover which mutant, one
+  test at a time, and the scenario tests are slow. For a quick look, add
+  `--test-project ../../tests/Twin.Sim.Tests/Twin.Sim.Tests.csproj` (about a minute), at the cost of missing what
+  only the scenario tests catch.
+  It prints a score per file and writes `StrykerOutput/reports/mutation-report.html`; each run overwrites the last.
+- A survived mutant is a test gap: no test failed. A timeout counts as detected (usually a loop that no longer ends).
+  Mutants that do not compile are left out of the score.
+- Scope: Twin.Sim, tested with `Twin.Sim.Tests` and `Twin.Scenarios.Tests`. The acceptance tests are too slow and
+  would turn mutants into timeouts; the architecture tests check structure, not behaviour.
+- Blind spot: when a mutant does not compile (for example in a method with an `is not { } v || ...` guard), Stryker's
+  Safe Mode drops every mutant in that method, so the score says nothing about it. Today that is most systems' `Update`.
+- The `mutation` workflow runs all of Twin.Sim nightly and on demand, with the scores in its job summary. It has no
+  threshold yet. GitHub turns scheduled workflows off after 60 days without repository activity.
