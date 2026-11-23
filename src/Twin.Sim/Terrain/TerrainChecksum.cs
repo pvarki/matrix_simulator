@@ -7,7 +7,7 @@ namespace Twin.Sim.Terrain;
 /// A checksum of the terrain a simulation uses (backlog 0022), logged in <see cref="Events.RunStarted"/>. It is computed
 /// from the grid and its values, not from the files the terrain came from, so the same terrain always gives the same
 /// checksum, on every machine and in every process, and changing any of it gives another. FNV-1a 64 over the values in
-/// a fixed order, little-endian; never <see cref="object.GetHashCode"/>.
+/// a fixed order, little-endian; never <c>object.GetHashCode</c>.
 /// </summary>
 public static class TerrainChecksum
 {
