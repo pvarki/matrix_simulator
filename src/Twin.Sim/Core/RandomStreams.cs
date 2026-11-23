@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 
 namespace Twin.Sim;
@@ -27,8 +28,9 @@ public static class RandomStreams
     /// A new stream for the key, at its start. The simulation holds one per key (<see cref="Simulation.RandomFor(string,
     /// RandomPurpose)"/>) and is the only simulation code that calls this; tests use it to rebuild a stream's draws.
     /// </summary>
+    [SuppressMessage("ApiDesign", "RS0030:Do not use banned APIs", Justification = "The one place the simulation makes a generator (ADR 0018).")]
     public static DeterministicRandom Create(ulong runSeed, string entityId, RandomPurpose purpose) =>
-        new DeterministicRandom(Seed(runSeed, entityId, purpose)); // determinism-ok: the one place the simulation makes a generator
+        new DeterministicRandom(Seed(runSeed, entityId, purpose));
 
     private static ulong Fnv1a64(string text)
     {

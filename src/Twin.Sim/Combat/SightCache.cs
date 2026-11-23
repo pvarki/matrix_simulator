@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Twin.Sim.Geometry;
 using Twin.Sim.Units;
 using Twin.Sim.World;
@@ -21,10 +22,12 @@ namespace Twin.Sim.Combat;
 /// </list>
 /// It holds at most one entry per ordered pair of units.
 /// </remarks>
+[SuppressMessage("ApiDesign", "RS0030:Do not use banned APIs",
+    Justification = "A memo looked up by key, never iterated (ADR 0005).")]
 internal sealed class SightCache
 {
     // Looked up, never iterated; string hashing is randomized per process, which changes lookup speed only.
-    private readonly Dictionary<(string Observer, string Target), (Vec3 From, Vec3 To, SightLine Line)> _lines = []; // determinism-ok
+    private readonly Dictionary<(string Observer, string Target), (Vec3 From, Vec3 To, SightLine Line)> _lines = [];
 
     /// <summary>The sight line from the observer's eye to the target's aim point, reused while neither has moved.</summary>
     public SightLine Between(IWorldQuery world, Unit observer, Unit target, CombatRules rules)

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Twin.Sim.Corridors;
 using Twin.Sim.Decisions;
 using Twin.Sim.Geometry;
@@ -403,7 +404,7 @@ internal sealed class ConcealedSearch(EnemySight sight, double reach, bool corri
     private readonly SortedDictionary<string, TeamRoutes> _routes = new(StringComparer.Ordinal);
 
     // The ways to a line of spots, by team and middle: the search looks at each line twice (AD5). Looked up, never iterated.
-    private readonly Dictionary<(string Team, Vec2 Middle), (SortedDictionary<string, WayMeasure> Measures, TeamRoute? Route)?> _ways = []; // determinism-ok
+    private readonly Dictionary<(string Team, Vec2 Middle), (SortedDictionary<string, WayMeasure> Measures, TeamRoute? Route)?> _ways = [];
 
     /// <summary>
     /// The members' ways to <paramref name="spots"/>, a line whose middle is <paramref name="middle"/>, if each lies in sight
@@ -412,6 +413,7 @@ internal sealed class ConcealedSearch(EnemySight sight, double reach, bool corri
     /// lets the member walk it), otherwise by the team's concealed route, in file (EW2), which keeps within its reach of the
     /// team's place. Null if neither.
     /// </summary>
+    [SuppressMessage("ApiDesign", "RS0030:Do not use banned APIs", Justification = "_ways is looked up by key, never iterated (ADR 0005).")]
     public (SortedDictionary<string, WayMeasure> Measures, TeamRoute? Route)? Ways(
         Simulation simulation, IWorldQuery world, Squad squad, IReadOnlyList<Unit> members, IReadOnlyDictionary<string, Vec2> spots,
         Vec2 place, Vec2 middle, Corridor? corridor, Func<Unit, Vec2, bool> straight)
