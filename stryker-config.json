@@ -1,0 +1,16 @@
+{
+  "stryker-config": {
+    "project": "Twin.Sim.csproj",
+    "test-projects": [
+      "../../tests/Twin.Sim.Tests/Twin.Sim.Tests.csproj",
+      "../../tests/Twin.Scenarios.Tests/Twin.Scenarios.Tests.csproj"
+    ],
+    "coverage-analysis": "perTest",
+    "reporters": ["progress", "cleartext", "html", "json", "markdown"],
+    "thresholds": {
+      "high": 80,
+      "low": 60,
+      "break": 0
+    }
+  }
+}

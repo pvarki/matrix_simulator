@@ -12,3 +12,4 @@ harness/
 **/.env
 prep/data/
 replays/
+**/StrykerOutput/
