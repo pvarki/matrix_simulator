@@ -32,3 +32,6 @@ prep/data/
 # Python
 __pycache__/
 .pytest_cache/
+
+# Mutation test reports written by ./dev mutate
+StrykerOutput/

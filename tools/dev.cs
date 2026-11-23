@@ -35,6 +35,8 @@
 //                     ./dev replay st3-forest a squad defends a forest block, moves to a second, and a red squad attacks it there;
 //                     ./dev replay st3-hilltop a squad defends a wooded hilltop, rehearses its exchange and backup positions,
 //                     digs in, then red attacks)
+//   ./dev mutate      mutation test (Stryker) the src/Twin.Sim files changed since origin/main; --full for all of
+//                     Twin.Sim; other args go to Stryker (e.g. -m "**/Geometry/Vec2.cs"). Report in StrykerOutput/reports/
 //   ./dev smoke       run only the acceptance tests on real map data (Smoke test I), with test output
 //   ./dev test-edits [base] [head]  fail if a commit that is not "test: ..." edits existing tests without a
 //                     Test-change-approved-by: line (the CI check; tools/check-test-edits.cs). base defaults to
@@ -58,6 +60,7 @@ return command switch
     "replay" => Replay(rest),
     "smoke" => Run("dotnet", ["test", "tests/Twin.Acceptance.Tests", "--nologo", "--logger", "console;verbosity=detailed", .. rest]),
     "test-edits" => Run("dotnet", ["run", "tools/check-test-edits.cs", "--", .. rest]),
+    "mutate" => Mutate(rest),
     "docker-test" => DockerTest(),
     "prep" => Prep(rest),
     _ => Help(),
@@ -308,6 +311,52 @@ static string GodotNotFound(string godot, string wanted) =>
     $"https://godotengine.org/download/archive/{wanted}/ and put it on PATH as 'godot', or set the GODOT environment " +
     "variable to its executable (a full path, ~/..., a path relative to where you run ./dev, or on macOS the .app). See GODOT_README.md.";
 
+int Mutate(string[] a)
+{
+    if (Run("dotnet", ["tool", "restore"]) != 0)
+    {
+        return 1;
+    }
+
+    var options = a.ToList();
+    var globs = new List<string>();
+    var full = options.Remove("--full");
+    var named = options.Exists(o => o is "-m" || o.StartsWith("--mutate", StringComparison.Ordinal));
+    if (!full && !named)
+    {
+        // The changed files come from git, not from Stryker's own --since: in a git worktree --since finds no
+        // changes and tests 0 mutants (stryker-net#3974, still so in 5.1.0).
+        var mergeBase = Capture("git", "merge-base origin/main HEAD")?.Trim();
+        if (string.IsNullOrEmpty(mergeBase))
+        {
+            Console.WriteLine("No origin/main to compare with: run git fetch origin, or use ./dev mutate --full.");
+            return 1;
+        }
+
+        var changed = $"{Capture("git", $"diff --name-only --diff-filter=d {mergeBase} -- src/Twin.Sim")}\n" +
+                      $"{Capture("git", "ls-files --others --exclude-standard -- src/Twin.Sim")}";
+        var files = changed.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(f => f.EndsWith(".cs", StringComparison.Ordinal))
+            .Distinct()
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        if (files.Count == 0)
+        {
+            Console.WriteLine("Nothing to mutate: no C# file in src/Twin.Sim changed since origin/main. Use --full for all.");
+            return 0;
+        }
+
+        foreach (var file in files)
+        {
+            Console.WriteLine($"Mutating {file}");
+            globs.AddRange(["-m", $"**/{file["src/Twin.Sim/".Length..]}"]);
+        }
+    }
+
+    return Run("dotnet", ["stryker", "-f", "../../stryker-config.json", "-O", Path.Combine(root, "StrykerOutput"), .. globs, .. options],
+        workingDirectory: Path.Combine(root, "src", "Twin.Sim"));
+}
+
 int DockerTest()
 {
     const double LimitSeconds = 120; // Smoke test I, acceptance criterion 4 (raised from 60 s on 2026-12-06)
@@ -399,15 +448,15 @@ int Phase(string[] a)
 
 int Help()
 {
-    Console.WriteLine("Usage: ./dev <setup|test|check|format|phase|run|replay|smoke|test-edits|docker-test|prep>  (see tools/dev.cs for details)");
+    Console.WriteLine("Usage: ./dev <setup|test|check|format|phase|run|replay|smoke|mutate|test-edits|docker-test|prep>  (see tools/dev.cs for details)");
     return 1;
 }
 
-int Run(string file, string[] arguments, bool quiet = false)
+int Run(string file, string[] arguments, bool quiet = false, string? workingDirectory = null)
 {
     try
     {
-        var info = new ProcessStartInfo(file) { WorkingDirectory = root, RedirectStandardOutput = quiet, RedirectStandardError = quiet };
+        var info = new ProcessStartInfo(file) { WorkingDirectory = workingDirectory ?? root, RedirectStandardOutput = quiet, RedirectStandardError = quiet };
         foreach (var argument in arguments)
         {
             info.ArgumentList.Add(argument);
