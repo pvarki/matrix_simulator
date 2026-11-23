@@ -3,6 +3,7 @@ using Twin.Sim.Combat;
 using Twin.Sim.Command;
 using Twin.Sim.Geometry;
 using Twin.Sim.Movement;
+using Twin.Sim.Scenarios;
 using Twin.Sim.Squads;
 using Twin.Sim.Terrain;
 
@@ -40,6 +41,17 @@ public sealed class Scenario
 
     /// <summary>Starts describing a scenario. Defaults: 1 km flat map, 20 Hz, seed 1, no digging (<see cref="WithDigging"/>).</summary>
     public static Scenario Create() => new();
+
+    /// <summary>
+    /// Starts a scenario with the world and the rules of a scenario file (<see cref="ScenarioDefinition.Config"/>: tick
+    /// rate, seed, leader, permission, combat and squad doctrine). It adds none of the file's units or squads: the test
+    /// adds its own. Digging is as in the file (the simulation's default), not switched off as in <see cref="Create"/>.
+    /// </summary>
+    public static Scenario FromDefinition(ScenarioDefinition definition)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        return new Scenario { _terrain = definition.World.World, _config = definition.Config };
+    }
 
     /// <summary>
     /// Soldiers with nothing else to do dig pits (backlog 0014), with <see cref="SpecDigging.Rules"/>: the simulation's
