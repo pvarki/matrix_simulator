@@ -210,7 +210,7 @@ public sealed class ScenarioDefinition
             {
                 Section(p, path, "threshold", "timeoutSeconds");
                 return new PermissionRules(
-                    Threshold: Get(p, path, "threshold", Number), TimeoutSeconds: Get(p, path, "timeoutSeconds", Number));
+                    Threshold: Get(p, path, "threshold", NonNegative), TimeoutSeconds: Get(p, path, "timeoutSeconds", NonNegative));
             },
             PermissionRules.Default);
         var seed = Get(
@@ -243,8 +243,8 @@ public sealed class ScenarioDefinition
         Section(e, path, "answer", "delaySeconds", "permitRadius");
         return new ScriptedLeader(
             Answer: Get(e, path, "answer", ParseAnswer),
-            DelaySeconds: Get(e, path, "delaySeconds", Number),
-            PermitRadiusMeters: Get(e, path, "permitRadius", Number));
+            DelaySeconds: Get(e, path, "delaySeconds", NonNegative),
+            PermitRadiusMeters: Get(e, path, "permitRadius", NonNegative));
     }
 
     /// <summary>A <c>corridor</c> section; its end B must be where infantry can stand.</summary>
@@ -562,6 +562,13 @@ public sealed class ScenarioDefinition
 
     private static double Number(JsonElement e, string path) =>
         e.ValueKind == JsonValueKind.Number && e.TryGetDouble(out var value) ? value : throw Error(path, "must be a number.");
+
+    /// <summary>A finite number of 0 or more.</summary>
+    private static double NonNegative(JsonElement e, string path)
+    {
+        var value = Number(e, path);
+        return double.IsFinite(value) && value >= 0 ? value : throw Error(path, $"{value} must be 0 or more.");
+    }
 
     private static string Text(JsonElement e, string path) =>
         e.ValueKind == JsonValueKind.String ? e.GetString()! : throw Error(path, "must be a string.");
