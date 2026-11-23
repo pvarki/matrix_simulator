@@ -557,11 +557,18 @@ public sealed class ScenarioDefinition
         $"{nameof(SquadDoctrine)}.{nameof(SquadDoctrine.CoverFire)}",
     ];
 
+    /// <summary>
+    /// <see cref="object.MemberwiseClone"/>: for these sealed record classes, none with its own copy constructor, the same
+    /// copy as <c>with</c> makes, through a documented method rather than the compiler's <c>&lt;Clone&gt;$</c>.
+    /// </summary>
+    private static readonly MethodInfo MemberwiseCopy =
+        typeof(object).GetMethod("MemberwiseClone", BindingFlags.NonPublic | BindingFlags.Instance)!;
+
     private static T Override<T>(JsonElement e, string path, T fallback)
         where T : class => (T)Override(e, path, (object)fallback);
 
     /// <summary>
-    /// A copy of the record <paramref name="fallback"/> (its clone, as <c>with</c> makes) with the values the object at
+    /// A copy of the record <paramref name="fallback"/> (a memberwise copy, as <c>with</c> makes) with the values the object at
     /// <paramref name="path"/> names. The keys are the record's public init properties in camel case, so computed
     /// properties and private setters (<c>ObservationRules.IsOff</c>) are not keys. A number is finite and 0 or more, an
     /// <c>int</c> a whole number; a nested record is read the same way, starting from its current value.
@@ -579,7 +586,7 @@ public sealed class ScenarioDefinition
         }
 
         Section(e, path, [.. keys.Keys]);
-        var result = type.GetMethod("<Clone>$")!.Invoke(fallback, null)!;
+        var result = MemberwiseCopy.Invoke(fallback, null)!;
         foreach (var json in e.EnumerateObject())
         {
             var property = keys[json.Name];
