@@ -101,4 +101,16 @@ public class ScenarioFileErrorTests
 
         Assert.Contains(path + ":", error.Message, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("\"delaySeconds\": 20", "\"delaySeconds\": -1", "$.leader.delaySeconds")]
+    [InlineData("\"permitRadius\": 10", "\"permitRadius\": -1", "$.leader.permitRadius")]
+    [InlineData("\"threshold\": 1.5", "\"threshold\": -1", "$.permission.threshold")]
+    [InlineData("\"timeoutSeconds\": 120", "\"timeoutSeconds\": -1", "$.permission.timeoutSeconds")]
+    public void A_negative_leader_or_permission_value_fails_at_load_with_its_JSON_path(string find, string replace, string path)
+    {
+        var error = Fails(Edit(false, find, replace));
+
+        Assert.Contains(path + ":", error.Message, StringComparison.Ordinal);
+    }
 }
