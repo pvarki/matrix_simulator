@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Twin.Sim.Decisions.Planning;
 
 /// <summary>
@@ -40,6 +42,8 @@ public sealed class PlanFact : IEquatable<PlanFact>
     public override bool Equals(object? obj) => Equals(obj as PlanFact);
 
     /// <inheritdoc/>
+    [SuppressMessage("ApiDesign", "RS0030:Do not use banned APIs",
+        Justification = "For callers' hash containers; Twin.Sim keeps these in sorted sets, so no order depends on it (ADR 0005).")]
     public override int GetHashCode() => Key.GetHashCode(StringComparison.Ordinal);
 
     /// <summary>The fact as text: <c>at(s2, line)</c>.</summary>
@@ -84,6 +88,8 @@ public sealed class PlanTask : IEquatable<PlanTask>
     public override bool Equals(object? obj) => Equals(obj as PlanTask);
 
     /// <inheritdoc/>
+    [SuppressMessage("ApiDesign", "RS0030:Do not use banned APIs",
+        Justification = "For callers' hash containers; Twin.Sim keeps these in sorted sets, so no order depends on it (ADR 0005).")]
     public override int GetHashCode() => _key.GetHashCode(StringComparison.Ordinal);
 
     /// <summary>The task as text: <c>attack(E)</c>.</summary>
