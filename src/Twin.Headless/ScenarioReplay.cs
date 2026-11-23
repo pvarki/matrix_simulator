@@ -266,23 +266,6 @@ internal static class ScenarioReplay
                 () => FiredUponDemo.Outcome(fired), every, maxSeconds, FiredUponDemo.Script(fired), contacts: true);
         }
 
-        if (target == CombatDemo.Name)
-        {
-            if (options.ContainsKey("--answer"))
-            {
-                Console.WriteLine("--answer does not apply to the combat demo: it has no leader.");
-                return 1;
-            }
-
-            var fight = CombatDemo.Create("scenarios");
-            var end = RunEnd.ForFireFight(fight);
-            return RunAndReplay(
-                fight, end.IsOver, CombatDemo.Name, options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{CombatDemo.Name}.jsonl"),
-                () => string.Create(CultureInfo.InvariantCulture,
-                    $"{fight.EventLog.OfType<ShotFired>().Count()} shots, {fight.Units.Count(u => u.Health == Health.OutOfAction)} out of action"),
-                every, maxSeconds);
-        }
-
         var dir = Directory.Exists(target) ? target : Path.Combine("scenarios", target);
         if (!Directory.Exists(dir))
         {
@@ -316,19 +299,52 @@ internal static class ScenarioReplay
             return 1;
         }
 
-        var answer = given ?? scenario.Leader.Answer;
-        var simulation = scenario.CreateSimulation(answer, commit: BuildInfo.Commit, engineVersion: BuildInfo.EngineVersion);
-        var outFile = options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{name}-{answer}.jsonl");
-        if (scenario.Squad is not null)
+        // A scenario without a leader (such as st1-combat) has nobody to answer permission requests.
+        string title;
+        string outFile;
+        Simulation simulation;
+        if (scenario.Config.Leader is null)
         {
-            var end = RunEnd.ForSquad(simulation);
-            return RunAndReplay(simulation, end.IsOver, $"{name} ({answer})", outFile, () => SquadOutcome(simulation), every, maxSeconds);
+            if (given is not null)
+            {
+                Console.WriteLine($"--answer does not apply to '{name}': it has no leader.");
+                return 1;
+            }
+
+            simulation = scenario.CreateSimulation(
+                LeaderAnswer.Grant, commit: BuildInfo.Commit, engineVersion: BuildInfo.EngineVersion); // ignored without a leader
+            title = name;
+            outFile = options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{name}.jsonl");
+        }
+        else
+        {
+            var answer = given ?? scenario.Leader.Answer;
+            simulation = scenario.CreateSimulation(answer, commit: BuildInfo.Commit, engineVersion: BuildInfo.EngineVersion);
+            title = $"{name} ({answer})";
+            outFile = options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{name}-{answer}.jsonl");
         }
 
-        var agent = simulation.GetUnit(scenario.AgentId);
+        // The run ends by what the scenario has: a squad, a unit with a corridor order, or only fighters.
+        if (scenario.Squads.Count > 0)
+        {
+            var end = RunEnd.ForSquad(simulation);
+            return RunAndReplay(simulation, end.IsOver, title, outFile, () => SquadOutcome(simulation), every, maxSeconds);
+        }
+
+        if (scenario.Units.Any(u => u.Corridor is not null))
+        {
+            var agent = simulation.GetUnit(scenario.AgentId);
+            return RunAndReplay(
+                simulation, () => agent.IsIdle || agent.Activity == UnitActivity.Blocked, title,
+                outFile, () => $"agent {agent.Id} {agent.Activity}", every, maxSeconds);
+        }
+
+        var fight = RunEnd.ForFireFight(simulation);
         return RunAndReplay(
-            simulation, () => agent.IsIdle || agent.Activity == UnitActivity.Blocked, $"{name} ({answer})",
-            outFile, () => $"agent {agent.Id} {agent.Activity}", every, maxSeconds);
+            simulation, fight.IsOver, title, outFile,
+            () => string.Create(CultureInfo.InvariantCulture,
+                $"{simulation.EventLog.OfType<ShotFired>().Count()} shots, {simulation.Units.Count(u => u.Health == Health.OutOfAction)} out of action"),
+            every, maxSeconds);
     }
 
     private static int RunAndReplay(

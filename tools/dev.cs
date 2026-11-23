@@ -12,8 +12,8 @@
 //                     options --answer Grant|Deny|NoAnswer, --every <s>, --out <file>, --max-seconds <s>;
 //                     a .jsonl path only replays that log; --godot opens the replay in the Godot client
 //                     (with a .jsonl path, --scenario <name> names the map if the file name does not start with it);
-//                     ./dev replay st1-combat runs a built-in fire fight on st1 instead of a scenario
-//                     (./dev replay st1-ambush is a scenario file: a squad through the st1 corridor into an ambush;
+//                     (./dev replay st1-combat is a scenario file: a fire fight without a leader, to replays/st1-combat.jsonl;
+//                     ./dev replay st1-ambush is a scenario file: a squad through the st1 corridor into an ambush;
 //                     ./dev replay st1-patrol a built-in patrol: file, then wedge, then an ambush from the flank;
 //                     ./dev replay st1-hill the same patrol ambushed from a rise 125 m north of the route;
 //                     ./dev replay st1-openline a built-in squad in the forest: file, then the open line, then contact from the front;
@@ -167,14 +167,14 @@ int Replay(string[] a)
         var isDemo = !Directory.Exists(Path.Combine(root, target)) && !Directory.Exists(Path.Combine(root, "scenarios", target));
         if (isDemo)
         {
-            // A built-in demo such as st1-combat or st1-openline-narrow: a part of its name before a '-' names its map.
+            // A built-in demo such as st1-openline-narrow: a part of its name before a '-' names its map.
             scenario = MapOf(name);
         }
 
         if (log.Length == 0)
         {
-            // Same names as the runner's own default (replays/<scenario>-<Answer>.jsonl, replays/<demo>.jsonl), passed
-            // to it so both use the same file. The runner rejects any other answer.
+            // Same names as the runner's own default (replays/<scenario>-<Answer>.jsonl, or replays/<demo>.jsonl and
+            // replays/<scenario>.jsonl for a scenario without a leader), passed to it so both use the same file. The runner rejects any other answer.
             var answer = OptionValue(options, "--answer")?.ToLowerInvariant() switch
             {
                 null or "grant" => "Grant",
@@ -182,7 +182,7 @@ int Replay(string[] a)
                 "noanswer" => "NoAnswer",
                 var other => other,
             };
-            log = Path.Combine("replays", isDemo ? $"{name}.jsonl" : $"{name}-{answer}.jsonl");
+            log = Path.Combine("replays", isDemo || !HasLeader(target) ? $"{name}.jsonl" : $"{name}-{answer}.jsonl");
             options.AddRange(["--out", log]);
         }
 
@@ -254,6 +254,22 @@ string MapOf(string name)
         {
             return fallback;
         }
+    }
+}
+
+// True if the scenario's scenario.json has a leader, as the runner decides how to name the log. A file that is missing
+// or cannot be parsed counts as having one: the runner then reports the problem itself.
+bool HasLeader(string target)
+{
+    var dir = Directory.Exists(Path.Combine(root, target)) ? Path.Combine(root, target) : Path.Combine(root, "scenarios", target);
+    try
+    {
+        using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(dir, "scenario.json")));
+        return json.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object || json.RootElement.TryGetProperty("leader", out _);
+    }
+    catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+    {
+        return true;
     }
 }
 

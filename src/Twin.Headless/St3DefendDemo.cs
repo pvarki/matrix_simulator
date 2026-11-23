@@ -25,7 +25,7 @@ internal static class St3DefendDemo
     /// <summary>Name of the demo for <c>./dev replay</c>. Its map is <c>scenarios/st1</c>.</summary>
     public const string Name = "st3-defend";
 
-    // The two fire team leaders of CombatDemo on the K2 line across a field, in ETRS-TM35FIN meters.
+    // The two fire team leaders of scenarios/st1-combat on the K2 line across a field, in ETRS-TM35FIN meters.
     private const double BlueEasting = 403871, BlueNorthing = 6687191;
     private const double RedEasting = 404009, RedNorthing = 6687083;
 
