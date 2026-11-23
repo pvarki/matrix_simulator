@@ -1,0 +1,101 @@
+# Mutation testing (Stryker.NET) of all of src/Twin.Sim, nightly and on demand. It reports scores in the job summary
+# and has no failing threshold. It never runs on pull requests, so it does not gate merging. Locally: ./dev mutate.
+name: mutation
+
+on:
+  schedule:
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mutate:
+    name: mutate (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      # Shards of about 500 mutants each, one Stryker glob per line. Every file is in exactly one shard: c catches any
+      # new file under Systems/, d4 any new file elsewhere.
+      matrix:
+        include:
+          - shard: a
+            globs: |
+              **/Systems/Combat*.cs
+              **/Systems/Spotting*.cs
+              **/Systems/ContactDrill*.cs
+              **/Systems/Observation*.cs
+          - shard: b
+            globs: |
+              **/Systems/Squad*.cs
+          - shard: c
+            globs: |
+              **/Systems/*.cs
+              **/Systems/**/*.cs
+              !**/Systems/Combat*.cs
+              !**/Systems/Spotting*.cs
+              !**/Systems/ContactDrill*.cs
+              !**/Systems/Observation*.cs
+              !**/Systems/Squad*.cs
+          - shard: d1
+            globs: |
+              **/Core/**
+              **/Orders/**
+              **/Units/**
+          - shard: d2
+            globs: |
+              **/Movement/**
+              **/Geometry/**
+          - shard: d3
+            globs: |
+              **/Events/**
+              **/Scenarios/**
+          - shard: d4
+            globs: |
+              **/*.cs
+              !**/Systems/**
+              !**/Core/**
+              !**/Orders/**
+              !**/Units/**
+              !**/Movement/**
+              !**/Geometry/**
+              !**/Events/**
+              !**/Scenarios/**
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          lfs: true
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Restore tools
+        run: dotnet tool restore
+
+      # The globs go through an environment variable and a bash array, so the shell never expands or rewrites them.
+      # --concurrency 4: Stryker's default (cores / 2) would use only 2 of the runner's 4 vCPUs.
+      - name: Mutation test shard ${{ matrix.shard }}
+        env:
+          GLOBS: ${{ matrix.globs }}
+        run: |
+          args=()
+          while IFS= read -r glob; do
+            if [ -n "$glob" ]; then args+=(-m "$glob"); fi
+          done <<< "$GLOBS"
+          ./dev mutate --concurrency 4 --log-to-file "${args[@]}"
+
+      # The Markdown report lists every Twin.Sim file; other shards' files show as N\/A and are left out.
+      - name: Score in the job summary
+        if: always()
+        run: grep -v 'N\\/A' StrykerOutput/reports/mutation-report.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Upload report and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-${{ matrix.shard }}
+          path: StrykerOutput
