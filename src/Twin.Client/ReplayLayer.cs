@@ -13,9 +13,10 @@ using Side = Twin.Sim.Combat.Side;
 namespace Twin.Client;
 
 /// <summary>
-/// Draws one moment of a recorded run: the corridor, cliffs, each agent's planned route and the trail it has walked,
-/// permission requests, recent shots and direction bursts, observation (watch sectors, fresh sightings and spot reports,
-/// where each side believes the enemy is), the pits dug in and the agents themselves as dots in their side's colour.
+/// Draws one moment of a recorded run: the corridors of its orders, cliffs, each agent's planned route and the trail it
+/// has walked, permission requests, recent shots and direction bursts, observation (watch sectors, fresh sightings and
+/// spot reports, where each side believes the enemy is), the pits dug in and the agents themselves as dots in their side's
+/// colour.
 /// Everything comes from the event log and the scenario; pure presentation.
 /// </summary>
 public partial class ReplayLayer : Node2D
@@ -51,7 +52,7 @@ public partial class ReplayLayer : Node2D
     private static readonly Color DirectionFireColor = new(1f, 0.6f, 0.05f);
 
     private readonly IReadOnlyList<SimEvent> _events = [];
-    private readonly Corridor? _corridor;
+    private readonly IReadOnlyList<Corridor> _corridors = [];
     private readonly RasterWorld _world = null!;
     private readonly CoordinateMapper _mapper = null!;
 
@@ -68,10 +69,10 @@ public partial class ReplayLayer : Node2D
     /// <paramref name="voiceRangeMeters"/>.
     /// </summary>
     public ReplayLayer(
-        IReadOnlyList<SimEvent> events, Corridor? corridor, RasterWorld world, CoordinateMapper mapper, double voiceRangeMeters)
+        IReadOnlyList<SimEvent> events, IReadOnlyList<Corridor> corridors, RasterWorld world, CoordinateMapper mapper, double voiceRangeMeters)
     {
         _events = events;
-        _corridor = corridor;
+        _corridors = corridors;
         _world = world;
         _mapper = mapper;
         _voiceMeters = voiceRangeMeters;
@@ -92,7 +93,10 @@ public partial class ReplayLayer : Node2D
         }
 
         var time = Snapshot.TimeSeconds + EventReplay.TimeTolerance;
-        DrawCorridor();
+        foreach (var corridor in _corridors)
+        {
+            DrawCorridor(corridor);
+        }
         DrawCliffs();
 
         var font = ThemeDB.FallbackFont;
@@ -549,19 +553,19 @@ public partial class ReplayLayer : Node2D
         }
     }
 
-    private void DrawCorridor()
+    private void DrawCorridor(Corridor corridor)
     {
-        if (_corridor is null || _corridor.Centerline.Count < 2)
+        if (corridor.Centerline.Count < 2)
         {
             return;
         }
 
-        Vector2[] line = [.. _corridor.Centerline.Select(_mapper.ToScreen)];
-        DrawPolyline(line, new Color(1f, 0.85f, 0.2f, 0.18f), _mapper.ToScreenLength(2 * _corridor.OuterLimit));
-        DrawPolyline(line, new Color(1f, 0.85f, 0.2f, 0.25f), _mapper.ToScreenLength(_corridor.Width));
-        DrawDashedLine(_corridor.Centerline, new Color(0.6f, 0.45f, 0f, 0.9f));
+        Vector2[] line = [.. corridor.Centerline.Select(_mapper.ToScreen)];
+        DrawPolyline(line, new Color(1f, 0.85f, 0.2f, 0.18f), _mapper.ToScreenLength(2 * corridor.OuterLimit));
+        DrawPolyline(line, new Color(1f, 0.85f, 0.2f, 0.25f), _mapper.ToScreenLength(corridor.Width));
+        DrawDashedLine(corridor.Centerline, new Color(0.6f, 0.45f, 0f, 0.9f));
 
-        foreach (var boundary in _corridor.HardBoundaries.Where(b => b.Line.Count > 1))
+        foreach (var boundary in corridor.HardBoundaries.Where(b => b.Line.Count > 1))
         {
             DrawPolyline([.. boundary.Line.Select(_mapper.ToScreen)], Colors.Red, 3f);
             DrawString(ThemeDB.FallbackFont, _mapper.ToScreen(boundary.Line[0]) + new Vector2(4, -4), boundary.Id, fontSize: 12, modulate: Colors.DarkRed);
