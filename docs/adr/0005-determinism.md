@@ -25,7 +25,9 @@ lockstep multiplayer need the same.
   instead. An exception, such as a lookup-only cache, is a small class with a class-level
   `[SuppressMessage("ApiDesign", "RS0030:Do not use banned APIs", Justification = "...")]` that says why it is never
   enumerated. The suppression turns off every ban in that class, so keep such classes small; in a large class, put it
-  on the members that use the banned API instead.
+  on the members that use the banned API instead. It is the only marker an exception to these bans needs: the regex
+  source scan is gone, and `// determinism-ok` now matters only to the ADR 0018 stream checks in
+  `RandomStreamBoundaryTests`.
 
 ## Open question
 Floating-point results are reproducible on one platform and runtime, but not guaranteed across CPUs and
