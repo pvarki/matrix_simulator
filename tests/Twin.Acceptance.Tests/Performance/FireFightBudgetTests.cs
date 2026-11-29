@@ -20,11 +20,12 @@ namespace Twin.Acceptance.Tests.Performance;
 public class FireFightBudgetTests(ITestOutputHelper output)
 {
     // ≈10× the fastest of 3 runs per build configuration, measured on 2026-11-29 (Apple M5 Max, load average ≈4),
-    // rounded to two digits; see TimedCollection for why 10×. Measured before the sight-line cache.
+    // rounded to two digits; see TimedCollection for why 10×. Neither limit catches losing the sight-line cache
+    // (uncached: Debug 1115.7, Release 61.9–63.2 ms/tick); the replays and the state hash guard its exactness.
 #if DEBUG
-    private const double BudgetMsPerTick = 11000; // measured 1115.7 ms/tick
+    private const double BudgetMsPerTick = 1700; // measured 167.3 ms/tick
 #else
-    private const double BudgetMsPerTick = 630; // measured 63.2 ms/tick
+    private const double BudgetMsPerTick = 270; // measured 26.6 ms/tick
 #endif
 
     private const int PerSide = 100;
