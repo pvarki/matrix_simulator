@@ -25,8 +25,9 @@ internal static class ScenarioReplay
         "  <scenario> is a directory or a name under scenarios/ (e.g. st1). The log goes to replays/<scenario>-<answer>.jsonl.\n" +
         "  Every log starts with a RunStarted line: scenario, variant (the answer), seed, tick rate, terrain checksum, engine version,\n" +
         "  git commit.\n" +
-        "  --answer defaults to the scenario's leader.answer.\n" +
-        "  st1-combat runs a built-in fire fight on st1 (two fire teams of three) to replays/st1-combat.jsonl.\n" +
+        "  --answer defaults to the scenario's leader.answer. A scenario without a leader (e.g. st1-combat, a fire fight)\n" +
+        "  takes no --answer and logs to replays/<scenario>.jsonl; it runs until one side has nobody in action or nobody has\n" +
+        "  fired for 120 s.\n" +
         "  st1-patrol runs a built-in patrol on st1 (file, then wedge, then an ambush from the flank) to replays/st1-patrol.jsonl;\n" +
         "  st1-hill the same patrol ambushed from the south edge of a wooded rise about 125 m off the route.\n" +
         "  st1-openline a built-in squad in the forest: file, then the open line (backlog 0011), then contact from the front;\n" +

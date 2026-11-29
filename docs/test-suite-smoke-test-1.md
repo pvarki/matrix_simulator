@@ -326,7 +326,7 @@ position, then wait for the leader's orders.
 | V4 **[v3]** | The headless runner runs a demo for a given time and prints a result without graphics. | Missing (**new**) | `./dev run -- --seconds 60`; no test. |
 | V5 **[v3]** | `./dev replay st1` runs the real-map scenario until the agent is idle or blocked, writes its event log, reads it back and prints each agent's state every 60 s. It exits with code 2 if the agent is still busy at the time limit, and rejects unknown options. | Missing (**new**) | `ScenarioReplay.cs` has no test. The state is rebuilt with `EventReplay`, which A4 and D3 do test. |
 | V6 **[v3]** | The replay viewer (`./dev replay st1 --godot`) plays a recorded log on the real map: terrain, corridor and boundaries, cliffs, route and trail, permission requests, shots, casualties, health, posture and suppression. It runs no simulation. | Manual | Keys: space, arrows, home/end, wheel, drag, slider. |
-| V7 **[v3]** | A built-in fire-fight demo (`./dev replay st1-combat --godot`) shows shooting in the replay viewer. | Manual | Not tested. |
+| V7 **[v3]** | A fire-fight scenario file (`./dev replay st1-combat --godot`, `scenarios/st1-combat`) shows shooting in the replay viewer. | Manual | Not tested; the file loads (`Every_committed_scenario_loads`). |
 
 ## 10. The brief's acceptance criteria
 
