@@ -9,11 +9,12 @@ Tests find this directory with `ScenarioFiles` and load a scenario with `Scenari
 | `st1-2km/` | about 2 x 2 km, pathfinding time only (P1) |
 | `st1-ambush/` | a squad of nine runs into three red fighters on the st1 map (`"world": "../st1/world"`, backlog 0004) |
 | `st1-openline-ambush/` | the squad in the open line through the forest, ambushed from the flank (`"world": "../st1/world"`, backlog 0011) |
+| `st1-combat/` | two fire teams of three in a fire fight on the st1 map, no orders and no leader (format v2) |
 
 ```text
 scenarios/<name>/
   README.md               what the scenario is, data sources and the required MML attribution
-  scenario.json           agent or squad, enemies, corridor, hard boundaries, scripted leader, seed (below)
+  scenario.json           units and squads, their corridors, scripted leader, seed (below; v1 and v2)
   world/manifest.json     grid, origin, layers, sources, checksums (below)
   world/h_maa.bin         ground height, float32, meters (N2000)
   world/maastoluokka.bin  terrain class, uint8 (codes below)
@@ -87,6 +88,12 @@ At least 10 points at cell centers, with the height GDAL reads from the original
 
 Points are ETRS-TM35FIN `[easting, northing]`, as read from a map; the simulation converts them to local meters.
 A key the format does not know is an error, and every error names its JSON path (`$.squad.members[2].role`).
+`schemaVersion` chooses the format: 1 (one agent or one squad, below) or 2 (any number of units and squads; see
+[Format v2](#format-v2)). Both are read; there is no mixing, so v1's `agent`, `squad`, `enemies`,
+`corridor` and `doctrine` are unknown keys in a v2 file. `leader.delaySeconds`, `leader.permitRadius`,
+`permission.threshold` and `permission.timeoutSeconds` must be 0 or more.
+
+### Format v1
 
 ```json
 {
@@ -153,6 +160,50 @@ A key the format does not know is an error, and every error names its JSON path 
   can be reached across them is for the route to find out.
 - `expect` is read only by tests: `detourWithoutCrossing` says whether B can be reached inside the corridor without
   crossing any hard boundary, including leaving forest. A person sets it after studying the area.
+
+### Format v2
+
+```json
+{
+  "schemaVersion": 2,
+  "seed": 1,
+  "dtSeconds": 0.5,
+  "world": "../st1/world",
+  "units": [
+    { "id": "alpha", "position": [403460.0, 6686940.0], "side": "blue", "canRappel": false,
+      "corridor": { "centerline": [[403460.0, 6686940.0], [404300.0, 6687050.0]], "width": 100, "softMargin": 25, "softPenalty": 1 } },
+    { "id": "red-mg", "position": [404148.0, 6686972.0], "side": "red", "rules": "freeFire", "weapon": "machineGun",
+      "experience": "conscript", "unit": "red", "posture": "prone", "watchToward": [404020.0, 6686930.0] }
+  ],
+  "squads": [
+    { "id": "blue", "side": "blue", "start": [403915.0, 6686879.0], "formation": "wedge", "rules": "freeFire",
+      "teams": ["command"], "members": [ { "id": "rj", "role": "squadLeader", "team": "command" } ],
+      "corridor": { "centerline": [[403915.0, 6686879.0], [404300.0, 6687050.0]], "width": 100, "softMargin": 25, "softPenalty": 1 } }
+  ],
+  "leader": { "answer": "grant", "delaySeconds": 30, "permitRadius": 25 },
+  "permission": { "threshold": 1.5, "timeoutSeconds": 120 }
+}
+```
+
+- `units` (optional): every unit is a fighter. Each has an `id`, a `position` and a `side` (`blue` or `red`; required,
+  a unit without one fails at load), and may have `rules` (rules of engagement, default `returnFire`), `weapon`
+  (default `rifle`), `experience` (default `regular`), `unit` (its fire team or squad), `posture` and `watchToward` (as
+  v1's enemies), `profile` (only `infantry`, the default) and `canRappel` (as v1's agent). A `corridor` (as v1's) gives
+  the unit a corridor order; without one it gets no movement order. v1's agent, which is not a fighter, has no v2
+  equivalent; non-hostile sides are a later feature.
+- `squads` (optional): as v1's `squad`, plus `side` (default `blue`) and its own `corridor`, which every squad needs
+  (its first segment lays the members out). Its squad leader gets the corridor order.
+- Ids are unique across units, squads and squad members.
+- `leader` is optional, but required as soon as any unit or squad has a corridor order (someone must answer
+  permission requests). Without a leader `./dev replay` rejects `--answer` and writes `replays/<name>.jsonl`.
+
+#### Migrating a v1 file
+
+Set `schemaVersion` to 2. Move the `squad` into `squads` with the `corridor` inside it, or the `agent` into `units`
+(`start` becomes `position`, and it needs a `side`, which makes it a fighter) with the `corridor` inside it. Move each
+of `enemies` into `units`, adding `"side": "red"` and `"rules": "freeFire"` (v1's enemy defaults; v2 has no default
+side and `returnFire` as the default rules). v2 has no `doctrine` yet, so keep a file that sets one at v1. v1 files
+keep working unchanged, so there is no need to migrate.
 
 Data rules: open data only, no classified or personal data, and no areas restricted under the Finnish territorial
 surveillance act (ADR 0008).
