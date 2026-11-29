@@ -76,4 +76,7 @@ ways (a `<` becomes `<=`, a `+` becomes `-`) and runs the tests against each cha
 - Blind spot: when a mutant does not compile (for example in a method with an `is not { } v || ...` guard), Stryker's
   Safe Mode drops every mutant in that method, so the score says nothing about it. Today that is most systems' `Update`.
 - The `mutation` workflow runs all of Twin.Sim nightly and on demand, with the scores in its job summary. It has no
-  threshold yet. GitHub turns scheduled workflows off after 60 days without repository activity.
+  threshold. The nightly run is skipped when nothing in `src/Twin.Sim/`, `tests/`, `stryker-config.json`,
+  `.config/dotnet-tools.json`, the build files (`Directory.Build.props`, `Directory.Packages.props`, `global.json`)
+  or the workflow changed since its last successful run; a manual run always mutates. GitHub turns scheduled
+  workflows off after 60 days without repository activity.

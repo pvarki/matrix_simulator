@@ -1,5 +1,6 @@
-# Mutation testing (Stryker.NET) of all of src/Twin.Sim, nightly and on demand. It reports scores in the job summary
-# and has no failing threshold. It never runs on pull requests, so it does not gate merging. Locally: ./dev mutate.
+# Mutation testing (Stryker.NET) of all of src/Twin.Sim, nightly (when relevant files changed) and on demand. It
+# reports scores in the job summary and has no failing threshold. It never runs on pull requests, so it does not gate
+# merging. Locally: ./dev mutate.
 name: mutation
 
 on:
@@ -11,8 +12,52 @@ permissions:
   contents: read
 
 jobs:
+  # A nightly run is skipped when nothing that affects the scores changed since the last successful run of this
+  # workflow on the same branch. Manual runs always mutate.
+  gate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Anything to mutate since the last successful run?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          paths=(src/Twin.Sim tests stryker-config.json .config/dotnet-tools.json .github/workflows/mutation.yml Directory.Build.props Directory.Packages.props global.json)
+          run=true
+          if [ "$EVENT" = schedule ]; then
+            last=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow mutation.yml --branch "$GITHUB_REF_NAME" \
+              --status success --limit 1 --json headSha --jq '.[0].headSha // empty')
+            if [ -z "$last" ]; then
+              reason="no earlier successful run"
+            elif ! git cat-file -e "$last^{commit}" 2>/dev/null; then
+              reason="the last successful run's commit $last is not in the history"
+            elif git diff --quiet "$last" HEAD -- "${paths[@]}"; then
+              reason="nothing relevant changed since $last"
+              run=false
+            else
+              reason="relevant files changed since $last"
+            fi
+          else
+            reason="manual run"
+          fi
+          echo "Mutate: $run ($reason)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
   mutate:
     name: mutate (${{ matrix.shard }})
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 330
     strategy:
