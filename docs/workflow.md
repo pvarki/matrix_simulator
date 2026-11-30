@@ -22,8 +22,9 @@ The phase is a local setting (`./dev phase spec|implement`), set only by a perso
 enforce it; with other tools it is a convention. In every case CI and code review are the final gate.
 
 With no phase set, the phase is `spec`. `./dev phase spec|implement` also records the current commit as the
-baseline the stop hook checks against, so commit or stash changes under `src/` and `tests/` first; it refuses
-otherwise. Running it again with the same phase re-records the baseline, for example after a merge.
+baseline the stop hook checks against, so commit changes under `src/` and `tests/` first; it refuses
+otherwise. Do not stash them: changes popped back after the switch count as the agent's work, and the stop
+blocks. Running it again with the same phase re-records the baseline, for example after a merge.
 
 ## Step by step
 

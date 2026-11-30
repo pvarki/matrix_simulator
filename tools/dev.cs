@@ -320,7 +320,7 @@ int Phase(string[] a)
 
     if (dirty.Length > 0)
     {
-        Console.WriteLine($"Commit or stash changes under src/ and tests/ first (docs/workflow.md step 3):\n{dirty.TrimEnd()}");
+        Console.WriteLine($"Commit changes under src/ and tests/ first, not stash (docs/workflow.md step 3):\n{dirty.TrimEnd()}");
         return 1;
     }
 
