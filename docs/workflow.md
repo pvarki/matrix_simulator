@@ -66,8 +66,9 @@ enforce it; with other tools it is a convention. In every case CI and code revie
 - Commit messages: `type: summary` with types `feat`, `fix`, `test`, `refactor`, `docs`, `chore`.
 - One package upgrade per pull request.
 - A commit whose subject does not start with `test:` must not modify or delete existing files under `tests/`
-  (new test files are fine), unless its message has a line `Test-change-approved-by: <name>` naming the person
-  who approved the change. The line may sit anywhere in the message, for example after the ticket reference:
+  (new test files are fine), and a `test:` commit must not change files under `src/`, unless its message has a
+  line `Test-change-approved-by: <name>` naming the person who approved the change. A placeholder such as
+  `PENDING` is not a name. The line may sit anywhere in the message, for example after the ticket reference:
 
   ```
   feat: suppression slows command
