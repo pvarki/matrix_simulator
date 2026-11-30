@@ -9,8 +9,8 @@ namespace Twin.Scenarios.Tests.Squad;
 /// <summary>
 /// How long a fire distribution lasts (backlog 0004 S5b, decided with the product owner in review, 2026-11-19): a
 /// successor that knows of enemies distributes fire its reaction time after it takes command, and the squad moving on
-/// (<see cref="ResumeMovement"/> or a new movement order to the leader) drops the fire areas at once, a distribution still
-/// on its way to members included (found in PR review, 2026-12-01). The layout is <see cref="FireControlTests"/>'s: the
+/// (<see cref="ResumeMovement"/> or a new movement order to the leader) drops the fire areas at once, and calls off a fire
+/// distribution or cease fire still on its way to members (PR review, 2026-12-01). The layout is <see cref="FireControlTests"/>'s: the
 /// squad in a row facing north from rj at (100, 61), red-left and red-right 100 m north, holding fire; here red-killer,
 /// 60 m west of rj, holds fire until ordered to fire at rj with a rifle that hits (left out where a test says so).
 /// </summary>
@@ -98,5 +98,21 @@ public class FireDistributionLifetimeTests
 
         Assert.Null(sim.Squad("r1").Front);
         Assert.All(SpecSquad.Reference().Members, m => Assert.Null(sim.Unit(m.UnitId).FireArea));
+    }
+
+    [Fact]
+    public void Resuming_the_movement_calls_off_a_squad_cease_fire_still_on_its_way()
+    {
+        // Moving on resets fire control for everyone alike: a cease fire arriving later would split the squad.
+        var sim = Distributed(Squad(redKiller: false));
+        var ceaseFire = sim.Command("rj", new SquadCeaseFire());
+        Assert.Contains(SpecSquad.Reference().Members, m => sim.ReceivedBy(m.UnitId, ceaseFire) is null); // precondition: still on its way
+
+        sim.Order("rj", new ResumeMovement()).Step();
+        var resumed = sim.Simulation.TimeSeconds;
+        sim.RunFor(TimeSpan.FromSeconds(15)); // the slowest member would have acted on it after 3 + 2 + 3 s
+
+        Assert.All(SpecSquad.Reference().Members, m =>
+            Assert.False(sim.ReceivedBy(m.UnitId, ceaseFire)?.Time > resumed, $"{m.UnitId} acts on the cease fire after the squad moved on"));
     }
 }

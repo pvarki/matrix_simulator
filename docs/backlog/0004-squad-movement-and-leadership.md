@@ -827,13 +827,22 @@ spotted); suppressing one out of sight is direction fire, a later ticket. Known 
 front. A leader holding fire still distributes when ordered from outside; `DirectSquadFire` with no known enemy does
 nothing.
 
-#### S5b PR review decisions (2026-12-01; tests reviewed and implemented)
+#### S5b PR review decisions (2026-12-01; the cease fire test to review, the rest reviewed and implemented)
 Decided with the product owner after the PR review:
-- **Moving on drops a fire distribution still on its way.** A `DirectSquadFire` command that has not yet reached every
-  member when the squad moves on (`ResumeMovement` or a new movement order) is called off: nobody takes its fire area
-  afterwards. A `SquadCeaseFire` still on its way is not called off.
-- **A team with everyone out of action gets no share of the front.** The front is split only between teams with a
-  member in action when the leader distributes fire; a distribution already given is not redone when a team falls.
+- **Moving on calls off fire commands still on their way.** A `DirectSquadFire` or `SquadCeaseFire` command that has
+  not yet reached every member when the squad moves on (`ResumeMovement` or a new movement order) is called off: nobody
+  acts on it afterwards, so moving on resets fire control for every member alike. (First decided for the distribution
+  only; the cease fire was added after the implementation review showed that a late cease fire splits the squad.)
+- **A team with everyone out of action gets no share of the front** — ⚠ **an interim solution.** The front is split only
+  between teams with a member in action when the leader distributes fire; a distribution already given is not redone
+  when a team falls. The leader knows of the losses directly, which it should not: see the follow-up below.
+- **Follow-up, a ticket of its own (fire command acknowledgements):** a team acknowledges its fire area to the leader.
+  A team that cannot cover its fire area (for example only its machine gunner is in action; the machine gunner fires
+  over the whole front anyway) reports so, as spot reports travel (by voice, relayed with their delays), so that the
+  leader does not believe riflemen fire there; the leader then distributes fire again, its reaction time later,
+  without that team. A team is left out for losses only once the leader knows of them (a report or its own
+  observation); if a team's acknowledgement does not come, the leader finds out why. Until then a team whose only
+  member in action is its machine gunner still gets a rifle share.
 - **After a squad cease fire the leader still distributes fire on its own** when it learns of a new enemy (unchanged).
 - **Out of scope, a ticket of its own:** fire areas kept while the squad moves *in combat* (for example to seize a
   dominant terrain feature), given by a separate order or a flag on the movement order: members keep their fire areas
@@ -842,6 +851,7 @@ Decided with the product owner after the PR review:
 | Test | Checks |
 |---|---|
 | resuming the movement drops a fire distribution still on its way (`FireDistributionLifetimeTests`) | resumed before every member has the command; 15 s later no fire area, no front |
+| resuming the movement calls off a squad cease fire still on its way (`FireDistributionLifetimeTests`) | resumed before every member has the cease fire; nobody acts on it afterwards |
 | a new movement order drops the fire areas at once (extended) | also no front |
 | after a squad cease fire a member still fires back at its own attacker (`FireControlEdgeCaseTests`, rewritten) | rj knows red-attacker before the cease fire, issues no new fire command; t1 fires back while under the cease fire |
 | a leader that holds fire does not distribute fire on its own | no `DirectSquadFire`, no front, no fire area |
