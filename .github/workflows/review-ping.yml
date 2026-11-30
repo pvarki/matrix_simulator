@@ -1,6 +1,9 @@
 name: Review ping
 # Pings the requested reviewer on Discord when someone requests a PR review.
 # PRs from forks do not ping: GitHub withholds secrets from them.
+# A team review request (such as the CODEOWNERS team) does not ping: it would reach every member.
+# This relies on code review auto-assignment being off for the team, so GitHub does not expand the
+# request into one request per member.
 #
 # Setup:
 # - Secret DISCORD_WEBHOOK: the plain Discord webhook URL (no /github suffix).
