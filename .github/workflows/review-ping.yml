@@ -58,7 +58,9 @@ jobs:
           if [[ "$id" =~ ^[0-9]+$ ]]; then who="<@$id>"; else id=""; who="$REVIEWER"; fi
           jq -n --arg who "$who" --arg id "$id" --arg by "$REQUESTER" \
             --arg repo "$REPO" --arg title "$TITLE" --arg url "$URL" '
-            ($title | gsub("(?<c>[\\[\\]\\\\])"; "\\\(.c)")) as $title
+            # Drop brackets and backslashes: the Discord link parser ignores backslash escapes, so they
+            # are the only way a title could change where the link points.
+            ($title | gsub("[\\[\\]\\\\]"; "")) as $title
             | {
                 content: "\($who) review requested by \($by) on \($repo): [\($title)](\($url))",
                 allowed_mentions: {users: (if $id == "" then [] else [$id] end)}
