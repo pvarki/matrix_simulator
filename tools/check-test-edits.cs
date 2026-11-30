@@ -70,7 +70,7 @@ try
     Console.WriteLine($"""
 
         {flagged} commit(s) above break the test-first split without approval: a commit that is not "test:" modifies
-        (M) or deletes (D) existing files under tests/, or a "test:" commit changes files under src/.
+        (M), deletes (D) or changes the type (T) of existing files under tests/, or a "test:" commit changes files under src/.
         Tests are the specification; tests and implementation change in separate commits (docs/workflow.md). Either:
           - move the test edits into a commit whose subject starts with "test:", and the src/ edits out of it, or
           - if a person approved the change, add this line anywhere in the commit message:
@@ -92,14 +92,15 @@ catch (GitException e)
 static string MergeTree(string p1, string p2) =>
     Git(["merge-tree", "--write-tree", p1, p2], maxOkExitCode: 1).Split('\n')[0].Trim();
 
-// "M\0path\0D\0path\0..." from -z --name-status: the paths under tests/ whose status is M or D.
+// "M\0path\0D\0path\0..." from -z --name-status: the paths under tests/ whose status is M, D or T (type change,
+// such as a file that becomes a symlink).
 static List<string> EditedTests(string nameStatus)
 {
     var parts = nameStatus.Split('\0');
     var paths = new List<string>();
     for (var i = 0; i + 1 < parts.Length; i += 2)
     {
-        if (parts[i] is "M" or "D" && parts[i + 1].StartsWith("tests/", StringComparison.Ordinal))
+        if (parts[i] is "M" or "D" or "T" && parts[i + 1].StartsWith("tests/", StringComparison.Ordinal))
         {
             paths.Add($"{parts[i]} {parts[i + 1]}");
         }

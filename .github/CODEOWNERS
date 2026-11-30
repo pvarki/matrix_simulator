@@ -1,19 +1,20 @@
 # Code owners: GitHub asks them to review changes to these paths. The list mirrors .claude/human-only (the harness,
 # build and solution files), plus tests/ (the specification gets a second reader), docker/ (the docker-test gate)
 # and .github/ (CI and this file).
-# DECISION NEEDED: name a second owner with write access, or a @pvarki/<team>. Until then, keep "Require review from Code Owners" off.
-/tests/ @muzard
-/AGENTS.md @muzard
-/CLAUDE.md @muzard
-/.claude/ @muzard
-/tools/ @muzard
-/dev @muzard
-/dev.cmd @muzard
-/Directory.Build.props @muzard
-/Directory.Packages.props @muzard
-/Twin.sln @muzard
-/Twin.Core.slnf @muzard
-/.editorconfig @muzard
-/global.json @muzard
-/docker/ @muzard
-/.github/ @muzard
+# The owner is the team, so any member can approve. Keep code review auto-assignment off in the team settings, so
+# GitHub requests the team and does not expand the request to individual members.
+/tests/ @pvarki/aalto-sw-26
+/AGENTS.md @pvarki/aalto-sw-26
+/CLAUDE.md @pvarki/aalto-sw-26
+/.claude/ @pvarki/aalto-sw-26
+/tools/ @pvarki/aalto-sw-26
+/dev @pvarki/aalto-sw-26
+/dev.cmd @pvarki/aalto-sw-26
+/Directory.Build.props @pvarki/aalto-sw-26
+/Directory.Packages.props @pvarki/aalto-sw-26
+/Twin.sln @pvarki/aalto-sw-26
+/Twin.Core.slnf @pvarki/aalto-sw-26
+/.editorconfig @pvarki/aalto-sw-26
+/global.json @pvarki/aalto-sw-26
+/docker/ @pvarki/aalto-sw-26
+/.github/ @pvarki/aalto-sw-26

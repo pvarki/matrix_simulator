@@ -43,8 +43,8 @@ enforce it; with other tools it is a convention. In every case CI and code revie
 5. **Refactor** while green, then `./dev check`.
 6. **Pull request:** small and focused, linked to the ticket, template filled in. CI must be green and one
    person must approve. Reviewers look at tests first, then implementation.
-   `.github/CODEOWNERS` asks a code owner to review tests, the harness and the build files, but "Require review
-   from Code Owners" stays off until the team names a second owner or a team.
+   `.github/CODEOWNERS` asks the team @pvarki/aalto-sw-26 to review tests, the harness and the build files, so any
+   member can approve. "Require review from Code Owners" stays off for now.
 
 ## Using AI coding agents
 
