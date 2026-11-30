@@ -60,7 +60,9 @@ otherwise. Running it again with the same phase re-records the baseline, for exa
   usually an unclear test or a missing concept, not a missing line of code.
 - The paths in `.claude/human-only` (the harness, build, solution and CI files) are changed only by people;
   agents propose such edits in the PR description. At stop, the hook checks everything changed since the
-  baseline, committed or not, so a commit does not hide a locked change.
+  baseline, committed or not, so a commit does not hide a locked change. Paths that were already uncommitted
+  when the baseline was recorded (your own edits, Godot editor files) are left out while their content stays the
+  same. The hook reads `.claude/human-only` as it was at the baseline.
 - Data rules: synthetic data only in prompts, tests and fixtures (ADR 0008).
 
 ## Commit and branch conventions

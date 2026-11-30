@@ -25,7 +25,8 @@ similar ways.
    paths (the harness, build, solution and CI files) and both hooks read it. `guard.cs` is a quick early warning.
    `verify.cs` is the backstop: at stop it diffs the work since a baseline (HEAD at session start or at the last
    `./dev phase`) and blocks on human-only changes, phase violations, unclean formatting and red tests; it no
-   longer reformats. Its messages reach the agent as one JSON object plus the reason on stderr with exit 2.
+   longer reformats. It leaves out paths that were uncommitted at the baseline and have not changed since, and it
+   reads `.claude/human-only` as it was at the baseline. Its messages reach the agent as one JSON object plus the reason on stderr with exit 2.
 4. `AGENTS.md` is the single source of instructions. `CLAUDE.md` imports it, so tools that read `AGENTS.md`
    get the same rules (without hook enforcement).
 5. Cloud-hosted models are allowed (no offline requirement).

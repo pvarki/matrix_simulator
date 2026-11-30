@@ -5,7 +5,9 @@
 //   2. spec phase: nothing under src/ changed; implement phase: no existing test changed (new test files are fine),
 //   3. code changed (anything but docs/ and *.md): formatting is clean (dotnet format --verify-no-changes) and the
 //      fast suite runs. Implement: red tests block. Spec: red tests are expected; a reminder lists them.
-// The diff cannot tell who changed a file, so messages ask the agent to undo only its own changes.
+// Paths that were already uncommitted at the baseline (.claude/state/base-dirty) and have the same content now are
+// left out: they are the human's work, not the agent's. The diff cannot tell who changed any other file, so messages
+// ask the agent to undo only its own changes.
 // Output: one JSON object on stdout (decision, reason, systemMessage), written once. A block also writes the reason
 // to stderr and exits 2, so stray output from dotnet run cannot turn a block into a pass.
 // Gives up after 3 blocks in a session so a stuck agent hands the problem to the human instead of looping.
@@ -44,20 +46,40 @@ var phaseFile = Path.Combine(stateDir, "phase");
 // Same rule in guard.cs, verify.cs, session-start.cs and tools/dev.cs (file-based apps cannot share code):
 // a missing, empty or unknown phase file means spec, the safe default.
 var phase = File.Exists(phaseFile) && File.ReadAllText(phaseFile).Trim() == "implement" ? "implement" : "spec";
-// Same list in guard.cs. Without the file, .claude/ itself stays protected.
-var listFile = Path.Combine(root, ".claude", "human-only");
-var humanOnly = File.Exists(listFile)
-    ? File.ReadAllLines(listFile).Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith('#')).ToList()
-    : [".claude/"];
 var notes = new List<string>();
 
 var head = Run("git", "rev-parse", "HEAD").Out.Trim();
 var baseSha = File.Exists(baseFile) ? File.ReadAllText(baseFile).Trim() : string.Empty;
+var dirtyAtBase = new Dictionary<string, string>();
 if (baseSha.Length == 0)
 {
     baseSha = head;
     notes.Add($"Stop hook: no baseline in .claude/state/base, so it checked uncommitted work only. Ask the human to " +
               $"run ./dev phase {phase} to record one.");
+}
+else if (File.Exists(Path.Combine(stateDir, "base-dirty")))
+{
+    // "<hash>\t<path>" lines, written with the baseline by session-start.cs and tools/dev.cs (phase).
+    foreach (var line in File.ReadAllLines(Path.Combine(stateDir, "base-dirty")))
+    {
+        var tab = line.IndexOf('\t');
+        if (tab > 0)
+        {
+            dirtyAtBase[line[(tab + 1)..]] = line[..tab];
+        }
+    }
+}
+
+// Same list in guard.cs. It is read as it was at the baseline, so emptying the file during the session does not
+// unlock the paths it lists. Without the file, .claude/ itself stays protected.
+var listFile = Path.Combine(root, ".claude", "human-only");
+var listAtBase = Run("git", "show", $"{baseSha}:.claude/human-only");
+var humanOnly = (listAtBase.Code == 0 ? listAtBase.Out.Split('\n')
+                 : File.Exists(listFile) ? File.ReadAllLines(listFile) : [])
+    .Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith('#')).ToList();
+if (humanOnly.Count == 0)
+{
+    humanOnly = [".claude/"];
 }
 
 var shortBase = baseSha[..Math.Min(7, baseSha.Length)];
@@ -104,6 +126,7 @@ if (!rewritten)
     }
 
     changes.AddRange(untracked.Select(u => ("A", u)));
+    changes.RemoveAll(c => dirtyAtBase.TryGetValue(c.Path, out var hash) && hash == Hash(Path.Combine(root, c.Path)));
 
     var problems = new List<string>();
     foreach (var (status, path) in changes)
@@ -122,9 +145,11 @@ if (!rewritten)
         }
     }
 
-    var addedProjectLines = Run("git", "diff", baseSha, "--", "*.csproj").Out.Split('\n')
+    var projects = changes.Where(c => c.Path.EndsWith(".csproj", IgnoreCase)).Select(c => c.Path).ToHashSet();
+    var tracked = projects.Where(p => !untracked.Contains(p)).ToList();
+    var addedProjectLines = (tracked.Count > 0 ? Run("git", ["diff", baseSha, "--", .. tracked]).Out : string.Empty).Split('\n')
         .Where(l => l.StartsWith('+') && !l.StartsWith("+++", StringComparison.Ordinal))
-        .Concat(untracked.Where(u => u.EndsWith(".csproj", IgnoreCase) && File.Exists(Path.Combine(root, u)))
+        .Concat(untracked.Where(u => projects.Contains(u) && File.Exists(Path.Combine(root, u)))
             .SelectMany(u => File.ReadAllLines(Path.Combine(root, u))));
     if (addedProjectLines.Any(l => Regex.IsMatch(l, "<NoWarn|TreatWarningsAsErrors|WarningsNotAsErrors")))
     {
@@ -251,6 +276,8 @@ int Emit(string? blockReason)
     Console.Error.WriteLine(blockReason);
     return 2;
 }
+
+static string Hash(string file) => File.Exists(file) ? Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file))) : "-";
 
 // Keeps what names the problem (compiler errors, failing tests) and the end of the output.
 static string Filter(string output)

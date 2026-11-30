@@ -310,7 +310,9 @@ int Phase(string[] a)
     // changes under src/ or tests/ would count them against the new phase.
     var dirty = Capture("git", $"-C \"{root}\" status --porcelain -- src tests");
     var head = Capture("git", $"-C \"{root}\" rev-parse HEAD")?.Trim();
-    if (dirty is null || head is null)
+    var changed = Capture("git", $"-C \"{root}\" diff --name-only -z HEAD");
+    var untracked = Capture("git", $"-C \"{root}\" ls-files -z --others --exclude-standard");
+    if (dirty is null || head is null || changed is null || untracked is null)
     {
         Console.WriteLine("git failed; the phase was not changed.");
         return 1;
@@ -324,6 +326,13 @@ int Phase(string[] a)
 
     Directory.CreateDirectory(Path.GetDirectoryName(file)!);
     File.WriteAllText(file, a[0]);
+    // Other uncommitted paths (docs, Godot editor files) are recorded with a hash of their content, so verify.cs
+    // leaves them out while the agent does not touch them. Same format in .claude/hooks/session-start.cs.
+    var dirtyAtBase = (changed + untracked).Split('\0', StringSplitOptions.RemoveEmptyEntries).Distinct()
+        .Select(d => Path.Combine(root, d) is var full && File.Exists(full)
+            ? $"{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(full)))}\t{d}"
+            : $"-\t{d}");
+    File.WriteAllLines(Path.Combine(Path.GetDirectoryName(file)!, "base-dirty"), dirtyAtBase);
     File.WriteAllText(Path.Combine(Path.GetDirectoryName(file)!, "base"), head);
     Console.WriteLine(a[0] == "spec"
         ? "TDD phase: spec. Tests may be written and changed; src/ is locked."

@@ -33,11 +33,11 @@ if (tool == "Bash")
     var unquoted = nestedShell ? command : Regex.Replace(command, "'[^']*'|\"[^\"]*\"", "''");
     const string tmpTarget = @"/tmp/(?![^\s;&|<>()'""`$]*\.\.)[^\s;&|<>()'""`$]*";
     var withoutHarmlessRedirects = Regex.Replace(unquoted, $@"&?\d*>>?\s*/dev/null|\d*>&\d+|\d*>>?\s*{tmpTarget}|\btee\s+(-a\s+)?{tmpTarget}", " ");
-    var writes = Regex.IsMatch(withoutHarmlessRedirects, @"(>|\bsed\s+-i|\btee\b|\bmv\b|\brm\b|\bcp\b|\bperl\s+-[a-z]*i)");
+    const string writeCommand = @"(>|\bsed\s+-i|\btee\b|\bmv\b|\brm\b|\bcp\b|\bperl\s+-[a-z]*i|\btruncate\b|\bdd\b|\binstall\b)";
+    var writes = Regex.IsMatch(withoutHarmlessRedirects, writeCommand);
     // The relaxations above do not apply to commands that mention .claude/: .claude/state/ (phase, base) is
     // gitignored, so verify.cs cannot see a write there at stop, and the guard is the only check.
-    var strictWrites = Regex.IsMatch(Regex.Replace(command, @"&?\d*>>?\s*/dev/null|\d*>&\d+", " "),
-        @"(>|\bsed\s+-i|\btee\b|\bmv\b|\brm\b|\bcp\b|\bperl\s+-[a-z]*i)");
+    var strictWrites = Regex.IsMatch(Regex.Replace(command, @"&?\d*>>?\s*/dev/null|\d*>&\d+", " "), writeCommand);
     if (Regex.IsMatch(command, @"\bphase\s+(spec|implement)\b") ||
         (strictWrites && command.Contains(".claude/", StringComparison.OrdinalIgnoreCase)) ||
         (writes && humanOnly.Any(h => command.Contains(h, StringComparison.OrdinalIgnoreCase))))
