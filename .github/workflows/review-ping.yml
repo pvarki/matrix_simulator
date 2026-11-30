@@ -5,8 +5,10 @@ name: Review ping
 # Setup:
 # - Secret DISCORD_WEBHOOK: the plain Discord webhook URL (no /github suffix).
 # - Secret DISCORD_USER_MAP: a JSON object from GitHub login to Discord
-#   numeric user ID, such as {"octocat": "<Discord user ID>"}. Logins match
-#   case-insensitively. A missing or empty ID posts the login without a ping.
+#   numeric user ID, such as {"octocat": "<Discord user ID>"}. Write each ID
+#   as a quoted string: a 17-19 digit JSON number loses precision. Logins match
+#   case-insensitively. A missing, empty or unquoted ID posts the login without
+#   a ping.
 #   Discord mentions need the numeric ID: in Discord, turn on Developer Mode,
 #   then right-click the user and select "Copy User ID".
 #   The login-to-ID mapping lives only in this secret.
@@ -16,8 +18,8 @@ on:
 permissions: {}
 jobs:
   ping:
-    # A team review request has no requested_reviewer.
-    if: github.event.requested_reviewer.login != ''
+    # A team review request has no requested_reviewer. Bots, such as Copilot code review, are skipped.
+    if: github.event.requested_reviewer.login != '' && github.event.requested_reviewer.type == 'User'
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -32,19 +34,22 @@ jobs:
           URL: ${{ github.event.pull_request.html_url }}
         run: |
           if [ -z "$WEBHOOK" ]; then
-            echo "::warning::DISCORD_WEBHOOK is not set, so no ping is sent"
+            echo "::warning::DISCORD_WEBHOOK is not set or not available to this run (for example, a fork PR), so no ping is sent"
             exit 0
           fi
-          # Prints the first non-empty ID for the login, or "invalid" when the map is not a JSON object.
+          if [ -z "$USER_MAP" ]; then
+            echo "::warning::DISCORD_USER_MAP is not set or not available to this run, so nobody is pinged"
+          fi
+          # Prints the first non-empty string ID for the login, or "invalid" when the map is set but not a JSON object.
           id=$(jq -rn --arg login "$REVIEWER" --arg map "$USER_MAP" '
             ($map | try fromjson catch null) as $m
             | if ($m | type) != "object" then "invalid" else
                 [$m | to_entries[]
                  | select(.key | ascii_downcase == ($login | ascii_downcase))
-                 | .value | tostring | select(. != "")]
+                 | .value | select(type == "string" and . != "")]
                 | .[0] // ""
               end')
-          if [ "$id" = invalid ]; then
+          if [ -n "$USER_MAP" ] && [ "$id" = invalid ]; then
             echo "::warning::DISCORD_USER_MAP is not a JSON object, so nobody is pinged"
           fi
           if [[ "$id" =~ ^[0-9]+$ ]]; then who="<@$id>"; else id=""; who="$REVIEWER"; fi
@@ -55,5 +60,5 @@ jobs:
                 content: "\($who) review requested by \($by) on \($repo): [\($title)](\($url))",
                 allowed_mentions: {users: (if $id == "" then [] else [$id] end)}
               }' > payload.json
-          curl --fail-with-body -sS --max-time 15 -H 'Content-Type: application/json' \
+          curl --fail-with-body -sS --max-time 15 --retry 3 -H 'Content-Type: application/json' \
             --data @payload.json "$WEBHOOK"
