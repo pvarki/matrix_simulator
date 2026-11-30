@@ -827,7 +827,7 @@ spotted); suppressing one out of sight is direction fire, a later ticket. Known 
 front. A leader holding fire still distributes when ordered from outside; `DirectSquadFire` with no known enemy does
 nothing.
 
-#### S5b PR review decisions (2026-12-01; tests to review)
+#### S5b PR review decisions (2026-12-01; tests reviewed and implemented)
 Decided with the product owner after the PR review:
 - **Moving on drops a fire distribution still on its way.** A `DirectSquadFire` command that has not yet reached every
   member when the squad moves on (`ResumeMovement` or a new movement order) is called off: nobody takes its fire area

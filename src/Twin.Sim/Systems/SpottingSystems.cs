@@ -436,12 +436,15 @@ internal static class SquadAlerts
 
     /// <summary>
     /// The squad moves on (backlog 0004 S5b): its fire distribution ends at once, without a cease fire: members drop their
-    /// fire areas and watch their observation sectors again, and in contact fire at the first enemy they spot.
+    /// fire areas and watch their observation sectors again, and in contact fire at the first enemy they spot. A fire
+    /// distribution still on its way is called off, so nobody takes its fire area afterwards (PR review, 2026-12-01); a
+    /// cease fire on its way still arrives.
     /// </summary>
     private static void EndFireDistribution(Simulation simulation, Squad squad)
     {
         squad.Front = null;
         squad.FireCommandDue = null;
+        squad.Deliveries.RemoveAll(d => d.Command is SquadFireDistribution);
         foreach (var member in squad.Members)
         {
             var unit = simulation.GetUnit(member.UnitId);
