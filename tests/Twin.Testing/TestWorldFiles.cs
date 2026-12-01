@@ -13,6 +13,9 @@ namespace Twin.Testing;
 /// </summary>
 public sealed class TestWorldFiles : IDisposable
 {
+    private static readonly JsonSerializerOptions ManifestOptions =
+        new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+
     private TestWorldFiles(string directory) => Directory = directory;
 
     /// <summary>The directory that holds the manifest and the layers.</summary>
@@ -68,8 +71,7 @@ public sealed class TestWorldFiles : IDisposable
             sources = new[] { new { name = "synthetic test data", date = "2026-11-08" } },
             attribution,
         };
-        var options = new JsonSerializerOptions { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
-        File.WriteAllText(Path.Combine(directory, "manifest.json"), JsonSerializer.Serialize(manifest, options));
+        File.WriteAllText(Path.Combine(directory, "manifest.json"), JsonSerializer.Serialize(manifest, ManifestOptions));
         return new TestWorldFiles(directory);
     }
 
