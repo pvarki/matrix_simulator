@@ -107,6 +107,8 @@ A key the format does not know is an error, and every error names its JSON path 
 }
 ```
 
+- `dtSeconds` is the tick, 0.5 s (2 Hz) as in spec v0.1; the engine's own default is 20 Hz. A timer resolves to the
+  first tick at or after it is due (at most one tick late); weapon rates are average rates at any tick.
 - The agent's destination B is the last centerline point. The agent is spec v0.1 infantry; `canRappel` (optional,
   default false) lets it cross cliffs (ADR 0010).
 - `leader.answer` is `grant`, `deny` or `noAnswer`. `./dev replay` uses it unless `--answer` is given; acceptance
