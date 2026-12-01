@@ -50,8 +50,8 @@ The TDD phase is set by a human with `./dev phase spec|implement`. Hooks enforce
    This is the most important step: the tests are the specification.
 3. **Implement phase** (`./dev phase implement`): make the tests pass with the simplest code in `src/`.
    Existing test files are locked; new test files (e.g. for edge cases you discover) are allowed.
-   Changing an existing test outside a `test:` commit needs a `Test-change-approved-by: <name>` line in the
-   commit message; CI checks it.
+   Changing an existing test outside a `test:` commit, or `src/` inside one, needs a
+   `Test-change-approved-by: <name>` line in the commit message; CI checks it.
 4. **Refactor** with tests green. Run `./dev check`.
 5. **Pull request:** small, linked to its ticket, CI green, one human review.
 

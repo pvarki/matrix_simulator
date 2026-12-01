@@ -24,7 +24,7 @@ enforce it; with other tools it is a convention. In every case CI and code revie
 ## Step by step
 
 1. **Pick a ticket** with clear acceptance criteria. If criteria are vague, clarify them first.
-   Create a branch: `feature/<ticket-id>-short-name`.
+   Create a branch named after the ticket (see *Commit and branch conventions*).
 2. **Spec:** `./dev phase spec`. Write scenario tests, one per criterion (by hand or with an agent using
    the `tdd-feature` skill). Run `./dev test`; each new test must fail for the expected reason.
    - A test that uses a new type (for example a new order) does not compile, because `src/` is locked.
@@ -43,8 +43,8 @@ enforce it; with other tools it is a convention. In every case CI and code revie
 5. **Refactor** while green, then `./dev check`.
 6. **Pull request:** small and focused, linked to the ticket, template filled in. CI must be green and one
    person must approve. Reviewers look at tests first, then implementation.
-   `.github/CODEOWNERS` asks a code owner to review tests, the harness and the build files, but "Require review
-   from Code Owners" stays off until the team names a second owner or a team.
+   `.github/CODEOWNERS` asks the team @pvarki/aalto-sw-26 to review tests, the harness and the build files, so any
+   member can approve. "Require review from Code Owners" stays off for now.
 
 ## Using AI coding agents
 
@@ -62,12 +62,14 @@ enforce it; with other tools it is a convention. In every case CI and code revie
 
 ## Commit and branch conventions
 
-- Branches: `feature/…`, `fix/…`, `chore/…`. Main is protected: merge via pull request only.
+- Branches: `feature/…`, `fix/…`, `chore/…`; an agent tool's own prefix (e.g. `claude/…`) is fine if the name
+  carries the ticket id. Main is protected: merge via pull request only.
 - Commit messages: `type: summary` with types `feat`, `fix`, `test`, `refactor`, `docs`, `chore`.
 - One package upgrade per pull request.
 - A commit whose subject does not start with `test:` must not modify or delete existing files under `tests/`
-  (new test files are fine), unless its message has a line `Test-change-approved-by: <name>` naming the person
-  who approved the change. The line may sit anywhere in the message, for example after the ticket reference:
+  (new test files are fine), and a `test:` commit must not change files under `src/`, unless its message has a
+  line `Test-change-approved-by: <name>` naming the person who approved the change. A placeholder such as
+  `PENDING` is not a name. The line may sit anywhere in the message, for example after the ticket reference:
 
   ```
   feat: suppression slows command

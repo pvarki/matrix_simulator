@@ -1,7 +1,8 @@
 #:property PublishAot=false
 // CI gate for test-first commits (docs/workflow.md, ADR 0008). It fails when a commit whose subject does not start
-// with "test:" modifies or deletes an existing file under tests/, unless a line of its message reads
-// "Test-change-approved-by: <name>". New test files are allowed. A merge is checked only for what was edited by hand
+// with "test:" modifies or deletes an existing file under tests/, or when a "test:" commit changes a file under src/,
+// unless a line of its message reads "Test-change-approved-by: <name>". New test files are allowed. A placeholder
+// name that starts with "pending" is not an approval. A merge is checked only for what was edited by hand
 // while merging: its tree is compared with the tree git builds itself (git merge-tree, git 2.38 or later).
 //
 //   dotnet run tools/check-test-edits.cs -- [base=origin/main] [head=HEAD]     (or ./dev test-edits [base] [head])
@@ -36,7 +37,8 @@ try
         var fields = Git(["show", "-s", "--format=%P%x00%s%x00%B", commit]).Split('\0');
         var parents = fields[0].Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var subject = fields[1];
-        if (subject.StartsWith("test:", StringComparison.Ordinal) || Approval().IsMatch(fields[2]) || parents.Length == 0)
+        var isTestCommit = subject.StartsWith("test:", StringComparison.Ordinal);
+        if (Approval().IsMatch(fields[2]) || parents.Length == 0)
         {
             continue;
         }
@@ -44,10 +46,10 @@ try
         var changes = parents.Length switch
         {
             1 => Git(["diff-tree", "-r", "-z", "--no-commit-id", "--name-status", "--no-renames", commit]),
-            2 => Git(["diff", "-z", "--name-status", "--no-renames", MergeTree(parents[0], parents[1]), commit, "--", "tests/"]),
+            2 => Git(["diff", "-z", "--name-status", "--no-renames", MergeTree(parents[0], parents[1]), commit, "--", "tests/", "src/"]),
             _ => throw new GitException($"{commit[..9]} is an octopus merge ({parents.Length} parents); this check does not handle it."),
         };
-        var paths = EditedTests(changes);
+        var paths = isTestCommit ? ChangedSources(changes) : EditedTests(changes);
         if (paths.Count > 0)
         {
             flagged++;
@@ -67,11 +69,13 @@ try
 
     Console.WriteLine($"""
 
-        {flagged} commit(s) above modify (M) or delete (D) existing files under tests/ without approval.
-        Tests are the specification; an implementation commit must not change them (docs/workflow.md). Either:
-          - move the test edits into a commit whose subject starts with "test:", or
+        {flagged} commit(s) above break the test-first split without approval: a commit that is not "test:" modifies
+        (M), deletes (D) or changes the type (T) of existing files under tests/, or a "test:" commit changes files under src/.
+        Tests are the specification; tests and implementation change in separate commits (docs/workflow.md). Either:
+          - move the test edits into a commit whose subject starts with "test:", and the src/ edits out of it, or
           - if a person approved the change, add this line anywhere in the commit message:
                 Test-change-approved-by: <name>
+            ("PENDING ..." or another placeholder does not count: name the person.)
         To reword: git commit --amend if the commit is HEAD, otherwise git rebase -i --rebase-merges <base>
         (a plain rebase -i drops merge commits).
         """);
@@ -88,14 +92,31 @@ catch (GitException e)
 static string MergeTree(string p1, string p2) =>
     Git(["merge-tree", "--write-tree", p1, p2], maxOkExitCode: 1).Split('\n')[0].Trim();
 
-// "M\0path\0D\0path\0..." from -z --name-status: the paths under tests/ whose status is M or D.
+// "M\0path\0D\0path\0..." from -z --name-status: the paths under tests/ whose status is M, D or T (type change,
+// such as a file that becomes a symlink).
 static List<string> EditedTests(string nameStatus)
 {
     var parts = nameStatus.Split('\0');
     var paths = new List<string>();
     for (var i = 0; i + 1 < parts.Length; i += 2)
     {
-        if (parts[i] is "M" or "D" && parts[i + 1].StartsWith("tests/", StringComparison.Ordinal))
+        if (parts[i] is "M" or "D" or "T" && parts[i + 1].StartsWith("tests/", StringComparison.Ordinal))
+        {
+            paths.Add($"{parts[i]} {parts[i + 1]}");
+        }
+    }
+
+    return paths;
+}
+
+// "A\0path\0M\0path\0..." from -z --name-status: every change under src/, whatever its status.
+static List<string> ChangedSources(string nameStatus)
+{
+    var parts = nameStatus.Split('\0');
+    var paths = new List<string>();
+    for (var i = 0; i + 1 < parts.Length; i += 2)
+    {
+        if (parts[i + 1].StartsWith("src/", StringComparison.Ordinal))
         {
             paths.Add($"{parts[i]} {parts[i + 1]}");
         }
@@ -128,7 +149,8 @@ static string Git(string[] arguments, int maxOkExitCode = 0)
 
 partial class Program
 {
-    [GeneratedRegex(@"^Test-change-approved-by:[ \t]*\S", RegexOptions.Multiline)]
+    // A name is required, and a placeholder such as "PENDING human review" is not one.
+    [GeneratedRegex(@"^Test-change-approved-by:[ \t]*(?i:(?!pending\b))\S", RegexOptions.Multiline)]
     private static partial Regex Approval();
 }
 
