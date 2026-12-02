@@ -25,7 +25,7 @@ namespace Twin.Sim.Systems;
 internal static class DefendPositionSearch
 {
     /// <summary>How far from a candidate the sample points of the threat sector lie.</summary>
-    private static readonly double[] Distances = [100, 150];
+    private static readonly double[] Distances = [50, 100, 150, 200, 250, 300];
 
     /// <summary>Directions sampled across the threat sector (its edges and the points between).</summary>
     private const int Directions = 5;
