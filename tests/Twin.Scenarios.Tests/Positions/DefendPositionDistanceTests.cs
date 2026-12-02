@@ -76,6 +76,12 @@ public class DefendPositionDistanceTests
         foreach (var distance in Distances)
         {
             Assert.False(ExposedProneAt(world, position, distance), $"an attacker {distance} m off sees blue prone at {position}");
+        }
+
+        // Field of fire: the plateau's near edge hides a target standing on it from a crouching eye, so only the targets
+        // on the flat (up to 200 m) must be seen.
+        foreach (var distance in Distances.Where(d => d <= 200))
+        {
             Assert.True(SeesCrouching(world, position, distance), $"blue crouching at {position} cannot see a target {distance} m off");
         }
     }
