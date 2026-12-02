@@ -73,6 +73,15 @@ Written down while working, not at the end. Fill in as we go:
 ## Open questions
 - Exact weights of the score terms: calibrate on the synthetic cases in the spec phase.
 - Does the fighter prefer a position that sees *far* or one that sees *wide*? Does it matter for a rifleman?
+- **Contact on the way, and 0005.** 0005's firing positions in contact move a squad member in contact that cannot fire.
+  If a fighter that has a `DefendPosition` order is in a squad and comes into contact on the way, who decides:
+  0003's drill (decided: the drill wins), 0005's search, or this order? **[PROPOSAL]** the drill first; while the
+  order stands and the fighter can fire where it is, 0005 does not move it; otherwise 0005's rule applies and the
+  order is kept for after the contact. Not covered by the spec tests; add a test when this is decided.
+- **Concealment.** 0005 scores forest at the point as concealment (weight 10). This ticket's score has no such
+  term, so a forest edge only wins through cover and field of fire. **[PROPOSAL]** leave it out for now; add a
+  `Concealment` term to `PositionScore` if the forest edge turns out to lose to open ground it should beat. The spec
+  tests read only the four existing terms, so a fifth term does not break them.
 - Two fireteams must agree on this design before it counts as the architecture (pm#7).
 
 ## Notes
