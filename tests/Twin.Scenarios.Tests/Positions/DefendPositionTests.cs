@@ -102,7 +102,8 @@ public class DefendPositionTests
 
         var position = sim.Unit("blue").Position.Xy;
 
-        Assert.True(position.X > 222, $"blue took the blind side of the wall, at {position}");
+        // The wall's cell ends at x = 222, so its east face is x = 222 and a point on it is on the open side.
+        Assert.True(position.X >= 222, $"blue took the blind side of the wall, at {position}");
         foreach (var point in ReferencePoints(East))
         {
             Assert.True(SeesFromCrouch(world, position, point), $"blue crouching at {position} cannot see {point}");
