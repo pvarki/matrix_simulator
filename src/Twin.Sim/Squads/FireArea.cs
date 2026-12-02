@@ -34,8 +34,9 @@ public sealed record FireArea(Vec2 Centre, double WidthDegrees)
 /// <summary>
 /// The squad leader's fire distribution as a squad command (backlog 0004 S5b): the front and each member's fire area,
 /// worked out when the leader gives it. Logged as <see cref="Events.CommandIssued"/> with the text <c>DirectSquadFire</c>.
+/// The areas are sorted by member id, so the state hash adds them in a fixed order (ADR 0005).
 /// </summary>
-internal sealed record SquadFireDistribution(FireArea Front, IReadOnlyDictionary<string, FireArea> Areas) : Order
+internal sealed record SquadFireDistribution(FireArea Front, SortedDictionary<string, FireArea> Areas) : Order
 {
     /// <inheritdoc />
     public override string ToString() => nameof(DirectSquadFire);
