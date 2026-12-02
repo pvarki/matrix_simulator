@@ -75,8 +75,10 @@ public enum SquadFormation
 /// <param name="MinimumGapMeters">A formation compressed to fit a corridor keeps at least this lateral gap between
 /// neighbouring slots, or becomes a file.</param>
 /// <param name="LeaderSpeedFactor">The squad leader moves at this fraction of its speed, so members can keep up.</param>
-/// <param name="StragglerMeters">The leader halts while a member is farther than this from its slot.</param>
-/// <param name="RegroupMeters">The leader moves on when every member is within this of its slot.</param>
+/// <param name="StragglerMeters">The leader halts while a member lags more than this behind its slot; between
+/// <paramref name="RegroupMeters"/> and this it slows evenly (S2e).</param>
+/// <param name="RegroupMeters">A member lagging at most this behind its slot is in place: the leader moves off once
+/// <see cref="MoveOffShare"/> of the squad is, and walks at full pace while all are (S2e).</param>
 /// <param name="LocalSearchMeters">Side of the square window around a member in which it searches a way to its slot.</param>
 /// <param name="EdgeInsetMeters">At the forest edge (S2c) the open line stands this far inside the edge. Provisional.</param>
 /// <param name="EdgeDeploymentSeconds">The squad leader asks to leave the forest at the latest this long after commanding
@@ -117,6 +119,13 @@ public sealed record SquadDoctrine(
     /// voice carries must be modelled better later (terrain, background noise, wind, loudness).
     /// </summary>
     public double VoiceRangeMeters { get; init; } = 30;
+
+    /// <summary>
+    /// The squad leader moves off (on its order, and after any halt) once at least this share of the able following
+    /// members is in place, lagging at most <see cref="RegroupMeters"/> behind its slot, and none lags more than
+    /// <see cref="StragglerMeters"/>; the others take their places on the move (backlog 0004 S2e). ⚠ Provisional.
+    /// </summary>
+    public double MoveOffShare { get; init; } = 2.0 / 3;
 
     /// <summary>
     /// True if a fighter with this experience acts on the squad leader's command directly; otherwise it waits for its

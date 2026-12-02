@@ -166,6 +166,17 @@ public sealed class Simulation
             : null;
 
     /// <summary>
+    /// The formation's direction at <paramref name="unitId"/>'s slot (backlog 0004, S2e): the direction of its leader's
+    /// path there, smoothed over one and a half intervals either way, as a unit vector. A member ahead of its slot in this direction waits for
+    /// it. Null whenever <see cref="SlotOf"/> is null.
+    /// </summary>
+    public Vec2? SlotForwardOf(string unitId) =>
+        SquadOf(unitId) is { } squad && SquadSlots.Layout(this, squad) is { } layout &&
+        layout.Forward.TryGetValue(unitId, out var forward)
+            ? forward
+            : null;
+
+    /// <summary>
     /// True if <paramref name="observerId"/> sees <paramref name="targetId"/> now: the line from its eyes to the target's
     /// aim point is clear and the forest transmission is high enough, lower while the target's muzzle flash lasts.
     /// </summary>

@@ -721,7 +721,7 @@ corridor whose first segment has no length). Starting in impassable terrain is n
 Kit: `TestScenarioFolder` writes and loads a scenario directory with a flat open world; `ScenarioOnDisk.Load` follows
 the scenario's `world` key. SM10 passes before the implementation (it measures what S2a–S2c already do).
 
-#### S2e: natural squad movement (product owner, 2026-12-02; tests for review)
+#### S2e: natural squad movement (product owner, 2026-12-02; implemented)
 **Problem seen in the `st1-ambush` demo:** the fighters walked back and forth and the squad hardly got going. In the
 first 150 s the RJ advanced 34 m and stood for about half of that time; the point team walked 2–3 times the distance it
 advanced. Causes, from the event log:
@@ -748,10 +748,21 @@ advanced. Causes, from the event log:
 - **A member ahead of its slot waits for it.** It never walks back against the formation's direction: it stands, moving
   only sideways if it is off its slot's line, until its slot reaches it, and then moves with it. In a file starting from
   a bunch, the first ones walk off at once and the rear stands until its turn. Once the RJ has arrived (no movement
-  order left), a member still ahead of its slot walks to it, so every member ends idle in its slot (SM1).
+  order left), or while the squad is halted for a casualty (SM9: the slot does not come), a member still ahead of its
+  slot walks to it, so every member ends idle in its slot (SM1).
 - **The formation's direction is smoothed.** The direction at a point of the RJ's path is the direction from the path
-  point half an interval (5 m) behind it to the one half an interval ahead, not the direction of the segment the point
-  lies on. A route that zigzags through cell centers no longer swings the far slots.
+  point 1.5 intervals (15 m) behind it to the one 1.5 intervals ahead, not the direction of the segment the point lies
+  on; a slot to the side is laid off from the middle of that chord, not from the path's own jogs. Beyond its ends the
+  path is extended straight in its direction over the last two intervals (20 m), so a leader that has not walked yet
+  does not turn the members behind it to its route's first 2 m jog. A route that zigzags through cell centers no longer
+  swings the far slots. The smoothed direction is also the way members face, so observation sectors turn with it, not
+  with each jog. *(Implementation, 2026-12-02: the tests were drafted with half an interval; on the 45° turns of
+  a cell-center route that turned the formation so fast that the inner flank's slots ran backward.)*
+- **No shuffling** *(found in the implementation)*: while the RJ is on its way, a member within 1 m of where it heads
+  does not step against its last step; it waits a moment instead. On the inside of a turn its slot shuffles to and fro
+  by centimetres. Once the RJ has arrived, every member walks the last bit into its slot.
+- While the RJ waits for a permission to cross a boundary it still has its order, so a member ahead of its slot keeps
+  waiting for it.
 
 **Acceptance criteria**
 - SM11 The RJ moves off before the whole squad is in place; in file the point team walks off at once and the rear waits
@@ -775,9 +786,15 @@ advanced. Causes, from the event log:
 - SM9 "a wounded member is not left behind": the RJ slows to the wounded member's pace instead of halting for it; it
   still has to arrive with the member in its slot.
 
-**Tests:** `NaturalSquadMovementTests` (SM11–SM14) and the changed `SquadMovementTests` in
-`tests/Twin.Scenarios.Tests/Squad/`; `St1AmbushMovementTests` (SM15, `./dev smoke`) in
-`tests/Twin.Acceptance.Tests/SmokeTest1/`.
+**Tests:** `NaturalSquadMovementTests` (SM11–SM14), the changed `SquadMovementTests` and `MoveOffTests` (moving off
+on a later order, added in the implementation) in `tests/Twin.Scenarios.Tests/Squad/`; `St1AmbushMovementTests` (SM15,
+`./dev smoke`) in `tests/Twin.Acceptance.Tests/SmokeTest1/`.
+
+Changed with approval in the implement phase (2026-12-02):
+- FO2 waits until every member stands within 1 m of its slot before measuring, instead of until the RJ moves: under
+  S2e the RJ moves off before the squad has formed up.
+- `TestGeometry.TurnsBack` compares a step only with a previous step at most 20 trail points (10 s) back: a member that
+  stood 13 s on the inside of a turn and then walked off another way had stopped and started again, not turned back.
 
 **API the S2e tests need from `Twin.Sim`:** `Simulation.SlotForwardOf(unitId)` (the formation's smoothed direction at
 the member's slot, a unit vector; null when `SlotOf` is null); `SquadDoctrine.MoveOffShare` (init, default 2/3).
