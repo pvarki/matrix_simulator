@@ -97,9 +97,7 @@ internal static class ScenarioReplay
             return RunAndReplay(
                 defend, () => St3DefendDemo.IsOver(defend), St3DefendDemo.Name,
                 options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{St3DefendDemo.Name}.jsonl"),
-                () => string.Create(CultureInfo.InvariantCulture,
-                    $"blue at {defend.GetUnit("blue").Position.Xy}"),
-                every, maxSeconds);
+                () => St3DefendDemo.Outcome(defend), every, maxSeconds);
         }
 
         if (target == CombatDemo.Name)
