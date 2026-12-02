@@ -1,4 +1,5 @@
 using System.Globalization;
+using Twin.Sim.Corridors;
 using Twin.Sim.Geometry;
 using Twin.Sim.Orders;
 
@@ -8,13 +9,14 @@ namespace Twin.Sim.Squads;
 /// A squad's advance by bounds toward an objective (backlog 0006): the objective, the axis, whose turn it is, and the
 /// bound under way.
 /// </summary>
-internal sealed class SquadAdvance(Vec2 objective, Vec2 axisStart, IReadOnlyList<string> turns, bool keepsCorridor)
+internal sealed class SquadAdvance(Vec2 objective, Vec2 axisStart, IReadOnlyList<string> turns, Corridor? corridor)
 {
     /// <summary>
-    /// True if the squad's corridor still limits the bounds: the objective lies inside it. An objective outside it
-    /// overrides it (backlog 0006, AB1). The forest edge on the way never limits them (AB3).
+    /// The squad's corridor when the order came, if the objective lies inside it: it still limits the bounds, even after a
+    /// formation move has dropped it from the squad (AB2). Null when there was none, or the objective lies outside it and
+    /// overrides it (backlog 0006, AB1). The forest edge on the way never limits the bounds (AB3).
     /// </summary>
-    public bool KeepsCorridor { get; } = keepsCorridor;
+    public Corridor? Corridor { get; } = corridor;
 
     /// <summary>The point to take.</summary>
     public Vec2 Objective { get; } = objective;
@@ -34,12 +36,17 @@ internal sealed class SquadAdvance(Vec2 objective, Vec2 axisStart, IReadOnlyList
     /// <summary>The bound under way, until its team is ready to fire; null between bounds.</summary>
     public BoundToPosition? Bound { get; set; }
 
-    /// <summary>True once the front team was within assault distance: no team bounds beyond it, the others come level.</summary>
+    /// <summary>
+    /// True once the front team is at assault distance: within <see cref="AdvanceRules.AssaultDistanceMeters"/> plus
+    /// <see cref="AdvanceRules.BoundMinAheadMeters"/> of a known enemy, so no bound past it could stay outside assault
+    /// distance (AB5). No team bounds beyond it; the others come level.
+    /// </summary>
     public bool AtAssaultDistance { get; set; }
 
     /// <summary>
     /// True once the advance has ended at the objective or at assault distance (AD7): the squad holds where it is and keeps
-    /// firing, and 0005's own moves still stand aside, until the leader's next order.
+    /// firing, and 0005's own moves still stand aside, until the leader's next order or until it learns of a new enemy
+    /// (AB4).
     /// </summary>
     public bool Holding { get; set; }
 
@@ -56,7 +63,8 @@ internal sealed class SquadAdvance(Vec2 objective, Vec2 axisStart, IReadOnlyList
     {
         hash.Add(Objective);
         hash.Add(AxisStart);
-        hash.Add(KeepsCorridor);
+        hash.Add(Corridor is not null);
+        Corridor?.AddTo(hash);
         hash.AddAll(Turns, hash.Add);
         hash.Add(NextTurn);
         hash.Add(Bound);

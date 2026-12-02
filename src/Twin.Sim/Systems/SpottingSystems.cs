@@ -302,7 +302,7 @@ internal static class SquadAlerts
     /// <summary>
     /// <paramref name="unit"/> knows of <paramref name="enemyId"/> at <paramref name="position"/> now. If it did not know
     /// of it before, it watches there, and in a squad it stops and crouches, reports it if it spotted it, and halts the
-    /// squad if it leads it.
+    /// squad if it leads it; a leader whose squad holds after an advance ends the hold (backlog 0006, AB4).
     /// </summary>
     public static void Learn(Simulation simulation, Unit unit, string enemyId, Vec2 position, bool spotted)
     {

@@ -7,7 +7,8 @@ namespace Twin.Sim.Squads;
 /// <param name="BoundMaxMeters">A bound's intermediate point lies at most this far from the bounding team's place.</param>
 /// <param name="InLineDepthMeters">Teams whose progress differs by at most this much are in line.</param>
 /// <param name="ObjectiveRadiusMeters">The squad holds its objective when every member in action is this near it.</param>
-/// <param name="AssaultDistanceMeters">The front team stops advancing this near the nearest enemy its squad leader knows of.</param>
+/// <param name="AssaultDistanceMeters">No bound's intermediate point lies nearer than this to an enemy the squad leader
+/// knows of; the front is at assault distance once within this plus <paramref name="BoundMinAheadMeters"/> of one.</param>
 /// <param name="SearchGridMeters">Spacing of the points the squad leader looks at for an intermediate point.</param>
 /// <param name="RetrySeconds">Having found no intermediate point for any team, the squad leader looks again after this.</param>
 public sealed record AdvanceRules(

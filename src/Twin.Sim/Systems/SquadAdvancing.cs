@@ -22,10 +22,17 @@ internal static class SquadAdvancing
     public static void Start(Simulation simulation, Squad squad, Unit leader, TakeObjective order)
     {
         squad.Deliveries.RemoveAll(d => d.Command is BoundToPosition); // a new objective replaces any bound on its way
-        // An objective outside the corridor overrides it; one inside keeps it (AB1, AB2).
-        var keepsCorridor = squad.Corridor is { } corridor &&
-            Segments.DistanceToPolyline(order.Objective, corridor.Centerline) <= corridor.OuterLimit;
-        squad.Advance = new SquadAdvance(order.Objective, leader.Position.Xy, Turns(squad), keepsCorridor);
+        // An objective outside the corridor overrides it: the squad has no corridor any more, so 0005 is not held to it
+        // either once the advance is over. One inside keeps it for the bounds, whatever happens to the squad's (AB1, AB2).
+        var kept = squad.Corridor is { } corridor &&
+            Segments.DistanceToPolyline(order.Objective, corridor.Centerline) <= corridor.OuterLimit ? corridor : null;
+        if (kept is null)
+        {
+            squad.Corridor = null;
+        }
+
+        squad.PendingRequest = null; // a member waiting at a boundary does not ask any more: the order covers it (AB3)
+        squad.Advance = new SquadAdvance(order.Objective, leader.Position.Xy, Turns(squad), kept);
         CombatQueries.EndOrder(leader);
         squad.TeamFiring.Clear(); // 0005's team decisions stand aside (AD10): none is left to fire when the advance ends
         if (KnownEnemies(simulation, leader).Count == 0)
@@ -61,7 +68,8 @@ internal static class SquadAdvancing
 
     /// <summary>
     /// The advance ends (AD7, AD8): bounds on their way are called off. At the objective or at assault distance the squad
-    /// then holds where it is; an order to the leader ends the advance, or the hold, for good.
+    /// then holds where it is; an order to the leader ends the advance, or the hold, for good, and so does a new enemy the
+    /// leader learns of (the hold only, AB4, in <see cref="SquadAlerts.Learn"/>).
     /// </summary>
     public static void End(Simulation simulation, Squad squad, Unit leader, AdvanceEndReason reason)
     {
@@ -188,6 +196,14 @@ internal static class SquadAdvancing
             }
         }
 
+        if (advance.AtAssaultDistance)
+        {
+            // At assault distance no team behind has a level point outside it (AB5): the ones that cannot come level stay
+            // where they are, and the advance ends there rather than waiting for ever.
+            End(simulation, squad, leader, AdvanceEndReason.AssaultDistance);
+            return;
+        }
+
         // No team has anywhere to go: the squad holds and fires where it is, and the leader looks again later.
         advance.SearchAfter = simulation.TimeSeconds + rules.RetrySeconds;
     }
@@ -207,7 +223,7 @@ internal static class SquadAdvancing
         var rules = simulation.Config.SquadDoctrine.Advance;
         var members = TeamMembers(simulation, squad, team);
         var progress = advance.Progress(place);
-        var corridor = advance.KeepsCorridor ? squad.Corridor : null;
+        var corridor = advance.Corridor;
 
         // No intermediate point lies nearer than assault distance to an enemy the leader knows of (AB5).
         bool OutsideAssaultDistance(Vec2 middle) => enemies.All(e => e.Known.DistanceTo(middle) >= rules.AssaultDistanceMeters - 1e-6);

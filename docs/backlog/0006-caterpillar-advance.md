@@ -146,6 +146,13 @@ Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceDecisionTests.cs`; AB
 
 ## Implementation notes (2026-12-02)
 - A1 ran the advance at the start of `FiringPositionSystem`'s update; A1b moved it into `SquadAdvanceSystem` (AB6).
+- A1b review: the corridor an inside objective keeps is stored with the advance, so it still limits the bounds after a
+  formation move (no contact yet) has dropped it from the squad. An objective outside the corridor clears the squad's
+  corridor, so 0005 is not held to it after the advance either. A member waiting at a boundary stops asking when the
+  objective is taken. At assault distance, if no team behind has a level point outside it, the advance ends there
+  instead of retrying.
+- AB5 changes when an objective counts as held: an objective 50–60 m short of a known enemy now ends the advance at
+  assault distance, possibly before every member is in.
 - After the advance ends at the objective or at assault distance, the squad **holds**: 0005's own moves keep standing
   aside until the RJ's next order or until it learns of a new enemy (AB4).
 - When the RJ takes the objective in contact, every member stops where it is (as on a halt), so only the bounding team
@@ -190,6 +197,6 @@ Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceDecisionTests.cs`; AB
 | `BoundMaxMeters` | 100 m **[PROPOSAL]** | A bound ends at most this far from the team's place |
 | `InLineDepthMeters` | 10 m **[PROPOSAL]** | Teams within this progress of each other are in line |
 | `ObjectiveRadiusMeters` | 30 m **[PROPOSAL]** | The squad holds the objective when every member in action is this near it |
-| `AssaultDistanceMeters` | 50 m **[PROPOSAL]** | The advance stops when the front team is this near a known enemy |
+| `AssaultDistanceMeters` | 50 m **[PROPOSAL]** | No bound's intermediate point nearer than this to a known enemy; the front is at assault distance once within this plus `BoundMinAheadMeters` (AB5) |
 | `SearchGridMeters` | 4 m **[PROPOSAL]** | Spacing of the points the RJ looks at for an intermediate point (not in the tests) |
 | `RetrySeconds` | 5 s **[PROPOSAL]** | Having found nowhere to go, the RJ looks again after this (not in the tests) |
