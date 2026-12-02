@@ -70,7 +70,30 @@ Written down while working, not at the end. Fill in as we go:
 - How many lines and how many hours did it take?
 - What would break at 10× the fighters or a 10× larger area?
 
+Findings so far (2026-12-02):
+- **Reuse went well.** 0003's grid (walkable ground, slopes, cliffs, forest edge) and the 0002 line of sight were used
+  as they were. 0005's search could not be reused: it needs a known enemy. A new search was written next to it.
+  New code is about 600 lines in `src/Twin.Sim` (order, area, search, walk, event, validation); the work took about a day
+  with the spec tests first.
+- **A plausible score can mislead, and only a real enemy showed it.** The cover term looks for a standing attacker at
+  two assumed distances (100 m and 150 m) along the threat sector. In the `st3-defend` demo the fighter ended in a spot
+  hidden from both, but the red fighter 182 m away saw it, even lying prone; the area held 35 points that were hidden
+  from red. The spec tests could not catch this: they use the same 100 m and 150 m convention, so they check the
+  convention, not the world. Lesson: a test or a demo with a real enemy at a stated distance is worth more than another
+  synthetic case.
+- **Cost of the search.** The grid grows with the distance to the area (radius = farthest corner + 60 m; one `int` per
+  2 m cell), and each candidate point costs 20 line-of-sight casts. The order is limited to areas at most 300 m across
+  and 500 m away to keep that cheap. Not measured yet (criterion 8).
+- **What the order does not cover:** the position is judged lying prone but the fighter ends crouching (the firing
+  posture); contact on the way drops the order (0003's drill); a leader's squad is not told.
+
 ## Open questions
+- **Where is the threat likely to be?** Now: sample points at 100 m and 150 m along the sector, a fixed guess. Better
+  first step: more distances (50 to 300 m in steps of 50 m). Better in the end: derive where an enemy can plausibly be
+  from the terrain itself. Example: the fighter lies at a forest edge with a 250 m field in the threat direction and a
+  forest edge on its far side: the enemy is expected at that far edge, and looking at the middle of the field is a waste.
+  Candidate rules: the nearest cover on the far side, the edge of the open ground, the longest sight line in the sector.
+  The first step is small; the second is its own ticket.
 - Exact weights of the score terms: calibrate on the synthetic cases in the spec phase.
 - Does the fighter prefer a position that sees *far* or one that sees *wide*? Does it matter for a rifleman?
 - **Contact on the way, and 0005.** 0005's firing positions in contact move a squad member in contact that cannot fire.
