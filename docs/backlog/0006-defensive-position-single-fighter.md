@@ -1,4 +1,4 @@
-# 0005. Finding a firing / defensive position: single fighter (Smoke test III, part 1)
+# 0006. Finding a firing / defensive position: single fighter (Smoke test III, part 1)
 
 **Status:** draft (2026-11-30). The three points under "Decided" were confirmed by the developer; the pair reviews
 the ticket in the pull request. Not yet specified as tests. Everything else marked **[PROPOSAL]** is a suggestion to
@@ -20,6 +20,10 @@ firing / defensive position in that area using the terrain (elevation, cover, li
 occupies it. I can see why it chose that position.
 
 ## What already exists and is reused
+- [0005 (firing positions in contact)](0005-firing-positions-in-contact.md): `FiringPositionSearch` scores candidate
+  points by cover, concealment and height above a *known enemy*, within a search radius. This ticket starts from the
+  same scoring, but for an *expected* threat given as an area and a sector, so it must be adapted before it is reused.
+  Stacked on the branch of that ticket (PR #24, itself on #23) until both are merged.
 - `LineOfSight.Between` (0002): sight lines over ground, buildings and forest, with forest transmission.
 - `CoverSearch` (0003): a deterministic grid search over walkable ground that respects hard boundaries and forest
   edges (ADR 0009, 0010). It reacts to known attackers and takes the *nearest acceptable* point. This ticket needs
