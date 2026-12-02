@@ -8,6 +8,48 @@ namespace Twin.Testing;
 /// </summary>
 public static class TestGeometry
 {
+    /// <summary>The length of a path (a unit's trail, for example).</summary>
+    public static double Length(IReadOnlyList<Vec2> path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var length = 0.0;
+        for (var i = 1; i < path.Count; i++)
+        {
+            length += path[i - 1].DistanceTo(path[i]);
+        }
+
+        return length;
+    }
+
+    /// <summary>
+    /// The indices of the points where a path turns back: where a step longer than <paramref name="minStepMeters"/> turns
+    /// by more than 90° from the previous step longer than that (standing still in between does not count as a step).
+    /// Used on a unit's trail to find back-and-forth walking.
+    /// </summary>
+    public static IReadOnlyList<int> TurnsBack(IReadOnlyList<Vec2> path, double minStepMeters = 0.05)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var turns = new List<int>();
+        Vec2? previous = null;
+        for (var i = 1; i < path.Count; i++)
+        {
+            var step = path[i] - path[i - 1];
+            if (step.Length <= minStepMeters)
+            {
+                continue;
+            }
+
+            if (previous is { } before && before.Dot(step) < 0)
+            {
+                turns.Add(i);
+            }
+
+            previous = step;
+        }
+
+        return turns;
+    }
+
     /// <summary>Shortest distance from a point to a polyline.</summary>
     public static double DistanceToPolyline(Vec2 point, IReadOnlyList<Vec2> polyline)
     {

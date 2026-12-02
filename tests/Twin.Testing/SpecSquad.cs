@@ -42,11 +42,23 @@ public static class SpecSquad
     /// <summary>The leader moves at this fraction of its speed, so members have a reserve to keep up.</summary>
     public const double LeaderSpeedFactor = 0.8;
 
-    /// <summary>The leader halts while an able member is farther than this from its slot.</summary>
+    /// <summary>
+    /// The leader halts while an able member lags more than this behind its slot, and slows evenly as the largest lag
+    /// grows from <see cref="RegroupMeters"/> to this (backlog 0004 S2e; see <see cref="SquadMovementAssertions.LagOf"/>).
+    /// </summary>
     public const double StragglerMeters = 20;
 
-    /// <summary>The leader moves on when every able member is within this of its slot.</summary>
+    /// <summary>
+    /// A member is in place when it lags at most this behind its slot; the leader walks at full
+    /// <see cref="LeaderSpeedFactor"/> while every member is in place (backlog 0004 S2e).
+    /// </summary>
     public const double RegroupMeters = 5;
+
+    /// <summary>
+    /// The leader moves off once at least this share of the able following members is in place and none lags more than
+    /// <see cref="StragglerMeters"/>; the others take their places on the move (backlog 0004 S2e). ⚠ Provisional.
+    /// </summary>
+    public const double MoveOffShare = 2.0 / 3;
 
     /// <summary>Side of the square window around a member in which it searches a way to its slot.</summary>
     public const double LocalSearchMeters = 64;
@@ -85,7 +97,8 @@ public static class SpecSquad
 
     /// <summary>
     /// The doctrine of backlog 0004: command delays (reaction 1 s / 3 s, relay 2 s, takeover 5 s), squad movement
-    /// (10 m interval, 1 m minimum gap, leader at 0.8 ×, halts beyond 20 m, moves on within 5 m, 64 m search window),
+    /// (10 m interval, 1 m minimum gap, leader at 0.8 ×, slowing from a 5 m lag and halting beyond 20 m, moving off when
+    /// two thirds are in place, 64 m search window),
     /// the forest edge and observation (5 m inside the edge, 60 s limit, second line 10 m deeper, 90° sectors), the
     /// slower command under suppression (1.5 × suppressed, 3 × heavily suppressed; S5a2) and the voice range of spot
     /// reports (<see cref="SpecSpotting.VoiceRangeMeters"/>; S5a1). Every value is stated here, none is taken from the
@@ -110,6 +123,7 @@ public static class SpecSquad
         HeavilySuppressedDelayFactor: HeavilySuppressedDelayFactor)
     {
         VoiceRangeMeters = SpecSpotting.VoiceRangeMeters,
+        MoveOffShare = MoveOffShare,
     };
 
     /// <summary>The wedge's step back and out between neighbours on an arm: the interval at 45° (7.07 m).</summary>
