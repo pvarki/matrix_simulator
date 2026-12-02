@@ -132,6 +132,25 @@ public class CaterpillarAdvanceStrikeTests
     }
 
     [Fact]
+    public void AW8_a_hold_order_from_the_platoon_leader_stands_and_the_squad_leader_does_not_strike_an_enemy_learned_later()
+    {
+        // The platoon leader has the squad hold where it is and fix the enemy (another squad is to outflank): rj gets a
+        // Watch order as soon as it learns of the first enemy. Later a third red fighter, hidden behind a wall 20 m high
+        // (x 170–174, y 81–201) at (190, 141), walks north into view: still a weak enemy, but the order stands.
+        (string, Vec2)[] hidden = [("red-c", new Vec2(190, 141))];
+        var sim = Squad([.. WeakNear, .. hidden], NeverHits, map: m => m.WithMound(fromX: 170, fromY: 81, toX: 174, toY: 201, height: 20));
+        sim.RunUntil(s => WeakNear.Any(r => s.Simulation.KnowsOf("rj", r.Id)), TwoMinutes, "rj learns of an enemy");
+        sim.Order("rj", new Watch(new Vec2(0, 1))).RunFor(TimeSpan.FromSeconds(30));
+
+        sim.Order("red-c", new MoveTo(new Vec2(190, 231)));
+        sim.RunUntil(s => s.Simulation.KnowsOf("rj", "red-c"), TimeSpan.FromMinutes(5), "rj learns of red-c");
+        sim.RunFor(ThreeMinutes);
+
+        Assert.True(sim.Squad("r1").EnemyEstimate is { Fighters: <= 3, HeavyMachineGun: false }, "the enemy should still be weak");
+        Assert.Empty(SpecAdvance.Bounds(sim));
+    }
+
+    [Fact]
     public void AW7_when_the_estimate_turns_strong_during_the_strike_the_squad_leader_stops_and_the_squad_holds()
     {
         // Two more red fighters hide behind a wall 20 m high (x 170–174, y 81–201) at (190, 141) and (195, 141). Once the

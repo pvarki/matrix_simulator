@@ -158,7 +158,14 @@ reinforcing factor (no heavy machine gun heard).
 - **AW6 An order overrides** (0004 UF10): an order to the RJ after it learns of the enemy and before it strikes means it
   does not strike; an order during the strike ends it (AD8).
 - **AW7 The estimate turns strong** during a strike (more enemies learned, or a heavy machine gun heard): the RJ stops
-  the strike (`AdvanceEnded`, new reason `EnemyStrong`) and the squad holds and fires where it is. **[PROPOSAL]**
+  the strike (`AdvanceEnded`, new reason `EnemyStrong`) and the squad holds and fires where it is (accepted
+  2026-12-02).
+- **AW8 The platoon leader's orders stand over the RJ's own decisions** (decided 2026-12-02). The JJ may decide, for
+  example, that this squad holds where it is and fixes the enemy by fire while another squad outflanks it. So an order
+  that tells the RJ to hold or to take an objective (`Stop`, `Watch`, `TakeObjective`, and the hold after it) stands
+  until the JJ gives a movement order (`MoveTo`, `MoveThroughCorridor`, `ResumeMovement`): until then the RJ does not
+  strike on its own, also against enemies it learns of later. A movement order is a mission on the way; contact on it
+  leaves the RJ free to strike (AW1).
 
 Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceStrikeTests.cs`.
 
