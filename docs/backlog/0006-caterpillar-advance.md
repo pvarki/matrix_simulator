@@ -44,6 +44,7 @@ Each part is its own spec → review → implement cycle and pull request.
 |---|---|
 | **A1** | The ordered advance: a squad order to take an objective; teams bound past each other to the best intermediate terrain toward it, one at a time, the others firing; the teams take turns point, command, support; it ends when the whole squad holds the objective or the front team is at assault distance |
 | **A1b** | Decisions from the A1 review (2026-12-02, Q4–Q7): the objective order overrides the forest edge on the way and a corridor it lies outside; a new enemy ends the hold; no bound ends inside assault distance; the advance in a system of its own |
+| **A1c** | Decisions from the A1b review (2026-12-02): the move in formation before contact keeps to the corridor; the RJ may ask permission to bound across a drawn hard boundary of the corridor it keeps |
 | **A2** | The RJ's own decisions: it advances on its own against a weak enemy (UF8) and picks the objective itself, the best terrain within a radius toward the enemy |
 | **A3** | The finer choice of team: in line, the team nearest the best intermediate point; bringing a team level to support another (the "weighty reason") |
 | **A4** | A bound under fire: the team leader judges whether its team can go and the RJ urges the others to fire harder (open question Q1); an inexperienced team's bound ends on its team leader's word (0004 BO3); a suppressed member stays and follows (BO4); a team that cannot bound reports it and the next one goes (BO5) |
@@ -121,6 +122,19 @@ team; the **axis** runs from where the RJ was when the order arrived to the obje
   `SystemOrderTests`).
 
 Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceDecisionTests.cs`; AB6 in `SystemOrderTests`.
+
+## A1c: acceptance criteria (decisions of 2026-12-02 on the A1b review, draft for review)
+- **AC1** With no enemy known, `TakeObjective` is a normal movement order (decided 2026-12-02): when the objective lies
+  inside the squad's corridor, the squad moves there through the corridor in formation, as on `MoveThroughCorridor`
+  (its route stays inside the corridor, drawn hard boundaries need a permit as in 0004 S2b), along the corridor's
+  centerline up to the point nearest the objective and then to the objective. When it lies outside, the corridor is
+  overridden (AB1) and the squad moves straight, as on `MoveTo`.
+- **AC2** The RJ may ask permission to bound across a drawn hard boundary of the corridor it keeps (decided 2026-12-02).
+  It asks only when no team has an intermediate point without crossing one (as in spec v0.1: permission when the
+  boundaries leave no way). It asks its platoon leader (the scripted leader) for the first boundary that the best
+  intermediate point across it would cross (`PermissionRequested` by the RJ). On a grant the squad has a permit for
+  that boundary (as 0004 S2b) and the bound goes; on a denial or no answer the squad does not ask about that boundary
+  again during the advance, and holds and fires where it is.
 
 ## API the A1 tests need
 - `TakeObjective(Vec2 Objective)`: a public squad order (`Twin.Sim.Orders`), validated in `OrderValidator`, applied in
