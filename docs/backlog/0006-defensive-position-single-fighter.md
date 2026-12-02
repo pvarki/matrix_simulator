@@ -73,8 +73,8 @@ Written down while working, not at the end. Fill in as we go:
 Findings so far (2026-12-02):
 - **Reuse went well.** 0003's grid (walkable ground, slopes, cliffs, forest edge) and the 0002 line of sight were used
   as they were. 0005's search could not be reused: it needs a known enemy. A new search was written next to it.
-  New code is about 600 lines in `src/Twin.Sim` (order, area, search, walk, event, validation); the work took about a day
-  with the spec tests first.
+  New code is 560 added lines in 12 files of `src/Twin.Sim` (order, area, search, walk, event, validation). The hours
+  were not tracked; fill them in.
 - **A plausible score can mislead, and only a real enemy showed it.** The cover term looks for a standing attacker at
   two assumed distances (100 m and 150 m) along the threat sector. In the `st3-defend` demo the fighter ended in a spot
   hidden from both, but the red fighter 182 m away saw it, even lying prone; the area held 35 points that were hidden
