@@ -195,7 +195,18 @@ squads met one or two enemies and waited; those tests were wrong under this rule
   RJ's decision), the squad is given `Defend` where it stands; the tests whose squads were meant to wait for orders
   after a halt now expect the strike.
 
-Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceStrikeTests.cs`.
+- **Provisional (A2 review, 2026-12-02), to confirm with the product owner:** an attack that has taken an enemy's
+  positions counts those enemies as struck and goes on to its objective, even if one of them is still in action (for
+  example pinned, or moved away from where it was last known); it does not turn back to them. An attack ordered at the
+  enemy's own position bounds into it.
+- As implemented (A2 review): a successor leader who knows of an enemy decides whether to strike its reaction time after
+  taking over. A strike counts the enemy defeated only when no member in action knows of an enemy in action. A
+  member that cannot move (pinned, heavily suppressed) does not keep the objective from counting as held. Close-up
+  spots off the map, on ground a member cannot stand on, or outside the radius are not taken (the member stays).
+- Open: does a leader under hold-fire rules strike on its own? (Now: yes, the rules of engagement do not stop it.)
+
+Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceStrikeTests.cs`, `CaterpillarAdvanceMissionTests.cs`,
+`CaterpillarAdvanceMissionEdgeCaseTests.cs`.
 
 ## API the A1 tests need
 - `TakeObjective(Vec2 Objective)`: a public squad order (`Twin.Sim.Orders`), validated in `OrderValidator`, applied in

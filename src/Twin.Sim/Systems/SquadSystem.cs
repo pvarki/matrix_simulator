@@ -238,7 +238,10 @@ public sealed class SquadSystem : ISimSystem
                 }
 
                 break;
-            case BoundToPosition bound when unit.Drill is null && bound.Spots.TryGetValue(unit.Id, out var boundSpot):
+            case BoundToPosition bound when bound.Spots.TryGetValue(unit.Id, out var boundSpot):
+                // The leader's bound answers the fire, as an order does: it ends the member's drill under fire (0006).
+                ContactDrillSystem.End(simulation, unit);
+                ContactDrillSystem.Answer(unit);
                 FiringPositionSystem.Head(simulation, unit, [unit.Position.Xy, boundSpot]); // its spot in its team's bound (0006)
                 unit.ReportedCannotFire = null;
                 break;
@@ -308,6 +311,12 @@ public sealed class SquadSystem : ISimSystem
             {
                 // A successor that knows of enemies distributes fire its reaction time after taking over (S5b).
                 squad.FireCommandDue = now + simulation.Config.SquadDoctrine.ReactionSeconds(newLeader.Combatant.Experience);
+            }
+
+            if (newLeader.KnownEnemies.Count > 0 && squad.Advance is null && !squad.HoldsOnOrder)
+            {
+                // A successor that knows of enemies decides whether to strike its reaction time after taking over (0006 A2).
+                squad.StrikeDecisionAt = now + simulation.Config.SquadDoctrine.ReactionSeconds(newLeader.Combatant!.Experience);
             }
 
             if (squad.MovementOrder is { } order)

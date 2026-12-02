@@ -73,7 +73,7 @@ internal static class SquadAdvancing
     /// applies); elsewhere it goes there by bounds. Attack: the squad strikes the enemies the leader knows of first, if any,
     /// and goes on to the objective.
     /// </summary>
-    public static void Start(Simulation simulation, Squad squad, Unit leader, Order order)
+    public static void StartMission(Simulation simulation, Squad squad, Unit leader, Order order)
     {
         switch (order)
         {
@@ -92,7 +92,7 @@ internal static class SquadAdvancing
                     attack.Objective);
                 break;
             default:
-                break;
+                throw new ArgumentException($"{order.GetType().Name} is not a mission order.", nameof(order));
         }
     }
 
@@ -109,9 +109,11 @@ internal static class SquadAdvancing
             squad.Corridor = null;
         }
 
+        squad.SuspendedOrder = null; // a leg of the attack replaces the last one's formation move
         squad.Advance = new SquadAdvance(target, leader.Position.Xy, advance.Turns, kept, advance.Mode, advance.Final)
         {
             NextTurn = advance.NextTurn,
+            Struck = advance.Struck,
         };
         if (KnownEnemies(simulation, leader).Count == 0)
         {
@@ -142,12 +144,19 @@ internal static class SquadAdvancing
             var spots = new SortedDictionary<string, Vec2>(StringComparer.Ordinal);
             for (var i = 0; i < members.Count; i++)
             {
-                spots[members[i].Id] = middle + (across * ((i - ((members.Count - 1) / 2.0)) * interval));
+                // A spot off the map, on ground the member cannot stand on, or outside the objective's radius is not taken:
+                // that member stays where it is.
+                var spot = middle + (across * ((i - ((members.Count - 1) / 2.0)) * interval));
+                spots[members[i].Id] = spot.DistanceTo(advance.Objective) <= simulation.Config.SquadDoctrine.Advance.ObjectiveRadiusMeters &&
+                    SquadSlots.CanStand(simulation, members[i], advance.Corridor, spot) ? spot : members[i].Position.Xy;
             }
 
             SquadSystem.Command(simulation, squad, leader, new BoundToPosition(team, middle, spots, CloseUp: true));
         }
     }
+
+    /// <summary>A member that cannot move: pinned, or heavily suppressed (it does not hold a bound up, AD2).</summary>
+    private static bool Immobile(Unit unit) => unit.Health == Health.Pinned || unit.IsHeavilySuppressed;
 
     private static Vec2 Middle(IReadOnlyList<FiringPositionSearch.Target> enemies) =>
         enemies.Aggregate(Vec2.Zero, (sum, e) => sum + e.Known) * (1.0 / enemies.Count);
@@ -246,11 +255,17 @@ internal static class SquadAdvancing
         // Held: every member in action at the objective, and none still on its way there (a squad that came in formation
         // may still be settling into its slots).
         if (members.Count > 0 && members.All(m => m.Position.Xy.DistanceTo(advance.Objective) <= rules.ObjectiveRadiusMeters + 1e-6) &&
-            members.All(m => m.Velocity.Length <= 1e-9 && m.FiringRoute is null))
+            members.All(m => m.Velocity.Length <= 1e-9 && (m.FiringRoute is null || Immobile(m))))
         {
             if (advance.Mode == AdvanceMode.Attack && advance.Objective.DistanceTo(advance.Final) > 1e-6)
             {
-                Retarget(simulation, squad, leader, advance, advance.Final); // the enemy's positions held: on to the objective
+                // The enemy's positions taken: those enemies are struck, and the attack goes on to its objective (AW11).
+                foreach (var enemy in KnownEnemies(simulation, leader))
+                {
+                    advance.Struck.Add(enemy.Enemy.Id);
+                }
+
+                Retarget(simulation, squad, leader, advance, advance.Final);
                 return;
             }
 
@@ -267,26 +282,29 @@ internal static class SquadAdvancing
         if (advance.Mode == AdvanceMode.Attack)
         {
             var onTheWay = advance.Objective.DistanceTo(advance.Final) > 1e-6;
-            if (onTheWay && enemies.Count == 0)
+            var toStrike = enemies.Where(e => !advance.Struck.Contains(e.Enemy.Id)).ToList();
+            if (onTheWay && toStrike.Count == 0)
             {
                 Retarget(simulation, squad, leader, advance, advance.Final); // the enemy struck down: on to the objective (AW11)
                 return;
             }
 
-            if (!onTheWay && enemies.Count > 0)
+            // An enemy met on the way: strike it (AW11), unless the attack already goes there (an attack on its position).
+            if (!onTheWay && toStrike.Count > 0 &&
+                Middle(toStrike).DistanceTo(advance.Objective) > rules.ObjectiveRadiusMeters)
             {
-                Retarget(simulation, squad, leader, advance, Middle(enemies)); // an enemy met on the way: strike it (AW11)
+                Retarget(simulation, squad, leader, advance, Middle(toStrike));
                 return;
             }
         }
 
-        if (advance.Strike && enemies.Count == 0)
+        if (advance.Strike && enemies.Count == 0 && !InAction(simulation, squad).Any(m => KnownEnemies(simulation, m).Count > 0))
         {
             End(simulation, squad, leader, AdvanceEndReason.EnemyDefeated); // every enemy it knew of is out of action (AW4)
             return;
         }
 
-        if (advance.Strike && !Weak(squad, leader, enemies))
+        if (advance.Strike && enemies.Count > 0 && !Weak(squad, leader, enemies))
         {
             End(simulation, squad, leader, AdvanceEndReason.EnemyStrong); // the enemy turned out strong: stop and hold (AW7)
             return;
@@ -413,7 +431,8 @@ internal static class SquadAdvancing
         }
 
         var refused = corridor.HardBoundaries.Where(b => squad.WasRefused(b.Id)).ToList();
-        var open = new SquadAdvance(advance.Objective, advance.AxisStart, advance.Turns, corridor with { HardBoundaries = refused })
+        var open = new SquadAdvance(
+            advance.Objective, advance.AxisStart, advance.Turns, corridor with { HardBoundaries = refused }, advance.Mode, advance.Final)
         {
             NextTurn = advance.NextTurn,
             AtAssaultDistance = advance.AtAssaultDistance,

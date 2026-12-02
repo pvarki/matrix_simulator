@@ -229,8 +229,9 @@ public sealed class Squad
     internal double? StrikeDecisionAt { get; set; }
 
     /// <summary>
-    /// True while an order from the platoon leader to hold or to take an objective stands (backlog 0006 A2, AW8): the
-    /// leader does not strike on its own until a movement order.
+    /// True while the squad holds or defends (backlog 0006 A2, AW8–AW10): a platoon leader's `Stop`, `Watch` or `Defend`
+    /// stands, or the squad holds after an advance (a held objective is defended). The leader does not strike on its own
+    /// until a mission on the move (`MoveTo`, `MoveThroughCorridor`, `ResumeMovement`, `TakeObjective`, `Attack`).
     /// </summary>
     internal bool HoldsOnOrder { get; set; }
 

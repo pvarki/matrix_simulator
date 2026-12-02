@@ -29,6 +29,12 @@ internal sealed class SquadAdvance(
     public Vec2 Final { get; } = final ?? objective;
 
     /// <summary>
+    /// The enemies whose positions an attack has taken (AW11): struck, it does not turn back to them, even if one is still
+    /// in action (provisional, backlog 0006).
+    /// </summary>
+    public SortedSet<string> Struck { get; init; } = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// The squad's corridor when the order came, if the objective lies inside it: it still limits the bounds, even after a
     /// formation move has dropped it from the squad (AB2). Null when there was none, or the objective lies outside it and
     /// overrides it (backlog 0006, AB1). The forest edge on the way never limits the bounds (AB3).
@@ -61,9 +67,9 @@ internal sealed class SquadAdvance(
     public bool AtAssaultDistance { get; set; }
 
     /// <summary>
-    /// True once the advance has ended at the objective or at assault distance (AD7): the squad holds where it is and keeps
-    /// firing, and 0005's own moves still stand aside, until the leader's next order or until it learns of a new enemy
-    /// (AB4).
+    /// True once the advance has ended (AD7, AW4, AW7: at the objective, at assault distance, the enemy defeated or turned
+    /// strong): the squad holds where it is and keeps firing, and 0005's own moves still stand aside, until the leader's next
+    /// order or until it learns of a new enemy (AB4).
     /// </summary>
     public bool Holding { get; set; }
 
@@ -94,6 +100,7 @@ internal sealed class SquadAdvance(
         hash.Add(AxisStart);
         hash.Add((long)Mode);
         hash.Add(Final);
+        hash.AddAll(Struck, hash.Add);
         hash.Add(Corridor is not null);
         Corridor?.AddTo(hash);
         hash.AddAll(Turns, hash.Add);

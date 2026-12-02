@@ -89,7 +89,7 @@ internal static class OrderValidator
         };
         if (point is { } objective && !simulation.Terrain.Contains(objective))
         {
-            throw new OrderRejectedException($"Objective {objective} is outside the map.");
+            throw new OrderRejectedException($"{order.GetType().Name}'s point {objective} is outside the map.");
         }
 
         if (order is MoveThroughCorridor corridorOrder)
