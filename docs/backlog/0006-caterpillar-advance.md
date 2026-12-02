@@ -43,6 +43,7 @@ Each part is its own spec → review → implement cycle and pull request.
 | Part | Content |
 |---|---|
 | **A1** | The ordered advance: a squad order to take an objective; teams bound past each other to the best intermediate terrain toward it, one at a time, the others firing; the teams take turns point, command, support; it ends when the whole squad holds the objective or the front team is at assault distance |
+| **A1b** | Decisions from the A1 review (2026-12-02, Q4–Q7): the objective order overrides the forest edge on the way and a corridor it lies outside; a new enemy ends the hold; no bound ends inside assault distance; the advance in a system of its own |
 | **A2** | The RJ's own decisions: it advances on its own against a weak enemy (UF8) and picks the objective itself, the best terrain within a radius toward the enemy |
 | **A3** | The finer choice of team: in line, the team nearest the best intermediate point; bringing a team level to support another (the "weighty reason") |
 | **A4** | A bound under fire: the team leader judges whether its team can go and the RJ urges the others to fire harder (open question Q1); an inexperienced team's bound ends on its team leader's word (0004 BO3); a suppressed member stays and follows (BO4); a team that cannot bound reports it and the next one goes (BO5) |
@@ -148,18 +149,20 @@ team; the **axis** runs from where the RJ was when the order arrived to the obje
 - **Q2 0005's team logic needs a second look (2026-12-02).** How a team leader decides to move its team to a firing
   position, asks the RJ, and how the RJ grants on fire superiority (backlog 0005, FP6–FP9, `FiringPositionSystem`) should be
   reviewed together with Q1, so a team's move in contact and a bound follow one logic.
-- **Q4 The corridor (review, 2026-12-02).** When the RJ takes an objective in contact, the squad's corridor order is
-  dropped, but the corridor itself still limits the bounds: every spot must lie inside its outer limit, cross none of its
-  hard boundaries, and leave the forest only on a permit (ADR 0009). An objective outside the corridor cannot be
-  reached. Should the advance keep to the corridor, or does the objective order replace it?
-- **Q5 Holding after the end (review, 2026-12-02).** A squad holding its objective keeps 0005's own moves suspended
-  until the RJ's next order. If a new enemy appears (on a flank, say), its members do not look for firing positions.
-  Should a new enemy end the hold?
-- **Q6 Its own system (review, 2026-12-02).** AGENTS.md puts new behaviour in an `ISimSystem`. Moving the advance into a
-  `SquadAdvanceSystem` just before `FiringPositionSystem` changes nothing in behaviour, but changes the pinned order
-  (`SystemOrderTests`, an existing test: a human-approved change).
-- **Q7 Bounding into assault distance (review, 2026-12-02).** A normal bound's band is not capped at assault distance,
-  so a bound chosen from 120 m out may end well inside 50 m of the enemy. Should bounds stop short of it?
+- ~~**Q4 The corridor.**~~ **Decided 2026-12-02 (product owner):** the objective order overrides the forest edge when
+  the edge lies on the way (no separate permit), and overrides the corridor when the objective lies outside it (its
+  outer limit and drawn hard boundaries then no longer limit the bounds). An objective inside the corridor keeps the
+  corridor. The RJ's own decision to strike a weak enemy (A2) overrides the corridor and the forest edge in the same
+  way, as needed. Not yet specified or implemented: part **A1b**.
+- ~~**Q5 Holding after the end.**~~ **Decided 2026-12-02:** a new enemy ends the hold. When the RJ learns of an enemy
+  it did not know of while the squad holds, 0005's own firing-position moves apply again. Part **A1b**.
+- ~~**Q6 Its own system.**~~ **Decided 2026-12-02:** the advance moves into a `SquadAdvanceSystem` of its own, just
+  before `FiringPositionSystem` (ADR 0013 table and `SystemOrderTests` updated, a human-approved test change). Part
+  **A1b**.
+- ~~**Q7 Bounding into assault distance.**~~ **Decided 2026-12-02:** keep the 50 m for now: no bound's intermediate point
+  lies nearer than `AssaultDistanceMeters` to an enemy the RJ knows of. This will soon be overridden: against a weak
+  enemy (A2) the squad goes on to the end, destroying the enemy unless it breaks contact, until the enemy's positions
+  are held. Part **A1b**; the override is A2.
 - **Q3 The assault (rynnäkkö) needs more thought (2026-12-02).** In A1 the squad holds and fires at assault distance.
   When to close in at all, and when to stay on dominant terrain that already lets the squad affect the enemy (a hill
   with a field between), is decided with the assault ticket.
