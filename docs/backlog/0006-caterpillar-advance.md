@@ -171,6 +171,14 @@ Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceCorridorTests.cs`.
   0005's team search uses the same check, so a squad permit now lets a team move to a firing position across a drawn
   boundary too (before, it never could). The leader's request is its own (not a member's request, 0004 S2b) but is
   answered the same way.
+- A1c review: taking an objective is a new order: the squad's permits and refusals of the last order lapse (as on any
+  movement order, 0004 S2b), and the squad gets a forest-edge permit, so the move in formation through a kept corridor
+  leaves the forest without asking (AB3). Permits and refusals then hold for the whole advance, also across a move in
+  formation after every known enemy is out of action. The move in formation goes straight (`MoveTo`) when the leader is
+  not on the corridor's way to the objective (past it, or off the corridor), or when the corridor route finds no way
+  and no boundary was refused. In contact a member waiting at a boundary stops asking, so the leader's request is the
+  only one. To decide with the product owner: whether a second `TakeObjective` should be able to ask again about a
+  boundary the first was refused (now: yes, the refusal lapses with the order).
 - AB5 changes when an objective counts as held: an objective 50–60 m short of a known enemy now ends the advance at
   assault distance, possibly before every member is in.
 - After the advance ends at the objective or at assault distance, the squad **holds**: 0005's own moves keep standing

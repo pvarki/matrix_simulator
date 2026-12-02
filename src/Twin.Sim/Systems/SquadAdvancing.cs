@@ -26,14 +26,21 @@ internal static class SquadAdvancing
         squad.Deliveries.RemoveAll(d => d.Command is BoundToPosition); // a new objective replaces any bound on its way
         // An objective outside the corridor overrides it: the squad has no corridor any more, so 0005 is not held to it
         // either once the advance is over. One inside keeps it for the bounds, whatever happens to the squad's (AB1, AB2).
-        var kept = squad.Corridor is { } corridor &&
+        // A formation move of an earlier advance leaves the squad a corridor cut short at that objective: the advance kept
+        // the whole one.
+        var current = squad.Advance?.Corridor ?? squad.Corridor;
+        var kept = current is { } corridor &&
             Segments.DistanceToPolyline(order.Objective, corridor.Centerline) <= corridor.OuterLimit ? corridor : null;
         if (kept is null)
         {
             squad.Corridor = null;
         }
 
-        squad.PendingRequest = null; // a member waiting at a boundary does not ask any more: the order covers it (AB3)
+        // A new order: permits and refusals of the last one lapse, and a member waiting at a boundary does not ask any more
+        // (as on any movement order, 0004 S2b). The objective order covers the forest edge on the way (AB3): the squad has
+        // a permit for it, which the leader's corridor route and the members' ways take too.
+        squad.StartAfresh();
+        squad.AddPermit(new CrossingPermit(HardBoundary.ForestEdgeId, leader.Position.Xy, double.PositiveInfinity));
         squad.Advance = new SquadAdvance(order.Objective, leader.Position.Xy, Turns(squad), kept);
         CombatQueries.EndOrder(leader);
         squad.TeamFiring.Clear(); // 0005's team decisions stand aside (AD10): none is left to fire when the advance ends
@@ -60,14 +67,23 @@ internal static class SquadAdvancing
     private static void MoveInFormation(Simulation simulation, Squad squad, Unit leader, Vec2 objective)
     {
         // A normal movement order (AC1): through the corridor it keeps, as on MoveThroughCorridor, to the objective;
-        // without one, straight, as on MoveTo.
-        Order move = squad.Advance?.Corridor is { } corridor
-            ? new MoveThroughCorridor(corridor with { Centerline = ToObjective(corridor.Centerline, objective) })
-            : new MoveTo(objective);
+        // without one, straight, as on MoveTo. Also straight when the leader is not on the corridor's way to the objective
+        // (it is past the objective, or off the corridor): a corridor order could not route from there. Permits and
+        // refusals stay those of this advance (Start sets them).
+        Order move = new MoveTo(objective);
+        if (squad.Advance?.Corridor is { } corridor)
+        {
+            var way = corridor with { Centerline = ToObjective(corridor.Centerline, objective) };
+            if (Segments.DistanceToPolyline(leader.Position.Xy, way.Centerline) <= way.OuterLimit)
+            {
+                move = new MoveThroughCorridor(way);
+            }
+        }
+
         CombatQueries.EndOrder(leader);
         leader.CurrentOrder = move;
         SquadAlerts.Resume(simulation, squad, leader, newOrder: move);
-        squad.StartAfresh();
+        squad.EdgeDeployment = null;
         squad.NewMovementOrder(move, leader.Id);
         SquadSystem.Command(simulation, squad, leader, move);
     }
@@ -97,6 +113,7 @@ internal static class SquadAdvancing
         }
 
         advance.Bound = null;
+        advance.Request = null;
         advance.Holding = true;
     }
 
@@ -132,23 +149,38 @@ internal static class SquadAdvancing
             return;
         }
 
+        if (advance.Request is not null && !Answered(simulation, squad, leader, advance))
+        {
+            return; // waiting for the platoon leader's answer: the squad holds and fires
+        }
+
         var enemies = KnownEnemies(simulation, leader);
         if (enemies.Count == 0)
         {
             // Moving in formation until the leader knows of an enemy; with every enemy it knew of out of action, the
-            // squad moves on to the objective in formation.
-            if (leader.CurrentOrder is null && leader.Position.Xy.DistanceTo(advance.Objective) > 1)
+            // squad moves on to the objective in formation. A formation move through the corridor that found no route
+            // (not a refused boundary, which it keeps to) goes straight instead.
+            var blocked = leader.Activity == UnitActivity.Blocked && leader.CurrentOrder is MoveThroughCorridor && !squad.Refusals.Any();
+            if ((leader.CurrentOrder is null || blocked) && leader.Position.Xy.DistanceTo(advance.Objective) > 1)
             {
-                MoveInFormation(simulation, squad, leader, advance.Objective);
+                if (blocked)
+                {
+                    CombatQueries.EndOrder(leader);
+                    leader.CurrentOrder = new MoveTo(advance.Objective);
+                    squad.NewMovementOrder(leader.CurrentOrder, leader.Id);
+                    SquadSystem.Command(simulation, squad, leader, leader.CurrentOrder);
+                }
+                else
+                {
+                    MoveInFormation(simulation, squad, leader, advance.Objective);
+                }
             }
 
             return;
         }
 
-        if (advance.Request is not null && !Answered(simulation, squad, leader, advance))
-        {
-            return; // waiting for the platoon leader's answer: the squad holds and fires
-        }
+        // In contact the bounds place the members: a member waiting at a boundary does not ask any more.
+        squad.PendingRequest = null;
 
         if (advance.SearchAfter is { } after && simulation.TimeSeconds < after - CombatQueries.TimeEpsilon)
         {
