@@ -182,6 +182,13 @@ squads met one or two enemies and waited; those tests were wrong under this rule
 - **AW12 Taking an objective goes on.** While the squad bounds toward an objective (`TakeObjective`), a weak enemy met on
   the way does not divert it: it goes on to the objective (decided), its bounds' fire dealing with the enemy. Once the
   objective is held, AW9 applies.
+- As implemented (2026-12-02): `TakeObjective` no longer stands as a hold for AW8 (AW9, AW12: no strike while the
+  squad advances; once the objective is held the RJ may strike); `Stop`, `Watch` and `Defend` do. The RJ's own strike
+  keeps the squad's suspended movement order, so `ResumeMovement` takes the squad on afterwards. An objective counts as
+  held only once every member in action is within its radius and has stopped; a squad that came in formation (no
+  contact) closes up on the objective first (teams in lines across the axis, logged as `CloseUp <team> (x, y)`).
+  `Defend` where the squad stands is a hold with no advance (0005 applies); elsewhere the squad goes there by bounds
+  and then holds without an advance.
 - In 0004 and 0005's tests whose squads should hold in contact (their subject is spotting or firing positions, not the
   RJ's decision), the squad is given `Defend` where it stands; the tests whose squads were meant to wait for orders
   after a halt now expect the strike.

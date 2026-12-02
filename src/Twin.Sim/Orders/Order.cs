@@ -43,6 +43,38 @@ public sealed record TakeObjective(Vec2 Objective) : Order
 }
 
 /// <summary>
+/// A squad order (backlog 0006 A2, AW10): hold or defend <paramref name="Position"/> (pidä / puolusta). The squad goes there
+/// if it is not there (as on <see cref="TakeObjective"/>, by bounds in contact), then holds and fires; while the order
+/// stands the leader neither strikes on its own nor chases an enemy. Accepted only by the leader of a squad, for a point on
+/// the map.
+/// </summary>
+/// <param name="Position">The point to defend, in map coordinates.</param>
+public sealed record Defend(Vec2 Position) : Order
+{
+    internal override void AddTo(StateHasher hash)
+    {
+        hash.Add(nameof(Defend));
+        hash.Add(Position);
+    }
+}
+
+/// <summary>
+/// A squad order (backlog 0006 A2, AW11): attack toward <paramref name="Objective"/> and strike any enemy met (hyökkää ja
+/// lyö). The squad takes the objective as on <see cref="TakeObjective"/>, but every enemy the leader knows of on the way is
+/// struck to the end, weak or strong, with no breaking off; then the squad goes on to the objective. Accepted only by the
+/// leader of a squad, for a point on the map.
+/// </summary>
+/// <param name="Objective">The point to attack toward, in map coordinates.</param>
+public sealed record Attack(Vec2 Objective) : Order
+{
+    internal override void AddTo(StateHasher hash)
+    {
+        hash.Add(nameof(Attack));
+        hash.Add(Objective);
+    }
+}
+
+/// <summary>
 /// Halt where the unit is (backlog 0001). On the next tick the current order ends, including a
 /// <see cref="FireAt"/>, so the unit stops shooting too. The unit keeps no current order and has zero velocity.
 /// It becomes idle on that tick, or, if it is in a combat state (suppressed, pinned, changing posture), once that

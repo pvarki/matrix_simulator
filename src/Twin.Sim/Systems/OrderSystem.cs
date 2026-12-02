@@ -48,17 +48,17 @@ internal sealed class OrderSystem : ISimSystem
                 // The platoon leader's orders stand over the leader's own decisions (backlog 0006 A2, AW6, AW8): any order
                 // calls off a strike decision due; an order to hold or to take an objective stands until a movement order.
                 ordered.StrikeDecisionAt = null;
-                if (order is Stop or Watch or TakeObjective)
+                if (order is Stop or Watch or Defend)
                 {
-                    ordered.HoldsOnOrder = true;
+                    ordered.HoldsOnOrder = true; // hold or defend: no strike, no chase (AW8, AW10)
                 }
-                else if (order is MoveTo or MoveThroughCorridor or ResumeMovement)
+                else if (order is MoveTo or MoveThroughCorridor or ResumeMovement or TakeObjective or Attack)
                 {
-                    ordered.HoldsOnOrder = false;
+                    ordered.HoldsOnOrder = false; // a mission on the move: the leader may strike on its own (AW9)
                 }
             }
 
-            if (order is MoveTo or MoveThroughCorridor or Stop or Watch or TakeObjective or ResumeMovement &&
+            if (order is MoveTo or MoveThroughCorridor or Stop or Watch or TakeObjective or ResumeMovement or Defend or Attack &&
                 simulation.SquadOf(unitId) is { Advance: not null } advancing && advancing.LeaderId == unitId)
             {
                 // Another movement order or a stop overrides the advance (backlog 0006, AD8); a new objective replaces it.
@@ -92,9 +92,13 @@ internal sealed class OrderSystem : ISimSystem
                     break; // the unit lost command of its squad after the order was issued
                 case TakeObjective take when simulation.SquadOf(unitId) is { } squad && squad.LeaderId == unitId:
                     StandDown(unit);
-                    SquadAdvancing.Start(simulation, squad, unit, take); // backlog 0006
+                    SquadAdvancing.Start(simulation, squad, unit, take.Objective, take); // backlog 0006
                     break;
-                case TakeObjective:
+                case Defend or Attack when simulation.SquadOf(unitId) is { } squad && squad.LeaderId == unitId:
+                    StandDown(unit);
+                    SquadAdvancing.Start(simulation, squad, unit, order); // backlog 0006 A2
+                    break;
+                case TakeObjective or Defend or Attack:
                     break; // the unit lost command of its squad after the order was issued
                 case ResumeMovement when simulation.SquadOf(unitId) is { } squad && squad.LeaderId == unitId:
                     SquadAlerts.Resume(simulation, squad, unit);

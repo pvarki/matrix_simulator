@@ -9,13 +9,24 @@ namespace Twin.Sim.Squads;
 /// A squad's advance by bounds toward an objective (backlog 0006): the objective, the axis, whose turn it is, and the
 /// bound under way.
 /// </summary>
-internal sealed class SquadAdvance(Vec2 objective, Vec2 axisStart, IReadOnlyList<string> turns, Corridor? corridor, bool strike = false)
+internal sealed class SquadAdvance(
+    Vec2 objective, Vec2 axisStart, IReadOnlyList<string> turns, Corridor? corridor, AdvanceMode mode = AdvanceMode.Take,
+    Vec2? final = null)
 {
+    /// <summary>What the advance is for (backlog 0006 A2).</summary>
+    public AdvanceMode Mode { get; } = mode;
+
+    /// <summary>True for the squad leader's own strike at a weak enemy (A2, AW1).</summary>
+    public bool Strike => Mode == AdvanceMode.Strike;
+
     /// <summary>
-    /// True for the squad leader's own strike at a weak enemy (backlog 0006 A2): no bound is kept outside assault
-    /// distance, and it ends when every known enemy is out of action, or when the estimate turns strong.
+    /// True when the bounds go to the end, into the enemy's positions, with no bound kept outside assault distance: a
+    /// strike, or an attack (AW3, AW11).
     /// </summary>
-    public bool Strike { get; } = strike;
+    public bool ToTheEnd => Mode is AdvanceMode.Strike or AdvanceMode.Attack;
+
+    /// <summary>An attack's objective, beyond any enemy it strikes on the way (AW11); otherwise <see cref="Objective"/>.</summary>
+    public Vec2 Final { get; } = final ?? objective;
 
     /// <summary>
     /// The squad's corridor when the order came, if the objective lies inside it: it still limits the bounds, even after a
@@ -57,6 +68,12 @@ internal sealed class SquadAdvance(Vec2 objective, Vec2 axisStart, IReadOnlyList
     public bool Holding { get; set; }
 
     /// <summary>
+    /// True once the leader, at the objective with no enemy known, has had its teams close up on it (the formation it came
+    /// in may be longer than the objective's radius).
+    /// </summary>
+    public bool ClosedUp { get; set; }
+
+    /// <summary>
     /// When the squad leader looks for an intermediate point again, having found none for any team; null if it looks now.
     /// </summary>
     public double? SearchAfter { get; set; }
@@ -75,7 +92,8 @@ internal sealed class SquadAdvance(Vec2 objective, Vec2 axisStart, IReadOnlyList
     {
         hash.Add(Objective);
         hash.Add(AxisStart);
-        hash.Add(Strike);
+        hash.Add((long)Mode);
+        hash.Add(Final);
         hash.Add(Corridor is not null);
         Corridor?.AddTo(hash);
         hash.AddAll(Turns, hash.Add);
@@ -83,6 +101,7 @@ internal sealed class SquadAdvance(Vec2 objective, Vec2 axisStart, IReadOnlyList
         hash.Add(Bound);
         hash.Add(AtAssaultDistance);
         hash.Add(Holding);
+        hash.Add(ClosedUp);
         hash.Add(SearchAfter);
         hash.Add(Request is not null);
         if (Request is { } request)
@@ -93,6 +112,22 @@ internal sealed class SquadAdvance(Vec2 objective, Vec2 axisStart, IReadOnlyList
             hash.Add(request.HalfWidth);
         }
     }
+}
+
+/// <summary>What an advance is for (backlog 0006).</summary>
+internal enum AdvanceMode
+{
+    /// <summary>Take an objective (<see cref="TakeObjective"/>).</summary>
+    Take,
+
+    /// <summary>The leader's own strike at a weak enemy (A2, AW1).</summary>
+    Strike,
+
+    /// <summary>Go to a point to defend it (<see cref="Defend"/>, AW10): once there, the squad holds and 0005 applies.</summary>
+    Defend,
+
+    /// <summary>Attack toward a point, striking every enemy met (<see cref="Attack"/>, AW11).</summary>
+    Attack,
 }
 
 /// <summary>A request to cross <paramref name="BoundaryId"/> at <paramref name="At"/>, asked at <paramref name="AskedAt"/> (AC2).</summary>
@@ -108,15 +143,17 @@ internal sealed record CrossingRequest(string BoundaryId, Vec2 At, double AskedA
 /// intermediate point. A squad command, delivered with the squad's delays; logged as <see cref="Events.CommandIssued"/>
 /// with the text <c>Bound &lt;team&gt; (&lt;x&gt;, &lt;y&gt;)</c>.
 /// </summary>
-internal sealed record BoundToPosition(string Team, Vec2 Point, SortedDictionary<string, Vec2> Spots) : Order
+internal sealed record BoundToPosition(string Team, Vec2 Point, SortedDictionary<string, Vec2> Spots, bool CloseUp = false) : Order
 {
     /// <inheritdoc />
-    public override string ToString() =>
-        string.Create(CultureInfo.InvariantCulture, $"Bound {Team} ({Point.X:0.###}, {Point.Y:0.###})");
+    public override string ToString() => CloseUp
+        ? string.Create(CultureInfo.InvariantCulture, $"CloseUp {Team} ({Point.X:0.###}, {Point.Y:0.###})")
+        : string.Create(CultureInfo.InvariantCulture, $"Bound {Team} ({Point.X:0.###}, {Point.Y:0.###})");
 
     internal override void AddTo(StateHasher hash)
     {
         hash.Add(nameof(BoundToPosition));
+        hash.Add(CloseUp);
         hash.Add(Team);
         hash.Add(Point);
         hash.AddAll(Spots, spot =>

@@ -21,7 +21,9 @@ namespace Twin.Sim.Systems;
 internal static class SquadAdvancing
 {
     /// <summary>The leader takes the objective (AD1): moves there in formation, or, knowing of an enemy, starts the bounds.</summary>
-    public static void Start(Simulation simulation, Squad squad, Unit leader, TakeObjective order, bool strike = false)
+    public static void Start(
+        Simulation simulation, Squad squad, Unit leader, Vec2 objective, Order brief, AdvanceMode mode = AdvanceMode.Take,
+        Vec2? final = null)
     {
         squad.StrikeDecisionAt = null;
         squad.Deliveries.RemoveAll(d => d.Command is BoundToPosition); // a new objective replaces any bound on its way
@@ -31,7 +33,7 @@ internal static class SquadAdvancing
         // the whole one.
         var current = squad.Advance?.Corridor ?? squad.Corridor;
         var kept = current is { } corridor &&
-            Segments.DistanceToPolyline(order.Objective, corridor.Centerline) <= corridor.OuterLimit ? corridor : null;
+            Segments.DistanceToPolyline(objective, corridor.Centerline) <= corridor.OuterLimit ? corridor : null;
         if (kept is null)
         {
             squad.Corridor = null;
@@ -42,24 +44,113 @@ internal static class SquadAdvancing
         // a permit for it, which the leader's corridor route and the members' ways take too.
         squad.StartAfresh();
         squad.AddPermit(new CrossingPermit(HardBoundary.ForestEdgeId, leader.Position.Xy, double.PositiveInfinity));
-        squad.Advance = new SquadAdvance(order.Objective, leader.Position.Xy, Turns(squad), kept, strike);
+        squad.Advance = new SquadAdvance(objective, leader.Position.Xy, Turns(squad), kept, mode, final);
         CombatQueries.EndOrder(leader);
         squad.TeamFiring.Clear(); // 0005's team decisions stand aside (AD10): none is left to fire when the advance ends
         if (KnownEnemies(simulation, leader).Count == 0)
         {
-            MoveInFormation(simulation, squad, leader, order.Objective);
+            MoveInFormation(simulation, squad, leader, objective);
             return;
         }
 
         leader.CurrentOrder = null; // the leader bounds with its team: it must be free to move to a spot
-        squad.SuspendedOrder = null;
+        if (mode != AdvanceMode.Strike)
+        {
+            squad.SuspendedOrder = null; // the platoon leader's new order replaces the suspended one; the leader's own strike
+                                         // keeps it, for ResumeMovement (A2)
+        }
+
         foreach (var member in InAction(simulation, squad))
         {
             SquadAlerts.Alert(member); // everyone stops where it is: only the bounding team moves (AD2)
         }
 
-        SquadSystem.Command(simulation, squad, leader, order);
+        SquadSystem.Command(simulation, squad, leader, brief);
     }
+
+    /// <summary>
+    /// The attack and defend orders (A2, AW10, AW11). Defend where the squad stands: it holds there, with no advance (0005
+    /// applies); elsewhere it goes there by bounds. Attack: the squad strikes the enemies the leader knows of first, if any,
+    /// and goes on to the objective.
+    /// </summary>
+    public static void Start(Simulation simulation, Squad squad, Unit leader, Order order)
+    {
+        switch (order)
+        {
+            case Defend defend when leader.Position.Xy.DistanceTo(defend.Position) <= simulation.Config.SquadDoctrine.Advance.ObjectiveRadiusMeters:
+                squad.StrikeDecisionAt = null;
+                CombatQueries.EndOrder(leader);
+                leader.CurrentOrder = null;
+                squad.SuspendedOrder = null;
+                break;
+            case Defend defend:
+                Start(simulation, squad, leader, defend.Position, defend, AdvanceMode.Defend);
+                break;
+            case Attack attack:
+                var enemies = KnownEnemies(simulation, leader);
+                Start(simulation, squad, leader, enemies.Count > 0 ? Middle(enemies) : attack.Objective, attack, AdvanceMode.Attack,
+                    attack.Objective);
+                break;
+            default:
+                break;
+        }
+    }
+
+    /// <summary>
+    /// An attack turns to a new target (AW11): the enemies it has learned of, or, with them out of action or their
+    /// positions held, on to its objective. The bounds go on from where the squad is.
+    /// </summary>
+    private static void Retarget(Simulation simulation, Squad squad, Unit leader, SquadAdvance advance, Vec2 target)
+    {
+        var kept = advance.Corridor is { } corridor &&
+            Segments.DistanceToPolyline(target, corridor.Centerline) <= corridor.OuterLimit ? corridor : null;
+        if (kept is null)
+        {
+            squad.Corridor = null;
+        }
+
+        squad.Advance = new SquadAdvance(target, leader.Position.Xy, advance.Turns, kept, advance.Mode, advance.Final)
+        {
+            NextTurn = advance.NextTurn,
+        };
+        if (KnownEnemies(simulation, leader).Count == 0)
+        {
+            MoveInFormation(simulation, squad, leader, target);
+        }
+    }
+
+    /// <summary>
+    /// With no enemy about, the squad that has come to the objective in formation closes up on it: each team takes a line
+    /// across the axis at the squad interval, the first team in the turn order ahead of the objective, the next on it, the
+    /// last behind it, so the whole squad is within the objective's radius (AD7).
+    /// </summary>
+    private static void CloseUp(Simulation simulation, Squad squad, Unit leader, SquadAdvance advance)
+    {
+        advance.ClosedUp = true;
+        var interval = simulation.Config.SquadDoctrine.IntervalMeters;
+        var across = new Vec2(-advance.AxisDirection.Y, advance.AxisDirection.X);
+        for (var k = 0; k < advance.Turns.Count; k++)
+        {
+            var team = advance.Turns[k];
+            var members = TeamMembers(simulation, squad, team);
+            if (members.Count == 0)
+            {
+                continue;
+            }
+
+            var middle = advance.Objective + (advance.AxisDirection * (interval * (((advance.Turns.Count - 1) / 2.0) - k)));
+            var spots = new SortedDictionary<string, Vec2>(StringComparer.Ordinal);
+            for (var i = 0; i < members.Count; i++)
+            {
+                spots[members[i].Id] = middle + (across * ((i - ((members.Count - 1) / 2.0)) * interval));
+            }
+
+            SquadSystem.Command(simulation, squad, leader, new BoundToPosition(team, middle, spots, CloseUp: true));
+        }
+    }
+
+    private static Vec2 Middle(IReadOnlyList<FiringPositionSearch.Target> enemies) =>
+        enemies.Aggregate(Vec2.Zero, (sum, e) => sum + e.Known) * (1.0 / enemies.Count);
 
     /// <summary>
     /// No contact (AD1): a plain squad move to the objective in formation, as on <see cref="MoveTo"/>; the bounds start on
@@ -120,6 +211,11 @@ internal static class SquadAdvancing
         {
             squad.HoldsOnOrder = true; // after its own strike the squad holds and waits for the platoon leader (A2, AW4)
         }
+
+        if (advance.Mode == AdvanceMode.Defend)
+        {
+            squad.Advance = null; // at the point it defends, the squad fights from firing positions (0005, AW10)
+        }
     }
 
     /// <summary>The leader's decisions this tick: whether the bound under way is done, whether the advance ends, the next bound.</summary>
@@ -148,8 +244,17 @@ internal static class SquadAdvancing
 
         var rules = simulation.Config.SquadDoctrine.Advance;
         var members = InAction(simulation, squad);
-        if (members.Count > 0 && members.All(m => m.Position.Xy.DistanceTo(advance.Objective) <= rules.ObjectiveRadiusMeters + 1e-6))
+        // Held: every member in action at the objective, and none still on its way there (a squad that came in formation
+        // may still be settling into its slots).
+        if (members.Count > 0 && members.All(m => m.Position.Xy.DistanceTo(advance.Objective) <= rules.ObjectiveRadiusMeters + 1e-6) &&
+            members.All(m => m.Velocity.Length <= 1e-9 && m.FiringRoute is null))
         {
+            if (advance.Mode == AdvanceMode.Attack && advance.Objective.DistanceTo(advance.Final) > 1e-6)
+            {
+                Retarget(simulation, squad, leader, advance, advance.Final); // the enemy's positions held: on to the objective
+                return;
+            }
+
             End(simulation, squad, leader, AdvanceEndReason.ObjectiveHeld);
             return;
         }
@@ -160,6 +265,22 @@ internal static class SquadAdvancing
         }
 
         var enemies = KnownEnemies(simulation, leader);
+        if (advance.Mode == AdvanceMode.Attack)
+        {
+            var onTheWay = advance.Objective.DistanceTo(advance.Final) > 1e-6;
+            if (onTheWay && enemies.Count == 0)
+            {
+                Retarget(simulation, squad, leader, advance, advance.Final); // the enemy struck down: on to the objective (AW11)
+                return;
+            }
+
+            if (!onTheWay && enemies.Count > 0)
+            {
+                Retarget(simulation, squad, leader, advance, Middle(enemies)); // an enemy met on the way: strike it (AW11)
+                return;
+            }
+        }
+
         if (advance.Strike && enemies.Count == 0)
         {
             End(simulation, squad, leader, AdvanceEndReason.EnemyDefeated); // every enemy it knew of is out of action (AW4)
@@ -178,7 +299,7 @@ internal static class SquadAdvancing
             // squad moves on to the objective in formation. A formation move through the corridor that found no route
             // (not a refused boundary, which it keeps to) goes straight instead.
             var blocked = leader.Activity == UnitActivity.Blocked && leader.CurrentOrder is MoveThroughCorridor && !squad.Refusals.Any();
-            if ((leader.CurrentOrder is null || blocked) && leader.Position.Xy.DistanceTo(advance.Objective) > 1)
+            if ((leader.CurrentOrder is null || blocked) && !advance.ClosedUp && leader.Position.Xy.DistanceTo(advance.Objective) > 1)
             {
                 if (blocked)
                 {
@@ -191,6 +312,10 @@ internal static class SquadAdvancing
                 {
                     MoveInFormation(simulation, squad, leader, advance.Objective);
                 }
+            }
+            else if (leader.CurrentOrder is null && !advance.ClosedUp && members.All(m => m.Velocity.Length <= 1e-9))
+            {
+                CloseUp(simulation, squad, leader, advance); // arrived in formation: the teams close up on the objective
             }
 
             return;
@@ -222,7 +347,7 @@ internal static class SquadAdvancing
         var frontPlace = places.Values.First(p => advance.Progress(p) >= front - 1e-9);
         // No bound ends inside assault distance (AB5), so the front is at it once no bound of the shortest length past the
         // front could stay outside it.
-        if (!advance.Strike && enemies.Min(e => e.Known.DistanceTo(frontPlace)) <= rules.AssaultDistanceMeters + rules.BoundMinAheadMeters + 1e-6)
+        if (!advance.ToTheEnd && enemies.Min(e => e.Known.DistanceTo(frontPlace)) <= rules.AssaultDistanceMeters + rules.BoundMinAheadMeters + 1e-6)
         {
             advance.AtAssaultDistance = true;
         }
@@ -440,8 +565,8 @@ internal static class SquadAdvancing
             return;
         }
 
-        var middle = enemies.Aggregate(Vec2.Zero, (sum, e) => sum + e.Known) * (1.0 / enemies.Count);
-        Start(simulation, squad, leader, new TakeObjective(middle), strike: true);
+        var middle = Middle(enemies);
+        Start(simulation, squad, leader, middle, new TakeObjective(middle), AdvanceMode.Strike);
     }
 
     /// <summary>
@@ -471,7 +596,7 @@ internal static class SquadAdvancing
         // No intermediate point lies nearer than assault distance to an enemy the leader knows of (AB5).
         // A strike goes to the end, into the enemy's positions (A2, AW3).
         bool OutsideAssaultDistance(Vec2 middle) =>
-            advance.Strike || enemies.All(e => e.Known.DistanceTo(middle) >= rules.AssaultDistanceMeters - 1e-6);
+            advance.ToTheEnd || enemies.All(e => e.Known.DistanceTo(middle) >= rules.AssaultDistanceMeters - 1e-6);
 
         if (advance.AtAssaultDistance)
         {
