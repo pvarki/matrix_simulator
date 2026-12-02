@@ -95,7 +95,10 @@ team; the **axis** runs from where the RJ was when the order arrived to the obje
      within `InLineDepthMeters` of the front, from which they can fire), and then the advance ends. The 50 m is not a
      goal in itself (decided 2026-12-02): a squad that holds its objective stops there even if the enemy is farther
      off, rather than going out onto open ground just to close to 50 m. The assault itself needs more thought (Q3).
-- **AD8** A new movement order or `Stop` to the RJ ends the advance (0004 UF10: an order overrides).
+- **AD8** A new movement order or `Stop` to the RJ ends the advance (0004 UF10: an order overrides). As implemented:
+  `MoveTo`, `MoveThroughCorridor`, `Stop`, `Watch`, `ResumeMovement` and a new `TakeObjective` end it (logged with
+  reason `Order`); orders that keep the leader's order (`SetPosture`, squad posture and formation, fire control) and
+  `FireAt` do not.
 - **AD9** Deterministic: the same seed gives the same bounds (the state hash covers the advance's state).
 - **AD10** While the squad advances, 0005's firing-position moves are suspended for its members (a member does not look
   for a position of its own, a team leader does not move its team): the bounds place the teams. A member already on
@@ -123,6 +126,20 @@ team; the **axis** runs from where the RJ was when the order arrived to the obje
 - **The machine gun and the order of turns:** the support team bounds in its turn like the others, last: point, command, support. The machine gun supports while the point and command teams move.
 - **Ready to fire:** the next bound waits until the team that moved is ready to fire (AD2).
 
+## Implementation notes (2026-12-02)
+- The advance runs at the start of `FiringPositionSystem`'s update (`SquadAdvancing`), not in a system of its own, so
+  the pinned system order (ADR 0013) did not change in A1. See open question Q6.
+- After the advance ends at the objective or at assault distance, the squad **holds**: 0005's own moves keep standing
+  aside until the RJ's next order (needed by AD7, "stays there"). See open question Q5.
+- When the RJ takes the objective in contact, every member stops where it is (as on a halt), so only the bounding team
+  moves even if the squad was moving on when the order came.
+- When every enemy the RJ knew of is out of action, the squad moves on to the objective in formation, as with no enemy
+  known (AD1).
+- When no team has anywhere to go, the squad holds and fires, and the RJ looks again after `RetrySeconds`.
+- A member unable to move (pinned, out of action, heavily suppressed) does not hold the next bound up (AD2).
+- A completed `MoveTo` now logs `Arrived`, as a corridor move does (AD1's test waits for it). A squad run whose leader
+  has a `MoveTo` now ends when the leader arrives (`RunEnd`), as corridor runs already did.
+
 ## Open questions
 - **Q1 May the team go? Needs more thought (2026-12-02).** The RJ gives the bound whatever the situation (AD6), but the
   team leader has to judge whether its team can go. It could use 0005's fire superiority formula (the squad's rounds in
@@ -131,6 +148,18 @@ team; the **axis** runs from where the RJ was when the order arrived to the obje
 - **Q2 0005's team logic needs a second look (2026-12-02).** How a team leader decides to move its team to a firing
   position, asks the RJ, and how the RJ grants on fire superiority (backlog 0005, FP6–FP9, `FiringPositionSystem`) should be
   reviewed together with Q1, so a team's move in contact and a bound follow one logic.
+- **Q4 The corridor (review, 2026-12-02).** When the RJ takes an objective in contact, the squad's corridor order is
+  dropped, but the corridor itself still limits the bounds: every spot must lie inside its outer limit, cross none of its
+  hard boundaries, and leave the forest only on a permit (ADR 0009). An objective outside the corridor cannot be
+  reached. Should the advance keep to the corridor, or does the objective order replace it?
+- **Q5 Holding after the end (review, 2026-12-02).** A squad holding its objective keeps 0005's own moves suspended
+  until the RJ's next order. If a new enemy appears (on a flank, say), its members do not look for firing positions.
+  Should a new enemy end the hold?
+- **Q6 Its own system (review, 2026-12-02).** AGENTS.md puts new behaviour in an `ISimSystem`. Moving the advance into a
+  `SquadAdvanceSystem` just before `FiringPositionSystem` changes nothing in behaviour, but changes the pinned order
+  (`SystemOrderTests`, an existing test: a human-approved change).
+- **Q7 Bounding into assault distance (review, 2026-12-02).** A normal bound's band is not capped at assault distance,
+  so a bound chosen from 120 m out may end well inside 50 m of the enemy. Should bounds stop short of it?
 - **Q3 The assault (rynnäkkö) needs more thought (2026-12-02).** In A1 the squad holds and fires at assault distance.
   When to close in at all, and when to stay on dominant terrain that already lets the squad affect the enemy (a hill
   with a field between), is decided with the assault ticket.
@@ -143,3 +172,5 @@ team; the **axis** runs from where the RJ was when the order arrived to the obje
 | `InLineDepthMeters` | 10 m **[PROPOSAL]** | Teams within this progress of each other are in line |
 | `ObjectiveRadiusMeters` | 30 m **[PROPOSAL]** | The squad holds the objective when every member in action is this near it |
 | `AssaultDistanceMeters` | 50 m **[PROPOSAL]** | The advance stops when the front team is this near a known enemy |
+| `SearchGridMeters` | 4 m **[PROPOSAL]** | Spacing of the points the RJ looks at for an intermediate point (not in the tests) |
+| `RetrySeconds` | 5 s **[PROPOSAL]** | Having found nowhere to go, the RJ looks again after this (not in the tests) |

@@ -37,6 +37,11 @@ internal sealed class SquadAdvance(Vec2 objective, Vec2 axisStart, IReadOnlyList
     /// </summary>
     public bool Holding { get; set; }
 
+    /// <summary>
+    /// When the squad leader looks for an intermediate point again, having found none for any team; null if it looks now.
+    /// </summary>
+    public double? SearchAfter { get; set; }
+
     /// <summary>How far along the axis a point lies: its progress toward the objective.</summary>
     public double Progress(Vec2 point) => (point - AxisStart).Dot(AxisDirection);
 
@@ -50,6 +55,7 @@ internal sealed class SquadAdvance(Vec2 objective, Vec2 axisStart, IReadOnlyList
         hash.Add(Bound);
         hash.Add(AtAssaultDistance);
         hash.Add(Holding);
+        hash.Add(SearchAfter);
     }
 }
 

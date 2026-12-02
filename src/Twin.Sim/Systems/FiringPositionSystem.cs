@@ -23,6 +23,11 @@ namespace Twin.Sim.Systems;
 /// </list>
 /// The command team's leader is the squad leader, who decides for its own team without asking. Runs after the squad's
 /// commands are delivered, so a member acts on its fire area as soon as it has it.
+/// <para>
+/// First, each tick, the squad leader's advance by bounds (backlog 0006, <see cref="SquadAdvancing"/>) decides the next
+/// bound; while a squad advances, or holds after it, the steps above stand aside for its members (but a member already
+/// on its way finishes the move), and the bounds place the teams.
+/// </para>
 /// </summary>
 public sealed class FiringPositionSystem : ISimSystem
 {

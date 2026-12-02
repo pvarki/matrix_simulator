@@ -9,13 +9,15 @@ namespace Twin.Sim.Squads;
 /// <param name="ObjectiveRadiusMeters">The squad holds its objective when every member in action is this near it.</param>
 /// <param name="AssaultDistanceMeters">The front team stops advancing this near the nearest enemy its squad leader knows of.</param>
 /// <param name="SearchGridMeters">Spacing of the points the squad leader looks at for an intermediate point.</param>
+/// <param name="RetrySeconds">Having found no intermediate point for any team, the squad leader looks again after this.</param>
 public sealed record AdvanceRules(
     double BoundMinAheadMeters = 10,
     double BoundMaxMeters = 100,
     double InLineDepthMeters = 10,
     double ObjectiveRadiusMeters = 30,
     double AssaultDistanceMeters = 50,
-    double SearchGridMeters = 4)
+    double SearchGridMeters = 4,
+    double RetrySeconds = 5)
 {
     /// <summary>The starting values of backlog 0006.</summary>
     public static AdvanceRules Default { get; } = new();

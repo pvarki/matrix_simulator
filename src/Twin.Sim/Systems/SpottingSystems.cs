@@ -459,7 +459,7 @@ internal static class SquadAlerts
     }
 
     /// <summary>The member stops where it is and crouches (unless the drill under fire decides its posture).</summary>
-    private static void Alert(Unit unit)
+    internal static void Alert(Unit unit)
     {
         if (unit.IsAlerted)
         {

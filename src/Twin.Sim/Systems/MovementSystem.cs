@@ -8,7 +8,8 @@ namespace Twin.Sim.Systems;
 /// <summary>
 /// Moves units that have a <see cref="MoveTo"/> order in a straight line at their maximum ground speed times their
 /// posture and wound factor, keeping them on the ground. Pinned, suppressed or posture-changing units do not move, nor
-/// does a squad leader waiting for its squad (backlog 0004).
+/// does a squad leader waiting for its squad (backlog 0004). A unit that reaches its destination logs
+/// <see cref="Events.Arrived"/>, as a corridor move does (backlog 0006).
 /// Slope effects, terrain cost and pathfinding are in <see cref="CorridorMovementSystem"/>.
 /// </summary>
 public sealed class MovementSystem : ISimSystem

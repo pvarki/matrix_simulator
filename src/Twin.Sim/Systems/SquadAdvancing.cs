@@ -24,21 +24,36 @@ internal static class SquadAdvancing
         squad.Deliveries.RemoveAll(d => d.Command is BoundToPosition); // a new objective replaces any bound on its way
         squad.Advance = new SquadAdvance(order.Objective, leader.Position.Xy, Turns(squad));
         CombatQueries.EndOrder(leader);
+        squad.TeamFiring.Clear(); // 0005's team decisions stand aside (AD10): none is left to fire when the advance ends
         if (KnownEnemies(simulation, leader).Count == 0)
         {
-            // No contact: a plain squad move to the objective in formation, as on MoveTo; the bounds start on contact.
-            var move = new MoveTo(order.Objective);
-            leader.CurrentOrder = move;
-            SquadAlerts.Resume(simulation, squad, leader, newOrder: move);
-            squad.StartAfresh();
-            squad.NewMovementOrder(move, leader.Id);
-            SquadSystem.Command(simulation, squad, leader, move);
+            MoveInFormation(simulation, squad, leader, order.Objective);
             return;
         }
 
         leader.CurrentOrder = null; // the leader bounds with its team: it must be free to move to a spot
         squad.SuspendedOrder = null;
+        foreach (var member in InAction(simulation, squad))
+        {
+            SquadAlerts.Alert(member); // everyone stops where it is: only the bounding team moves (AD2)
+        }
+
         SquadSystem.Command(simulation, squad, leader, order);
+    }
+
+    /// <summary>
+    /// No contact (AD1): a plain squad move to the objective in formation, as on <see cref="MoveTo"/>; the bounds start on
+    /// contact. Also when every enemy the leader knew of is out of action.
+    /// </summary>
+    private static void MoveInFormation(Simulation simulation, Squad squad, Unit leader, Vec2 objective)
+    {
+        var move = new MoveTo(objective);
+        CombatQueries.EndOrder(leader);
+        leader.CurrentOrder = move;
+        SquadAlerts.Resume(simulation, squad, leader, newOrder: move);
+        squad.StartAfresh();
+        squad.NewMovementOrder(move, leader.Id);
+        SquadSystem.Command(simulation, squad, leader, move);
     }
 
     /// <summary>
@@ -103,7 +118,19 @@ internal static class SquadAdvancing
         var enemies = KnownEnemies(simulation, leader);
         if (enemies.Count == 0)
         {
-            return; // moving in formation until the leader knows of an enemy
+            // Moving in formation until the leader knows of an enemy; with every enemy it knew of out of action, the
+            // squad moves on to the objective in formation.
+            if (leader.CurrentOrder is null && leader.Position.Xy.DistanceTo(advance.Objective) > 1)
+            {
+                MoveInFormation(simulation, squad, leader, advance.Objective);
+            }
+
+            return;
+        }
+
+        if (advance.SearchAfter is { } after && simulation.TimeSeconds < after - CombatQueries.TimeEpsilon)
+        {
+            return; // found nothing a moment ago; looks again later
         }
 
         var places = new SortedDictionary<string, Vec2>(StringComparer.Ordinal);
@@ -149,11 +176,15 @@ internal static class SquadAdvancing
 
                 var command = new BoundToPosition(team, found.Middle, found.Spots);
                 advance.Bound = command;
+                advance.SearchAfter = null;
                 advance.NextTurn = (index + 1) % advance.Turns.Count;
                 SquadSystem.Command(simulation, squad, leader, command);
                 return;
             }
         }
+
+        // No team has anywhere to go: the squad holds and fires where it is, and the leader looks again later.
+        advance.SearchAfter = simulation.TimeSeconds + rules.RetrySeconds;
     }
 
     /// <summary>True for a squad that is advancing or holding after it: 0005's own firing-position moves stand aside (AD10).</summary>
@@ -184,7 +215,7 @@ internal static class SquadAdvancing
 
         if (atObjective)
         {
-            if (members.All(m => m.Position.Xy.DistanceTo(advance.Objective) <= rules.ObjectiveRadiusMeters))
+            if (members.All(m => m.Position.Xy.DistanceTo(advance.Objective) <= rules.ObjectiveRadiusMeters + 1e-6))
             {
                 return null; // there already
             }
@@ -204,8 +235,9 @@ internal static class SquadAdvancing
     }
 
     /// <summary>
-    /// The team that moved is ready to fire (AD2): the bound has reached every member (or lapsed), and each member in
-    /// action that is not pinned has arrived, stopped and taken a firing posture, its posture change done.
+    /// The team that moved is ready to fire (AD2): the bound has reached every member (or lapsed), and each member able to
+    /// move (in action, not pinned, not heavily suppressed) has arrived, stopped and taken a firing posture, its posture
+    /// change done.
     /// </summary>
     private static bool ReadyToFire(Simulation simulation, Squad squad, BoundToPosition bound)
     {
@@ -218,12 +250,13 @@ internal static class SquadAdvancing
         foreach (var id in bound.Spots.Keys)
         {
             var unit = simulation.GetUnit(id);
-            if (unit.Health is Health.OutOfAction or Health.Pinned)
+            if (unit.Health is Health.OutOfAction or Health.Pinned || unit.IsHeavilySuppressed)
             {
-                continue;
+                continue; // unable to move: does not hold the next bound up
             }
 
-            if (unit.FiringRoute is not null || unit.PostureChangeUntil is not null || unit.Posture == Posture.Standing)
+            if (unit.FiringRoute is not null || unit.PostureChangeUntil is not null || unit.DesiredPosture != unit.Posture ||
+                unit.Posture == Posture.Standing)
             {
                 return false;
             }
