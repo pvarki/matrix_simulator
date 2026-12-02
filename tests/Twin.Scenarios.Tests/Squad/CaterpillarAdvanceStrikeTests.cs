@@ -136,13 +136,14 @@ public class CaterpillarAdvanceStrikeTests
     {
         // The platoon leader has the squad hold where it is and fix the enemy (another squad is to outflank): rj gets a
         // Watch order as soon as it learns of the first enemy. Later a third red fighter, hidden behind a wall 20 m high
-        // (x 170–174, y 81–201) at (190, 141), walks north into view: still a weak enemy, but the order stands.
+        // (x 170–174, y 81–201) at (190, 141), walks north to y = 300, clear of the wall, into view: still a weak enemy,
+        // but the order stands.
         (string, Vec2)[] hidden = [("red-c", new Vec2(190, 141))];
         var sim = Squad([.. WeakNear, .. hidden], NeverHits, map: m => m.WithMound(fromX: 170, fromY: 81, toX: 174, toY: 201, height: 20));
         sim.RunUntil(s => WeakNear.Any(r => s.Simulation.KnowsOf("rj", r.Id)), TwoMinutes, "rj learns of an enemy");
         sim.Order("rj", new Watch(new Vec2(0, 1))).RunFor(TimeSpan.FromSeconds(30));
 
-        sim.Order("red-c", new MoveTo(new Vec2(190, 231)));
+        sim.Order("red-c", new MoveTo(new Vec2(190, 300)));
         sim.RunUntil(s => s.Simulation.KnowsOf("rj", "red-c"), TimeSpan.FromMinutes(5), "rj learns of red-c");
         sim.RunFor(ThreeMinutes);
 
@@ -154,13 +155,14 @@ public class CaterpillarAdvanceStrikeTests
     public void AW7_when_the_estimate_turns_strong_during_the_strike_the_squad_leader_stops_and_the_squad_holds()
     {
         // Two more red fighters hide behind a wall 20 m high (x 170–174, y 81–201) at (190, 141) and (195, 141). Once the
-        // squad has bounded, they walk north past the wall's end into view, ahead of the squad: four enemies, a strong one.
+        // squad has bounded, they walk north to y = 300, clear of the wall, into view ahead of the squad: four enemies, a
+        // strong one.
         (string, Vec2)[] hidden = [("red-c", new Vec2(190, 141)), ("red-d", new Vec2(195, 141))];
         var sim = Squad([.. WeakNear, .. hidden], NeverHits, map: m => m.WithMound(fromX: 170, fromY: 81, toX: 174, toY: 201, height: 20));
         sim.RunUntil(s => SpecAdvance.Bounds(s).Count > 0, TwoMinutes, "the strike's first bound");
         Assert.False(hidden.Any(r => sim.Simulation.KnowsOf("rj", r.Item1)), "the hidden pair should not be known yet");
 
-        sim.Order("red-c", new MoveTo(new Vec2(190, 231))).Order("red-d", new MoveTo(new Vec2(195, 231)));
+        sim.Order("red-c", new MoveTo(new Vec2(190, 300))).Order("red-d", new MoveTo(new Vec2(195, 300)));
         var end = RunUntilEnded(sim);
 
         Assert.Equal(AdvanceEndReason.EnemyStrong, end.Reason);
