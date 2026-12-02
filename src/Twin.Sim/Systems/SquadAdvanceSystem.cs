@@ -14,6 +14,7 @@ public sealed class SquadAdvanceSystem : ISimSystem
         ArgumentNullException.ThrowIfNull(simulation);
         foreach (var squad in simulation.Squads)
         {
+            SquadAdvancing.Decide(simulation, squad); // the leader's own strike at a weak enemy (backlog 0006 A2)
             SquadAdvancing.Update(simulation, squad);
         }
     }

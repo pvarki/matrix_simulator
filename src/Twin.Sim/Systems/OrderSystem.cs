@@ -43,6 +43,21 @@ internal sealed class OrderSystem : ISimSystem
                 waiting.OrderRequestedAt = null; // an order of its own replaces asking for the old one
             }
 
+            if (simulation.SquadOf(unitId) is { } ordered && ordered.LeaderId == unitId)
+            {
+                // The platoon leader's orders stand over the leader's own decisions (backlog 0006 A2, AW6, AW8): any order
+                // calls off a strike decision due; an order to hold or to take an objective stands until a movement order.
+                ordered.StrikeDecisionAt = null;
+                if (order is Stop or Watch or TakeObjective)
+                {
+                    ordered.HoldsOnOrder = true;
+                }
+                else if (order is MoveTo or MoveThroughCorridor or ResumeMovement)
+                {
+                    ordered.HoldsOnOrder = false;
+                }
+            }
+
             if (order is MoveTo or MoveThroughCorridor or Stop or Watch or TakeObjective or ResumeMovement &&
                 simulation.SquadOf(unitId) is { Advance: not null } advancing && advancing.LeaderId == unitId)
             {

@@ -9,8 +9,14 @@ namespace Twin.Sim.Squads;
 /// A squad's advance by bounds toward an objective (backlog 0006): the objective, the axis, whose turn it is, and the
 /// bound under way.
 /// </summary>
-internal sealed class SquadAdvance(Vec2 objective, Vec2 axisStart, IReadOnlyList<string> turns, Corridor? corridor)
+internal sealed class SquadAdvance(Vec2 objective, Vec2 axisStart, IReadOnlyList<string> turns, Corridor? corridor, bool strike = false)
 {
+    /// <summary>
+    /// True for the squad leader's own strike at a weak enemy (backlog 0006 A2): no bound is kept outside assault
+    /// distance, and it ends when every known enemy is out of action, or when the estimate turns strong.
+    /// </summary>
+    public bool Strike { get; } = strike;
+
     /// <summary>
     /// The squad's corridor when the order came, if the objective lies inside it: it still limits the bounds, even after a
     /// formation move has dropped it from the squad (AB2). Null when there was none, or the objective lies outside it and
@@ -69,6 +75,7 @@ internal sealed class SquadAdvance(Vec2 objective, Vec2 axisStart, IReadOnlyList
     {
         hash.Add(Objective);
         hash.Add(AxisStart);
+        hash.Add(Strike);
         hash.Add(Corridor is not null);
         Corridor?.AddTo(hash);
         hash.AddAll(Turns, hash.Add);

@@ -35,4 +35,10 @@ public enum AdvanceEndReason
 
     /// <summary>The squad leader was given another order.</summary>
     Order,
+
+    /// <summary>Every enemy the squad leader knew of is out of action (a strike, backlog 0006 A2).</summary>
+    EnemyDefeated,
+
+    /// <summary>The squad leader's estimate turned strong during a strike: it stops and holds (A2).</summary>
+    EnemyStrong,
 }

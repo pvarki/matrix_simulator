@@ -21,8 +21,9 @@ namespace Twin.Sim.Systems;
 internal static class SquadAdvancing
 {
     /// <summary>The leader takes the objective (AD1): moves there in formation, or, knowing of an enemy, starts the bounds.</summary>
-    public static void Start(Simulation simulation, Squad squad, Unit leader, TakeObjective order)
+    public static void Start(Simulation simulation, Squad squad, Unit leader, TakeObjective order, bool strike = false)
     {
+        squad.StrikeDecisionAt = null;
         squad.Deliveries.RemoveAll(d => d.Command is BoundToPosition); // a new objective replaces any bound on its way
         // An objective outside the corridor overrides it: the squad has no corridor any more, so 0005 is not held to it
         // either once the advance is over. One inside keeps it for the bounds, whatever happens to the squad's (AB1, AB2).
@@ -41,7 +42,7 @@ internal static class SquadAdvancing
         // a permit for it, which the leader's corridor route and the members' ways take too.
         squad.StartAfresh();
         squad.AddPermit(new CrossingPermit(HardBoundary.ForestEdgeId, leader.Position.Xy, double.PositiveInfinity));
-        squad.Advance = new SquadAdvance(order.Objective, leader.Position.Xy, Turns(squad), kept);
+        squad.Advance = new SquadAdvance(order.Objective, leader.Position.Xy, Turns(squad), kept, strike);
         CombatQueries.EndOrder(leader);
         squad.TeamFiring.Clear(); // 0005's team decisions stand aside (AD10): none is left to fire when the advance ends
         if (KnownEnemies(simulation, leader).Count == 0)
@@ -115,6 +116,10 @@ internal static class SquadAdvancing
         advance.Bound = null;
         advance.Request = null;
         advance.Holding = true;
+        if (advance.Strike)
+        {
+            squad.HoldsOnOrder = true; // after its own strike the squad holds and waits for the platoon leader (A2, AW4)
+        }
     }
 
     /// <summary>The leader's decisions this tick: whether the bound under way is done, whether the advance ends, the next bound.</summary>
@@ -155,6 +160,18 @@ internal static class SquadAdvancing
         }
 
         var enemies = KnownEnemies(simulation, leader);
+        if (advance.Strike && enemies.Count == 0)
+        {
+            End(simulation, squad, leader, AdvanceEndReason.EnemyDefeated); // every enemy it knew of is out of action (AW4)
+            return;
+        }
+
+        if (advance.Strike && !Weak(squad, leader, enemies))
+        {
+            End(simulation, squad, leader, AdvanceEndReason.EnemyStrong); // the enemy turned out strong: stop and hold (AW7)
+            return;
+        }
+
         if (enemies.Count == 0)
         {
             // Moving in formation until the leader knows of an enemy; with every enemy it knew of out of action, the
@@ -205,7 +222,7 @@ internal static class SquadAdvancing
         var frontPlace = places.Values.First(p => advance.Progress(p) >= front - 1e-9);
         // No bound ends inside assault distance (AB5), so the front is at it once no bound of the shortest length past the
         // front could stay outside it.
-        if (enemies.Min(e => e.Known.DistanceTo(frontPlace)) <= rules.AssaultDistanceMeters + rules.BoundMinAheadMeters + 1e-6)
+        if (!advance.Strike && enemies.Min(e => e.Known.DistanceTo(frontPlace)) <= rules.AssaultDistanceMeters + rules.BoundMinAheadMeters + 1e-6)
         {
             advance.AtAssaultDistance = true;
         }
@@ -398,6 +415,42 @@ internal static class SquadAdvancing
         return line.Count >= 2 ? line : [centerline[0], objective];
     }
 
+    /// <summary>
+    /// The leader's own decision in contact (backlog 0006 A2), its reaction time after the last new enemy it learned of:
+    /// against a weak enemy, with no standing order from its platoon leader and no advance under way, it strikes: it takes
+    /// the middle of the enemy's positions as its objective (AW1, AW2). Against a strong one it holds and fires (AW5).
+    /// </summary>
+    public static void Decide(Simulation simulation, Squad squad)
+    {
+        if (squad.StrikeDecisionAt is not { } at || simulation.TimeSeconds < at - CombatQueries.TimeEpsilon)
+        {
+            return;
+        }
+
+        squad.StrikeDecisionAt = null;
+        if (squad.Advance is not null || squad.HoldsOnOrder || squad.LeaderId is not { } leaderId ||
+            simulation.GetUnit(leaderId) is not { Health: not Health.OutOfAction } leader)
+        {
+            return;
+        }
+
+        var enemies = KnownEnemies(simulation, leader);
+        if (enemies.Count == 0 || !Weak(squad, leader, enemies))
+        {
+            return;
+        }
+
+        var middle = enemies.Aggregate(Vec2.Zero, (sum, e) => sum + e.Known) * (1.0 / enemies.Count);
+        Start(simulation, squad, leader, new TakeObjective(middle), strike: true);
+    }
+
+    /// <summary>
+    /// A weak enemy (0004 UF8): at most three fighters by the leader's estimate or its own picture, whichever is larger,
+    /// and no heavy machine gun heard.
+    /// </summary>
+    private static bool Weak(Squad squad, Unit leader, IReadOnlyList<FiringPositionSearch.Target> enemies) =>
+        Math.Max(squad.EnemyEstimate.Fighters, enemies.Count) <= 3 && !squad.EnemyEstimate.HeavyMachineGun && !leader.KnowsHeavyMachineGun;
+
     /// <summary>True for a squad that is advancing or holding after it: 0005's own firing-position moves stand aside (AD10).</summary>
     public static bool Advancing(Squad squad) => squad.Advance is not null;
 
@@ -416,7 +469,9 @@ internal static class SquadAdvancing
         var corridor = advance.Corridor;
 
         // No intermediate point lies nearer than assault distance to an enemy the leader knows of (AB5).
-        bool OutsideAssaultDistance(Vec2 middle) => enemies.All(e => e.Known.DistanceTo(middle) >= rules.AssaultDistanceMeters - 1e-6);
+        // A strike goes to the end, into the enemy's positions (A2, AW3).
+        bool OutsideAssaultDistance(Vec2 middle) =>
+            advance.Strike || enemies.All(e => e.Known.DistanceTo(middle) >= rules.AssaultDistanceMeters - 1e-6);
 
         if (advance.AtAssaultDistance)
         {

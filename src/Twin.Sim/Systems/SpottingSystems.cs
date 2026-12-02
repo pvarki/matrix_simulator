@@ -333,6 +333,12 @@ internal static class SquadAlerts
                 squad.Advance = null; // a new enemy ends the hold after an advance: 0005 applies again (backlog 0006, AB4)
             }
 
+            if (squad.Advance is null && !squad.HoldsOnOrder)
+            {
+                // The leader decides whether to strike its reaction time after the last new enemy it learns of (A2, AW1).
+                squad.StrikeDecisionAt = simulation.TimeSeconds + simulation.Config.SquadDoctrine.ReactionSeconds(unit.Combatant!.Experience);
+            }
+
             Halt(simulation, squad, unit, enemyId);
             // The leader distributes fire its reaction time after it learns of a new enemy (backlog 0004 S5b); a leader holding
             // fire does not (its squad may not fire, and fire areas would turn its members' watch).

@@ -222,6 +222,18 @@ public sealed class Squad
     /// <summary>The squad's advance by bounds toward an objective (backlog 0006); null when it is not advancing.</summary>
     internal SquadAdvance? Advance { get; set; }
 
+    /// <summary>
+    /// When the leader decides whether to strike a weak enemy on its own (backlog 0006 A2): its reaction time after it last
+    /// learned of a new enemy; null when no decision is due.
+    /// </summary>
+    internal double? StrikeDecisionAt { get; set; }
+
+    /// <summary>
+    /// True while an order from the platoon leader to hold or to take an objective stands (backlog 0006 A2, AW8): the
+    /// leader does not strike on its own until a movement order.
+    /// </summary>
+    internal bool HoldsOnOrder { get; set; }
+
     /// <summary>A member's role and team. (Its experience is its own as a fighter: <see cref="Combat.Combatant.Experience"/>.)</summary>
     /// <exception cref="KeyNotFoundException">The agent is not in this squad.</exception>
     public SquadMember Member(string unitId) =>
@@ -328,6 +340,8 @@ public sealed class Squad
             hash.Add(entry.Value.Move);
             hash.Add(entry.Value.Exhausted);
         });
+        hash.Add(StrikeDecisionAt);
+        hash.Add(HoldsOnOrder);
         hash.Add(Advance is not null);
         Advance?.AddTo(hash);
         hash.AddAll(TeamTakeovers, takeover => AddTakeover(hash, takeover));
