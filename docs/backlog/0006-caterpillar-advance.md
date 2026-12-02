@@ -1,7 +1,7 @@
 # 0006. Advancing by bounds, caterpillar style (telaketjuna eteneminen)
 
-**Status:** draft for review (2026-12-02). Model described by the product owner on 2026-12-02; acceptance criteria not yet
-reviewed, no tests yet. Builds on [0004](0004-squad-movement-and-leadership.md) (squad, chain of command, S5b fire
+**Status:** A1 specified (2026-12-02): criteria agreed with the product owner, tests written, awaiting review. Model
+described by the product owner on 2026-12-02. Builds on [0004](0004-squad-movement-and-leadership.md) (squad, chain of command, S5b fire
 control) and [0005](0005-firing-positions-in-contact.md) (firing positions, the team position search). It replaces
 0004's part **S6a** (bounding forward); S6b (breaking contact) stays in 0004. Values marked **[PROPOSAL]** are starting
 values; tests read them from one place in `tests/Twin.Testing`.
@@ -97,6 +97,18 @@ team; the **axis** runs from where the RJ was when the order arrived to the obje
 - **AD10** While the squad advances, 0005's firing-position moves are suspended for its members (a member does not look
   for a position of its own, a team leader does not move its team): the bounds place the teams. A member already on
   a 0005 route when the order arrives finishes it.
+
+## API the A1 tests need
+- `TakeObjective(Vec2 Objective)`: a public squad order (`Twin.Sim.Orders`), validated in `OrderValidator`, applied in
+  `OrderSystem`.
+- `AdvanceRules(BoundMinAheadMeters, BoundMaxMeters, InLineDepthMeters, ObjectiveRadiusMeters, AssaultDistanceMeters)`
+  (`Twin.Sim.Squads`), as `SquadDoctrine.Advance` (an init property, like `FiringPositions`).
+- `AdvanceEnded(Time, AgentId, SquadId, AdvanceEndReason Reason)` (`Twin.Sim.Events`), with `AdvanceEndReason`
+  `ObjectiveHeld`, `AssaultDistance`, `Order` (`Twin.Sim.Squads`); written to the log with the fields `squad` and `reason`
+  (a line is appended to the golden v1 log, ADR 0014).
+- A bound is a squad command logged as `CommandIssued` with the text `Bound <team> (<x>, <y>)` (invariant culture, the
+  middle of the team's line), read by `SpecAdvance.Bounds`.
+- Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceTests.cs`; kit: `tests/Twin.Testing/SpecAdvance.cs`.
 
 ## Decisions (product owner, 2026-12-02)
 - **No enemy known:** `TakeObjective` is a plain squad move to the objective in formation (as `MoveTo`); the caterpillar
