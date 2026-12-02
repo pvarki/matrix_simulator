@@ -1,4 +1,5 @@
 using Twin.Sim.Orders;
+using Twin.Sim.Squads;
 using Twin.Sim.Units;
 
 namespace Twin.Sim.Systems;
@@ -42,6 +43,13 @@ internal sealed class OrderSystem : ISimSystem
                 waiting.OrderRequestedAt = null; // an order of its own replaces asking for the old one
             }
 
+            if (order is MoveTo or MoveThroughCorridor or Stop or Watch or TakeObjective or ResumeMovement &&
+                simulation.SquadOf(unitId) is { Advance: not null } advancing && advancing.LeaderId == unitId)
+            {
+                // Another movement order or a stop overrides the advance (backlog 0006, AD8); a new objective replaces it.
+                SquadAdvancing.End(simulation, advancing, unit, AdvanceEndReason.Order);
+            }
+
             switch (order)
             {
                 case SetPosture posture:
@@ -66,6 +74,12 @@ internal sealed class OrderSystem : ISimSystem
                     SquadSystem.Command(simulation, squad, unit, order); // keeps the current order (S5b)
                     break;
                 case DirectSquadFire or SquadCeaseFire:
+                    break; // the unit lost command of its squad after the order was issued
+                case TakeObjective take when simulation.SquadOf(unitId) is { } squad && squad.LeaderId == unitId:
+                    StandDown(unit);
+                    SquadAdvancing.Start(simulation, squad, unit, take); // backlog 0006
+                    break;
+                case TakeObjective:
                     break; // the unit lost command of its squad after the order was issued
                 case ResumeMovement when simulation.SquadOf(unitId) is { } squad && squad.LeaderId == unitId:
                     SquadAlerts.Resume(simulation, squad, unit);

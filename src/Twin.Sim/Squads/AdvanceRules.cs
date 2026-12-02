@@ -1,0 +1,35 @@
+namespace Twin.Sim.Squads;
+
+/// <summary>
+/// How a squad advances by bounds, caterpillar style (backlog 0006). All values are starting values to be calibrated.
+/// </summary>
+/// <param name="BoundMinAheadMeters">A bound's intermediate point lies at least this far ahead of the front, along the axis.</param>
+/// <param name="BoundMaxMeters">A bound's intermediate point lies at most this far from the bounding team's place.</param>
+/// <param name="InLineDepthMeters">Teams whose progress differs by at most this much are in line.</param>
+/// <param name="ObjectiveRadiusMeters">The squad holds its objective when every member in action is this near it.</param>
+/// <param name="AssaultDistanceMeters">The front team stops advancing this near the nearest enemy its squad leader knows of.</param>
+/// <param name="SearchGridMeters">Spacing of the points the squad leader looks at for an intermediate point.</param>
+public sealed record AdvanceRules(
+    double BoundMinAheadMeters = 10,
+    double BoundMaxMeters = 100,
+    double InLineDepthMeters = 10,
+    double ObjectiveRadiusMeters = 30,
+    double AssaultDistanceMeters = 50,
+    double SearchGridMeters = 4)
+{
+    /// <summary>The starting values of backlog 0006.</summary>
+    public static AdvanceRules Default { get; } = new();
+}
+
+/// <summary>Why a squad's advance ended (backlog 0006, AD7 and AD8).</summary>
+public enum AdvanceEndReason
+{
+    /// <summary>Every member in action is at the objective.</summary>
+    ObjectiveHeld,
+
+    /// <summary>The front team got within assault distance of an enemy and the other teams came level.</summary>
+    AssaultDistance,
+
+    /// <summary>The squad leader was given another order.</summary>
+    Order,
+}

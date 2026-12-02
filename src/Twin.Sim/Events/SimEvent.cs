@@ -270,6 +270,13 @@ public sealed record CannotFireReported(double Time, string AgentId, string Lead
 /// <param name="Team">Its team.</param>
 public sealed record TeamMoveRequested(double Time, string AgentId, string Team) : SimEvent(Time, AgentId);
 
+/// <summary>A squad's advance by bounds ended (backlog 0006): the squad holds where it is and keeps firing.</summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The squad leader.</param>
+/// <param name="SquadId">The squad.</param>
+/// <param name="Reason">Why it ended.</param>
+public sealed record AdvanceEnded(double Time, string AgentId, string SquadId, Squads.AdvanceEndReason Reason) : SimEvent(Time, AgentId);
+
 /// <summary>
 /// The squad leader answers a team leader's <see cref="TeamMoveRequested"/> (backlog 0005): granted when no other team of
 /// the squad is moving and the squad has fire superiority.

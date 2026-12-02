@@ -26,6 +26,23 @@ public sealed record MoveTo(Vec2 Destination) : Order
 }
 
 /// <summary>
+/// A squad order (backlog 0006): take <paramref name="Objective"/>, advancing by bounds, caterpillar style. While the
+/// squad leader knows of no enemy the squad moves there in formation, as on <see cref="MoveTo"/>; once it knows of one, the
+/// teams bound past each other, one at a time, each to the best terrain from which it can fire, until the whole squad
+/// holds the objective or the front team is at assault distance. Accepted only by the leader of a squad, for a point on
+/// the map. Another movement order or <see cref="Stop"/> to the leader ends the advance.
+/// </summary>
+/// <param name="Objective">The point to take, in map coordinates.</param>
+public sealed record TakeObjective(Vec2 Objective) : Order
+{
+    internal override void AddTo(StateHasher hash)
+    {
+        hash.Add(nameof(TakeObjective));
+        hash.Add(Objective);
+    }
+}
+
+/// <summary>
 /// Halt where the unit is (backlog 0001). On the next tick the current order ends, including a
 /// <see cref="FireAt"/>, so the unit stops shooting too. The unit keeps no current order and has zero velocity.
 /// It becomes idle on that tick, or, if it is in a combat state (suppressed, pinned, changing posture), once that

@@ -219,6 +219,9 @@ public sealed class Squad
     /// <summary>Each team's firing-position decisions in contact, by team name (backlog 0005).</summary>
     internal SortedDictionary<string, TeamFiringState> TeamFiring { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>The squad's advance by bounds toward an objective (backlog 0006); null when it is not advancing.</summary>
+    internal SquadAdvance? Advance { get; set; }
+
     /// <summary>A member's role and team. (Its experience is its own as a fighter: <see cref="Combat.Combatant.Experience"/>.)</summary>
     /// <exception cref="KeyNotFoundException">The agent is not in this squad.</exception>
     public SquadMember Member(string unitId) =>
@@ -325,6 +328,8 @@ public sealed class Squad
             hash.Add(entry.Value.Move);
             hash.Add(entry.Value.Exhausted);
         });
+        hash.Add(Advance is not null);
+        Advance?.AddTo(hash);
         hash.AddAll(TeamTakeovers, takeover => AddTakeover(hash, takeover));
         AddTakeover(hash, LeaderTakeover);
     }

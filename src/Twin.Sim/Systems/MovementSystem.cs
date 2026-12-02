@@ -1,3 +1,4 @@
+using Twin.Sim.Events;
 using Twin.Sim.Geometry;
 using Twin.Sim.Orders;
 using Twin.Sim.Units;
@@ -43,6 +44,7 @@ public sealed class MovementSystem : ISimSystem
                 unit.Velocity = Vec3.Zero;
                 unit.CurrentOrder = null;
                 unit.Activity = UnitActivity.Idle;
+                simulation.Log(new Arrived(simulation.TimeSeconds, unit.Id, next)); // as a corridor move does (backlog 0006, AD1)
             }
             else
             {

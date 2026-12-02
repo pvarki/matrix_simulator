@@ -1,0 +1,268 @@
+using Twin.Sim.Combat;
+using Twin.Sim.Events;
+using Twin.Sim.Geometry;
+using Twin.Sim.Orders;
+using Twin.Sim.Squads;
+using Twin.Sim.Units;
+
+namespace Twin.Sim.Systems;
+
+/// <summary>
+/// The squad leader's advance by bounds, caterpillar style (backlog 0006, part A1). After <see cref="TakeObjective"/>, and
+/// once the leader knows of an enemy, the teams take turns point, command, support: each bound goes past the front to the
+/// best terrain from which the team can fire (<see cref="FiringPositionSearch.BoundSpots"/>), one team at a time, and the
+/// next bound waits until the team that moved is ready to fire. The advance ends when every member is at the objective,
+/// or when the front team is at assault distance and the others have come level. The bounds are squad commands
+/// (<see cref="BoundToPosition"/>); the members move as to a 0005 firing position. Run by <see cref="FiringPositionSystem"/>
+/// before the members move, so the system order (ADR 0013) is unchanged.
+/// </summary>
+internal static class SquadAdvancing
+{
+    /// <summary>The leader takes the objective (AD1): moves there in formation, or, knowing of an enemy, starts the bounds.</summary>
+    public static void Start(Simulation simulation, Squad squad, Unit leader, TakeObjective order)
+    {
+        squad.Deliveries.RemoveAll(d => d.Command is BoundToPosition); // a new objective replaces any bound on its way
+        squad.Advance = new SquadAdvance(order.Objective, leader.Position.Xy, Turns(squad));
+        CombatQueries.EndOrder(leader);
+        if (KnownEnemies(simulation, leader).Count == 0)
+        {
+            // No contact: a plain squad move to the objective in formation, as on MoveTo; the bounds start on contact.
+            var move = new MoveTo(order.Objective);
+            leader.CurrentOrder = move;
+            SquadAlerts.Resume(simulation, squad, leader, newOrder: move);
+            squad.StartAfresh();
+            squad.NewMovementOrder(move, leader.Id);
+            SquadSystem.Command(simulation, squad, leader, move);
+            return;
+        }
+
+        leader.CurrentOrder = null; // the leader bounds with its team: it must be free to move to a spot
+        squad.SuspendedOrder = null;
+        SquadSystem.Command(simulation, squad, leader, order);
+    }
+
+    /// <summary>
+    /// The advance ends (AD7, AD8): bounds on their way are called off. At the objective or at assault distance the squad
+    /// then holds where it is; an order to the leader ends the advance, or the hold, for good.
+    /// </summary>
+    public static void End(Simulation simulation, Squad squad, Unit leader, AdvanceEndReason reason)
+    {
+        if (squad.Advance is not { } advance)
+        {
+            return;
+        }
+
+        squad.Deliveries.RemoveAll(d => d.Command is BoundToPosition);
+        if (!advance.Holding)
+        {
+            simulation.Log(new AdvanceEnded(simulation.TimeSeconds, leader.Id, squad.Id, reason));
+        }
+
+        if (reason == AdvanceEndReason.Order)
+        {
+            squad.Advance = null;
+            return;
+        }
+
+        advance.Bound = null;
+        advance.Holding = true;
+    }
+
+    /// <summary>The leader's decisions this tick: whether the bound under way is done, whether the advance ends, the next bound.</summary>
+    public static void Update(Simulation simulation, Squad squad)
+    {
+        if (squad.Advance is not { Holding: false } advance || squad.LeaderId is not { } leaderId)
+        {
+            return;
+        }
+
+        var leader = simulation.GetUnit(leaderId);
+        if (leader.Health == Health.OutOfAction)
+        {
+            return; // the successor carries on once it has taken over
+        }
+
+        if (advance.Bound is { } bound)
+        {
+            if (!ReadyToFire(simulation, squad, bound))
+            {
+                return;
+            }
+
+            advance.Bound = null;
+        }
+
+        var rules = simulation.Config.SquadDoctrine.Advance;
+        var members = InAction(simulation, squad);
+        if (members.Count > 0 && members.All(m => m.Position.Xy.DistanceTo(advance.Objective) <= rules.ObjectiveRadiusMeters + 1e-6))
+        {
+            End(simulation, squad, leader, AdvanceEndReason.ObjectiveHeld);
+            return;
+        }
+
+        var enemies = KnownEnemies(simulation, leader);
+        if (enemies.Count == 0)
+        {
+            return; // moving in formation until the leader knows of an enemy
+        }
+
+        var places = new SortedDictionary<string, Vec2>(StringComparer.Ordinal);
+        foreach (var team in advance.Turns)
+        {
+            if (TeamMembers(simulation, squad, team) is { Count: > 0 } teamMembers)
+            {
+                places[team] = Mean(teamMembers);
+            }
+        }
+
+        if (places.Count == 0)
+        {
+            return;
+        }
+
+        var front = places.Values.Max(advance.Progress);
+        var frontPlace = places.Values.First(p => advance.Progress(p) >= front - 1e-9);
+        if (enemies.Min(e => e.Known.DistanceTo(frontPlace)) <= rules.AssaultDistanceMeters + 1e-6)
+        {
+            advance.AtAssaultDistance = true;
+        }
+
+        if (advance.AtAssaultDistance && places.Values.All(p => front - advance.Progress(p) <= rules.InLineDepthMeters + 1e-6))
+        {
+            End(simulation, squad, leader, AdvanceEndReason.AssaultDistance);
+            return;
+        }
+
+        var atObjective = frontPlace.DistanceTo(advance.Objective) <= rules.ObjectiveRadiusMeters ||
+            front + rules.BoundMinAheadMeters > advance.Progress(advance.Objective);
+        foreach (var requireFire in new[] { true, false })
+        {
+            for (var k = 0; k < advance.Turns.Count; k++)
+            {
+                var index = (advance.NextTurn + k) % advance.Turns.Count;
+                var team = advance.Turns[index];
+                if (!places.TryGetValue(team, out var place) ||
+                    Search(simulation, squad, advance, team, place, front, atObjective, enemies, requireFire) is not { } found)
+                {
+                    continue;
+                }
+
+                var command = new BoundToPosition(team, found.Middle, found.Spots);
+                advance.Bound = command;
+                advance.NextTurn = (index + 1) % advance.Turns.Count;
+                SquadSystem.Command(simulation, squad, leader, command);
+                return;
+            }
+        }
+    }
+
+    /// <summary>True for a squad that is advancing or holding after it: 0005's own firing-position moves stand aside (AD10).</summary>
+    public static bool Advancing(Squad squad) => squad.Advance is not null;
+
+    /// <summary>
+    /// The intermediate point for <paramref name="team"/> (AD3, AD7): past the front within the longest bound, not past
+    /// the objective; at the objective, a line within its radius; at assault distance, level with the front and no
+    /// farther. Null if there is none, or the team needs no bound (already at the objective, or level).
+    /// </summary>
+    private static (Vec2 Middle, SortedDictionary<string, Vec2> Spots)? Search(
+        Simulation simulation, Squad squad, SquadAdvance advance, string team, Vec2 place, double front, bool atObjective,
+        IReadOnlyList<FiringPositionSearch.Target> enemies, bool requireFire)
+    {
+        var rules = simulation.Config.SquadDoctrine.Advance;
+        var members = TeamMembers(simulation, squad, team);
+        var progress = advance.Progress(place);
+        if (advance.AtAssaultDistance)
+        {
+            if (front - progress <= rules.InLineDepthMeters + 1e-6)
+            {
+                return null; // already level
+            }
+
+            return FiringPositionSearch.BoundSpots(simulation, squad, members, enemies, place, rules.BoundMaxMeters, place, requireFire,
+                (middle, _) => advance.Progress(middle) <= front + 1e-6 && front - advance.Progress(middle) <= rules.InLineDepthMeters + 1e-6);
+        }
+
+        if (atObjective)
+        {
+            if (members.All(m => m.Position.Xy.DistanceTo(advance.Objective) <= rules.ObjectiveRadiusMeters))
+            {
+                return null; // there already
+            }
+
+            return FiringPositionSearch.BoundSpots(simulation, squad, members, enemies, advance.Objective, rules.ObjectiveRadiusMeters, place,
+                requireFire, (_, spots) => spots.Values.All(s => s.DistanceTo(advance.Objective) <= rules.ObjectiveRadiusMeters + 1e-6));
+        }
+
+        var objective = advance.Progress(advance.Objective);
+        return FiringPositionSearch.BoundSpots(simulation, squad, members, enemies, place, rules.BoundMaxMeters, place, requireFire,
+            (middle, _) =>
+            {
+                var along = advance.Progress(middle);
+                return along >= front + rules.BoundMinAheadMeters - 1e-6 && along <= objective + 1e-6 &&
+                    middle.DistanceTo(place) <= rules.BoundMaxMeters + 1e-6;
+            });
+    }
+
+    /// <summary>
+    /// The team that moved is ready to fire (AD2): the bound has reached every member (or lapsed), and each member in
+    /// action that is not pinned has arrived, stopped and taken a firing posture, its posture change done.
+    /// </summary>
+    private static bool ReadyToFire(Simulation simulation, Squad squad, BoundToPosition bound)
+    {
+        if (squad.Deliveries.Any(d => ReferenceEquals(d.Command, bound) &&
+            (bound.Spots.ContainsKey(d.UnitId) || d.RelayTo.Any(bound.Spots.ContainsKey))))
+        {
+            return false;
+        }
+
+        foreach (var id in bound.Spots.Keys)
+        {
+            var unit = simulation.GetUnit(id);
+            if (unit.Health is Health.OutOfAction or Health.Pinned)
+            {
+                continue;
+            }
+
+            if (unit.FiringRoute is not null || unit.PostureChangeUntil is not null || unit.Posture == Posture.Standing)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>The teams in turn order (AD4): the point team(s), the squad leader's, then the machine gunner's.</summary>
+    private static List<string> Turns(Squad squad)
+    {
+        string? TeamOf(SquadRole role) => squad.Members.FirstOrDefault(m => m.Role == role)?.Team;
+        var command = TeamOf(SquadRole.SquadLeader);
+        var support = TeamOf(SquadRole.MachineGunner) ?? TeamOf(SquadRole.SecondInCommand);
+        var turns = squad.Teams.Where(t => t != command && t != support).ToList();
+        if (command is not null)
+        {
+            turns.Add(command);
+        }
+
+        if (support is not null && support != command)
+        {
+            turns.Add(support);
+        }
+
+        return turns;
+    }
+
+    private static List<FiringPositionSearch.Target> KnownEnemies(Simulation simulation, Unit leader) =>
+        [.. leader.KnownEnemies
+            .Select(e => new FiringPositionSearch.Target(simulation.GetUnit(e.Key), e.Value))
+            .Where(t => t.Enemy.Health != Health.OutOfAction)];
+
+    private static List<Unit> InAction(Simulation simulation, Squad squad) =>
+        [.. squad.Members.Select(m => simulation.GetUnit(m.UnitId)).Where(u => u.Health != Health.OutOfAction)];
+
+    private static List<Unit> TeamMembers(Simulation simulation, Squad squad, string team) =>
+        [.. squad.Members.Where(m => m.Team == team).Select(m => simulation.GetUnit(m.UnitId)).Where(u => u.Health != Health.OutOfAction)];
+
+    private static Vec2 Mean(IReadOnlyList<Unit> units) =>
+        units.Aggregate(Vec2.Zero, (sum, u) => sum + u.Position.Xy) * (1.0 / units.Count);
+}

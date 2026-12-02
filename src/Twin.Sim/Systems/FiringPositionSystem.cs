@@ -37,6 +37,7 @@ public sealed class FiringPositionSystem : ISimSystem
 
         foreach (var squad in simulation.Squads)
         {
+            SquadAdvancing.Update(simulation, squad); // the squad leader's bounds (backlog 0006)
             foreach (var member in squad.Members)
             {
                 Fighter(simulation, squad, simulation.GetUnit(member.UnitId), dtSeconds);
@@ -61,6 +62,12 @@ public sealed class FiringPositionSystem : ISimSystem
         if (unit.FiringRoute is not null)
         {
             Move(simulation, unit, dt);
+            return;
+        }
+
+        if (SquadAdvancing.Advancing(squad))
+        {
+            unit.CannotFireSince = null; // the bounds place the teams (backlog 0006, AD10)
             return;
         }
 
@@ -220,6 +227,11 @@ public sealed class FiringPositionSystem : ISimSystem
 
     private static void Teams(Simulation simulation, Squad squad)
     {
+        if (SquadAdvancing.Advancing(squad))
+        {
+            return; // the bounds place the teams (backlog 0006, AD10)
+        }
+
         var now = simulation.TimeSeconds;
         foreach (var (team, state) in squad.TeamFiring)
         {

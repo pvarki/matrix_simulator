@@ -142,6 +142,135 @@ internal static class FiringPositionSearch
     }
 
     /// <summary>
+    /// A bound's intermediate point (backlog 0006, AD3): the best line of <paramref name="members"/>' spots (in squad
+    /// order, across the direction to the nearest target, at the squad interval) whose middle lies on the grid within
+    /// <paramref name="radius"/> of <paramref name="centre"/> and which <paramref name="accept"/> takes. Every spot must be
+    /// reachable and at least the squad interval from every member of another team. With <paramref name="requireFire"/>
+    /// at least one member must be able to fire from its spot; the most members able to fire win, then the highest
+    /// <see cref="BoundScore"/>, then the middle nearest <paramref name="from"/>, then grid order. Null if there is none.
+    /// </summary>
+    public static (Vec2 Middle, SortedDictionary<string, Vec2> Spots)? BoundSpots(
+        Simulation simulation, Squad squad, IReadOnlyList<Unit> members, IReadOnlyList<Target> targets, Vec2 centre, double radius,
+        Vec2 from, bool requireFire, Func<Vec2, IReadOnlyDictionary<string, Vec2>, bool> accept)
+    {
+        if (members.Count == 0 || targets.Count == 0 || simulation.Terrain is not IWorldQuery world)
+        {
+            return null;
+        }
+
+        var spacing = simulation.Config.SquadDoctrine.Advance.SearchGridMeters;
+        var interval = simulation.Config.SquadDoctrine.IntervalMeters;
+        var half = (int)Math.Floor(radius / spacing);
+        var team = new SortedSet<string>(members.Select(m => m.Id), StringComparer.Ordinal);
+        var others = squad.Members
+            .Where(m => !team.Contains(m.UnitId))
+            .Select(m => simulation.GetUnit(m.UnitId))
+            .Where(u => u.Health != Health.OutOfAction)
+            .Select(u => u.Position.Xy)
+            .ToList();
+        (Vec2 Middle, SortedDictionary<string, Vec2> Spots)? best = null;
+        var bestCount = 0;
+        var bestScore = double.NegativeInfinity;
+        var bestDistance = double.PositiveInfinity;
+        for (var j = -half; j <= half; j++)
+        {
+            for (var i = -half; i <= half; i++)
+            {
+                if (Math.Sqrt((i * i) + (j * j)) * spacing > radius + 1e-9)
+                {
+                    continue;
+                }
+
+                var middle = centre + new Vec2(i * spacing, j * spacing);
+                var target = targets.OrderBy(t => t.Known.DistanceTo(middle)).ThenBy(t => t.Enemy.Id, StringComparer.Ordinal).First();
+                var toEnemy = (target.Known - middle).Normalized();
+                if (toEnemy == Vec2.Zero)
+                {
+                    continue;
+                }
+
+                var across = new Vec2(-toEnemy.Y, toEnemy.X);
+                var spots = new SortedDictionary<string, Vec2>(StringComparer.Ordinal);
+                for (var k = 0; k < members.Count; k++)
+                {
+                    spots[members[k].Id] = middle + (across * ((k - ((members.Count - 1) / 2.0)) * interval));
+                }
+
+                if (!accept(middle, spots) ||
+                    spots.Values.Any(spot => others.Any(o => o.DistanceTo(spot) < interval - 1e-9)) ||
+                    !members.All(m => Reachable(simulation, world, squad, m, spots[m.Id])))
+                {
+                    continue;
+                }
+
+                var count = 0;
+                if (requireFire)
+                {
+                    foreach (var member in members)
+                    {
+                        var spot = spots[member.Id];
+                        var mates = spots.Where(s => s.Key != member.Id).Select(s => s.Value).ToList();
+                        if (FirstTargetFrom(simulation, world, member, spot, targets, team, mates) is not null)
+                        {
+                            count++;
+                        }
+                    }
+
+                    if (count == 0 || count < bestCount)
+                    {
+                        continue;
+                    }
+                }
+
+                var score = members.Sum(m => BoundScore(simulation, world, m.Position.Xy, spots[m.Id], targets));
+                var distance = middle.DistanceTo(from);
+                if (count > bestCount || score > bestScore + 1e-9 || (Math.Abs(score - bestScore) <= 1e-9 && distance < bestDistance - 1e-9))
+                {
+                    bestCount = count;
+                    bestScore = score;
+                    bestDistance = distance;
+                    best = (middle, spots);
+                }
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// A member's score at a bound's spot (backlog 0006, AD3): 0005's cover, concealment and height above the targets'
+    /// ground, less the open-ground weight per metre of the straight way there that runs over open ground. The length of
+    /// the way itself costs nothing: the terrain decides.
+    /// </summary>
+    private static double BoundScore(Simulation simulation, IWorldQuery world, Vec2 from, Vec2 spot, IReadOnlyList<Target> targets)
+    {
+        var weights = simulation.Config.SquadDoctrine.FiringPositions;
+        var rules = simulation.Config.Combat;
+        var prone = spot.WithZ(world.GroundHeight(spot.X, spot.Y) + rules.Prone.AimHeight);
+        var cover = targets.All(t => !LineOfSight.Between(world, EyeAt(world, t), prone, rules).IsVisible(rules)) ? 1 : 0;
+        var concealment = world.ClassAt(spot.X, spot.Y) == TerrainClass.Forest ? 1 : 0;
+        var enemyGround = targets.Min(t => world.GroundHeight(t.Known.X, t.Known.Y));
+        var height = Math.Max(0, world.GroundHeight(spot.X, spot.Y) - enemyGround);
+        var length = from.DistanceTo(spot);
+        var steps = Math.Max(1, (int)Math.Ceiling(length / WaySampleMeters));
+        var open = 0.0;
+        for (var s = 0; s < steps; s++)
+        {
+            var middle = from + ((spot - from) * ((s + 0.5) / steps));
+            if (world.ClassAt(middle.X, middle.Y) != TerrainClass.Forest)
+            {
+                open += length / steps;
+            }
+        }
+
+        return (weights.CoverWeight * cover) + (weights.ConcealmentWeight * concealment) + (weights.HeightWeightPerMeter * height) -
+            (weights.OpenGroundWeightPerMeter * open);
+    }
+
+    /// <summary>How finely a bound's straight way is sampled for open ground, in metres (the raster cell).</summary>
+    private const double WaySampleMeters = 2;
+
+    /// <summary>
     /// The first target the agent may fire at from <paramref name="point"/> when crouching: in range, in sight of its known
     /// position, and no one of its side (but those in <paramref name="exclude"/>, and with those standing at
     /// <paramref name="extraFriends"/>) within its fire sector.

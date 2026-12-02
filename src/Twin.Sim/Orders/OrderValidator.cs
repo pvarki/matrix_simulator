@@ -42,7 +42,7 @@ internal static class OrderValidator
             throw new OrderRejectedException($"Unit '{unitId}' is not a fighter.");
         }
 
-        if (order is SetSquadPosture or SetSquadFormation or ResumeMovement or DirectSquadFire or SquadCeaseFire &&
+        if (order is SetSquadPosture or SetSquadFormation or ResumeMovement or DirectSquadFire or SquadCeaseFire or TakeObjective &&
             simulation.SquadOf(unitId)?.LeaderId != unitId)
         {
             throw new OrderRejectedException($"Unit '{unitId}' does not lead a squad.");
@@ -78,6 +78,11 @@ internal static class OrderValidator
         if (order is MoveTo move && !simulation.Terrain.Contains(move.Destination))
         {
             throw new OrderRejectedException($"Destination {move.Destination} is outside the map.");
+        }
+
+        if (order is TakeObjective take && !simulation.Terrain.Contains(take.Objective))
+        {
+            throw new OrderRejectedException($"Objective {take.Objective} is outside the map.");
         }
 
         if (order is MoveThroughCorridor corridorOrder)

@@ -1,6 +1,6 @@
 # 0006. Advancing by bounds, caterpillar style (telaketjuna eteneminen)
 
-**Status:** A1 specified (2026-12-02): criteria agreed with the product owner, tests written, awaiting review. Model
+**Status:** A1 specified, tests reviewed and implemented (2026-12-02). Model
 described by the product owner on 2026-12-02. Builds on [0004](0004-squad-movement-and-leadership.md) (squad, chain of command, S5b fire
 control) and [0005](0005-firing-positions-in-contact.md) (firing positions, the team position search). It replaces
 0004's part **S6a** (bounding forward); S6b (breaking contact) stays in 0004. Values marked **[PROPOSAL]** are starting

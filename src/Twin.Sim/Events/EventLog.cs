@@ -249,6 +249,10 @@ public static class EventLog
                 w.WriteString("team", answer.Team);
                 w.WriteBoolean("granted", answer.Granted);
                 break;
+            case AdvanceEnded ended:
+                w.WriteString("squad", ended.SquadId);
+                w.WriteString("reason", ended.Reason.ToString());
+                break;
             default:
                 throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e));
         }
@@ -316,6 +320,7 @@ public static class EventLog
             Tags.CannotFireReported => new CannotFireReported(time, agent, Text(j, "leader")),
             Tags.TeamMoveRequested => new TeamMoveRequested(time, agent, Text(j, "team")),
             Tags.TeamMoveAnswered => new TeamMoveAnswered(time, agent, Text(j, "team"), j.GetProperty("granted").GetBoolean()),
+            Tags.AdvanceEnded => new AdvanceEnded(time, agent, Text(j, "squad"), Enum.Parse<AdvanceEndReason>(Text(j, "reason"))),
             _ => throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"Unknown event type '{type}'.")),
         };
     }
@@ -359,6 +364,7 @@ public static class EventLog
         CannotFireReported => Tags.CannotFireReported,
         TeamMoveRequested => Tags.TeamMoveRequested,
         TeamMoveAnswered => Tags.TeamMoveAnswered,
+        AdvanceEnded => Tags.AdvanceEnded,
         _ => throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e)),
     };
 
@@ -490,6 +496,8 @@ public static class EventLog
         public const string TeamMoveRequested = "TeamMoveRequested";
 
         public const string TeamMoveAnswered = "TeamMoveAnswered";
+
+        public const string AdvanceEnded = "AdvanceEnded";
     }
 }
 
