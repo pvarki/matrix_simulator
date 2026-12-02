@@ -22,6 +22,13 @@ public sealed record FireArea(Vec2 Centre, double WidthDegrees)
         var cos = Math.Clamp(Centre.Normalized().Dot(direction.Normalized()), -1, 1);
         return Math.Acos(cos) * 180 / Math.PI <= (WidthDegrees / 2) + 1e-6;
     }
+
+    /// <summary>Adds both fields to the state hash.</summary>
+    internal void AddTo(StateHasher hash)
+    {
+        hash.Add(Centre);
+        hash.Add(WidthDegrees);
+    }
 }
 
 /// <summary>
@@ -32,4 +39,15 @@ internal sealed record SquadFireDistribution(FireArea Front, IReadOnlyDictionary
 {
     /// <inheritdoc />
     public override string ToString() => nameof(DirectSquadFire);
+
+    internal override void AddTo(StateHasher hash)
+    {
+        hash.Add(nameof(SquadFireDistribution));
+        Front.AddTo(hash);
+        hash.AddAll(Areas, entry =>
+        {
+            hash.Add(entry.Key);
+            entry.Value.AddTo(hash);
+        });
+    }
 }
