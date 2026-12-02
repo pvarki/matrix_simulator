@@ -24,13 +24,16 @@ public static class TestGeometry
     /// <summary>
     /// The indices of the points where a path turns back: where a step longer than <paramref name="minStepMeters"/> turns
     /// by more than 90° from the previous step longer than that (standing still in between does not count as a step).
-    /// Used on a unit's trail to find back-and-forth walking.
+    /// Used on a unit's trail to find back-and-forth walking. A step is compared only with a previous step at most
+    /// <paramref name="maxPauseSteps"/> points back (20 points: 10 s on a trail at 2 Hz): a unit that stands longer and
+    /// then walks off another way has stopped and started again, not turned back.
     /// </summary>
-    public static IReadOnlyList<int> TurnsBack(IReadOnlyList<Vec2> path, double minStepMeters = 0.05)
+    public static IReadOnlyList<int> TurnsBack(IReadOnlyList<Vec2> path, double minStepMeters = 0.05, int maxPauseSteps = 20)
     {
         ArgumentNullException.ThrowIfNull(path);
         var turns = new List<int>();
         Vec2? previous = null;
+        var previousAt = 0;
         for (var i = 1; i < path.Count; i++)
         {
             var step = path[i] - path[i - 1];
@@ -39,12 +42,13 @@ public static class TestGeometry
                 continue;
             }
 
-            if (previous is { } before && before.Dot(step) < 0)
+            if (previous is { } before && i - previousAt <= maxPauseSteps && before.Dot(step) < 0)
             {
                 turns.Add(i);
             }
 
             previous = step;
+            previousAt = i;
         }
 
         return turns;
