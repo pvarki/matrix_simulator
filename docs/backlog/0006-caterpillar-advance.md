@@ -170,8 +170,10 @@ reinforcing factor (no heavy machine gun heard).
 **Refined by the product owner, 2026-12-02** (after the first implementation broke 17 tests of 0004 and 0005 whose
 squads met one or two enemies and waited; those tests were wrong under this rule and are changed to it):
 - **AW9 Strike unless there is a reason not to.** The squad strikes a weak enemy on its own on any mission, unless the
-  mission gives a reason not to: with no order at all, on a movement order (`MoveTo`, `MoveThroughCorridor`), on an
-  attack (AW11), and once an objective is held. **This may need to change** (decided to start with; to be revisited).
+  mission gives a reason not to: with no order at all, on a movement order (`MoveTo`, `MoveThroughCorridor`), and on an
+  attack (AW11). **This may need to change** (decided to start with; to be revisited). A held objective is defended
+  (decided 2026-12-02, resolving a conflict with AB4): once an advance has ended and the squad holds, the RJ does not
+  strike on its own until the platoon leader's next order; a new enemy ends the hold and 0005 applies (AB4).
 - **AW10 Defend.** A new squad order `Defend(position)`: hold or defend this point (pidä / puolusta). The squad goes
   there if it is not there (as on `TakeObjective`, by bounds in contact), then holds and fires; the RJ never strikes on
   its own, nor chases an enemy, while the order stands. `Stop` and `Watch` are holds too (AW8).
@@ -181,9 +183,9 @@ squads met one or two enemies and waited; those tests were wrong under this rule
   objective.
 - **AW12 Taking an objective goes on.** While the squad bounds toward an objective (`TakeObjective`), a weak enemy met on
   the way does not divert it: it goes on to the objective (decided), its bounds' fire dealing with the enemy. Once the
-  objective is held, AW9 applies.
+  objective is held, the squad defends it (AW9).
 - As implemented (2026-12-02): `TakeObjective` no longer stands as a hold for AW8 (AW9, AW12: no strike while the
-  squad advances; once the objective is held the RJ may strike); `Stop`, `Watch` and `Defend` do. The RJ's own strike
+  squad advances, and once the objective is held it is defended); `Stop`, `Watch` and `Defend` do. The RJ's own strike
   keeps the squad's suspended movement order, so `ResumeMovement` takes the squad on afterwards. An objective counts as
   held only once every member in action is within its radius and has stopped; a squad that came in formation (no
   contact) closes up on the objective first (teams in lines across the axis, logged as `CloseUp <team> (x, y)`).

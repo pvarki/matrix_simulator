@@ -207,10 +207,9 @@ internal static class SquadAdvancing
         advance.Bound = null;
         advance.Request = null;
         advance.Holding = true;
-        if (advance.Strike)
-        {
-            squad.HoldsOnOrder = true; // after its own strike the squad holds and waits for the platoon leader (A2, AW4)
-        }
+        // A held objective is defended (product owner, 2026-12-02): after any advance the squad holds and waits for the
+        // platoon leader; the leader does not strike on its own (A2, AW4, AW9).
+        squad.HoldsOnOrder = true;
 
         if (advance.Mode == AdvanceMode.Defend)
         {
