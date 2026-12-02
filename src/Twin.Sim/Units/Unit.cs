@@ -231,6 +231,12 @@ public sealed class Unit
     /// <summary>The next point of <see cref="FiringRoute"/>.</summary>
     internal int FiringRouteNext { get; set; }
 
+    /// <summary>
+    /// The unit's progress on a <see cref="Orders.DefendPosition"/> order (backlog 0006): the route to the position it
+    /// chose and whether it has occupied it. Null when it has no such order.
+    /// </summary>
+    internal DefenceState? Defence { get; set; }
+
     /// <summary>True while a squad member holds a firing position it moved to in contact: the squad does not pull it back.</summary>
     internal bool HoldsFiringPosition { get; set; }
 
@@ -376,6 +382,8 @@ public sealed class Unit
         }
 
         hash.Add(FiringRouteNext);
+        hash.Add(Defence is not null);
+        Defence?.AddTo(hash);
         hash.Add(HoldsFiringPosition);
         hash.Add(CannotFireSince);
         hash.Add(ReportedCannotFire is not null);

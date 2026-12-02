@@ -84,6 +84,47 @@ internal static class OrderValidator
         {
             ValidateCorridorOrder(simulation, unit, corridorOrder);
         }
+
+        if (order is DefendPosition defend)
+        {
+            ValidateDefendPosition(simulation, unit, defend);
+        }
+    }
+
+    private static void ValidateDefendPosition(Simulation simulation, Unit unit, DefendPosition order)
+    {
+        if (unit.Combatant is null || unit.Profile is null)
+        {
+            throw new OrderRejectedException($"Unit '{unit.Id}' is not a fighter.");
+        }
+
+        if (order.Area is not { IsValid: true } area)
+        {
+            throw new OrderRejectedException("A defence area needs finite values and a positive size.");
+        }
+
+        if (order.Threat is not { } threat || !double.IsFinite(threat.Centre.X) || !double.IsFinite(threat.Centre.Y) ||
+            threat.Centre.Length <= 1e-9)
+        {
+            throw new OrderRejectedException("The threat sector needs a finite direction.");
+        }
+
+        if (!double.IsFinite(threat.WidthDegrees) || threat.WidthDegrees <= 0 || threat.WidthDegrees > 360)
+        {
+            throw new OrderRejectedException($"The threat sector's width must be in (0, 360] degrees, not {threat.WidthDegrees}.");
+        }
+
+        if (simulation.Terrain is not IWorldQuery world)
+        {
+            throw new OrderRejectedException("A defence position needs a raster world with terrain classes.");
+        }
+
+        var (southWest, northEast) = area.Bounds;
+        if (northEast.X < world.Bounds.MinX || southWest.X > world.Bounds.MaxX ||
+            northEast.Y < world.Bounds.MinY || southWest.Y > world.Bounds.MaxY)
+        {
+            throw new OrderRejectedException("The defence area is outside the map.");
+        }
     }
 
     private static void ValidateFireAt(Simulation simulation, Unit unit, FireAt order)
