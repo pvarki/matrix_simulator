@@ -29,6 +29,18 @@ public static partial class SpecAdvance
     /// <summary>The front team stops advancing this near the nearest enemy its squad leader knows of, in metres (AD7).</summary>
     public const double AssaultDistanceMeters = 50;
 
+    /// <summary>
+    /// An enemy is on or near the squad's route within this fraction of the remaining route's length (AW14). The
+    /// simulation's default (not part of <see cref="Rules"/>); to be honed (backlog 0006 Q8).
+    /// </summary>
+    public const double NearRouteFraction = 0.5;
+
+    /// <summary>...but never farther than this from the route, in metres (AW14). The simulation's default; to be honed.</summary>
+    public const double NearRouteMaxMeters = 100;
+
+    /// <summary>How near the route an enemy must be to count as on or near it, for a remaining route this long (AW14).</summary>
+    public static double NearRouteMeters(double routeLengthMeters) => Math.Min(NearRouteFraction * routeLengthMeters, NearRouteMaxMeters);
+
     /// <summary>The name of the squad leader's bound command, as it starts <see cref="CommandIssued.Command"/> (AD6).</summary>
     public const string BoundCommand = "Bound";
 

@@ -12,8 +12,8 @@ namespace Twin.Scenarios.Tests.Squad;
 /// crouches at once. When the leader learns of an enemy it did not know of, the whole squad halts at once, with no
 /// command delay, and every member crouches. The squad's movement order is suspended, not lost:
 /// <see cref="ResumeMovement"/> to the leader takes the squad on in formation, and members take back their posture.
-/// The wedge moves east; red stands up ahead and to the right when the leader passes x = 200. Red alone is a weak enemy:
-/// since backlog 0006 A2 the leader of a squad on the move strikes it on its own unless told to hold.
+/// The wedge moves east; red stands up ahead and to the right when the leader passes x = 200. Red alone is a weak enemy
+/// near the route, but the squad holds fire, so its leader does not strike on its own (backlog 0006 AW18).
 /// </summary>
 public class SquadHaltTests
 {
@@ -72,18 +72,20 @@ public class SquadHaltTests
         }
     }
 
-    // Changed with backlog 0006 A2 (2026-12-02): a squad on the move that halts on a weak enemy does not wait for orders;
-    // its leader strikes (AW1, AW9). A squad whose leader is told to hold stays where it is until ordered on (AW8).
+    // Changed with backlog 0006 A2 (2026-12-02), and again with A2b: this squad holds fire, so its leader does not strike
+    // on its own (AW18) and the halted squad waits for orders. (A squad on the move whose rules let it fire strikes a weak
+    // enemy near its route: AW15, CaterpillarAdvanceRouteTests.)
     [Fact]
-    public void SP10_the_halted_squad_does_not_wait_for_orders_against_a_weak_enemy_its_leader_strikes()
+    public void SP10_a_halted_squad_holding_fire_waits_for_orders()
     {
-        var (sim, knowsAt) = UntilTheLeaderKnows();
+        var (sim, _) = UntilTheLeaderKnows();
 
-        sim.RunUntil(s => SpecAdvance.Bounds(s).Count > 0, OneMinute, "the strike's first bound");
+        sim.RunFor(TimeSpan.FromMinutes(2));
 
-        var strike = sim.Events.OfType<CommandIssued>()
-            .First(e => e.AgentId == "rj" && e.Command.StartsWith(nameof(TakeObjective), StringComparison.Ordinal));
-        Assert.True(strike.Time >= knowsAt, "rj strikes only once it knows of red");
+        Assert.True(sim.Squad("r1").IsHalted);
+        Assert.Empty(SpecAdvance.Bounds(sim));
+        Assert.DoesNotContain(sim.Events.OfType<CommandIssued>(),
+            e => e.AgentId == "rj" && e.Command.StartsWith(nameof(TakeObjective), StringComparison.Ordinal));
     }
 
     [Fact]

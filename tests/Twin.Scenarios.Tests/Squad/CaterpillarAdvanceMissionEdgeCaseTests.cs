@@ -8,8 +8,7 @@ using Twin.Testing;
 namespace Twin.Scenarios.Tests.Squad;
 
 /// <summary>
-/// Edge cases of backlog 0006 A2 found in review: an attack whose enemy survives, an attack ordered at the enemy's
-/// position, a squad that reaches its objective in formation and closes up on it, and moving on after the leader's own
+/// Edge cases of backlog 0006 A2 found in review: an attack ordered at the enemy's position, a squad that reaches its objective in formation and closes up on it, and moving on after the leader's own
 /// strike. The layout is <see cref="CaterpillarAdvanceMissionTests"/>'s: open flat ground 240 m × 320 m, the reference
 /// squad in a row from rj at (100, 41) facing north, red fighters holding fire.
 /// </summary>
@@ -45,20 +44,8 @@ public class CaterpillarAdvanceMissionEdgeCaseTests
         }
     }
 
-    [Fact]
-    public void An_attack_whose_enemy_survives_takes_its_positions_and_goes_on_to_the_objective()
-    {
-        // Nothing hits: the weak enemy at y = 181 is never put out of action. The squad takes its positions, and then goes
-        // on to the attack's objective, 100 m beyond (the decision for this case is provisional, see backlog 0006).
-        var objective = new Vec2(100, 281);
-        var sim = Squad(WeakNear, NeverHits).Order("rj", new Attack(objective));
-
-        sim.RunUntil(s => s.Events.OfType<AdvanceEnded>().Any(), Long, "the attack ends");
-
-        Assert.Equal(AdvanceEndReason.ObjectiveHeld, sim.Events.OfType<AdvanceEnded>().First().Reason);
-        AllAt(sim, objective);
-        Assert.Contains(SpecAdvance.Bounds(sim), b => WeakNear.Min(r => b.Point.DistanceTo(r.At)) <= SpecAdvance.ObjectiveRadiusMeters);
-    }
+    // "An attack whose enemy survives goes on to the objective" (provisional) was rejected by the product owner on
+    // 2026-12-02: see AW13 in CaterpillarAdvanceRouteTests.
 
     [Fact]
     public void An_attack_ordered_at_the_enemy_position_bounds_into_it()

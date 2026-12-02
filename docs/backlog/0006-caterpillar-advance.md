@@ -183,7 +183,7 @@ squads met one or two enemies and waited; those tests were wrong under this rule
   objective.
 - **AW12 Taking an objective goes on.** While the squad bounds toward an objective (`TakeObjective`), a weak enemy met on
   the way does not divert it: it goes on to the objective (decided), its bounds' fire dealing with the enemy. Once the
-  objective is held, the squad defends it (AW9).
+  objective is held, the squad defends it (AW9). Changed by AW17: a weak enemy on or near the route is struck first.
 - As implemented (2026-12-02): `TakeObjective` no longer stands as a hold for AW8 (AW9, AW12: no strike while the
   squad advances, and once the objective is held it is defended); `Stop`, `Watch` and `Defend` do. The RJ's own strike
   keeps the squad's suspended movement order, so `ResumeMovement` takes the squad on afterwards. An objective counts as
@@ -195,15 +195,49 @@ squads met one or two enemies and waited; those tests were wrong under this rule
   RJ's decision), the squad is given `Defend` where it stands; the tests whose squads were meant to wait for orders
   after a halt now expect the strike.
 
-- **Provisional (A2 review, 2026-12-02), to confirm with the product owner:** an attack that has taken an enemy's
-  positions counts those enemies as struck and goes on to its objective, even if one of them is still in action (for
-  example pinned, or moved away from where it was last known); it does not turn back to them. An attack ordered at the
-  enemy's own position bounds into it.
+- ~~Provisional (A2 review): an attack that has taken an enemy's positions counts those enemies as struck and goes on,
+  even if one is still in action.~~ **Rejected by the product owner (2026-12-02)**, replaced by AW13: a squad does not
+  move through a firing position and leave enemies there who can still fight. An attack ordered at the enemy's own
+  position bounds into it.
 - As implemented (A2 review): a successor leader who knows of an enemy decides whether to strike its reaction time after
   taking over. A strike counts the enemy defeated only when no member in action knows of an enemy in action. A
   member that cannot move (pinned, heavily suppressed) does not keep the objective from counting as held. Close-up
   spots off the map, on ground a member cannot stand on, or outside the radius are not taken (the member stays).
-- Open: does a leader under hold-fire rules strike on its own? (Now: yes, the rules of engagement do not stop it.)
+
+**Refined again by the product owner, 2026-12-02 (part A2b; draft for review).** The aim of a transfer is that it gets
+there: a lateral move succeeds although there is enemy ahead, and in a built-up area the squad moves into its objective
+house although it is fired on from another house. But an enemy on or near the route, if weak, is struck (the terrain
+taken, the enemy destroyed or captured), so it cannot shoot the squad in the back. The platoon leader's orders stand over
+the RJ's own ideas.
+- **AW13 An attack finishes its enemy** (decided; replaces the provisional rule above). When the attack has taken the
+  enemy's positions and an enemy there is still in action, the squad stays in them and fires until every enemy it knows
+  of there is out of action. An enemy known to be somewhere else (it moved away) is struck again there. Only then does
+  the squad go on to the attack's objective. An enemy that is never put out of action holds the attack there; it does
+  not end. (Capture is not modelled; out of action stands for destroyed or captured.)
+- **AW14 On or near the route.** An enemy is on or near the squad's route when it is within *d* of the leader's remaining
+  route to its destination, where *d* = min(`NearRouteFraction` × the remaining route's length, `NearRouteMaxMeters`).
+  Values to start with (to be honed): 0.5 and 100 m. The remaining route is the straight line from the leader to the
+  destination of a `MoveTo` or the objective of a `TakeObjective`, or the rest of a corridor's centerline from the
+  point nearest the leader. (Proposed: the remaining route, measured when the RJ decides; to hone, Q8.)
+- **AW15 A movement order meets an enemy** (`MoveTo`, `MoveThroughCorridor`; decided). A weak enemy on or near the
+  route is struck (AW1–AW4: the squad then holds and waits for its platoon leader). With no enemy near the route, the
+  contact is a new fire contact: the squad halts and waits for the platoon leader's order (0004 S5a1), and the RJ does
+  not strike. A strong enemy: the squad holds and fires (AW5). With no order at all, a weak enemy is struck wherever it
+  is (AW9).
+- **AW16 An order given in contact goes on** (decided). A movement order (`MoveTo`, `MoveThroughCorridor`,
+  `ResumeMovement`) the RJ gets while it knows of an enemy takes the squad on toward its destination: the enemies it
+  knew of when the order came neither halt it nor make it strike. An enemy it learns of afterwards is a new contact
+  (AW15).
+- **AW17 Taking an objective strikes a weak enemy on the route, then goes on** (decided; replaces AW12's "does not
+  divert"). While the squad takes an objective (`TakeObjective`), a weak enemy on or near the route is struck as on an
+  attack (AW13), and once it is out of action the squad goes on to the objective. An enemy off the route does not divert
+  it (AW12). (Proposed, for review: if the estimate turns strong during that strike, the squad stops striking and goes
+  on to the objective, by bounds.)
+- **AW18 Hold fire stops the RJ's own strike** (decided). A leader whose rules of engagement are `HoldFire` does not
+  strike on its own (AW1). The platoon leader's orders (`Attack`, `TakeObjective`) still apply.
+
+Tests (A2b): `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceRouteTests.cs`; 0004's SP10 test of a halted squad now
+expects a squad holding fire to wait for orders (AW18).
 
 Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceStrikeTests.cs`, `CaterpillarAdvanceMissionTests.cs`,
 `CaterpillarAdvanceMissionEdgeCaseTests.cs`.
@@ -287,6 +321,9 @@ Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceStrikeTests.cs`, `Cat
 - **Q3 The assault (rynnäkkö) needs more thought (2026-12-02).** In A1 the squad holds and fires at assault distance.
   When to close in at all, and when to stay on dominant terrain that already lets the squad affect the enemy (a hill
   with a field between), is decided with the assault ticket.
+- **Q8 How near is "near the route"? To hone (2026-12-02).** AW14's band is a fraction of the route's length with a cap
+  (0.5 and 100 m to start with). Both numbers, and whether the length is of the whole route or of what remains, are to
+  be tuned on real map data.
 
 ## Values
 | Name | Value | Meaning |
@@ -298,3 +335,5 @@ Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceStrikeTests.cs`, `Cat
 | `AssaultDistanceMeters` | 50 m **[PROPOSAL]** | No bound's intermediate point nearer than this to a known enemy; the front is at assault distance once within this plus `BoundMinAheadMeters` (AB5) |
 | `SearchGridMeters` | 4 m **[PROPOSAL]** | Spacing of the points the RJ looks at for an intermediate point (not in the tests) |
 | `RetrySeconds` | 5 s **[PROPOSAL]** | Having found nowhere to go, the RJ looks again after this (not in the tests) |
+| `NearRouteFraction` | 0.5 **[PROPOSAL]** | An enemy is near the route within this fraction of the remaining route's length (AW14, Q8) |
+| `NearRouteMaxMeters` | 100 m **[PROPOSAL]** | ...but never farther than this from it (AW14, Q8) |

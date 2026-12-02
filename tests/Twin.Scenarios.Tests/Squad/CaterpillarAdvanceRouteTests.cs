@@ -1,0 +1,237 @@
+using Twin.Sim.Combat;
+using Twin.Sim.Events;
+using Twin.Sim.Geometry;
+using Twin.Sim.Orders;
+using Twin.Sim.Squads;
+using Twin.Testing;
+
+namespace Twin.Scenarios.Tests.Squad;
+
+/// <summary>
+/// Backlog 0006 part A2b (AW13–AW18): a transfer gets there, but an enemy on or near the route, if weak, is struck so it
+/// cannot shoot the squad in the back; an attack finishes its enemy; the platoon leader's orders and the hold-fire rule stand
+/// over the squad leader's own strike.
+/// <para>
+/// Two layouts on open flat ground, red fighters holding fire. <b>The lateral move</b>: 480 m × 320 m, the reference squad
+/// in a row from rj at (40, 41), moving east to (440, 41), a route 400 m long. <b>The attack</b>: 240 m × 320 m, rj at
+/// (100, 41), as in <see cref="CaterpillarAdvanceMissionTests"/>. Blue weapons never hit unless a test says so.
+/// </para>
+/// </summary>
+public class CaterpillarAdvanceRouteTests
+{
+    private static readonly TimeSpan TwoMinutes = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan ThreeMinutes = TimeSpan.FromMinutes(3);
+    private static readonly TimeSpan Long = TimeSpan.FromMinutes(40);
+
+    private static readonly Vec2 Start = new(40, 41);
+    private static readonly Vec2 East = new(440, 41);
+
+    /// <summary>A weak enemy 60 m north of the lateral route's middle: on or near it (100 m on a 400 m route).</summary>
+    private static readonly (string Id, Vec2 At)[] NearTheRoute = [("red-a", new Vec2(230, 101)), ("red-b", new Vec2(250, 101))];
+
+    private static readonly Vec2 NearTheRouteMiddle = new(240, 101);
+
+    private static readonly Vec2 AttackLeader = new(100, 41);
+    private static readonly (string Id, Vec2 At)[] WeakNear = [("red-a", new Vec2(90, 181)), ("red-b", new Vec2(110, 181))];
+    private static readonly Vec2 WeakNearMiddle = new(100, 181);
+
+    private static WeaponProfile NeverHits(SquadMemberSpec member) =>
+        SpecSuppression.NeverHits(member.UnitId == "kk" ? SpecSuppression.MachineGun : SpecShooting.Rifle);
+
+    private static ScenarioRun Squad(
+        (string Id, Vec2 At)[] reds, Vec2 leader, double widthMeters, Func<SquadMemberSpec, WeaponProfile>? weapons = null,
+        RulesOfEngagement rules = RulesOfEngagement.ReturnFire)
+    {
+        var scenario = Scenario.ForSquadSpotting()
+            .WithSquadDoctrine(SpecAdvance.Doctrine)
+            .WithTerrain(TestMap.Create(widthMeters: widthMeters, heightMeters: 320).Build())
+            .WithSquad(SpecSquad.Reference(), leader, rules: rules, weapons: weapons);
+        foreach (var (id, at) in reds)
+        {
+            scenario.WithFighter(id, at, Side.Red, RulesOfEngagement.HoldFire);
+        }
+
+        return scenario.Build();
+    }
+
+    private static ScenarioRun Lateral((string Id, Vec2 At)[] reds, Func<SquadMemberSpec, WeaponProfile>? weapons = null) =>
+        Squad(reds, Start, widthMeters: 480, weapons);
+
+    private static ScenarioRun AttackLayout(
+        (string Id, Vec2 At)[] reds, Func<SquadMemberSpec, WeaponProfile>? weapons = null,
+        RulesOfEngagement rules = RulesOfEngagement.ReturnFire) =>
+        Squad(reds, AttackLeader, widthMeters: 240, weapons, rules);
+
+    /// <summary>How far <paramref name="point"/> lies from the straight route from <paramref name="from"/> to <paramref name="to"/>.</summary>
+    private static double OffRoute(Vec2 point, Vec2 from, Vec2 to)
+    {
+        var along = to - from;
+        var t = Math.Clamp((point - from).Dot(along) / along.Dot(along), 0, 1);
+        return point.DistanceTo(from + (along * t));
+    }
+
+    private static int StrikesBy(ScenarioRun sim, string leaderId) => sim.Events.OfType<CommandIssued>()
+        .Count(e => e.AgentId == leaderId && e.Command.StartsWith(nameof(TakeObjective), StringComparison.Ordinal));
+
+    private static IEnumerable<string> InAction(ScenarioRun sim) =>
+        sim.Squad("r1").Members.Select(m => m.UnitId).Where(id => sim.Unit(id).Health != Health.OutOfAction);
+
+    private static bool AllWithin(ScenarioRun sim, Vec2 point, double meters) =>
+        InAction(sim).All(id => sim.Unit(id).Position.Xy.DistanceTo(point) <= meters);
+
+    private static Vec2 MiddleOf(ScenarioRun sim, params string[] ids) => new(
+        ids.Average(id => sim.Unit(id).Position.X), ids.Average(id => sim.Unit(id).Position.Y));
+
+    // ---- AW14, AW15: a movement order meets an enemy ----
+
+    [Fact]
+    public void AW15_on_a_move_a_weak_enemy_near_the_route_is_struck()
+    {
+        Assert.True(NearTheRoute.All(r => OffRoute(r.At, Start, East) < SpecAdvance.NearRouteMeters(Start.DistanceTo(East))),
+            "the layout: the enemy should be near the route");
+        var sim = Lateral(NearTheRoute, NeverHits).Order("rj", new MoveTo(East));
+
+        sim.RunUntil(s => SpecAdvance.Bounds(s).Count > 0, TwoMinutes, "the strike's first bound");
+
+        Assert.Equal(1, StrikesBy(sim, "rj"));
+    }
+
+    [Fact]
+    public void AW14_AW15_on_a_long_move_an_enemy_beyond_the_cap_is_off_the_route_and_the_squad_halts_and_waits_for_orders()
+    {
+        // 130 m north of a 400 m route: within half its length, but beyond the 100 m cap.
+        (string Id, Vec2 At)[] beyondTheCap = [("red-a", new Vec2(230, 171)), ("red-b", new Vec2(250, 171))];
+        var route = Start.DistanceTo(East);
+        Assert.True(beyondTheCap.All(r =>
+                OffRoute(r.At, Start, East) > SpecAdvance.NearRouteMaxMeters &&
+                OffRoute(r.At, Start, East) < SpecAdvance.NearRouteFraction * route),
+            "the layout: the enemy should be beyond the cap but within the fraction");
+        var sim = Lateral(beyondTheCap, NeverHits).Order("rj", new MoveTo(East));
+        sim.RunUntil(s => beyondTheCap.Any(r => s.Simulation.KnowsOf("rj", r.Id)), TwoMinutes, "rj learns of an enemy");
+
+        sim.RunFor(ThreeMinutes);
+
+        Assert.True(sim.Squad("r1").IsHalted, "the squad should be halted, waiting for orders");
+        Assert.Empty(SpecAdvance.Bounds(sim));
+        Assert.Equal(0, StrikesBy(sim, "rj"));
+    }
+
+    [Fact]
+    public void AW14_on_a_short_move_the_band_is_half_the_route_and_an_enemy_beyond_it_is_off_the_route()
+    {
+        // A 120 m move: the band is 60 m. The enemy lies 80 m north of the route, within the cap but beyond the band.
+        var shortEnd = new Vec2(160, 41);
+        (string Id, Vec2 At)[] beyondTheBand = [("red-a", new Vec2(90, 121)), ("red-b", new Vec2(110, 121))];
+        Assert.True(beyondTheBand.All(r =>
+                OffRoute(r.At, Start, shortEnd) > SpecAdvance.NearRouteMeters(Start.DistanceTo(shortEnd)) &&
+                OffRoute(r.At, Start, shortEnd) < SpecAdvance.NearRouteMaxMeters),
+            "the layout: the enemy should be beyond the band but within the cap");
+        var sim = Lateral(beyondTheBand, NeverHits).Order("rj", new MoveTo(shortEnd));
+        sim.RunUntil(s => beyondTheBand.Any(r => s.Simulation.KnowsOf("rj", r.Id)), TwoMinutes, "rj learns of an enemy");
+
+        sim.RunFor(ThreeMinutes);
+
+        Assert.Empty(SpecAdvance.Bounds(sim));
+        Assert.Equal(0, StrikesBy(sim, "rj"));
+    }
+
+    // ---- AW16: an order given in contact goes on ----
+
+    [Fact]
+    public void AW16_a_move_ordered_in_contact_goes_on_to_its_destination_past_the_enemy_it_knew_of()
+    {
+        // One red fighter near the route. The squad, with no order, learns of it; before rj decides to strike, the platoon
+        // leader orders the move east. The squad goes on to its destination: no halt on red, no strike.
+        (string Id, Vec2 At)[] red = [("red-a", NearTheRouteMiddle)];
+        var sim = Lateral(red, NeverHits);
+        sim.RunUntil(s => s.Simulation.KnowsOf("rj", "red-a"), TwoMinutes, "rj learns of red");
+
+        sim.Order("rj", new MoveTo(East));
+        sim.RunUntil(s => s.Unit("rj").Position.Xy.DistanceTo(East) <= 1, Long, "rj gets to its destination");
+
+        Assert.Empty(SpecAdvance.Bounds(sim));
+        Assert.Equal(0, StrikesBy(sim, "rj"));
+    }
+
+    // ---- AW17: taking an objective strikes a weak enemy near the route, then goes on ----
+
+    [Fact]
+    public void AW17_while_taking_an_objective_the_squad_strikes_a_weak_enemy_near_the_route()
+    {
+        // Nothing hits, so the enemy stays in action: the squad takes its positions and stays in them (AW13).
+        var sim = Lateral(NearTheRoute, NeverHits).Order("rj", new TakeObjective(East));
+
+        sim.RunUntil(s => AllWithin(s, NearTheRouteMiddle, SpecAdvance.ObjectiveRadiusMeters), Long,
+            "the whole squad on the enemy's positions");
+    }
+
+    [Fact]
+    public void AW17_once_the_enemy_near_the_route_is_out_of_action_the_squad_goes_on_to_its_objective()
+    {
+        var sim = Lateral(NearTheRoute).Order("rj", new TakeObjective(East));
+
+        sim.RunUntil(s => s.Events.OfType<AdvanceEnded>().Any(e => e.Reason == AdvanceEndReason.ObjectiveHeld), Long,
+            "the squad holds its objective");
+
+        Assert.All(NearTheRoute, r => Assert.Equal(Health.OutOfAction, sim.Unit(r.Id).Health));
+        Assert.True(AllWithin(sim, East, SpecAdvance.ObjectiveRadiusMeters), "the whole squad should be on its objective");
+    }
+
+    // ---- AW13: an attack finishes its enemy ----
+
+    [Fact]
+    public void AW13_an_attack_whose_enemy_survives_stays_in_its_positions_and_fights_it()
+    {
+        // Replaces the provisional rule (go on past an enemy still in action), rejected by the product owner 2026-12-02.
+        var objective = new Vec2(100, 281);
+        var sim = AttackLayout(WeakNear, NeverHits).Order("rj", new Attack(objective));
+        sim.RunUntil(s => AllWithin(s, WeakNearMiddle, SpecAdvance.ObjectiveRadiusMeters), Long,
+            "the whole squad on the enemy's positions");
+
+        sim.RunFor(TimeSpan.FromMinutes(20));
+
+        Assert.All(WeakNear, r => Assert.NotEqual(Health.OutOfAction, sim.Unit(r.Id).Health));
+        Assert.Empty(sim.Events.OfType<AdvanceEnded>());
+        Assert.True(InAction(sim).All(id => sim.Unit(id).Position.Y <= WeakNearMiddle.Y + SpecAdvance.ObjectiveRadiusMeters),
+            "no member should have gone on toward the objective");
+    }
+
+    [Fact]
+    public void AW13_an_enemy_that_moves_away_from_its_positions_is_struck_again_where_it_is()
+    {
+        var sim = AttackLayout(WeakNear, NeverHits).Order("rj", new Attack(new Vec2(100, 281)));
+        sim.RunUntil(s => AllWithin(s, WeakNearMiddle, SpecAdvance.ObjectiveRadiusMeters), Long,
+            "the whole squad on the enemy's positions");
+        sim.RunFor(TimeSpan.FromSeconds(60)); // the squad settles on the positions it took
+
+        // The pair withdraws 100 m east and 60 m south, in view on the open ground.
+        (string Id, Vec2 At)[] withdrawn = [("red-a", new Vec2(195, 121)), ("red-b", new Vec2(215, 121))];
+        sim.Order("red-a", new MoveTo(withdrawn[0].At)).Order("red-b", new MoveTo(withdrawn[1].At));
+        sim.RunUntil(s => withdrawn.All(r => s.Unit(r.Id).Position.Xy.DistanceTo(r.At) <= 1), ThreeMinutes, "the pair has withdrawn");
+
+        sim.RunUntil(s => AllWithin(s, MiddleOf(s, "red-a", "red-b"), SpecAdvance.ObjectiveRadiusMeters), Long,
+            "the whole squad on the enemy's new positions");
+    }
+
+    // ---- AW18: hold fire stops the squad leader's own strike ----
+
+    [Fact]
+    public void AW18_a_squad_leader_holding_fire_does_not_strike_on_its_own()
+    {
+        var sim = AttackLayout(WeakNear, NeverHits, RulesOfEngagement.HoldFire);
+        sim.RunUntil(s => WeakNear.All(r => s.Simulation.KnowsOf("rj", r.Id)), TwoMinutes, "rj knows of both red fighters");
+
+        sim.RunFor(ThreeMinutes);
+
+        Assert.Empty(SpecAdvance.Bounds(sim));
+        Assert.Equal(0, StrikesBy(sim, "rj"));
+    }
+
+    [Fact]
+    public void AW18_the_platoon_leaders_attack_still_applies_to_a_squad_holding_fire()
+    {
+        var sim = AttackLayout(WeakNear, NeverHits, RulesOfEngagement.HoldFire).Order("rj", new Attack(new Vec2(100, 281)));
+
+        sim.RunUntil(s => SpecAdvance.Bounds(s).Count > 0, TwoMinutes, "the attack's first bound");
+    }
+}
