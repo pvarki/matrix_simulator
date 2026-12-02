@@ -117,6 +117,29 @@ public static partial class SpecAdvance
             .Select(m => m.Team).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
     }
 
+    /// <summary>
+    /// The members of a bound's team that are not ready to fire (AD2): in action and able to move, but still on their way,
+    /// changing posture, standing, or farther from the intermediate point than the team's line reaches (half of it, the
+    /// squad interval, plus 2 m). Empty when the team is ready.
+    /// </summary>
+    public static IReadOnlyList<string> NotReadyToFire(ScenarioRun sim, Bound bound, string squadId = "r1")
+    {
+        ArgumentNullException.ThrowIfNull(sim);
+        ArgumentNullException.ThrowIfNull(bound);
+        return [.. TeamMembers(sim, bound.Team, squadId).Where(id =>
+        {
+            var unit = sim.Unit(id);
+            if (unit.Health is Health.OutOfAction or Health.Pinned)
+            {
+                return false; // unable to move: does not hold the next bound up
+            }
+
+            return unit.Activity is UnitActivity.MovingToFiringPosition or UnitActivity.ChangingPosture ||
+                unit.Posture == Posture.Standing ||
+                unit.Position.Xy.DistanceTo(bound.Point) > SpecSquad.IntervalMeters + 2;
+        })];
+    }
+
     [GeneratedRegex(@"^Bound (?<team>\S+) \((?<x>-?[0-9.]+), (?<y>-?[0-9.]+)\)$", RegexOptions.CultureInvariant)]
     private static partial Regex BoundText();
 }

@@ -42,7 +42,7 @@ Each part is its own spec → review → implement cycle and pull request.
 
 | Part | Content |
 |---|---|
-| **A1** | The ordered advance: a squad order to take an objective; teams bound past each other to the best intermediate terrain toward it, one at a time, the others firing; the rearmost (or most out-of-place) team bounds; it ends when a team holds the objective or the front team is at assault distance |
+| **A1** | The ordered advance: a squad order to take an objective; teams bound past each other to the best intermediate terrain toward it, one at a time, the others firing; the teams take turns point, command, support; it ends when the whole squad holds the objective or the front team is at assault distance |
 | **A2** | The RJ's own decisions: it advances on its own against a weak enemy (UF8) and picks the objective itself, the best terrain within a radius toward the enemy |
 | **A3** | The finer choice of team: in line, the team nearest the best intermediate point; bringing a team level to support another (the "weighty reason") |
 | **A4** | A bound under fire: the team leader judges whether its team can go and the RJ urges the others to fire harder (open question Q1); an inexperienced team's bound ends on its team leader's word (0004 BO3); a suppressed member stays and follows (BO4); a team that cannot bound reports it and the next one goes (BO5) |
@@ -58,8 +58,9 @@ team; the **axis** runs from where the RJ was when the order arrived to the obje
   order is suspended, as on a halt (0004 S5a1). While the RJ knows of no enemy the squad moves to the objective in
   formation, as on `MoveTo`; the bounds start when it learns of one.
 - **AD2** Exactly one team bounds at a time; the others hold their positions and fire as they do today (0004 S5b, 0005).
-  The next bound is ordered only when the bounding team has arrived (every member in action at its spot, or unable to
-  move).
+  The next bound is ordered only when the team that moved is **ready to fire** (decided 2026-12-02): every member in
+  action is at its spot, has stopped and has taken its firing posture (crouching as in 0005, prone if suppressed), its
+  posture change done; a member unable to move does not hold the next bound up.
 - **AD3** The place first: the RJ picks the next intermediate point, the best team position (as 0005 `TeamSpots`: a line of
   the team's spots across the direction to the enemy at the squad interval; the most members able to fire, then the
   highest score) in the band at least `BoundMinAheadMeters` (`10 m` **[PROPOSAL]**) ahead
@@ -73,12 +74,14 @@ team; the **axis** runs from where the RJ was when the order arrived to the obje
   above the enemy (`+4` per metre) for each member, less `1` per metre of each member's way that runs over open ground
   (exposure on the move). Unlike 0005 there is no charge for the length of the way itself, so a hill 40 m off beats open
   ground 10 m off; ties go to the point nearer the team.
-- **AD4** The team then: the one with the least progress (the rearmost) goes; when two are within `InLineDepthMeters`
-  (`10 m` **[PROPOSAL]**) of each other, the one farther from the axis goes first. (The finer choice in line, and
-  bringing a team level so another can advance, are A3.)
-- **AD5** If that team has no such point in its band, the next team in the order of AD4 gets the bound. **If no team has
-  one, the squad still gets to the objective** (decided 2026-12-02): the rearmost team bounds to the best-scoring
-  position of its band all the same, without a line of fire, and so on until the squad holds the objective.
+- **AD4** The team then: the teams take turns in the order **point, command, support** (decided 2026-12-02: the
+  machine gun supports while the point and command teams move), then point again. Since every bound goes past the
+  front, after the first round the team whose turn it is is the rearmost. (The finer choice, and bringing a team level so
+  another can advance, are A3.)
+- **AD5** If the team whose turn it is has no such point in its band, the turn passes to the next team in the order;
+  the skipped team keeps its place in the order for the next round. **If no team has one, the squad still gets to the
+  objective** (decided 2026-12-02): the team whose turn it is bounds to the best-scoring position of its band all the
+  same, without a line of fire, and so on until the squad holds the objective.
 - **AD6** The RJ orders each bound as a squad command (`CommandIssued`, team and intermediate point), delivered with the
   chain of command's delays, **whatever the fire situation** (decided 2026-12-02). In A1 the team leader moves its team
   as soon as the command reaches it; whether it judges it can go is A4 (see Q1). The team's members move as in 0005
@@ -117,7 +120,8 @@ team; the **axis** runs from where the RJ was when the order arrived to the obje
 - **No suitable terrain:** see AD3 and AD5. The intermediate point must let the team fire; otherwise the next team;
   with none for any team, the squad still bounds on toward the objective.
 - **Ending:** the whole squad holds the objective; at assault distance the others come level (AD7).
-- **The machine gun:** the support team bounds in its turn like the others.
+- **The machine gun and the order of turns:** the support team bounds in its turn like the others, last: point, command, support. The machine gun supports while the point and command teams move.
+- **Ready to fire:** the next bound waits until the team that moved is ready to fire (AD2).
 
 ## Open questions
 - **Q1 May the team go? Needs more thought (2026-12-02).** The RJ gives the bound whatever the situation (AD6), but the

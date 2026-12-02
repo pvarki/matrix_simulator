@@ -16,9 +16,9 @@ namespace Twin.Scenarios.Tests.Squad;
 /// The layout: open flat ground 240 m × 320 m. The reference squad stands in a row facing north from rj at (100, 41),
 /// 3 m apart: the command team (rj, j1, j2) at x 100–106, the point team (pj, k1, k2) at x 109–115, the support team
 /// (vj, kk, t1) at x 118–124. Its weapons never hit, so nobody is hurt. Two red fighters holding fire lie 240 m north,
-/// at (80, 281) and (120, 281). The objective is (100, 141), 100 m due north of rj, so the axis runs north along x = 100:
-/// in line, the support team is the farthest from it (21 m), then the point team (12 m), then the command team (3 m).
-/// The order is given once rj knows of both red fighters, so the bounds start from the row.
+/// at (80, 281) and (120, 281). The objective is (100, 141), 100 m due north of rj, so the axis runs north along x = 100.
+/// The teams take turns point, command, support. The order is given once rj knows of both red fighters, so the bounds
+/// start from the row.
 /// </para>
 /// </summary>
 public class CaterpillarAdvanceTests
@@ -124,10 +124,11 @@ public class CaterpillarAdvanceTests
     // ---- AD2: one team at a time ----
 
     [Fact]
-    public void AD2_only_one_team_bounds_at_a_time_and_the_next_bound_waits_until_the_last_team_has_arrived()
+    public void AD2_only_one_team_bounds_at_a_time_and_the_next_bound_waits_until_the_team_that_moved_is_ready_to_fire()
     {
         var sim = Ordered();
         var violations = new List<string>();
+        var checkedBounds = 0;
 
         sim.RunUntil(s =>
         {
@@ -138,10 +139,20 @@ public class CaterpillarAdvanceTests
             }
 
             var bounds = SpecAdvance.Bounds(s);
-            if (bounds.Count > 0 && Math.Abs(bounds[^1].Time - s.TimeSeconds) < 1e-9 &&
-                moving.Any(t => t != bounds[^1].Team))
+            for (; checkedBounds < bounds.Count; checkedBounds++)
             {
-                violations.Add($"t={s.TimeSeconds:0.##}: {bounds[^1].Team} ordered while {string.Join(", ", moving)} still moved");
+                if (checkedBounds == 0)
+                {
+                    continue;
+                }
+
+                // Checked at the tick the new bound is ordered: the team that moved last must be ready to fire.
+                var notReady = SpecAdvance.NotReadyToFire(s, bounds[checkedBounds - 1]);
+                if (notReady.Count > 0)
+                {
+                    violations.Add($"t={s.TimeSeconds:0.##}: {bounds[checkedBounds].Team} ordered while " +
+                        $"{string.Join(", ", notReady)} of the {bounds[checkedBounds - 1].Team} team were not ready to fire");
+                }
             }
 
             return bounds.Count >= 4 && SpecAdvance.TeamsMoving(s).Count == 0;
@@ -195,35 +206,35 @@ public class CaterpillarAdvanceTests
     [Fact]
     public void AD3_the_terrain_decides_a_hill_within_reach_beats_open_ground_just_ahead()
     {
-        // A hill 16 m high, 20 m in radius, to the north-east: its top is 38 m from the support team, which bounds
-        // first. Open flat ground lies 10 m ahead of the row. The hill is out of every line of sight from the row to the
-        // red fighters. With the terrain deciding (no charge for the length of the way, only for its open part), the
-        // support team goes up the hill.
-        var peak = new Vec2(150, 66);
-        const double peakHeight = 16;
-        double Hill(Vec2 p) => peakHeight * Math.Max(0, 1 - (p.DistanceTo(peak) / 20));
+        // A hill 20 m high, 30 m in radius (slopes of 0.67, walkable), to the north-east: its top is 54 m from the point
+        // team, which bounds first. Open flat ground lies 10 m ahead of the row. The hill is out of every line of sight from
+        // the row to the red fighters. With the terrain deciding (no charge for the length of the way, only for its open
+        // part), the point team goes up the hill.
+        var peak = new Vec2(160, 66);
+        const double peakHeight = 20;
+        double Hill(Vec2 p) => peakHeight * Math.Max(0, 1 - (p.DistanceTo(peak) / 30));
         var sim = Ordered(heights: Hill);
 
         RunUntilBounds(sim, 1);
 
         var first = SpecAdvance.Bounds(sim)[0];
-        Assert.Equal(SpecSquad.SupportTeam, first.Team);
+        Assert.Equal(SpecSquad.PointTeam, first.Team);
         Assert.True(Hill(first.Point) >= peakHeight / 2,
-            $"the support team's intermediate point {first.Point} lies {Hill(first.Point):0.#} m up, not on the hill");
+            $"the point team's intermediate point {first.Point} lies {Hill(first.Point):0.#} m up, not on the hill");
     }
 
     // ---- AD4: the team then ----
 
     [Fact]
-    public void AD4_in_line_the_team_farthest_from_the_axis_bounds_first_then_always_the_rearmost()
+    public void AD4_the_teams_take_turns_point_command_support_so_the_machine_gun_supports_while_the_others_move()
     {
         var sim = Ordered();
 
-        RunUntilBounds(sim, 3);
+        RunUntilBounds(sim, 4);
 
         Assert.Equal(
-            [SpecSquad.SupportTeam, SpecSquad.PointTeam, SpecSquad.CommandTeam],
-            SpecAdvance.Bounds(sim).Take(3).Select(b => b.Team));
+            [SpecSquad.PointTeam, SpecSquad.CommandTeam, SpecSquad.SupportTeam, SpecSquad.PointTeam],
+            SpecAdvance.Bounds(sim).Take(4).Select(b => b.Team));
     }
 
     [Fact]
