@@ -136,6 +136,8 @@ Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceDecisionTests.cs`; AB
   that boundary (as 0004 S2b) and the bound goes; on a denial or no answer the squad does not ask about that boundary
   again during the advance, and holds and fires where it is.
 
+Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceCorridorTests.cs`.
+
 ## API the A1 tests need
 - `TakeObjective(Vec2 Objective)`: a public squad order (`Twin.Sim.Orders`), validated in `OrderValidator`, applied in
   `OrderSystem`.
