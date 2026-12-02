@@ -105,6 +105,23 @@ team; the **axis** runs from where the RJ was when the order arrived to the obje
   for a position of its own, a team leader does not move its team): the bounds place the teams. A member already on
   a 0005 route when the order arrives finishes it.
 
+## A1b: acceptance criteria (decisions of 2026-12-02 on the A1 review, Q4–Q7)
+- **AB1** An objective outside the squad's corridor overrides the corridor: its outer limit and drawn hard boundaries no
+  longer limit the bounds, and the squad gets to the objective.
+- **AB2** An objective inside the corridor keeps it: no bound puts a member outside the corridor's outer limit.
+- **AB3** The objective order overrides the forest edge on the way: the squad leaves the forest without asking for a
+  permit (no `PermissionRequested`) and gets to the objective.
+- **AB4** A new enemy ends the hold: when the RJ of a squad holding its objective learns of an enemy it did not know of,
+  0005's own firing-position moves apply again (a member that cannot fire reports it to its team leader).
+- **AB5** No bound's intermediate point lies nearer than `AssaultDistanceMeters` to an enemy the RJ knows of. So the
+  front can always reach assault distance, AD7.2 counts it reached once the front team is within
+  `AssaultDistanceMeters + BoundMinAheadMeters` of the nearest known enemy (no further bound of the shortest length could
+  stay outside it).
+- **AB6** The advance runs in a system of its own, `SquadAdvanceSystem`, just before `FiringPositionSystem` (ADR 0013,
+  `SystemOrderTests`).
+
+Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceDecisionTests.cs`; AB6 in `SystemOrderTests`.
+
 ## API the A1 tests need
 - `TakeObjective(Vec2 Objective)`: a public squad order (`Twin.Sim.Orders`), validated in `OrderValidator`, applied in
   `OrderSystem`.
