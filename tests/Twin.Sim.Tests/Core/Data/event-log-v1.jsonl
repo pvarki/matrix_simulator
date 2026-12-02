@@ -48,3 +48,4 @@
 {"v":1,"type":"CannotFireReported","time":101,"agent":"blue2","leader":"blue1"}
 {"v":1,"type":"TeamMoveRequested","time":102,"agent":"blue2","team":"b"}
 {"v":1,"type":"TeamMoveAnswered","time":103,"agent":"blue2","team":"b","granted":true}
+{"v":1,"type":"AdvanceEnded","time":104,"agent":"blue2","squad":"s1","reason":"ObjectiveHeld"}

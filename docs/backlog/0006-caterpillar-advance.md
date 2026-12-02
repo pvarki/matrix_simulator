@@ -60,32 +60,51 @@ team; the **axis** runs from where the RJ was when the order arrived to the obje
 - **AD2** Exactly one team bounds at a time; the others hold their positions and fire as they do today (0004 S5b, 0005).
   The next bound is ordered only when the bounding team has arrived (every member in action at its spot, or unable to
   move).
-- **AD3** The place first: the RJ picks the next intermediate point, the best team position (0005 `TeamSpots`: the most
-  members able to fire, then the highest score) in the band at least `BoundMinAheadMeters` (`10 m` **[PROPOSAL]**) ahead
-  of the front along the axis and at most `BoundMaxMeters` (`50 m` **[PROPOSAL]**) from the bounding team's place,
-  searched around the axis, so a team off to the side moves back toward the axis while moving forward. **The team must
-  be able to fire at the enemy from it** (decided 2026-12-02: otherwise it is not dominant terrain); a point scored well
-  but without a line of fire does not count.
+- **AD3** The place first: the RJ picks the next intermediate point, the best team position (as 0005 `TeamSpots`: a line of
+  the team's spots across the direction to the enemy at the squad interval; the most members able to fire, then the
+  highest score) in the band at least `BoundMinAheadMeters` (`10 m` **[PROPOSAL]**) ahead
+  of the front along the axis and at most `BoundMaxMeters` (`100 m` **[PROPOSAL]**, decided 2026-12-02: an intermediate
+  point may lie that far) from the bounding team's place. (Steering a team off to the side back toward the axis is A3.) **The team must be able to fire at the enemy from it** (decided
+  2026-12-02: otherwise it is not dominant terrain); a point scored well but without a line of fire does not count. No
+  bound goes past the objective: once the front is at the objective (within `ObjectiveRadiusMeters`), the next point is
+  the best team position with every spot within that radius of it. No spot lies nearer than the squad interval (0004,
+  `10 m`) to a member of another team.
+  **The terrain decides** (decided 2026-12-02): a position scores 0005's cover (`+20`), concealment (`+10`) and height
+  above the enemy (`+4` per metre) for each member, less `1` per metre of each member's way that runs over open ground
+  (exposure on the move). Unlike 0005 there is no charge for the length of the way itself, so a hill 40 m off beats open
+  ground 10 m off; ties go to the point nearer the team.
 - **AD4** The team then: the one with the least progress (the rearmost) goes; when two are within `InLineDepthMeters`
   (`10 m` **[PROPOSAL]**) of each other, the one farther from the axis goes first. (The finer choice in line, and
   bringing a team level so another can advance, are A3.)
-- **AD5** If that team has no such point in its band, the next team in the order of AD4 gets the bound. If no team has
-  one, the advance ends (`AdvanceEnded`, reason "no position") and the squad holds and fires.
+- **AD5** If that team has no such point in its band, the next team in the order of AD4 gets the bound. **If no team has
+  one, the squad still gets to the objective** (decided 2026-12-02): the rearmost team bounds to the best-scoring
+  position of its band all the same, without a line of fire, and so on until the squad holds the objective.
 - **AD6** The RJ orders each bound as a squad command (`CommandIssued`, team and intermediate point), delivered with the
   chain of command's delays, **whatever the fire situation** (decided 2026-12-02). In A1 the team leader moves its team
   as soon as the command reaches it; whether it judges it can go is A4 (see Q1). The team's members move as in 0005
   (`MovingToFiringPosition`: crouching when free, crawling when lightly suppressed).
-- **AD7** The advance ends, and the squad holds where it is and keeps firing, when a team's place is within
-  `ObjectiveRadiusMeters` (`15 m` **[PROPOSAL]**) of the objective (held), or the front team is within
-  `AssaultDistanceMeters` (`50 m` **[PROPOSAL]**) of the nearest enemy the RJ knows of. Logged as `AdvanceEnded(squad,
-  reason)`.
+- **AD7** The advance ends, and the squad holds where it is and keeps firing (logged as `AdvanceEnded(squad, reason)`):
+  1. **Objective held:** every member in action is within `ObjectiveRadiusMeters` (`30 m` **[PROPOSAL]**: room for three
+     team lines at the squad interval) of the
+     objective (decided 2026-12-02: the whole squad, on the hill for example).
+  2. **Assault distance:** once the front team is within `AssaultDistanceMeters` (`50 m` **[PROPOSAL]**) of the nearest
+     enemy the RJ knows of, no team bounds further forward than it; the others come level (a bound to a position
+     within `InLineDepthMeters` of the front, from which they can fire), and then the advance ends. The 50 m is not a
+     goal in itself (decided 2026-12-02): a squad that holds its objective stops there even if the enemy is farther
+     off, rather than going out onto open ground just to close to 50 m. The assault itself needs more thought (Q3).
 - **AD8** A new movement order or `Stop` to the RJ ends the advance (0004 UF10: an order overrides).
 - **AD9** Deterministic: the same seed gives the same bounds (the state hash covers the advance's state).
+- **AD10** While the squad advances, 0005's firing-position moves are suspended for its members (a member does not look
+  for a position of its own, a team leader does not move its team): the bounds place the teams. A member already on
+  a 0005 route when the order arrives finishes it.
 
 ## Decisions (product owner, 2026-12-02)
 - **No enemy known:** `TakeObjective` is a plain squad move to the objective in formation (as `MoveTo`); the caterpillar
   starts on contact.
-- **No suitable terrain:** see AD3 and AD5. The intermediate point must let the team fire; otherwise the next team.
+- **Scoring:** the terrain decides; no charge for the length of the way, only for its open part (AD3).
+- **No suitable terrain:** see AD3 and AD5. The intermediate point must let the team fire; otherwise the next team;
+  with none for any team, the squad still bounds on toward the objective.
+- **Ending:** the whole squad holds the objective; at assault distance the others come level (AD7).
 - **The machine gun:** the support team bounds in its turn like the others.
 
 ## Open questions
@@ -96,13 +115,15 @@ team; the **axis** runs from where the RJ was when the order arrived to the obje
 - **Q2 0005's team logic needs a second look (2026-12-02).** How a team leader decides to move its team to a firing
   position, asks the RJ, and how the RJ grants on fire superiority (backlog 0005, FP6–FP9, `FiringPositionSystem`) should be
   reviewed together with Q1, so a team's move in contact and a bound follow one logic.
-- **Q3 After the end.** At assault distance the squad holds and fires; the assault itself is a later ticket.
+- **Q3 The assault (rynnäkkö) needs more thought (2026-12-02).** In A1 the squad holds and fires at assault distance.
+  When to close in at all, and when to stay on dominant terrain that already lets the squad affect the enemy (a hill
+  with a field between), is decided with the assault ticket.
 
 ## Values
 | Name | Value | Meaning |
 |---|---|---|
 | `BoundMinAheadMeters` | 10 m **[PROPOSAL]** | A bound ends at least this far ahead of the front, along the axis |
-| `BoundMaxMeters` | 50 m **[PROPOSAL]** | A bound ends at most this far from the team's place |
+| `BoundMaxMeters` | 100 m **[PROPOSAL]** | A bound ends at most this far from the team's place |
 | `InLineDepthMeters` | 10 m **[PROPOSAL]** | Teams within this progress of each other are in line |
-| `ObjectiveRadiusMeters` | 15 m **[PROPOSAL]** | A team this near the objective holds it |
+| `ObjectiveRadiusMeters` | 30 m **[PROPOSAL]** | The squad holds the objective when every member in action is this near it |
 | `AssaultDistanceMeters` | 50 m **[PROPOSAL]** | The advance stops when the front team is this near a known enemy |

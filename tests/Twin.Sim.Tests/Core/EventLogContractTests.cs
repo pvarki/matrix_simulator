@@ -27,7 +27,8 @@ namespace Twin.Sim.Tests.Core;
 /// edge (37). blue1 is out of action (38, 39); blue2 takes the squad and team a (40, 41). blue2's suppression ends
 /// (42) and heavy suppression starts (43); blue2 is wounded (44) and watches east with one 120° sector (45). red1
 /// crouches at exactly t = 100 (46) and moves at t = 100.5 (47), after the snapshot time. Backlog 0005 appends: blue2
-/// tells blue1 it cannot fire (48), asks to move team b to a firing position (49) and is granted (50).
+/// tells blue1 it cannot fire (48), asks to move team b to a firing position (49) and is granted (50). Backlog 0006
+/// appends: blue2's squad holds its objective and its advance ends (51).
 /// </para>
 /// </summary>
 public class EventLogContractTests
