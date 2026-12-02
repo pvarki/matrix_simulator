@@ -12,7 +12,8 @@ namespace Twin.Sim.Systems;
 /// takes effect and logs <see cref="PositionChosen"/>; <see cref="Update"/> (called by <see cref="MovementSystem"/>) walks
 /// the route to it, then makes the fighter crouch. <see cref="ObservationSystem"/> gives it the threat sector. The order
 /// stays the unit's current order while it holds the position, so 0005's search does not move it. The contact drill (0003)
-/// pauses the walk and wins; a new order ends the hold.
+/// wins: it drops the order, so a fighter under fire ends the walk or the hold and is not sent back to it afterwards
+/// (the ticket's proposal to keep the order for after the contact is not built). A new order ends the hold too.
 /// </summary>
 internal static class DefendPositionMovement
 {
@@ -41,10 +42,9 @@ internal static class DefendPositionMovement
             return;
         }
 
-        if (unit.IsImmobilized || unit.Drill is not null || unit.HeldBySquad ||
-            unit.Profile is not { } profile || simulation.Terrain is not IWorldQuery world)
+        if (unit.IsImmobilized || unit.HeldBySquad || unit.Profile is not { } profile || simulation.Terrain is not IWorldQuery world)
         {
-            return; // paused: the drill, suppression, wounds or a posture change come first
+            return; // paused: suppression, wounds or a posture change come first
         }
 
         var previous = unit.Position;

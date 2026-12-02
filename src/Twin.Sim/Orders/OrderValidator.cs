@@ -125,6 +125,22 @@ internal static class OrderValidator
         {
             throw new OrderRejectedException("The defence area is outside the map.");
         }
+
+        // The search walks a grid over everything between the fighter and the area, and scores every point of the area.
+        if (Math.Max(northEast.X - southWest.X, northEast.Y - southWest.Y) > Systems.DefendPositionSearch.MaxAreaSideMeters)
+        {
+            throw new OrderRejectedException(
+                $"The defence area is larger than {Systems.DefendPositionSearch.MaxAreaSideMeters} m across.");
+        }
+
+        var from = unit.Position.Xy;
+        var farthest = new[] { southWest, northEast, new Vec2(southWest.X, northEast.Y), new Vec2(northEast.X, southWest.Y) }
+            .Max(corner => corner.DistanceTo(from));
+        if (farthest > Systems.DefendPositionSearch.MaxDistanceMeters)
+        {
+            throw new OrderRejectedException(
+                $"The defence area reaches {farthest:0} m from the unit, more than {Systems.DefendPositionSearch.MaxDistanceMeters} m.");
+        }
     }
 
     private static void ValidateFireAt(Simulation simulation, Unit unit, FireAt order)

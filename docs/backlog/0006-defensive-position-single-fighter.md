@@ -78,6 +78,16 @@ Written down while working, not at the end. Fill in as we go:
   0003's drill (decided: the drill wins), 0005's search, or this order? **[PROPOSAL]** the drill first; while the
   order stands and the fighter can fire where it is, 0005 does not move it; otherwise 0005's rule applies and the
   order is kept for after the contact. Not covered by the spec tests; add a test when this is decided.
+  **Implemented (2026-12-02):** the drill wins, and it drops the order (0003 does that for every order), so a fighter
+  under fire ends the walk or the hold and is not sent back to it afterwards. Keeping the order for after the contact
+  is not built; it would need the drill to give the suspended order back, which it does not do for any order today.
+- **Area with no usable point.** If no reachable point of the area has a field of fire, the order ends silently and the
+  fighter stays put. **[PROPOSAL]** log a `PositionNotFound` event; the event log is a versioned contract (ADR 0014),
+  so this needs a decision first.
+- **A squad leader given `DefendPosition`.** `MoveTo` makes a leader start its squad movement afresh; `DefendPosition`
+  does not, so the squad's halt state is left alone. Decide whether leaders may take the order, or reject it for them.
+- **Limits of the area.** An area may be at most 300 m across and its farthest corner at most 500 m from the fighter
+  (**[PROPOSAL]**, `DefendPositionSearch`), so the search stays cheap; larger orders are rejected.
 - **Concealment.** 0005 scores forest at the point as concealment (weight 10). This ticket's score has no such
   term, so a forest edge only wins through cover and field of fire. **[PROPOSAL]** leave it out for now; add a
   `Concealment` term to `PositionScore` if the forest edge turns out to lose to open ground it should beat. The spec

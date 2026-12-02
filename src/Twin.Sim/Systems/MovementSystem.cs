@@ -18,6 +18,11 @@ public sealed class MovementSystem : ISimSystem
         ArgumentNullException.ThrowIfNull(simulation);
         foreach (var unit in simulation.Units)
         {
+            if (unit.Defence is not null && unit.CurrentOrder is not DefendPosition)
+            {
+                unit.Defence = null; // the order ended (the contact drill drops it, 0003): no walk, no hold (backlog 0006)
+            }
+
             if (unit.CurrentOrder is DefendPosition)
             {
                 DefendPositionMovement.Update(simulation, unit, dtSeconds); // walks the route to the chosen position

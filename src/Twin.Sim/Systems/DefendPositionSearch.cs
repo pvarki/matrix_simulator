@@ -46,6 +46,12 @@ internal static class DefendPositionSearch
 
     private const int MaxAlternatives = 5;
 
+    /// <summary>The longest side of the bounds of an area a fighter may be ordered to search (<b>[PROPOSAL]</b>).</summary>
+    internal const double MaxAreaSideMeters = 300;
+
+    /// <summary>The farthest corner of the area's bounds may lie this far from the fighter (<b>[PROPOSAL]</b>).</summary>
+    internal const double MaxDistanceMeters = 500;
+
     /// <summary>The chosen position's route and why it was chosen.</summary>
     internal sealed record Choice(List<Vec2> Route, PositionScore Score, IReadOnlyList<ScoredPosition> Alternatives, bool NoCoverAvailable);
 
