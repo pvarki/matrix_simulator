@@ -8,8 +8,14 @@ namespace Twin.Sim.Squads;
 /// A squad's advance by bounds toward an objective (backlog 0006): the objective, the axis, whose turn it is, and the
 /// bound under way.
 /// </summary>
-internal sealed class SquadAdvance(Vec2 objective, Vec2 axisStart, IReadOnlyList<string> turns)
+internal sealed class SquadAdvance(Vec2 objective, Vec2 axisStart, IReadOnlyList<string> turns, bool keepsCorridor)
 {
+    /// <summary>
+    /// True if the squad's corridor still limits the bounds: the objective lies inside it. An objective outside it
+    /// overrides it (backlog 0006, AB1). The forest edge on the way never limits them (AB3).
+    /// </summary>
+    public bool KeepsCorridor { get; } = keepsCorridor;
+
     /// <summary>The point to take.</summary>
     public Vec2 Objective { get; } = objective;
 
@@ -50,6 +56,7 @@ internal sealed class SquadAdvance(Vec2 objective, Vec2 axisStart, IReadOnlyList
     {
         hash.Add(Objective);
         hash.Add(AxisStart);
+        hash.Add(KeepsCorridor);
         hash.AddAll(Turns, hash.Add);
         hash.Add(NextTurn);
         hash.Add(Bound);

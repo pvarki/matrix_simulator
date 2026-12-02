@@ -107,7 +107,7 @@ internal static class FiringPositionSearch
                     spots[members[k].Id] = middle + (across * ((k - ((members.Count - 1) / 2.0)) * interval));
                 }
 
-                if (!members.All(m => Reachable(simulation, world, squad, m, spots[m.Id])))
+                if (!members.All(m => Reachable(simulation, world, squad, m, spots[m.Id], squad.Corridor, forestEdgeFree: false)))
                 {
                     continue;
                 }
@@ -145,13 +145,14 @@ internal static class FiringPositionSearch
     /// A bound's intermediate point (backlog 0006, AD3): the best line of <paramref name="members"/>' spots (in squad
     /// order, across the direction to the nearest target, at the squad interval) whose middle lies on the grid within
     /// <paramref name="radius"/> of <paramref name="centre"/> and which <paramref name="accept"/> takes. Every spot must be
-    /// reachable and at least the squad interval from every member of another team. With <paramref name="requireFire"/>
+    /// reachable (inside <paramref name="corridor"/> and across none of its hard boundaries, when there is one; the forest
+    /// edge does not stop a bound, backlog 0006 AB3) and at least the squad interval from every member of another team. With <paramref name="requireFire"/>
     /// at least one member must be able to fire from its spot; the most members able to fire win, then the highest
     /// <see cref="BoundScore"/>, then the middle nearest <paramref name="from"/>, then grid order. Null if there is none.
     /// </summary>
     public static (Vec2 Middle, SortedDictionary<string, Vec2> Spots)? BoundSpots(
         Simulation simulation, Squad squad, IReadOnlyList<Unit> members, IReadOnlyList<Target> targets, Vec2 centre, double radius,
-        Vec2 from, bool requireFire, Func<Vec2, IReadOnlyDictionary<string, Vec2>, bool> accept)
+        Vec2 from, bool requireFire, Corridor? corridor, Func<Vec2, IReadOnlyDictionary<string, Vec2>, bool> accept)
     {
         if (members.Count == 0 || targets.Count == 0 || simulation.Terrain is not IWorldQuery world)
         {
@@ -198,7 +199,7 @@ internal static class FiringPositionSearch
 
                 if (!accept(middle, spots) ||
                     spots.Values.Any(spot => others.Any(o => o.DistanceTo(spot) < interval - 1e-9)) ||
-                    !members.All(m => Reachable(simulation, world, squad, m, spots[m.Id])))
+                    !members.All(m => Reachable(simulation, world, squad, m, spots[m.Id], corridor, forestEdgeFree: true)))
                 {
                     continue;
                 }
@@ -356,13 +357,15 @@ internal static class FiringPositionSearch
     }
 
     /// <summary>
-    /// True if the member can walk straight to the spot: passable, inside the corridor, no slope too steep, no cliff it cannot
-    /// rappel down, no unpermitted crossing.
+    /// True if the member can walk straight to the spot: passable, inside <paramref name="corridor"/> (if any), no slope too
+    /// steep, no cliff it cannot rappel down, no unpermitted crossing of the corridor's hard boundaries, nor of the forest
+    /// edge unless <paramref name="forestEdgeFree"/>.
     /// </summary>
-    private static bool Reachable(Simulation simulation, IWorldQuery world, Squad squad, Unit member, Vec2 spot)
+    private static bool Reachable(
+        Simulation simulation, IWorldQuery world, Squad squad, Unit member, Vec2 spot, Corridor? corridor, bool forestEdgeFree)
     {
         if (member.Profile is not { } profile || !world.IsInside(spot.X, spot.Y) ||
-            !SquadSlots.CanStand(simulation, member, squad.Corridor, spot))
+            !SquadSlots.CanStand(simulation, member, corridor, spot))
         {
             return false;
         }
@@ -379,8 +382,8 @@ internal static class FiringPositionSearch
                 return false;
             }
 
-            if (world.ClassAt(previous.X, previous.Y) == TerrainClass.Forest && world.ClassAt(point.X, point.Y) != TerrainClass.Forest &&
-                !squad.Permits.Any(p => p.Covers(HardBoundary.ForestEdgeId, point)))
+            if (!forestEdgeFree && world.ClassAt(previous.X, previous.Y) == TerrainClass.Forest &&
+                world.ClassAt(point.X, point.Y) != TerrainClass.Forest && !squad.Permits.Any(p => p.Covers(HardBoundary.ForestEdgeId, point)))
             {
                 return false;
             }
@@ -393,7 +396,7 @@ internal static class FiringPositionSearch
             return false;
         }
 
-        return squad.Corridor?.HardBoundaries.All(b => Segments.FirstIntersection(from, spot, b.Line) is null) ?? true;
+        return corridor?.HardBoundaries.All(b => Segments.FirstIntersection(from, spot, b.Line) is null) ?? true;
     }
 
     private static IReadOnlyList<IReadOnlyList<Vec2>> BoundariesOf(Unit agent, Squad? squad) =>

@@ -13,8 +13,8 @@ namespace Twin.Sim.Systems;
 /// best terrain from which the team can fire (<see cref="FiringPositionSearch.BoundSpots"/>), one team at a time, and the
 /// next bound waits until the team that moved is ready to fire. The advance ends when every member is at the objective,
 /// or when the front team is at assault distance and the others have come level. The bounds are squad commands
-/// (<see cref="BoundToPosition"/>); the members move as to a 0005 firing position. Run by <see cref="FiringPositionSystem"/>
-/// before the members move, so the system order (ADR 0013) is unchanged.
+/// (<see cref="BoundToPosition"/>); the members move as to a 0005 firing position. Run each tick by
+/// <see cref="SquadAdvanceSystem"/>.
 /// </summary>
 internal static class SquadAdvancing
 {
@@ -22,7 +22,10 @@ internal static class SquadAdvancing
     public static void Start(Simulation simulation, Squad squad, Unit leader, TakeObjective order)
     {
         squad.Deliveries.RemoveAll(d => d.Command is BoundToPosition); // a new objective replaces any bound on its way
-        squad.Advance = new SquadAdvance(order.Objective, leader.Position.Xy, Turns(squad));
+        // An objective outside the corridor overrides it; one inside keeps it (AB1, AB2).
+        var keepsCorridor = squad.Corridor is { } corridor &&
+            Segments.DistanceToPolyline(order.Objective, corridor.Centerline) <= corridor.OuterLimit;
+        squad.Advance = new SquadAdvance(order.Objective, leader.Position.Xy, Turns(squad), keepsCorridor);
         CombatQueries.EndOrder(leader);
         squad.TeamFiring.Clear(); // 0005's team decisions stand aside (AD10): none is left to fire when the advance ends
         if (KnownEnemies(simulation, leader).Count == 0)
@@ -149,7 +152,9 @@ internal static class SquadAdvancing
 
         var front = places.Values.Max(advance.Progress);
         var frontPlace = places.Values.First(p => advance.Progress(p) >= front - 1e-9);
-        if (enemies.Min(e => e.Known.DistanceTo(frontPlace)) <= rules.AssaultDistanceMeters + 1e-6)
+        // No bound ends inside assault distance (AB5), so the front is at it once no bound of the shortest length past the
+        // front could stay outside it.
+        if (enemies.Min(e => e.Known.DistanceTo(frontPlace)) <= rules.AssaultDistanceMeters + rules.BoundMinAheadMeters + 1e-6)
         {
             advance.AtAssaultDistance = true;
         }
@@ -202,6 +207,11 @@ internal static class SquadAdvancing
         var rules = simulation.Config.SquadDoctrine.Advance;
         var members = TeamMembers(simulation, squad, team);
         var progress = advance.Progress(place);
+        var corridor = advance.KeepsCorridor ? squad.Corridor : null;
+
+        // No intermediate point lies nearer than assault distance to an enemy the leader knows of (AB5).
+        bool OutsideAssaultDistance(Vec2 middle) => enemies.All(e => e.Known.DistanceTo(middle) >= rules.AssaultDistanceMeters - 1e-6);
+
         if (advance.AtAssaultDistance)
         {
             if (front - progress <= rules.InLineDepthMeters + 1e-6)
@@ -210,7 +220,8 @@ internal static class SquadAdvancing
             }
 
             return FiringPositionSearch.BoundSpots(simulation, squad, members, enemies, place, rules.BoundMaxMeters, place, requireFire,
-                (middle, _) => advance.Progress(middle) <= front + 1e-6 && front - advance.Progress(middle) <= rules.InLineDepthMeters + 1e-6);
+                corridor, (middle, _) => advance.Progress(middle) <= front + 1e-6 &&
+                    front - advance.Progress(middle) <= rules.InLineDepthMeters + 1e-6 && OutsideAssaultDistance(middle));
         }
 
         if (atObjective)
@@ -221,16 +232,17 @@ internal static class SquadAdvancing
             }
 
             return FiringPositionSearch.BoundSpots(simulation, squad, members, enemies, advance.Objective, rules.ObjectiveRadiusMeters, place,
-                requireFire, (_, spots) => spots.Values.All(s => s.DistanceTo(advance.Objective) <= rules.ObjectiveRadiusMeters + 1e-6));
+                requireFire, corridor, (middle, spots) =>
+                    spots.Values.All(s => s.DistanceTo(advance.Objective) <= rules.ObjectiveRadiusMeters + 1e-6) && OutsideAssaultDistance(middle));
         }
 
         var objective = advance.Progress(advance.Objective);
         return FiringPositionSearch.BoundSpots(simulation, squad, members, enemies, place, rules.BoundMaxMeters, place, requireFire,
-            (middle, _) =>
+            corridor, (middle, _) =>
             {
                 var along = advance.Progress(middle);
                 return along >= front + rules.BoundMinAheadMeters - 1e-6 && along <= objective + 1e-6 &&
-                    middle.DistanceTo(place) <= rules.BoundMaxMeters + 1e-6;
+                    middle.DistanceTo(place) <= rules.BoundMaxMeters + 1e-6 && OutsideAssaultDistance(middle);
             });
     }
 

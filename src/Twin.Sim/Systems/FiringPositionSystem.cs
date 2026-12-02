@@ -24,9 +24,9 @@ namespace Twin.Sim.Systems;
 /// The command team's leader is the squad leader, who decides for its own team without asking. Runs after the squad's
 /// commands are delivered, so a member acts on its fire area as soon as it has it.
 /// <para>
-/// First, each tick, the squad leader's advance by bounds (backlog 0006, <see cref="SquadAdvancing"/>) decides the next
-/// bound; while a squad advances, or holds after it, the steps above stand aside for its members (but a member already
-/// on its way finishes the move), and the bounds place the teams.
+/// While a squad advances by bounds, or holds after it (backlog 0006, <see cref="SquadAdvanceSystem"/>, which runs just
+/// before), the steps above stand aside for its members (but a member already on its way finishes the move), and the
+/// bounds place the teams; the members' moves to their bound spots are made here.
 /// </para>
 /// </summary>
 public sealed class FiringPositionSystem : ISimSystem
@@ -42,7 +42,6 @@ public sealed class FiringPositionSystem : ISimSystem
 
         foreach (var squad in simulation.Squads)
         {
-            SquadAdvancing.Update(simulation, squad); // the squad leader's bounds (backlog 0006)
             foreach (var member in squad.Members)
             {
                 Fighter(simulation, squad, simulation.GetUnit(member.UnitId), dtSeconds);

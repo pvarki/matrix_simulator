@@ -328,6 +328,11 @@ internal static class SquadAlerts
 
         if (squad.LeaderId == unit.Id)
         {
+            if (squad.Advance is { Holding: true })
+            {
+                squad.Advance = null; // a new enemy ends the hold after an advance: 0005 applies again (backlog 0006, AB4)
+            }
+
             Halt(simulation, squad, unit, enemyId);
             // The leader distributes fire its reaction time after it learns of a new enemy (backlog 0004 S5b); a leader holding
             // fire does not (its squad may not fire, and fire areas would turn its members' watch).

@@ -1,6 +1,6 @@
 # 0006. Advancing by bounds, caterpillar style (telaketjuna eteneminen)
 
-**Status:** A1 specified, tests reviewed and implemented (2026-12-02). Model
+**Status:** A1 and A1b specified, tests reviewed and implemented (2026-12-02). Model
 described by the product owner on 2026-12-02. Builds on [0004](0004-squad-movement-and-leadership.md) (squad, chain of command, S5b fire
 control) and [0005](0005-firing-positions-in-contact.md) (firing positions, the team position search). It replaces
 0004's part **S6a** (bounding forward); S6b (breaking contact) stays in 0004. Values marked **[PROPOSAL]** are starting
@@ -145,10 +145,9 @@ Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceDecisionTests.cs`; AB
 - **Ready to fire:** the next bound waits until the team that moved is ready to fire (AD2).
 
 ## Implementation notes (2026-12-02)
-- The advance runs at the start of `FiringPositionSystem`'s update (`SquadAdvancing`), not in a system of its own, so
-  the pinned system order (ADR 0013) did not change in A1. See open question Q6.
+- A1 ran the advance at the start of `FiringPositionSystem`'s update; A1b moved it into `SquadAdvanceSystem` (AB6).
 - After the advance ends at the objective or at assault distance, the squad **holds**: 0005's own moves keep standing
-  aside until the RJ's next order (needed by AD7, "stays there"). See open question Q5.
+  aside until the RJ's next order or until it learns of a new enemy (AB4).
 - When the RJ takes the objective in contact, every member stops where it is (as on a halt), so only the bounding team
   moves even if the squad was moving on when the order came.
 - When every enemy the RJ knew of is out of action, the squad moves on to the objective in formation, as with no enemy
