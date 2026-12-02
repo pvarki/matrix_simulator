@@ -167,6 +167,25 @@ reinforcing factor (no heavy machine gun heard).
   strike on its own, also against enemies it learns of later. A movement order is a mission on the way; contact on it
   leaves the RJ free to strike (AW1).
 
+**Refined by the product owner, 2026-12-02** (after the first implementation broke 17 tests of 0004 and 0005 whose
+squads met one or two enemies and waited; those tests were wrong under this rule and are changed to it):
+- **AW9 Strike unless there is a reason not to.** The squad strikes a weak enemy on its own on any mission, unless the
+  mission gives a reason not to: with no order at all, on a movement order (`MoveTo`, `MoveThroughCorridor`), on an
+  attack (AW11), and once an objective is held. **This may need to change** (decided to start with; to be revisited).
+- **AW10 Defend.** A new squad order `Defend(position)`: hold or defend this point (pidä / puolusta). The squad goes
+  there if it is not there (as on `TakeObjective`, by bounds in contact), then holds and fires; the RJ never strikes on
+  its own, nor chases an enemy, while the order stands. `Stop` and `Watch` are holds too (AW8).
+- **AW11 Attack** (hyökkää ja lyö). A new squad order `Attack(objective)`: attack toward a point and strike any enemy
+  met. In effect it takes the objective (as `TakeObjective`), but breaking off is not wanted: every enemy the RJ knows
+  of on the way is struck to the end, weak or strong (no `EnemyStrong` stop, AW7), and then the squad goes on to the
+  objective.
+- **AW12 Taking an objective goes on.** While the squad bounds toward an objective (`TakeObjective`), a weak enemy met on
+  the way does not divert it: it goes on to the objective (decided), its bounds' fire dealing with the enemy. Once the
+  objective is held, AW9 applies.
+- In 0004 and 0005's tests whose squads should hold in contact (their subject is spotting or firing positions, not the
+  RJ's decision), the squad is given `Defend` where it stands; the tests whose squads were meant to wait for orders
+  after a halt now expect the strike.
+
 Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceStrikeTests.cs`.
 
 ## API the A1 tests need
