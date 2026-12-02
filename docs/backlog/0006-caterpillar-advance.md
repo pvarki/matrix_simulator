@@ -138,6 +138,30 @@ Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceDecisionTests.cs`; AB
 
 Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceCorridorTests.cs`.
 
+## A2: acceptance criteria (the RJ's own decision; product owner, 2026-12-02; draft for review)
+A **weak** enemy is 0004's (UF8, decided 2026-11-17): the RJ's enemy estimate is at most 3 fighters and has no
+reinforcing factor (no heavy machine gun heard).
+
+- **AW1 At once in contact.** When the RJ learns of an enemy and its estimate is weak, it strikes on its own, its
+  reaction time later (decided: at once, not waiting for the fire distribution): it takes the objective itself, as on
+  `TakeObjective` (the bounds start; logged as the RJ's `CommandIssued`), with no order from outside.
+- **AW2 The objective is the enemy's positions** (decided): the middle of the positions of the enemies it knows of that
+  are in action, when it decides.
+- **AW3 To the end** (decided, overriding AB5 for a strike): no bound is kept outside assault distance, and the advance
+  does not end at it; the bounds go on into the enemy's positions. The corridor and the forest edge are overridden as
+  needed, as for any objective (AB1, AB3).
+- **AW4 The end** (decided): the strike ends when every enemy the RJ knows of is out of action (`AdvanceEnded`, new
+  reason `EnemyDefeated`), or when the squad holds the enemy's positions (`ObjectiveHeld`, AD7). The squad then holds
+  and waits for its platoon leader's order (decided: it does not take up a suspended movement order).
+- **AW5 A strong enemy** (4 or more fighters, or a heavy machine gun): the RJ does not advance on its own; the squad holds
+  and fires (decided). Breaking contact is 0004 S6b.
+- **AW6 An order overrides** (0004 UF10): an order to the RJ after it learns of the enemy and before it strikes means it
+  does not strike; an order during the strike ends it (AD8).
+- **AW7 The estimate turns strong** during a strike (more enemies learned, or a heavy machine gun heard): the RJ stops
+  the strike (`AdvanceEnded`, new reason `EnemyStrong`) and the squad holds and fires where it is. **[PROPOSAL]**
+
+Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceStrikeTests.cs`.
+
 ## API the A1 tests need
 - `TakeObjective(Vec2 Objective)`: a public squad order (`Twin.Sim.Orders`), validated in `OrderValidator`, applied in
   `OrderSystem`.
