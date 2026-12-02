@@ -21,18 +21,24 @@ internal sealed class SquadAdvance(
 
     /// <summary>
     /// True when the bounds go to the end, into the enemy's positions, with no bound kept outside assault distance: a
-    /// strike, or an attack (AW3, AW11).
+    /// strike, an attack, or an objective's leg against an enemy near its route (AW3, AW11, AW17).
     /// </summary>
-    public bool ToTheEnd => Mode is AdvanceMode.Strike or AdvanceMode.Attack;
+    public bool ToTheEnd => Mode is AdvanceMode.Strike or AdvanceMode.Attack || Striking;
 
-    /// <summary>An attack's objective, beyond any enemy it strikes on the way (AW11); otherwise <see cref="Objective"/>.</summary>
+    /// <summary>
+    /// The objective an attack or a taking of an objective goes on to, beyond any enemy it strikes on the way (AW11,
+    /// AW17); otherwise <see cref="Objective"/>.
+    /// </summary>
     public Vec2 Final { get; } = final ?? objective;
 
     /// <summary>
-    /// The enemies whose positions an attack has taken (AW11): struck, it does not turn back to them, even if one is still
-    /// in action (provisional, backlog 0006).
+    /// True on a leg against an enemy met on the way (AW11, AW17): the squad goes to the enemy's positions and stays in
+    /// them until no enemy it strikes is in action (AW13), then goes on to <see cref="Final"/>.
     /// </summary>
-    public SortedSet<string> Struck { get; init; } = new(StringComparer.Ordinal);
+    public bool Striking => Objective.DistanceTo(Final) > 1e-6;
+
+    /// <summary>The enemies a strike leg goes for (AW2, AW13): the objective is the middle of their positions.</summary>
+    public SortedSet<string> TargetIds { get; init; } = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The squad's corridor when the order came, if the objective lies inside it: it still limits the bounds, even after a
@@ -100,7 +106,7 @@ internal sealed class SquadAdvance(
         hash.Add(AxisStart);
         hash.Add((long)Mode);
         hash.Add(Final);
-        hash.AddAll(Struck, hash.Add);
+        hash.AddAll(TargetIds, hash.Add);
         hash.Add(Corridor is not null);
         Corridor?.AddTo(hash);
         hash.AddAll(Turns, hash.Add);

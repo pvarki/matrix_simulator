@@ -97,10 +97,11 @@ internal static class SquadAdvancing
     }
 
     /// <summary>
-    /// An attack turns to a new target (AW11): the enemies it has learned of, or, with them out of action or their
-    /// positions held, on to its objective. The bounds go on from where the squad is.
+    /// An attack, or a taking of an objective, turns to a new target (AW11, AW13, AW17): the enemies it strikes, or, with
+    /// none of them in action any more, on to its objective. The bounds go on from where the squad is.
     /// </summary>
-    private static void Retarget(Simulation simulation, Squad squad, Unit leader, SquadAdvance advance, Vec2 target)
+    private static void Retarget(
+        Simulation simulation, Squad squad, Unit leader, SquadAdvance advance, Vec2 target, SortedSet<string>? targetIds = null)
     {
         var kept = advance.Corridor is { } corridor &&
             Segments.DistanceToPolyline(target, corridor.Centerline) <= corridor.OuterLimit ? corridor : null;
@@ -113,7 +114,7 @@ internal static class SquadAdvancing
         squad.Advance = new SquadAdvance(target, leader.Position.Xy, advance.Turns, kept, advance.Mode, advance.Final)
         {
             NextTurn = advance.NextTurn,
-            Struck = advance.Struck,
+            TargetIds = targetIds ?? new SortedSet<string>(StringComparer.Ordinal),
         };
         if (KnownEnemies(simulation, leader).Count == 0)
         {
@@ -229,6 +230,7 @@ internal static class SquadAdvancing
     /// <summary>The leader's decisions this tick: whether the bound under way is done, whether the advance ends, the next bound.</summary>
     public static void Update(Simulation simulation, Squad squad)
     {
+
         if (squad.Advance is not { Holding: false } advance || squad.LeaderId is not { } leaderId)
         {
             return;
@@ -244,6 +246,7 @@ internal static class SquadAdvancing
         {
             if (!ReadyToFire(simulation, squad, bound))
             {
+
                 return;
             }
 
@@ -252,21 +255,38 @@ internal static class SquadAdvancing
 
         var rules = simulation.Config.SquadDoctrine.Advance;
         var members = InAction(simulation, squad);
+        var enemies = KnownEnemies(simulation, leader);
+        if (advance.Mode is AdvanceMode.Attack or AdvanceMode.Take)
+        {
+            var targets = Targets(simulation, squad, leader, advance, enemies);
+
+            if (targets.Count == 0 && advance.Striking)
+            {
+                Retarget(simulation, squad, leader, advance, advance.Final); // the enemy struck down: on to the objective (AW13)
+                return;
+            }
+
+            // An enemy to strike away from where the squad goes: to its positions (AW11, AW17), also when it has moved away
+            // from the positions the squad took (AW13). One at the objective is taken with it (an attack on its position).
+            // On a strike the objective is the middle of the enemies it strikes (AW2): one learned of, or put out of action,
+            // moves it.
+            var ids = new SortedSet<string>(targets.Select(t => t.Enemy.Id), StringComparer.Ordinal);
+            if (targets.Count > 0 && (Middle(targets).DistanceTo(advance.Objective) > rules.ObjectiveRadiusMeters ||
+                (advance.Striking && !ids.SetEquals(advance.TargetIds) && Middle(targets).DistanceTo(advance.Objective) > 1e-6)))
+            {
+                Retarget(simulation, squad, leader, advance, Middle(targets), ids);
+                return;
+            }
+        }
+
         // Held: every member in action at the objective, and none still on its way there (a squad that came in formation
         // may still be settling into its slots).
         if (members.Count > 0 && members.All(m => m.Position.Xy.DistanceTo(advance.Objective) <= rules.ObjectiveRadiusMeters + 1e-6) &&
             members.All(m => m.Velocity.Length <= 1e-9 && (m.FiringRoute is null || Immobile(m))))
         {
-            if (advance.Mode == AdvanceMode.Attack && advance.Objective.DistanceTo(advance.Final) > 1e-6)
+            if (advance.Striking)
             {
-                // The enemy's positions taken: those enemies are struck, and the attack goes on to its objective (AW11).
-                foreach (var enemy in KnownEnemies(simulation, leader))
-                {
-                    advance.Struck.Add(enemy.Enemy.Id);
-                }
-
-                Retarget(simulation, squad, leader, advance, advance.Final);
-                return;
+                return; // on the enemy's positions with an enemy there still in action: the squad stays and fights (AW13)
             }
 
             End(simulation, squad, leader, AdvanceEndReason.ObjectiveHeld);
@@ -276,26 +296,6 @@ internal static class SquadAdvancing
         if (advance.Request is not null && !Answered(simulation, squad, leader, advance))
         {
             return; // waiting for the platoon leader's answer: the squad holds and fires
-        }
-
-        var enemies = KnownEnemies(simulation, leader);
-        if (advance.Mode == AdvanceMode.Attack)
-        {
-            var onTheWay = advance.Objective.DistanceTo(advance.Final) > 1e-6;
-            var toStrike = enemies.Where(e => !advance.Struck.Contains(e.Enemy.Id)).ToList();
-            if (onTheWay && toStrike.Count == 0)
-            {
-                Retarget(simulation, squad, leader, advance, advance.Final); // the enemy struck down: on to the objective (AW11)
-                return;
-            }
-
-            // An enemy met on the way: strike it (AW11), unless the attack already goes there (an attack on its position).
-            if (!onTheWay && toStrike.Count > 0 &&
-                Middle(toStrike).DistanceTo(advance.Objective) > rules.ObjectiveRadiusMeters)
-            {
-                Retarget(simulation, squad, leader, advance, Middle(toStrike));
-                return;
-            }
         }
 
         if (advance.Strike && enemies.Count == 0 && !InAction(simulation, squad).Any(m => KnownEnemies(simulation, m).Count > 0))
@@ -577,14 +577,96 @@ internal static class SquadAdvancing
             return;
         }
 
+        // The platoon leader's hold-fire rule stands over the leader's own idea (AW18).
+        if (leader.Combatant?.Rules == RulesOfEngagement.HoldFire)
+        {
+            return;
+        }
+
         var enemies = KnownEnemies(simulation, leader);
         if (enemies.Count == 0 || !Weak(squad, leader, enemies))
         {
             return;
         }
 
+        // On a movement order only an enemy on or near the route is struck; one away from it is a new fire contact: the
+        // squad stays halted and waits for its platoon leader (AW15). With no order, any weak enemy is struck (AW9).
+        if (Route(squad, leader) is { } route &&
+            !enemies.Any(e => Segments.DistanceToPolyline(e.Known, route) <= NearRoute(simulation, route)))
+        {
+            return;
+        }
+
         var middle = Middle(enemies);
         Start(simulation, squad, leader, middle, new TakeObjective(middle), AdvanceMode.Strike);
+    }
+
+    /// <summary>
+    /// The enemies an attack or a taking of an objective strikes on the way (AW11, AW17): an attack every enemy the leader
+    /// knows of; the taking of an objective, while the enemy is weak, those on or near its route to the objective (AW14).
+    /// </summary>
+    private static List<FiringPositionSearch.Target> Targets(
+        Simulation simulation, Squad squad, Unit leader, SquadAdvance advance, IReadOnlyList<FiringPositionSearch.Target> enemies)
+    {
+        if (advance.Mode == AdvanceMode.Attack)
+        {
+            return [.. enemies];
+        }
+
+        if (enemies.Count == 0 || !Weak(squad, leader, enemies))
+        {
+            return []; // a strong enemy does not divert the squad: it goes on to the objective (AW17)
+        }
+
+        Vec2[] route = [leader.Position.Xy, advance.Final];
+        var near = NearRoute(simulation, route);
+        return [.. enemies.Where(e => Segments.DistanceToPolyline(e.Known, route) <= near)];
+    }
+
+    /// <summary>
+    /// The leader's remaining route on its movement order (AW14): straight to a <see cref="MoveTo"/>'s destination, or the
+    /// rest of a corridor's centerline from the point nearest the leader. The order may be suspended by a halt. Null with
+    /// no movement order.
+    /// </summary>
+    private static IReadOnlyList<Vec2>? Route(Squad squad, Unit leader)
+    {
+        var at = leader.Position.Xy;
+        return (squad.SuspendedOrder ?? leader.CurrentOrder) switch
+        {
+            MoveTo move => [at, move.Destination],
+            MoveThroughCorridor corridor => RestOf(corridor.Corridor.Centerline, at),
+            _ => null,
+        };
+    }
+
+    /// <summary>The rest of <paramref name="line"/> from the point on it nearest <paramref name="from"/>.</summary>
+    private static List<Vec2> RestOf(IReadOnlyList<Vec2> line, Vec2 from)
+    {
+        var best = (Index: 0, Point: line[0], Distance: double.PositiveInfinity);
+        for (var i = 0; i + 1 < line.Count; i++)
+        {
+            var along = line[i + 1] - line[i];
+            var t = along.Dot(along) > 1e-12 ? Math.Clamp((from - line[i]).Dot(along) / along.Dot(along), 0, 1) : 0;
+            var point = line[i] + (along * t);
+            if (point.DistanceTo(from) < best.Distance - 1e-9)
+            {
+                best = (i, point, point.DistanceTo(from));
+            }
+        }
+
+        return [best.Point, .. line.Skip(best.Index + 1)];
+    }
+
+    /// <summary>How near <paramref name="route"/> an enemy must be to count as on or near it: a share of its length, capped (AW14).</summary>
+    private static double NearRoute(Simulation simulation, IReadOnlyList<Vec2> route)
+    {
+        var length = 0.0;
+        for (var i = 0; i + 1 < route.Count; i++)
+        {
+            length += route[i].DistanceTo(route[i + 1]);
+        }
+
+        return simulation.Config.SquadDoctrine.Advance.NearRouteMeters(length);
     }
 
     /// <summary>

@@ -11,6 +11,10 @@ namespace Twin.Sim.Squads;
 /// knows of; the front is at assault distance once within this plus <paramref name="BoundMinAheadMeters"/> of one.</param>
 /// <param name="SearchGridMeters">Spacing of the points the squad leader looks at for an intermediate point.</param>
 /// <param name="RetrySeconds">Having found no intermediate point for any team, the squad leader looks again after this.</param>
+/// <param name="NearRouteFraction">
+/// An enemy is on or near the squad's route within this fraction of the leader's remaining route (A2b, AW14).
+/// </param>
+/// <param name="NearRouteMaxMeters">...but never farther than this from the route (AW14).</param>
 public sealed record AdvanceRules(
     double BoundMinAheadMeters = 10,
     double BoundMaxMeters = 100,
@@ -18,8 +22,13 @@ public sealed record AdvanceRules(
     double ObjectiveRadiusMeters = 30,
     double AssaultDistanceMeters = 50,
     double SearchGridMeters = 4,
-    double RetrySeconds = 5)
+    double RetrySeconds = 5,
+    double NearRouteFraction = 0.5,
+    double NearRouteMaxMeters = 100)
 {
+    /// <summary>How near a route this long an enemy must be to count as on or near it (AW14).</summary>
+    public double NearRouteMeters(double routeLengthMeters) => Math.Min(NearRouteFraction * routeLengthMeters, NearRouteMaxMeters);
+
     /// <summary>The starting values of backlog 0006.</summary>
     public static AdvanceRules Default { get; } = new();
 }
