@@ -1,6 +1,7 @@
 using Twin.Sim.Combat;
 using Twin.Sim.Events;
 using Twin.Sim.Geometry;
+using Twin.Sim.Orders;
 using Twin.Sim.Squads;
 using Twin.Sim.Units;
 using Twin.Testing;
@@ -44,7 +45,9 @@ public class FiringPositionTests
                 .WithFighter("red-right", RedRight, Side.Red, RulesOfEngagement.HoldFire);
         }
 
-        return scenario.Build();
+        // The squad defends where it stands (backlog 0006 AW10): its leader does not strike on its own, so the members
+        // fight from firing positions, the subject here.
+        return scenario.Build().Order("rj", new Defend(Leader));
     }
 
     private static Vec2 StartOf(string unitId) =>

@@ -1,6 +1,7 @@
 using Twin.Sim.Combat;
 using Twin.Sim.Events;
 using Twin.Sim.Geometry;
+using Twin.Sim.Orders;
 using Twin.Sim.Squads;
 using Twin.Testing;
 
@@ -48,7 +49,8 @@ public class FiringPositionTeamTests
             scenario.WithFighter("red-centre", new Vec2(100, 161), Side.Red, RulesOfEngagement.HoldFire);
         }
 
-        var sim = scenario.Build();
+        // The squad defends where it stands (backlog 0006 AW10): its leader does not strike on its own.
+        var sim = scenario.Build().Order("rj", new Defend(Leader));
         string[] reds = redCentre ? ["red-left", "red-right", "red-centre"] : ["red-left", "red-right"];
         sim.RunUntil(s => reds.All(r => s.Simulation.KnowsOf("rj", r)), TwoMinutes, "rj knows of every red fighter");
         return sim;
