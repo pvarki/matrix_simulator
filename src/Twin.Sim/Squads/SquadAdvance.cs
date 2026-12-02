@@ -55,6 +55,12 @@ internal sealed class SquadAdvance(Vec2 objective, Vec2 axisStart, IReadOnlyList
     /// </summary>
     public double? SearchAfter { get; set; }
 
+    /// <summary>
+    /// The squad leader's request to its platoon leader to bound across a drawn hard boundary of the kept corridor (AC2),
+    /// while it waits for the answer; null otherwise.
+    /// </summary>
+    public CrossingRequest? Request { get; set; }
+
     /// <summary>How far along the axis a point lies: its progress toward the objective.</summary>
     public double Progress(Vec2 point) => (point - AxisStart).Dot(AxisDirection);
 
@@ -71,8 +77,23 @@ internal sealed class SquadAdvance(Vec2 objective, Vec2 axisStart, IReadOnlyList
         hash.Add(AtAssaultDistance);
         hash.Add(Holding);
         hash.Add(SearchAfter);
+        hash.Add(Request is not null);
+        if (Request is { } request)
+        {
+            hash.Add(request.BoundaryId);
+            hash.Add(request.At);
+            hash.Add(request.AskedAt);
+            hash.Add(request.HalfWidth);
+        }
     }
 }
+
+/// <summary>A request to cross <paramref name="BoundaryId"/> at <paramref name="At"/>, asked at <paramref name="AskedAt"/> (AC2).</summary>
+/// <param name="BoundaryId">The boundary.</param>
+/// <param name="At">Where the bound would cross it.</param>
+/// <param name="AskedAt">When the squad leader asked.</param>
+/// <param name="HalfWidth">Half the width of the team line, added to the permit's radius as for a squad (0004 S2b).</param>
+internal sealed record CrossingRequest(string BoundaryId, Vec2 At, double AskedAt, double HalfWidth);
 
 /// <summary>
 /// The squad leader's bound command (backlog 0006, AD6): the members of <paramref name="Team"/> go to their spots in

@@ -1,4 +1,6 @@
 using Twin.Sim.Combat;
+using Twin.Sim.Command;
+using Twin.Sim.Corridors;
 using Twin.Sim.Events;
 using Twin.Sim.Geometry;
 using Twin.Sim.Orders;
@@ -57,7 +59,11 @@ internal static class SquadAdvancing
     /// </summary>
     private static void MoveInFormation(Simulation simulation, Squad squad, Unit leader, Vec2 objective)
     {
-        var move = new MoveTo(objective);
+        // A normal movement order (AC1): through the corridor it keeps, as on MoveThroughCorridor, to the objective;
+        // without one, straight, as on MoveTo.
+        Order move = squad.Advance?.Corridor is { } corridor
+            ? new MoveThroughCorridor(corridor with { Centerline = ToObjective(corridor.Centerline, objective) })
+            : new MoveTo(objective);
         CombatQueries.EndOrder(leader);
         leader.CurrentOrder = move;
         SquadAlerts.Resume(simulation, squad, leader, newOrder: move);
@@ -139,6 +145,11 @@ internal static class SquadAdvancing
             return;
         }
 
+        if (advance.Request is not null && !Answered(simulation, squad, leader, advance))
+        {
+            return; // waiting for the platoon leader's answer: the squad holds and fires
+        }
+
         if (advance.SearchAfter is { } after && simulation.TimeSeconds < after - CombatQueries.TimeEpsilon)
         {
             return; // found nothing a moment ago; looks again later
@@ -204,8 +215,155 @@ internal static class SquadAdvancing
             return;
         }
 
+        if (Ask(simulation, squad, leader, advance, places, front, atObjective, enemies))
+        {
+            return; // asks to bound across a drawn boundary (AC2)
+        }
+
         // No team has anywhere to go: the squad holds and fires where it is, and the leader looks again later.
         advance.SearchAfter = simulation.TimeSeconds + rules.RetrySeconds;
+    }
+
+    /// <summary>
+    /// With nowhere to go, the leader asks its platoon leader to cross a drawn hard boundary of the corridor it keeps
+    /// (AC2): it looks again as if the boundaries it has not been refused were not there, and asks for the first one the
+    /// best of those bounds would cross. True if it asked.
+    /// </summary>
+    private static bool Ask(
+        Simulation simulation, Squad squad, Unit leader, SquadAdvance advance, IReadOnlyDictionary<string, Vec2> places, double front,
+        bool atObjective, IReadOnlyList<FiringPositionSearch.Target> enemies)
+    {
+        if (advance.Corridor is not { } corridor ||
+            corridor.HardBoundaries.Where(b => !squad.WasRefused(b.Id)).ToList() is not { Count: > 0 } askable)
+        {
+            return false;
+        }
+
+        var refused = corridor.HardBoundaries.Where(b => squad.WasRefused(b.Id)).ToList();
+        var open = new SquadAdvance(advance.Objective, advance.AxisStart, advance.Turns, corridor with { HardBoundaries = refused })
+        {
+            NextTurn = advance.NextTurn,
+            AtAssaultDistance = advance.AtAssaultDistance,
+        };
+        foreach (var requireFire in new[] { true, false })
+        {
+            for (var k = 0; k < advance.Turns.Count; k++)
+            {
+                var team = advance.Turns[(advance.NextTurn + k) % advance.Turns.Count];
+                if (!places.TryGetValue(team, out var place) ||
+                    Search(simulation, squad, open, team, place, front, atObjective, enemies, requireFire) is not { } found)
+                {
+                    continue;
+                }
+
+                // The first crossing of an askable boundary on the members' ways to their spots.
+                (string Id, Vec2 At, double Distance)? first = null;
+                foreach (var member in TeamMembers(simulation, squad, team))
+                {
+                    var from = member.Position.Xy;
+                    foreach (var boundary in askable)
+                    {
+                        if (Segments.FirstIntersection(from, found.Spots[member.Id], boundary.Line) is { } at &&
+                            !squad.Permits.Any(p => p.Covers(boundary.Id, at)) &&
+                            (first is null || from.DistanceTo(at) < first.Value.Distance - 1e-9))
+                        {
+                            first = (boundary.Id, at, from.DistanceTo(at));
+                        }
+                    }
+                }
+
+                if (first is not { } crossing)
+                {
+                    continue;
+                }
+
+                var now = simulation.TimeSeconds;
+                simulation.Log(new PermissionRequested(now, leader.Id, crossing.Id, crossing.At));
+                advance.Request = new CrossingRequest(crossing.Id, crossing.At, now,
+                    (TeamMembers(simulation, squad, team).Count - 1) / 2.0 * simulation.Config.SquadDoctrine.IntervalMeters);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The platoon leader answers the request (AC2), as it does a squad's (0004 S2b): a grant becomes a squad permit for
+    /// the crossing; a denial or no answer within the timeout refuses the boundary for the rest of the advance. True once
+    /// answered.
+    /// </summary>
+    private static bool Answered(Simulation simulation, Squad squad, Unit leader, SquadAdvance advance)
+    {
+        var request = advance.Request!;
+        var now = simulation.TimeSeconds;
+        var platoonLeader = simulation.Config.Leader;
+        var timeout = simulation.Config.Permission.TimeoutSeconds;
+        var waited = now - request.AskedAt;
+        if (platoonLeader is { Answer: not LeaderAnswer.NoAnswer } && platoonLeader.DelaySeconds <= timeout &&
+            waited >= platoonLeader.DelaySeconds - CombatQueries.TimeEpsilon)
+        {
+            simulation.Log(new PermissionAnswered(now, leader.Id, request.BoundaryId, platoonLeader.Answer));
+            if (platoonLeader.Answer == LeaderAnswer.Grant)
+            {
+                squad.AddPermit(new CrossingPermit(request.BoundaryId, request.At, platoonLeader.PermitRadiusMeters + request.HalfWidth));
+            }
+            else
+            {
+                squad.Refuse(request.BoundaryId);
+            }
+        }
+        else if (waited >= timeout - CombatQueries.TimeEpsilon)
+        {
+            simulation.Log(new PermissionTimedOut(now, leader.Id, request.BoundaryId));
+            squad.Refuse(request.BoundaryId);
+        }
+        else
+        {
+            return false;
+        }
+
+        advance.Request = null;
+        advance.SearchAfter = null;
+        return true;
+    }
+
+    /// <summary>
+    /// The corridor's centerline up to its point nearest <paramref name="objective"/>, then the objective (AC1): a corridor
+    /// order whose destination is the objective.
+    /// </summary>
+    private static List<Vec2> ToObjective(IReadOnlyList<Vec2> centerline, Vec2 objective)
+    {
+        var bestSegment = 0;
+        var bestPoint = centerline[0];
+        var bestDistance = double.PositiveInfinity;
+        for (var i = 0; i + 1 < centerline.Count; i++)
+        {
+            var a = centerline[i];
+            var ab = centerline[i + 1] - a;
+            var t = ab.Length <= 1e-12 ? 0 : Math.Clamp((objective - a).Dot(ab) / ab.Dot(ab), 0, 1);
+            var point = a + (ab * t);
+            var distance = point.DistanceTo(objective);
+            if (distance < bestDistance - 1e-9)
+            {
+                bestDistance = distance;
+                bestSegment = i;
+                bestPoint = point;
+            }
+        }
+
+        var line = centerline.Take(bestSegment + 1).ToList();
+        if (bestPoint.DistanceTo(line[^1]) > 1e-6)
+        {
+            line.Add(bestPoint);
+        }
+
+        if (objective.DistanceTo(line[^1]) > 1e-6)
+        {
+            line.Add(objective);
+        }
+
+        return line.Count >= 2 ? line : [centerline[0], objective];
     }
 
     /// <summary>True for a squad that is advancing or holding after it: 0005's own firing-position moves stand aside (AD10).</summary>

@@ -396,7 +396,9 @@ internal static class FiringPositionSearch
             return false;
         }
 
-        return corridor?.HardBoundaries.All(b => Segments.FirstIntersection(from, spot, b.Line) is null) ?? true;
+        // A drawn boundary may be crossed where a squad permit covers the crossing (0004 S2b; backlog 0006, AC2).
+        return corridor?.HardBoundaries.All(b => Segments.FirstIntersection(from, spot, b.Line) is not { } crossing ||
+            squad.Permits.Any(p => p.Covers(b.Id, crossing))) ?? true;
     }
 
     private static IReadOnlyList<IReadOnlyList<Vec2>> BoundariesOf(Unit agent, Squad? squad) =>

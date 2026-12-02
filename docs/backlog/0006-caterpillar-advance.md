@@ -1,6 +1,6 @@
 # 0006. Advancing by bounds, caterpillar style (telaketjuna eteneminen)
 
-**Status:** A1 and A1b specified, tests reviewed and implemented (2026-12-02). Model
+**Status:** A1, A1b and A1c specified, tests reviewed and implemented (2026-12-02). Model
 described by the product owner on 2026-12-02. Builds on [0004](0004-squad-movement-and-leadership.md) (squad, chain of command, S5b fire
 control) and [0005](0005-firing-positions-in-contact.md) (firing positions, the team position search). It replaces
 0004's part **S6a** (bounding forward); S6b (breaking contact) stays in 0004. Values marked **[PROPOSAL]** are starting
@@ -167,6 +167,10 @@ Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceCorridorTests.cs`.
   corridor, so 0005 is not held to it after the advance either. A member waiting at a boundary stops asking when the
   objective is taken. At assault distance, if no team behind has a level point outside it, the advance ends there
   instead of retrying.
+- A1c: a bound's straight way may cross a drawn boundary of the kept corridor where a squad permit covers the crossing.
+  0005's team search uses the same check, so a squad permit now lets a team move to a firing position across a drawn
+  boundary too (before, it never could). The leader's request is its own (not a member's request, 0004 S2b) but is
+  answered the same way.
 - AB5 changes when an objective counts as held: an objective 50–60 m short of a known enemy now ends the advance at
   assault distance, possibly before every member is in.
 - After the advance ends at the objective or at assault distance, the squad **holds**: 0005's own moves keep standing
