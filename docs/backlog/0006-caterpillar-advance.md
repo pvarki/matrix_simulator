@@ -256,8 +256,14 @@ member itself; a member who watched it move kept the old position, and nobody re
 - **ET3 Not a new contact** (decided). A known enemy's new position, seen or heard, neither stops nor alerts a member, nor
   halts the squad, nor starts a strike decision, nor ends a hold (AB4 stays for a new enemy).
 - **ET4 An advance acts on it.** A strike leg goes for the enemy's latest known positions (AW13).
+- **ET5 The squad turns to a moving enemy** (product owner, 2026-12-03: the enemy must be followed and reacted to,
+  above all one crawling round to the squad's rear). When the RJ learns a known enemy's new position (seen or reported)
+  and the bearing to it lies outside the squad's front (the last fire distribution, 0004 S5b), it distributes fire again,
+  its reaction time later, as on a new enemy: the members' fire areas, and so their watch, turn to it, and they keep it
+  in sight. A move within the front changes nothing. A leader holding fire does not distribute fire (S5b), so this does not
+  apply to it.
 
-Tests (A2c): `tests/Twin.Scenarios.Tests/Squad/EnemyTrackingTests.cs` (ET1–ET3); kit `tests/Twin.Testing/SpecTracking.cs`.
+Tests (A2c): `tests/Twin.Scenarios.Tests/Squad/EnemyTrackingTests.cs` (ET1–ET3, ET5); kit `tests/Twin.Testing/SpecTracking.cs`.
 ET4 is AW13's withdrawal test in `CaterpillarAdvanceRouteTests.cs`; its wait for the withdrawal is now 40 min (the pair,
 suppressed by the squad's fire, crawls).
 
@@ -350,10 +356,8 @@ Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceStrikeTests.cs`, `Cat
   suppressed by the squad's fire at close range with weapons that never hit, took about 400 s to crawl some 110 m away;
   the test allows 40 minutes for it. The suppression mechanics (backlog 0002/0003) may be too strong. Look at it together
   with A4 (a bound under fire), where the same mechanics slowed the squad's own bounds to about 40 m in 20 minutes.
-- **Q10 Does the squad's watch follow a moving enemy? (2026-12-03.)** A member watches its fire area (0004 S5b), which
-  the RJ gives only when it learns of a new enemy. An enemy that moves behind the members, out of their field of view, is
-  lost to them (ET1: the last position seen stays). Should the RJ give a new fire distribution when a known enemy moves
-  out of the squad's front, or should a member keep watching the enemy it is following?
+- ~~**Q10 Does the squad's watch follow a moving enemy?**~~ **Decided 2026-12-03 (product owner):** the enemy must be
+  followed and reacted to, above all one that crawls to the squad's rear; AW13's test stays as it is. See ET5.
 
 ## Values
 | Name | Value | Meaning |

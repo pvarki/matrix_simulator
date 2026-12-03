@@ -90,6 +90,61 @@ public class EnemyTrackingTests
             e => e.EnemyId == "red" && e.Time > movedAt && e.EnemyPosition.DistanceTo(start) > SpecTracking.TrackReportMeters);
     }
 
+    /// <summary>
+    /// The squad of ET5: it returns fire (so its leader distributes fire, 0004 S5b), its weapons never hit, and it defends
+    /// where it stands (so its leader does not strike, 0006 AW10). No wall.
+    /// </summary>
+    private static ScenarioRun Defending(Vec2 red)
+    {
+        var sim = Scenario.ForSquadSpotting()
+            .WithSquadDoctrine(SpecAdvance.Doctrine)
+            .WithTerrain(TestMap.Create(widthMeters: 240, heightMeters: 320).Build())
+            .WithSquad(SpecSquad.Reference(), new Vec2(100, 41), rules: RulesOfEngagement.ReturnFire,
+                weapons: m => SpecSuppression.NeverHits(m.UnitId == "kk" ? SpecSuppression.MachineGun : SpecShooting.Rifle))
+            .WithFighter("red", red, Side.Red, RulesOfEngagement.HoldFire)
+            .Build();
+        return sim.Order("rj", new Defend(new Vec2(100, 41)));
+    }
+
+    private static int FireDistributions(ScenarioRun sim) =>
+        sim.Events.OfType<CommandIssued>().Count(e => e.AgentId == "rj" && e.Command == nameof(DirectSquadFire));
+
+    [Fact]
+    public void ET5_an_enemy_crawling_round_to_the_squads_rear_is_followed_and_the_squad_turns_its_fire_to_it()
+    {
+        // Red, 140 m north, goes round the squad's east end to (235, 11), south-east of every member: behind the front
+        // the leader first gave.
+        var sim = Defending(new Vec2(100, 181));
+        sim.RunUntil(s => FireDistributions(s) > 0, TwoMinutes, "rj distributes fire");
+        var rear = new Vec2(235, 11);
+        Assert.False(sim.Squad("r1").Front!.Covers(rear - sim.Unit("rj").Position.Xy), "the layout: the rear should be outside the first front");
+
+        sim.Order("red", new MoveTo(rear));
+        sim.RunUntil(s => s.Unit("red").Position.Xy.DistanceTo(rear) <= 0.5, TimeSpan.FromMinutes(40), "red gets round to the rear");
+        sim.RunUntil(s => SpecTracking.KnownPosition(s, "rj", "red") is { } p && p.DistanceTo(rear) <= SpecTracking.TrackReportMeters,
+            TwoMinutes, "rj knows where red is");
+        sim.RunUntil(s => s.Squad("r1").Front is { } front && front.Covers(rear - s.Unit("rj").Position.Xy), TwoMinutes,
+            "the squad's front turned to red");
+
+        Assert.True(FireDistributions(sim) > 1, "rj should have distributed fire again");
+    }
+
+    [Fact]
+    public void ET5_a_move_within_the_squads_front_changes_no_fire_distribution()
+    {
+        // 10 m east, 140 m north of rj: about 4° off the bearing it had, within the front's 10° margin.
+        var sim = Defending(new Vec2(100, 181));
+        sim.RunUntil(s => FireDistributions(s) > 0, TwoMinutes, "rj distributes fire");
+
+        var to = new Vec2(110, 181);
+        Assert.True(sim.Squad("r1").Front!.Covers(to - sim.Unit("rj").Position.Xy), "the layout: the move should stay within the front");
+        sim.Order("red", new MoveTo(to)); // under the squad's fire red is suppressed and crawls
+        sim.RunUntil(s => s.Unit("red").Position.Xy.DistanceTo(to) <= 0.5, TimeSpan.FromMinutes(40), "red gets there");
+        sim.RunFor(TwoMinutes);
+
+        Assert.Equal(1, FireDistributions(sim));
+    }
+
     [Fact]
     public void ET3_a_known_enemy_seen_to_move_does_not_halt_the_squad_again_or_stop_its_members()
     {
