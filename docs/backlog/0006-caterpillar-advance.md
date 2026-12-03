@@ -262,6 +262,7 @@ member itself; a member who watched it move kept the old position, and nobody re
   its reaction time later, as on a new enemy: the members' fire areas, and so their watch, turn to it, and they keep it
   in sight. A move within the front changes nothing. A leader holding fire does not distribute fire (S5b), so this does not
   apply to it.
+  (To be revisited with Q11: a squad in reconnaissance contact should watch the enemy too, without fire areas.)
 
 Tests (A2c): `tests/Twin.Scenarios.Tests/Squad/EnemyTrackingTests.cs` (ET1–ET3, ET5); kit `tests/Twin.Testing/SpecTracking.cs`.
 ET4 is AW13's withdrawal test in `CaterpillarAdvanceRouteTests.cs`; its wait for the withdrawal is now 40 min (the pair,
@@ -358,6 +359,15 @@ Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceStrikeTests.cs`, `Cat
   with A4 (a bound under fire), where the same mechanics slowed the squad's own bounds to about 40 m in 20 minutes.
 - ~~**Q10 Does the squad's watch follow a moving enemy?**~~ **Decided 2026-12-03 (product owner):** the enemy must be
   followed and reacted to, above all one that crawls to the squad's rear; AW13's test stays as it is. See ET5.
+- **Q11 Contact or reconnaissance contact (product owner, 2026-12-03; decided in principle, to specify).** By default an
+  enemy the squad spots is destroyed (contact). When the order is to stay quiet (a reconnaissance mission; a transfer
+  past a strong enemy) the squad makes a reconnaissance contact: it at least halts and watches both its most important
+  direction (its old watch direction) and the enemy's, without giving itself away (keeping contact and reporting it on is
+  out of scope for now). Every sighting thus starts one or the other. Before it is specified, settle how it meets AW5/AW7
+  (a strong enemy: hold *and fire*), AW15 (an enemy off the route on a transfer: halt and wait, no strike) and ET5 (a
+  leader holding fire gives no fire distribution, so its squad's watch does not turn). See
+  [`docs/squad-behaviour.md`](../squad-behaviour.md), which also records the long-term goal of describing behaviour in
+  natural language for an LLM to turn into parameters.
 
 ## Values
 | Name | Value | Meaning |

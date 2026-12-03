@@ -1,0 +1,191 @@
+# Squad behaviour: decisions and parameters
+
+What a squad and its leader (RJ) decide on their own, what decides it, and which numbers steer it. Written to be the
+starting point for the long-term goal below: describing a squad's behaviour in natural language and letting an LLM
+turn it into the simulation's parameters. Kept up to date with backlogs 0004 (squad), 0005 (firing positions) and 0006
+(advancing by bounds). Last updated 2026-12-03.
+
+> **TODO (long-term goal, product owner 2026-12-03): natural language to parameters.** A user should be able to say how
+> a squad behaves ("recon the crossing, stay hidden, report anything you see", "clear the wood, don't leave anyone
+> behind you", "move to the farm and don't get stuck in fights on the way") and an LLM turns that into the orders, rules
+> and numbers below. This document is the vocabulary that translation needs. See
+> [Toward natural-language control](#toward-natural-language-control) for what is missing.
+
+## How behaviour is layered
+
+A squad's behaviour comes from four layers. Each lower layer only fills in what the one above leaves open.
+
+| Layer | What it says | Where it lives now | Set by |
+|---|---|---|---|
+| 1. The order (mission) | What to achieve: move, take, defend, attack | `src/Twin.Sim/Orders/Order.cs` | The platoon leader (JJ), per order |
+| 2. Standing rules | How to behave meanwhile: rules of engagement, (to come) contact policy | `RulesOfEngagement` per fighter; contact policy not yet modelled | Scenario / the JJ |
+| 3. Decision rules | What the RJ does in a situation (contact, a weak or strong enemy, a moving enemy) | Systems in `src/Twin.Sim/Systems` | Code (doctrine) |
+| 4. Doctrine values | The numbers the rules use (distances, times, thresholds) | `SquadDoctrine`, `AdvanceRules`, `ObservationRules`, `FiringPositionRules`, ... | Simulation config, one set for the whole simulation |
+
+The principle the product owner has set (decided 2026-12-02): **the platoon leader's orders stand over the RJ's own
+ideas.** Layers 1–2 constrain layer 3, never the other way.
+
+## Layer 1: orders
+
+| Order | Meaning | Contact behaviour today |
+|---|---|---|
+| `MoveTo(destination)` | Move there in formation | Halts on a new enemy (0004 S5a1); strikes a weak enemy on or near the route (0006 AW15) |
+| `MoveThroughCorridor(corridor)` | Move along a corridor, respecting its boundaries | As `MoveTo`; the route is the rest of the centerline |
+| `TakeObjective(point)` | Take a point; bounds (caterpillar) in contact | Goes on to the objective; strikes a weak enemy on or near the route first (AW17); ends at assault distance |
+| `Defend(position)` | Hold or defend a point | Never strikes on its own, never chases (AW10) |
+| `Attack(point)` | Attack toward a point, strike everything met | Strikes every enemy met, weak or strong, to the end (AW11, AW13), then goes on |
+| `Stop`, `Watch(direction)` | Hold where it is (and watch) | A hold: no strike until the next movement order (AW8) |
+| `ResumeMovement` | Take up the halted movement order | As the movement order |
+| `SetSquadPosture`, `SetSquadFormation` | Posture, formation | – |
+| `DirectSquadFire`, `SquadCeaseFire` | Fire distribution on or off | – |
+
+## Layer 2: standing rules
+
+**Rules of engagement** (`RulesOfEngagement`, per fighter):
+
+| Value | Meaning | Effect on the RJ |
+|---|---|---|
+| `HoldFire` | Fire only on a `FireAt` order | No own strike (AW18); no fire distribution (0004 S5b), so the squad's watch does not turn to new enemies |
+| `ReturnFire` | Fire back at whoever fires at you | Normal |
+| `FreeFire` | Also engage the nearest visible enemy | Normal |
+
+**Contact policy (decided in principle 2026-12-03, not yet specified or modelled).** By default an enemy the squad
+spots is destroyed (*contact*). But when the order is to stay quiet (for example a reconnaissance mission, or a transfer
+past a strong enemy) the squad makes a *reconnaissance contact* instead: it at least halts and watches both its most
+important direction (its old watch direction) and the new enemy's direction, without giving itself away. In real life
+it would probably also report and keep contact (tiedustelukosketus); that is out of scope for now. So every sighting
+starts either a contact or a reconnaissance contact, and which one is decided by the order and its standing rules. See
+[Open: contact or reconnaissance contact](#open-contact-or-reconnaissance-contact) for where this meets earlier
+decisions.
+
+## Layer 3: decision rules
+
+### Seeing and knowing (0004 S5a1, 0006 A2c)
+- A fighter spots an enemy in its field of view after a spotting time that grows with distance, posture, forest and angle.
+  A muzzle flash spots its shooter at once.
+- A spotter reports a new enemy by voice after its reaction time; mates within voice range learn of it; the report is
+  relayed until the RJ knows.
+- A fighter follows an enemy it has spotted while it sees it (ET1); a move of more than 10 m is reported and relayed
+  like a spotting (ET2). Neither is a new contact (ET3).
+- Specified, not yet implemented (ET5): when the RJ learns that a known enemy has moved outside the squad's front, it
+  distributes fire again, so the members turn to it.
+
+### On a new enemy (0004 S5a1, 0006 A2)
+1. The member who learns of it stops and crouches; when the RJ learns of it the whole squad halts, its movement order
+   suspended.
+2. The RJ distributes fire (unless it holds fire).
+3. The RJ decides whether to strike, its reaction time later:
+
+| The squad's situation | Weak enemy (≤ 3, no heavy MG) | Strong enemy |
+|---|---|---|
+| No order | Strike (AW9) | Hold and fire (AW5) |
+| Movement order, enemy on or near the route (AW14) | Strike, then hold and wait for the JJ (AW15, AW4) | Hold and fire |
+| Movement order, enemy off the route | Halt and wait for the JJ (AW15) | Halt and wait |
+| Movement order given while in contact | Go on; known enemies neither halt nor make it strike (AW16) | Go on |
+| `TakeObjective` | Strike it if on or near the route, then go on (AW17) | Go on by bounds; end at assault distance |
+| `Attack` | Strike to the end, then go on (AW11, AW13) | Strike to the end, then go on |
+| `Defend`, `Stop`, `Watch`, a held objective | No strike (AW8, AW10, AW9) | No strike |
+| Leader holds fire | No own strike (AW18) | No own strike |
+
+4. A strike or an attack does not leave an enemy that can still fight in the positions it took: it stays and fights,
+   and strikes an enemy that moved away where it now is (AW13).
+
+### Advancing (0006 A1)
+Teams bound past each other in turn (point, command, support), each to the best terrain it can fire from, the next
+waiting until the last is ready to fire. Ends when the whole squad holds the objective, or at assault distance for an
+objective near the enemy.
+
+### Firing positions (0005)
+Members and teams in contact look for better firing positions (cover, concealment, height), and the RJ grants a team's
+move on fire superiority.
+
+## Layer 4: doctrine values
+
+All are **provisional starting values** unless marked accepted. They are set once per simulation, not per squad or
+order.
+
+### `AdvanceRules` (0006)
+| Name | Value | Meaning |
+|---|---|---|
+| `BoundMinAheadMeters` | 10 | A bound ends at least this far ahead of the front |
+| `BoundMaxMeters` | 100 | ... and at most this far from the team |
+| `InLineDepthMeters` | 10 | Teams this close in progress are in line |
+| `ObjectiveRadiusMeters` | 30 | The objective is held when the whole squad is this near |
+| `AssaultDistanceMeters` | 50 | No bound ends nearer a known enemy (unless striking) |
+| `SearchGridMeters` | 4 | Spacing of the points looked at for a bound |
+| `RetrySeconds` | 5 | With nowhere to bound, look again after this |
+| `NearRouteFraction` | 0.5 | An enemy is near the route within this share of the remaining route... |
+| `NearRouteMaxMeters` | 100 | ... but never farther (to be honed, 0006 Q8) |
+
+### `ObservationRules` (0004 S5a1, accepted starting values)
+| Name | Value | Meaning |
+|---|---|---|
+| `ConscriptSeconds` / `RegularSeconds` / `SpecialForcesSeconds` | 1.5 / 1.25 / 1.0 | Base spotting time |
+| `ReferenceDistanceMeters` | 100 | Spotting time doubles at this distance |
+| `FocusHalfAngleDegrees` | 15 | Focus cone |
+| `FieldOfViewHalfAngleDegrees` | 90 | Field of view |
+| `FieldOfViewFactor` | 3 | Outside the focus spotting takes this many times longer |
+| `TrackStepMeters` | 2 | A followed enemy's known position updates after this move (ET1) |
+
+### `SquadDoctrine` (0004)
+| Name | Value | Meaning |
+|---|---|---|
+| `ExperiencedReactionSeconds` / `InexperiencedReactionSeconds` | 1 / 3 | Reaction time to a command or a sighting |
+| `RelaySeconds` | 2 | A relayed report or command takes this long |
+| `TakeoverSeconds` | 5 | A successor takes command after this |
+| `IntervalMeters` | 10 | Distance between members |
+| `VoiceRangeMeters` | 30 | A spoken report carries this far (a placeholder) |
+| `TrackReportMeters` | 10 | A known enemy's move this large is reported (ET2) |
+| `FrontMarginDegrees` | 10 | The squad's front reaches this far past the outermost enemies |
+| `TeamShareWidening` | 0.5 | Each team's share of the front is widened by this fraction |
+| `SectorWidthDegrees` | 90 | Observation sector width |
+| `SuppressedDelayFactor` / `HeavilySuppressedDelayFactor` | 1.5 / 3 | A suppressed member is this much slower to react |
+| Weak enemy | ≤ 3 fighters, no heavy MG | 0004 UF8 (in code, not a parameter yet) |
+
+Others: `FiringPositionRules` (0005: search distances, cover and concealment weights, fire superiority),
+`ContactDrillRules` (the drill under fire), `SuppressionRules` (0002/0003), `PermissionRules` (crossing a boundary).
+
+## Open questions
+
+| Question | Where |
+|---|---|
+| May a team bound under fire, and does fire superiority decide it? | 0006 Q1 |
+| 0005's team logic and a bound should follow one logic | 0006 Q2 |
+| The assault: when to close in, when to stay on dominant ground | 0006 Q3 |
+| How near is "near the route"? | 0006 Q8 |
+| Is suppression too strong? (a withdrawal under fire took ~400 s for ~110 m; the squad's own bounds ~40 m in 20 min) | 0006 Q9 |
+| Contact or reconnaissance contact, and how it meets AW5, AW15 and ET5 | Below; 0006 Q11 |
+
+### Open: contact or reconnaissance contact
+The new principle (destroy by default; stay quiet when ordered) fits most earlier decisions (AW9: strike unless there is
+a reason not to; AW18: hold fire stops the own strike; 0004: the squad halts on a new enemy). It meets three earlier
+decisions that need settling before it is specified:
+1. **A strong enemy (AW5, AW7).** Today the squad holds *and fires*. Under a quiet order it should hold and *not* give
+   itself away. Which orders are quiet, and does a strong enemy make any transfer quiet?
+2. **An enemy off the route on a transfer (AW15).** Today the squad halts and waits for the JJ, and does not strike
+   (decided 2026-12-02: a transfer should get there). "Destroy by default" would strike it. Is a transfer a quiet order,
+   or does the route rule stay?
+3. **The watch of a squad holding fire (0004 S5b, ET5).** A leader holding fire gives no fire distribution, so its
+   squad's watch does not turn to a new or moving enemy. A reconnaissance contact needs the opposite: watch both the old
+   main direction and the enemy's. That needs observation sectors given without fire areas.
+
+## Toward natural-language control
+
+What the translation needs, and what is missing today:
+- **A closed vocabulary.** Every behaviour an instruction can ask for must be an order, a standing rule or a value
+  above. The LLM picks among them; it never writes rules. Anything it cannot map, it should say so rather than guess.
+- **Per-order and per-squad values.** Today the doctrine values are one set for the whole simulation. "Don't get stuck in
+  fights on the way" or "stay hidden" are per order: the contact policy, the near-route band, whether to strike a weak
+  enemy, rules of engagement. These need to move onto the order (or a mission profile attached to it).
+- **A contact policy** (contact / reconnaissance contact) as a standing rule of an order.
+- **Named thresholds** for what is now hard-coded: what counts as a weak enemy (UF8), when an enemy is a threat to the
+  route.
+- **Validation.** The translated parameters go through `Simulation.Issue` and the order validator like any order;
+  impossible or conflicting values are rejected with a message the user can read.
+- **Determinism (ADR 0005).** The LLM runs outside the simulation. Its output (orders and values) is recorded in the
+  scenario or the event log, so a replay never calls it again.
+- **Data rules (ADR 0008).** What a user types may go to a cloud LLM; no classified or personal data in it.
+- **Examples to collect** (instruction → parameters), to test the translation against, such as:
+  - "Recon the crossing, stay hidden" → `MoveTo` / a recon mission, contact policy *reconnaissance*, rules `HoldFire`.
+  - "Clear the wood, leave no one behind you" → `Attack`, contact policy *contact* (AW13 already finishes the enemy).
+  - "Get to the farm, don't get stuck on the way" → `MoveTo`, strike only near the route (AW15), a narrow band.
