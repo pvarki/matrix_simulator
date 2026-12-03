@@ -100,6 +100,21 @@ internal static class ScenarioReplay
                 () => St3DefendDemo.Outcome(defend), every, maxSeconds);
         }
 
+        if (target == St3AttackDemo.Name)
+        {
+            if (options.ContainsKey("--answer"))
+            {
+                Console.WriteLine("--answer does not apply to the attack demo: it has no leader.");
+                return 1;
+            }
+
+            var attack = St3AttackDemo.Create("scenarios");
+            return RunAndReplay(
+                attack, () => St3AttackDemo.IsOver(attack), St3AttackDemo.Name,
+                options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{St3AttackDemo.Name}.jsonl"),
+                () => St3AttackDemo.Outcome(attack), every, maxSeconds, St3AttackDemo.Script(attack, "scenarios"));
+        }
+
         if (target == St3ContactDemo.Name)
         {
             if (options.ContainsKey("--answer"))
