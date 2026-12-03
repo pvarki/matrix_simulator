@@ -44,7 +44,8 @@ public class ReconnaissanceContactTests
         .WithMound(fromX: 219, fromY: 51, toX: 221, toY: 69, height: 0.6);
 
     private static ScenarioRun Reconnoitring(
-        (string Id, Vec2 At)[] reds, RulesOfEngagement squadRules, RulesOfEngagement redRules = RulesOfEngagement.HoldFire)
+        (string Id, Vec2 At)[] reds, RulesOfEngagement squadRules, RulesOfEngagement redRules = RulesOfEngagement.HoldFire,
+        RulesOfEngagement? firstRedRules = null)
     {
         var scenario = Scenario.ForSquadSpotting()
             .WithSquadDoctrine(SpecAdvance.Doctrine)
@@ -52,7 +53,7 @@ public class ReconnaissanceContactTests
             .WithSquad(SpecSquad.Reference(), Start, rules: squadRules, weapons: NeverHits);
         foreach (var (id, at) in reds)
         {
-            scenario.WithFighter(id, at, Side.Red, redRules);
+            scenario.WithFighter(id, at, Side.Red, id == reds[0].Id && firstRedRules is { } first ? first : redRules);
         }
 
         return scenario.Build().Order("rj", new Reconnoitre(Point));
@@ -154,6 +155,43 @@ public class ReconnaissanceContactTests
 
         sim.RunUntil(s => s.Events.OfType<ShotFired>().Any(e => IsBlue(s, e.AgentId) && e.TargetId == "red-a"),
             TimeSpan.FromMinutes(1), "the squad returns fire");
+    }
+
+    // ---- RC2b: fired on, a reconnaissance contact becomes a contact ----
+
+    /// <summary>
+    /// Two red fighters in the open: red-a fires on the squad (it faces it), red-b holds fire. Run until red-a fires.
+    /// </summary>
+    private static ScenarioRun FiredOn(RulesOfEngagement rules)
+    {
+        var sim = Reconnoitring(InTheOpen(2), rules, firstRedRules: RulesOfEngagement.FreeFire)
+            .Order("red-a", new Watch(new Vec2(0, -1)));
+        sim.RunUntil(s => s.Events.OfType<ShotFired>().Any(e => e.AgentId == "red-a"), TwoMinutes, "red-a fires at the squad");
+        return sim;
+    }
+
+    [Theory]
+    [InlineData(RulesOfEngagement.ReturnFire)]
+    [InlineData(RulesOfEngagement.HoldFire)]
+    public void RC2b_fired_on_the_reconnaissance_contact_becomes_a_contact_and_the_leader_distributes_fire(RulesOfEngagement rules)
+    {
+        // Product owner, 2026-12-03: fire is opened by the squad as a whole, at every target, as in a contact (most likely
+        // followed by breaking contact, Q13). A squad told to hold fire returns fire too (Q12): fired on, it fights as one
+        // returning fire.
+        var sim = FiredOn(rules);
+
+        sim.RunUntil(s => FireDistributions(s) > 0, TimeSpan.FromMinutes(1), "rj distributes fire");
+    }
+
+    [Theory]
+    [InlineData(RulesOfEngagement.ReturnFire)]
+    [InlineData(RulesOfEngagement.HoldFire)]
+    public void RC2b_fired_on_the_squad_fires_at_every_enemy_not_only_at_the_one_firing(RulesOfEngagement rules)
+    {
+        var sim = FiredOn(rules);
+
+        sim.RunUntil(s => s.Events.OfType<ShotFired>().Any(e => IsBlue(s, e.AgentId) && e.TargetId == "red-b"),
+            TwoMinutes, "the squad fires at red-b, which holds fire");
     }
 
     // ---- RC3: the watch, by direction (±15°) ----

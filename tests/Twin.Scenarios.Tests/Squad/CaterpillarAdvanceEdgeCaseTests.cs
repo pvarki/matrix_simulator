@@ -43,20 +43,24 @@ public class CaterpillarAdvanceEdgeCaseTests
     {
         // The squad moves on from its halt (a new movement order ends it) and reaches a point 15 m north; only then does
         // rj take the objective. Members that are not alerted would otherwise follow rj when the command team bounds.
+        // Changed with AW16b (product owner, 2026-12-03): the move, ordered in contact, goes by bounds and holds at the
+        // point (AW15b), so the test waits for that advance to end instead of rj's arrival, and looks only at the bounds
+        // of the objective order.
         var sim = Squad().Order("rj", new MoveTo(new Vec2(100, 56)));
-        sim.RunUntil(s => s.Events.OfType<Arrived>().Any(e => e.AgentId == "rj"), TwoMinutes, "rj arrives");
+        sim.RunUntil(s => s.Events.OfType<AdvanceEnded>().Any(), Advance, "the move by bounds ends");
+        var earlier = SpecAdvance.Bounds(sim).Count;
         sim.Order("rj", new TakeObjective(Objective));
         var atBound = new List<(SpecAdvance.Bound Bound, IReadOnlyDictionary<string, Vec2> Positions)>();
 
         sim.RunUntil(s =>
         {
             var bounds = SpecAdvance.Bounds(s);
-            for (var i = atBound.Count; i < bounds.Count; i++)
+            for (var i = earlier + atBound.Count; i < bounds.Count; i++)
             {
                 atBound.Add((bounds[i], s.Squad("r1").Members.ToDictionary(m => m.UnitId, m => s.Unit(m.UnitId).Position.Xy)));
             }
 
-            return bounds.Count >= 4;
+            return bounds.Count >= earlier + 4;
         }, Advance, "four bounds ordered");
 
         for (var i = 0; i + 1 < atBound.Count; i++)
@@ -72,7 +76,7 @@ public class CaterpillarAdvanceEdgeCaseTests
         }
     }
 
-    [Fact]
+    [Fact(Skip = "Waits for the break-contact order (backlog 0006 Q13): a move back away from the enemy in contact should break contact (product owner, 2026-12-03).")]
     public void A_new_movement_order_to_the_squad_leader_ends_the_advance()
     {
         var sim = Squad().Order("rj", new TakeObjective(Objective));

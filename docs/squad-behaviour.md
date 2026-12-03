@@ -102,7 +102,7 @@ Watch is given by direction (observation sectors), not by fire areas, so it work
 | Movement order, enemy on or near the route (AW14) | Strike, then hold and wait for the JJ (AW15, AW4) | Hold and fire |
 | Movement order, enemy off the route | Go on by bounds, firing at it (AW15b) | The same (AW15b) |
 | `Reconnoitre` | Reconnaissance contact: halt and watch (RC2) | The same |
-| Movement order given while in contact | As above: strike if near the route, else bound past firing (AW16b); a strong enemy near the route halts it (AW5) | Bound past firing |
+| Movement order given while in contact | As above: strike if near the route, else bound past firing, a strong enemy near the route too (AW16b, AW16c) | Bound past firing |
 | `TakeObjective` | Strike it if on or near the route, then go on (AW17) | Go on by bounds; end at assault distance |
 | `Attack` | Strike to the end, then go on (AW11, AW13) | Strike to the end, then go on |
 | `Defend`, `Stop`, `Watch`, a held objective | No strike (AW8, AW10, AW9) | No strike |

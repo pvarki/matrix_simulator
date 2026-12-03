@@ -159,6 +159,27 @@ public class CaterpillarAdvanceRouteTests
         Assert.Equal(1, StrikesBy(sim, "rj"));
     }
 
+    [Fact]
+    public void AW16c_a_move_ordered_in_contact_passes_a_strong_enemy_near_the_route_by_bounds()
+    {
+        // Product owner, 2026-12-03: there must be a way to move in a fight even against a strong enemy, or no manoeuvre in
+        // contact can be made. Four red fighters (strong, 0004 UF8) 60 m north of the route's middle, near the route. The
+        // squad, with no order, learns of them all; then the platoon leader orders the move east. It goes on by bounds,
+        // firing (AW15b), and does not strike. (A strong enemy the squad meets on the move, with no new order, still halts
+        // it: AW5.)
+        (string Id, Vec2 At)[] strong =
+            [("red-a", new Vec2(220, 101)), ("red-b", new Vec2(235, 101)), ("red-c", new Vec2(250, 101)), ("red-d", new Vec2(265, 101))];
+        var sim = Lateral(strong, NeverHits);
+        sim.RunUntil(s => strong.All(r => s.Simulation.KnowsOf("rj", r.Id)), TwoMinutes, "rj knows of every red fighter");
+        var ordered = sim.TimeSeconds;
+
+        sim.Order("rj", new MoveTo(East));
+        sim.RunUntil(s => SpecAdvance.Bounds(s).Count(b => b.Time >= ordered) >= 2, TwoMinutes, "two bounds after the order");
+
+        Assert.DoesNotContain(sim.Events.OfType<CommandIssued>(), e =>
+            e.AgentId == "rj" && e.Time >= ordered && e.Command.StartsWith(nameof(TakeObjective), StringComparison.Ordinal));
+    }
+
     // ---- AW17: taking an objective strikes a weak enemy near the route, then goes on ----
 
     [Fact]

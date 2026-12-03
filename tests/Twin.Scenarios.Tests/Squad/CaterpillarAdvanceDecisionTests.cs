@@ -68,7 +68,7 @@ public class CaterpillarAdvanceDecisionTests
 
     // ---- AB1, AB2: the corridor ----
 
-    [Fact]
+    [Fact(Skip = "Waits for the break-contact order (backlog 0006 Q13): the corridor order is given in contact and strikes the enemy on its route (AW16b); the objective order should then break contact (product owner, 2026-12-03).")]
     public void AB1_an_objective_outside_the_corridor_overrides_it_and_the_squad_gets_there()
     {
         // (180, 141) lies 80 m east of the corridor's centerline, far beyond its 15 m outer limit.
@@ -84,7 +84,7 @@ public class CaterpillarAdvanceDecisionTests
         }
     }
 
-    [Fact]
+    [Fact(Skip = "Waits for the break-contact order (backlog 0006 Q13): the corridor order is given in contact and strikes the enemy on its route (AW16b); the objective order should then break contact (product owner, 2026-12-03).")]
     public void AB2_an_objective_inside_the_corridor_keeps_it_and_no_bound_takes_a_member_outside_its_outer_limit()
     {
         var objective = new Vec2(100, 141);

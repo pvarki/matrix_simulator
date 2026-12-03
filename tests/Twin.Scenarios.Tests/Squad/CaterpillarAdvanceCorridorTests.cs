@@ -92,7 +92,7 @@ public class CaterpillarAdvanceCorridorTests
         return sim.Order("rj", new TakeObjective(Objective));
     }
 
-    [Fact]
+    [Fact(Skip = "Waits for the break-contact order (backlog 0006 Q13): the corridor order is given in contact and strikes the enemy on its route (AW16b); the objective order should then break contact (product owner, 2026-12-03).")]
     public void AC2_with_no_way_on_without_crossing_the_squad_leader_asks_to_cross_and_on_a_grant_the_squad_bounds_on_to_the_objective()
     {
         var sim = InContactBeforeTheRoad(LeaderAnswer.Grant);

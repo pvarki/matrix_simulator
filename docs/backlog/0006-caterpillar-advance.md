@@ -289,6 +289,11 @@ contact** (stay quiet and watch). Only the platoon leader's separate order makes
   always returns fire** (decided 2026-12-03, Q12: at the least to break contact): the members' contact drill applies as
   now, also for a squad told to hold fire (decided 2026-12-03). It holds until the platoon leader's next order. Keeping
   the contact and reporting it on is out of scope; **heads-up (product owner):** keeping a reconnaissance contact may later mean moving with the enemy.
+- **RC2b Fired on, a reconnaissance contact becomes a contact** (decided 2026-12-03, refines Q12). Fire is opened by
+  the squad as a whole, at every target: once the squad is fired on it is no longer quiet; the leader distributes fire
+  and decides whether to strike as in any contact (A2), most likely followed by breaking contact (Q13). A squad told to
+  hold fire returns fire too (Q12): fired on, its members fight returning fire (**[PROPOSAL]** their rules of engagement
+  become `ReturnFire`).
 - **RC3 Watch in a reconnaissance contact, by direction** (decided: by direction, not by fire areas; refined
   2026-12-03). Split by team:
   - the team nearest the enemy watches the enemy's direction;
@@ -320,6 +325,10 @@ contact** (stay quiet and watch). Only the platoon leader's separate order makes
   leader gives while the squad knows of an enemy is carried out as AW15 and AW15b say: a weak enemy on or near the route
   is struck, any other is passed by bounds, firing at it. Only a separate order to break contact (*irti*, **later, not
   specified yet**) lets the squad drop the contact and move on normally.
+- **AW16c A move ordered in contact passes a strong enemy near the route too** (decided 2026-12-03). There must be a
+  way to move in a fight even against a strong enemy, or no manoeuvre in contact can be made: a movement order given in
+  contact goes on by bounds to its destination, firing, past a strong enemy on or near the route as well (only a weak
+  one there is struck). A strong enemy the squad meets on the move, with no new order, still halts it (AW5).
 - **WD1 Watch while bounding past an enemy** (decided, for AW15b and every advance in contact; refined 2026-12-03). The
   forward watch (for more enemies: straight along the direction of advance, the route's direction) is kept by the team
   that moves; the teams in place watch and fire at the enemy. When the team that moved is ready and is now the point
@@ -337,7 +346,8 @@ contact** (stay quiet and watch). Only the platoon leader's separate order makes
   landmarks, as in real orders) is not modelled; both forms should be available to the platoon leader and to the
   natural-language layer. Not part of A2d's tests.
 
-Specified (spec phase, 2026-12-03): RC1–RC3, AW15b, AW16b, WD1 and WD2. AW14's existing tests of a squad that halts on
+Specified (spec phase, 2026-12-03): RC1–RC3, AW15b, AW16b, WD1 and WD2; RC2b and AW16c after the implementation's
+review (tests in `ReconnaissanceContactTests.cs` and `CaterpillarAdvanceRouteTests.cs`). AW14's existing tests of a squad that halts on
 an off-route enemy change with AW15b, and AW16's test with AW16b. Tests: `tests/Twin.Scenarios.Tests/Squad/ReconnaissanceContactTests.cs` (RC1–RC3),
 `CaterpillarAdvancePastEnemyTests.cs` (AW15b, WD1, WD2), the AW14 tests in `CaterpillarAdvanceRouteTests.cs`; kit
 `tests/Twin.Testing/SpecWatch.cs` (a fighter watches a direction when the centre of his watch is within ±15° of it).
@@ -362,8 +372,6 @@ an off-route enemy change with AW15b, and AW16's test with AW16b. Tests: `tests/
     along the axis, turning forward as it sets off; of the members in place, the one nobody is past along the axis
     watches forward too.
   - WD2 needed no change: a bound's line already runs across the bearing to the enemy.
-  - A strong enemy near the route halts a move ordered in contact too (AW5): the leader's decision halts the squad again,
-    which the order had set moving.
   - A pass inherits the advance's start: permits and refusals start afresh, and the squad gets a forest-edge permit
     (AB3), also on a plain `MoveTo`. With a kept corridor the corridor limits the bounds instead of the straight line; at
     its destination a pass may come within assault distance of an enemy.
@@ -476,7 +484,7 @@ an off-route enemy change with AW15b, and AW16's test with AW16b. Tests: `tests/
 - **Q13 Breaking contact (*irti*) and orders given in contact. Open (product owner, 2026-12-03).** Comments so far: an
   order whose route has the enemy on it strikes it; one whose route does not should break contact and then move
   normally to the objective, and a move back away from the enemy (an order that ends an advance) should become a
-  break-contact. How this squares with AW15b (an off-route enemy passed by bounds, firing) is to be decided in the spec
+  break-contact. A reconnoitring squad that is fired on most likely breaks contact (RC2b). How this squares with AW15b (an off-route enemy passed by bounds, firing) is to be decided in the spec
   of the break-contact order. Four tests wait for it, skipped (see A2d, "As implemented").
 - **Q14 Spotting is symmetric. To look into (product owner, 2026-12-03).** Today spotting time depends on the
   observer's experience, the distance, the angle off its watch, the target's posture (size), the sight's transmission
