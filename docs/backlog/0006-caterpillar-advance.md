@@ -1,6 +1,7 @@
 # 0006. Advancing by bounds, caterpillar style (telaketjuna eteneminen)
 
-**Status:** A1, A1b and A1c specified, tests reviewed and implemented (2026-12-02). Model
+**Status:** A1, A1b and A1c specified, tests reviewed and implemented (2026-12-02). A2e (breaking contact) specified
+2026-12-03, tests waiting for review; A2f decided, not yet specified. Model
 described by the product owner on 2026-12-02. Builds on [0004](0004-squad-movement-and-leadership.md) (squad, chain of command, S5b fire
 control) and [0005](0005-firing-positions-in-contact.md) (firing positions, the team position search). It replaces
 0004's part **S6a** (bounding forward); S6b (breaking contact) stays in 0004. Values marked **[PROPOSAL]** are starting
@@ -48,6 +49,9 @@ Each part is its own spec → review → implement cycle and pull request.
 | **A2** | The RJ's own decisions: it advances on its own against a weak enemy (UF8) and picks the objective itself, the best terrain within a radius toward the enemy |
 | **A2b** | The product owner's refinement: an attack finishes its enemy; a transfer strikes only a weak enemy near its route; an order given in contact goes on; hold fire stops the RJ's own strike (AW13–AW18) |
 | **A2c** | Following a known enemy: a member who sees it knows where it is, and reports a move (ET1–ET4; changes 0004) |
+| **A2d** | Contact or reconnaissance contact (`Reconnoitre`), passing an enemy by bounds on a movement order, watching by direction (RC1–RC4, AW15b, AW16b, AW16c, WD1, WD2) |
+| **A2e** | Breaking contact (*irti*): the `BreakContact` order, by bounds back to a rally point until out of contact; the contact dropped; a reconnoitring squad fired on strikes a weak enemy or breaks contact from a strong one (BC1–BC7; resolves Q13 with A2f) |
+| **A2f** | Moving concealed: a move back in contact breaks contact and moves by a concealed route when there is one; the platoon leader chooses how a move in contact is made (CM1–CM3; decided, not yet specified) |
 | **A3** | The finer choice of team: in line, the team nearest the best intermediate point; bringing a team level to support another (the "weighty reason") |
 | **A4** | A bound under fire: the team leader judges whether its team can go and the RJ urges the others to fire harder (open question Q1); an inexperienced team's bound ends on its team leader's word (0004 BO3); a suppressed member stays and follows (BO4); a team that cannot bound reports it and the next one goes (BO5) |
 | **A5** | The st1 ambush and patrol demos advance; the Godot replay shows the objective, the bounding team and its intermediate point |
@@ -101,7 +105,7 @@ team; the **axis** runs from where the RJ was when the order arrived to the obje
      off, rather than going out onto open ground just to close to 50 m. The assault itself needs more thought (Q3).
 - **AD8** A new movement order or `Stop` to the RJ ends the advance (0004 UF10: an order overrides). As implemented:
   `MoveTo`, `MoveThroughCorridor`, `Stop`, `Watch`, `ResumeMovement` and a new `TakeObjective` end it (logged with
-  reason `Order`); orders that keep the leader's order (`SetPosture`, squad posture and formation, fire control) and
+  reason `Order`; so do `Defend`, `Attack`, `Reconnoitre` and, with A2e, `BreakContact`); orders that keep the leader's order (`SetPosture`, squad posture and formation, fire control) and
   `FireAt` do not.
 - **AD9** Deterministic: the same seed gives the same bounds (the state hash covers the advance's state).
 - **AD10** While the squad advances, 0005's firing-position moves are suspended for its members (a member does not look
@@ -291,7 +295,8 @@ contact** (stay quiet and watch). Only the platoon leader's separate order makes
   the contact and reporting it on is out of scope; **heads-up (product owner):** keeping a reconnaissance contact may later mean moving with the enemy.
 - **RC2b Fired on, a reconnaissance contact becomes a contact** (decided 2026-12-03, refines Q12). Fire is opened by
   the squad as a whole, at every target: once the squad is fired on it is no longer quiet; the leader distributes fire
-  and decides whether to strike as in any contact (A2), most likely followed by breaking contact (Q13). A squad told to
+  and decides whether to strike as in any contact (A2). (Refined by BC5, part A2e: a weak enemy is struck; from a strong
+  one the squad breaks contact on its own.) A squad told to
   hold fire returns fire too (Q12): fired on, its members fight returning fire (their rules of engagement count as
   `ReturnFire`; decided 2026-12-03). Firing at every target, not only at the one firing, takes the initiative against
   the others too, who would hear the fire and come into contact anyway, and may cause them greater losses (product
@@ -325,8 +330,10 @@ contact** (stay quiet and watch). Only the platoon leader's separate order makes
 - **AW16b A movement order given in contact follows the same rules** (decided 2026-12-03; changes AW16). There is no
   point in standing up in a fire fight and walking on as if the enemy were not there: a movement order the platoon
   leader gives while the squad knows of an enemy is carried out as AW15 and AW15b say: a weak enemy on or near the route
-  is struck, any other is passed by bounds, firing at it. Only a separate order to break contact (*irti*, **later, not
-  specified yet**) lets the squad drop the contact and move on normally.
+  is struck, any other is passed by bounds, firing at it. Only a separate order to break contact (*irti*, `BreakContact`,
+  part A2e) lets the squad drop the contact and move on normally. **Confirmed 2026-12-03 (Q13):** it is the platoon
+  leader's job to tell the squad to break contact; a move toward where the enemy fires is, by bounds, in effect breaking
+  contact (BC7). A move back that has a concealed way is part A2f.
 - **AW16c A move ordered in contact passes a strong enemy near the route too** (decided 2026-12-03). There must be a
   way to move in a fight even against a strong enemy, or no manoeuvre in contact can be made: a movement order given in
   contact goes on by bounds to its destination, firing, past a strong enemy on or near the route as well (only a weak
@@ -389,9 +396,82 @@ an off-route enemy change with AW15b, and AW16's test with AW16b. Tests: `tests/
     by a move ordered in contact, `ResumeMovement` has nothing to take up (the order is not suspended).
   - Waiting for the break-contact order (*irti*, Q13), skipped until it is specified (human-approved test change): `AB1`,
     `AB2` in `CaterpillarAdvanceDecisionTests.cs`, `AC2` grant in `CaterpillarAdvanceCorridorTests.cs`, and
-    `A_new_movement_order_to_the_squad_leader_ends_the_advance` in `CaterpillarAdvanceEdgeCaseTests.cs`. Changed with
+    `A_new_movement_order_to_the_squad_leader_ends_the_advance` in `CaterpillarAdvanceEdgeCaseTests.cs`. Reworked and
+    un-skipped with part A2e (BC6, BC7). Changed with
     AW16b: `While_a_team_bounds_the_others_stay_put_even_when_the_order_came_while_the_squad_moved_on` waits for the
     move by bounds to end instead of the leader's arrival.
+
+## A2e: breaking contact (*irti*) (resolves Q13 with A2f; product owner, 2026-12-03; specified, for review)
+Dropping a contact is the platoon leader's decision (AW16b stands): a movement order given in contact goes on by bounds,
+firing. Breaking contact is an order of its own. Terms as in A1, with the **axis** running from where the RJ was when the
+order arrived to the rally point, and a team's **progress** measured along it; the **rearmost** team is the one with the
+most progress (farthest back from the enemy).
+
+- **BC1 `BreakContact(rallyPoint)`** (irtaudu; decided). A squad order, accepted only by a squad leader and only for a
+  point on the map (as `TakeObjective`, AD1). It ends an advance under way (AD8, reason `Order`) and keeps no other
+  movement order. With no enemy known it is a move to the rally point in formation, as `MoveTo`, with no bounds.
+- **BC2 By bounds back, the others firing** (decided). In contact the teams bound back toward the rally point, one at a
+  time, as A1 does forward: each bound ends at least `BoundMinAheadMeters` behind the rearmost team along the axis and at
+  most `BoundMaxMeters` from the bounding team's place; the next bound waits until the team that moved is ready to fire
+  (AD2); the teams in place hold and fire at the enemy (S5b). **[PROPOSAL]** The place and the team are chosen as in A1
+  (AD3–AD5: the best team position, one from which the team can fire at the enemy if there is one, otherwise the best
+  without; turns point, command, support). No bound goes past the rally point; once the rearmost team is at it, the
+  bounds fill its radius (AD3). No smoke: it is not modelled (a later ticket).
+- **BC3 Out of contact, then to the rally point** (decided; 0004 S6b's rule). Once, for `OutOfContactSeconds` (60 s
+  **[PROPOSAL]**), no member in action has been in sight of an enemy in action (a line of sight, as `Simulation.CanSee`)
+  and none has been shot at, the squad has broken contact (logged `AdvanceEnded`, new reason `ContactBroken`). It bounds
+  no more, moves to the rally point in formation (as `MoveTo`) and holds there, waiting for the platoon leader's next
+  order. **[PROPOSAL, not tested]** If it reaches the rally point still in contact, it holds and fires there
+  (`ObjectiveHeld`) and waits; `BreakContact` stands as a hold (AW8): the RJ does not strike on its own while it stands.
+- **BC4 The contact is dropped** (decided). Once the squad has broken contact, the enemies of that contact no longer
+  count as a contact: the platoon leader's next movement order is a normal move in formation (AW16b does not apply),
+  and the RJ does not strike them on its own. Seeing one of them again, or being fired on, is a new contact: the squad
+  halts as on a new enemy (0004 S5a1) and the RJ decides as in A2.
+- **BC5 A reconnoitring squad fired on** (decided; refines RC2b). The RJ decides its reaction time after the squad is
+  fired on, as in any contact: a weak enemy is struck (A2). From a strong one it breaks contact on its own: it bounds
+  (BC2) straight away from the middle of the enemies it knows of, with no rally point, until out of contact (BC3); then
+  it holds where it is and waits for the platoon leader. **A pre-mission setting** (product owner): this reaction must be
+  definable before the mission. A long-range reconnaissance patrol might break from any contact; a forward patrol of an
+  infantry platoon or company might not. For now there is one default; the setting comes with the mission profile
+  ([`docs/squad-behaviour.md`](../squad-behaviour.md), "Toward natural-language control").
+- **BC6 An objective order given in contact bounds as before** (decided). `TakeObjective`, `Attack` and `Defend` given
+  in contact do not break contact; a strike under way ends (AD8, reason `Order`) and the order's own advance follows.
+  AB1, AB2 and AC2's grant test changed with this: the corridor order before them, given in contact, strikes the enemy on
+  its route (AW16b), so they read the objective order's own end.
+- **BC7 A move back by bounds goes back** (follows from the product owner's remark that a move away from the enemy by
+  bounds is in effect breaking contact; for review). A movement order given in contact whose destination lies no nearer
+  the enemy than the RJ, and that goes by bounds (AW16b; no concealed way, A2f), never bounds a team toward the enemy: no
+  bound ends nearer the enemy than the bounding team's place. Found when reworking the AD8 edge-case test: ordered back
+  to where the RJ stood, the pass filled its destination's radius by bounding the point team 12 m toward the enemy.
+
+Tests: `tests/Twin.Scenarios.Tests/Squad/BreakContactTests.cs` (BC1–BC5), kit `tests/Twin.Testing/SpecBreakContact.cs`
+(`OutOfContactSeconds`, `InSightOfAnEnemy`, `ShotAtSince`); BC6 in AB1, AB2 (`CaterpillarAdvanceDecisionTests.cs`) and
+AC2's grant test (`CaterpillarAdvanceCorridorTests.cs`); BC7 in `A_new_movement_order_to_the_squad_leader_ends_the_advance`
+(`CaterpillarAdvanceEdgeCaseTests.cs`). The layout for BC1–BC4: a 3 m bank across open ground between the squad and a
+strong enemy, the rally point behind it; on today's code a move back by bounds gets every member out of sight after about
+9 minutes. BC5's weak case and BC6's three tests pass on today's code and pin the decisions; the rest fail: BC1–BC5 until
+`BreakContact` and `AdvanceEndReason.ContactBroken` exist, BC7 on the bound toward the enemy.
+
+API the A2e tests need:
+- `BreakContact(Vec2 RallyPoint)`: a public squad order (`Twin.Sim.Orders`), validated in `OrderValidator`, applied in
+  `OrderSystem`.
+- `AdvanceEndReason.ContactBroken` (`Twin.Sim.Squads`).
+- `OutOfContactSeconds` (60 s) as a doctrine value with the simulation's default (as `NearRouteFraction`).
+- The state hash covers the break-contact's state and the dropped contact (AD9).
+
+## A2f: moving concealed (decided 2026-12-03 with Q13; not yet specified)
+- **CM1 A move back breaks contact and moves concealed** (decided). A movement order given in contact whose way to the
+  destination is more than 90° off the bearing to the enemy, and for which a concealed route exists (CM2), breaks
+  contact toward the destination (BC2, BC3) and then moves there by the concealed route. With no concealed route it goes
+  by bounds (AW16b, BC7). (To specify: the bearing to the nearest known enemy or to the middle of them.)
+- **CM2 A concealed route** (decided: mostly concealed). A route to the destination on which a crouching fighter is out
+  of sight of every known enemy's last known position (ridges block, forest by its transmission, as for spotting),
+  except for at most `ExposedShare` (20 % **[PROPOSAL]**) of its length: a short dash across a gap. It may be longer
+  than the straight way.
+- **CM3 The platoon leader chooses** (decided). How a move in contact is made is an option the platoon leader can give
+  with the order: bound to the destination (AW16b), or break contact and move concealed. It can also give the point to
+  break contact to (`BreakContact(point)`, then the move), for example to hide the move to a flank rather than bound
+  there straight.
 
 ## API the A1 tests need
 - `TakeObjective(Vec2 Objective)`: a public squad order (`Twin.Sim.Orders`), validated in `OrderValidator`, applied in
@@ -489,11 +569,18 @@ an off-route enemy change with AW15b, and AW16's test with AW16b. Tests: `tests/
   natural language for an LLM to turn into parameters.
 - ~~**Q12 Fired on in a reconnaissance contact?**~~ **Decided 2026-12-03 (product owner):** it always returns fire, at
   the least to break contact, also a squad told to hold fire (RC2).
-- **Q13 Breaking contact (*irti*) and orders given in contact. Open (product owner, 2026-12-03).** Comments so far: an
-  order whose route has the enemy on it strikes it; one whose route does not should break contact and then move
-  normally to the objective, and a move back away from the enemy (an order that ends an advance) should become a
-  break-contact. A reconnoitring squad that is fired on most likely breaks contact (RC2b). How this squares with AW15b (an off-route enemy passed by bounds, firing) is to be decided in the spec
-  of the break-contact order. Four tests wait for it, skipped (see A2d, "As implemented").
+- ~~**Q13 Breaking contact (*irti*) and orders given in contact.**~~ **Decided 2026-12-03 (product owner):** breaking
+  contact is the platoon leader's order `BreakContact(rally point)`: by bounds back, the others firing, until out of
+  contact for 60 s, then to the rally point in formation; after it the contact is dropped (A2e, BC1–BC4). A movement
+  order given in contact still goes on by bounds (AW16b stays: the platoon leader decides when to break contact); a move
+  back by bounds is in effect breaking contact (BC7). Objective orders given in contact bound as before (BC6). A move
+  back with a concealed way breaks contact and moves concealed, and the platoon leader can choose how a move in contact
+  is made (A2f, CM1–CM3). A reconnoitring squad fired on strikes a weak enemy and breaks contact from a strong one on its
+  own; that reaction is to become a pre-mission setting (BC5). The four skipped tests are reworked (BC6, BC7).
+- **Q15 The RJ's own break-contact. Open.** 0004 S6b proposed that the RJ breaks contact on its own after 2 casualties
+  or 120 s of fire without the enemy going out of action; RC4 records that with no platoon the squad opens fire hard and
+  breaks contact against a strong enemy. Neither is part of A2e (only BC5's reconnoitring squad breaks contact on its
+  own). To decide with the platoon-support rules.
 - **Q14 Spotting is symmetric. To look into (product owner, 2026-12-03).** Today spotting time depends on the
   observer's experience, the distance, the angle off its watch, the target's posture (size), the sight's transmission
   and muzzle flash; not on movement. Two like fighters facing each other spot each other at once: a reconnoitring squad
@@ -514,3 +601,5 @@ an off-route enemy change with AW15b, and AW16's test with AW16b. Tests: `tests/
 | `TrackReportMeters` | 10 m **[PROPOSAL]** | A member reports a known enemy seen this far from where it last reported or learned it (ET2) |
 | `NearRouteFraction` | 0.5 **[PROPOSAL]** | An enemy is near the route within this fraction of the remaining route's length (AW14, Q8) |
 | `NearRouteMaxMeters` | 100 m **[PROPOSAL]** | ...but never farther than this from it (AW14, Q8) |
+| `OutOfContactSeconds` | 60 s **[PROPOSAL]** | A squad breaking contact is out of contact once no member has been in sight of an enemy or shot at for this long (BC3; 0004 S6b) |
+| `ExposedShare` | 20 % **[PROPOSAL]** | A concealed route may be in the enemy's sight for at most this share of its length (A2f, CM2; not yet specified) |

@@ -53,29 +53,40 @@ public class CaterpillarAdvanceDecisionTests
         return sim;
     }
 
-    private static AdvanceEnded RunUntilEnded(ScenarioRun sim)
+    /// <summary>Runs until an advance ends after the first <paramref name="since"/> ends, and returns that end.</summary>
+    private static AdvanceEnded RunUntilEnded(ScenarioRun sim, int since = 0)
     {
-        sim.RunUntil(s => s.Events.OfType<AdvanceEnded>().Any(), Advance, "the advance ends");
-        return sim.Events.OfType<AdvanceEnded>().First();
+        sim.RunUntil(s => s.Events.OfType<AdvanceEnded>().Count() > since, Advance, "the advance ends");
+        return sim.Events.OfType<AdvanceEnded>().ElementAt(since);
     }
 
-    /// <summary>The squad moves off along <see cref="North"/> for 10 s, so it has the corridor, then rj takes the objective.</summary>
-    private static ScenarioRun AlongTheCorridorThenTake(ScenarioRun sim, Vec2 objective)
+    /// <summary>
+    /// The squad moves off along <see cref="North"/> for 10 s, so it has the corridor, then rj takes the objective; returns
+    /// once the objective order has taken effect, with the number of advances that had ended by then.
+    /// <para>
+    /// Changed with AW16b and Q13 (product owner, 2026-12-03): the corridor order, given in contact, strikes the two red
+    /// fighters on its route (AW15, AW16b), and the objective order ends that strike (AD8, reason <c>Order</c>). An objective
+    /// order given in contact bounds as before (decided 2026-12-03: it does not break contact), so the tests look only at
+    /// what follows it.
+    /// </para>
+    /// </summary>
+    private static (ScenarioRun Sim, int EndedBefore, int BoundsBefore) AlongTheCorridorThenTake(ScenarioRun sim, Vec2 objective)
     {
         sim.Order("rj", new MoveThroughCorridor(North)).RunFor(TimeSpan.FromSeconds(10));
-        return sim.Order("rj", new TakeObjective(objective));
+        sim.Order("rj", new TakeObjective(objective)).Step();
+        return (sim, sim.Events.OfType<AdvanceEnded>().Count(), SpecAdvance.Bounds(sim).Count);
     }
 
     // ---- AB1, AB2: the corridor ----
 
-    [Fact(Skip = "Waits for the break-contact order (backlog 0006 Q13): the corridor order is given in contact and strikes the enemy on its route (AW16b); the objective order should then break contact (product owner, 2026-12-03).")]
+    [Fact]
     public void AB1_an_objective_outside_the_corridor_overrides_it_and_the_squad_gets_there()
     {
         // (180, 141) lies 80 m east of the corridor's centerline, far beyond its 15 m outer limit.
         var objective = new Vec2(180, 141);
-        var sim = AlongTheCorridorThenTake(Squad(), objective);
+        var (sim, endedBefore, _) = AlongTheCorridorThenTake(Squad(), objective);
 
-        var end = RunUntilEnded(sim);
+        var end = RunUntilEnded(sim, endedBefore);
 
         Assert.Equal(AdvanceEndReason.ObjectiveHeld, end.Reason);
         foreach (var member in sim.Squad("r1").Members)
@@ -84,12 +95,12 @@ public class CaterpillarAdvanceDecisionTests
         }
     }
 
-    [Fact(Skip = "Waits for the break-contact order (backlog 0006 Q13): the corridor order is given in contact and strikes the enemy on its route (AW16b); the objective order should then break contact (product owner, 2026-12-03).")]
+    [Fact]
     public void AB2_an_objective_inside_the_corridor_keeps_it_and_no_bound_takes_a_member_outside_its_outer_limit()
     {
         var objective = new Vec2(100, 141);
-        var sim = AlongTheCorridorThenTake(Squad(), objective);
-        var checkedBounds = 0;
+        var (sim, endedBefore, boundsBefore) = AlongTheCorridorThenTake(Squad(), objective);
+        var checkedBounds = boundsBefore; // the strike's bounds may leave the corridor (AW3); the objective's may not
         var violations = new List<string>();
 
         sim.RunUntil(s =>
@@ -109,11 +120,11 @@ public class CaterpillarAdvanceDecisionTests
                 }
             }
 
-            return s.Events.OfType<AdvanceEnded>().Any();
+            return s.Events.OfType<AdvanceEnded>().Count() > endedBefore;
         }, Advance, "the advance ends");
 
         Assert.True(violations.Count == 0, string.Join("\n", violations));
-        Assert.Equal(AdvanceEndReason.ObjectiveHeld, sim.Events.OfType<AdvanceEnded>().First().Reason);
+        Assert.Equal(AdvanceEndReason.ObjectiveHeld, sim.Events.OfType<AdvanceEnded>().ElementAt(endedBefore).Reason);
     }
 
     // ---- AB3: the forest edge ----

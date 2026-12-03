@@ -35,6 +35,7 @@ ideas.** Layers 1–2 constrain layer 3, never the other way.
 | `Defend(position)` | Hold or defend a point | Never strikes on its own, never chases (AW10) |
 | `Attack(point)` | Attack toward a point, strike everything met | Strikes every enemy met, weak or strong, to the end (AW11, AW13), then goes on |
 | `Reconnoitre(point)` | Go there and observe, staying quiet | A reconnaissance contact on any enemy: halt, no strike, no fire distribution, watch the main direction and the enemy's by team (0006 RC1–RC3) |
+| `BreakContact(rally point)` | Break contact (*irti*) and go to the rally point | By bounds back, the others firing, until out of contact for 60 s; then to the rally point in formation, and hold; the contact is dropped (0006 A2e, BC1–BC4) |
 | `Stop`, `Watch(direction)` | Hold where it is (and watch) | A hold: no strike until the next movement order (AW8) |
 | `ResumeMovement` | Take up the halted movement order | As the movement order |
 | `SetSquadPosture`, `SetSquadFormation` | Posture, formation | – |
@@ -53,7 +54,8 @@ ideas.** Layers 1–2 constrain layer 3, never the other way.
 **Contact policy (decided 2026-12-03, 0006 A2d).** By default an enemy the squad spots
 is destroyed (*contact*). Only the platoon leader's separate order, `Reconnoitre`, makes it a *reconnaissance contact*:
 the squad halts, does not strike, distribute fire or open fire, and watches both its main direction and the enemy's
-(RC2, RC3). Fired on, it always returns fire, at the least to break contact (Q12). A strong enemy or a transfer does not make an order quiet. Keeping the contact (tiedustelukosketus) and
+(RC2, RC3). Fired on, it always returns fire, at the least to break contact (Q12); its leader then strikes a weak enemy
+and breaks contact from a strong one on its own (BC5). A strong enemy or a transfer does not make an order quiet. Keeping the contact (tiedustelukosketus) and
 reporting it on is out of scope; it may later mean moving with the enemy (heads-up, product owner).
 
 **Recorded for later (product owner, 2026-12-03; RC4).** In a contact the RJ takes dominant terrain and opens the fire
@@ -83,8 +85,15 @@ Watch is given by direction (observation sectors), not by fire areas, so it work
   enemy; once the first fighter of another team has bounded past his level, he turns to the enemy too. A team that
   bounds past an enemy ends in a line along the direction of movement, at least 50° off the bearing to the enemy, so
   all of it can fire (WD2).
-- **Breaking contact** (*irti*) is a separate order, to come: only it lets a squad in a fire fight move on normally
-  (AW16b). How it meets orders given in contact, and a move back away from the enemy, is open (0006 Q13).
+- **Breaking contact** (*irti*, decided 2026-12-03, 0006 A2e; specified, not yet implemented) is the platoon leader's
+  order `BreakContact(rally point)`: the teams bound back one at a time, each behind the rearmost, the others firing,
+  until no member has been in sight of an enemy or shot at for 60 s; then the squad moves to the rally point in
+  formation and holds. Only it lets a squad in a fire fight move on normally afterwards (AW16b): the contact is dropped,
+  and seeing those enemies again is a new contact. A movement order given in contact still goes by bounds; a move back
+  by bounds never bounds toward the enemy (BC7). Objective orders given in contact bound as before (BC6).
+- **Moving concealed** (decided, 0006 A2f; not yet specified): a move back in contact (more than 90° off the enemy)
+  breaks contact and moves by a mostly concealed route when one exists, otherwise by bounds. The platoon leader chooses
+  how a move in contact is made: bound to the destination, or break contact and move concealed.
 - **Spotting is symmetric** today: movement does not give a fighter away, so reconnaissance gains only from a low
   posture and from not firing (0006 Q14).
 - **Fire areas** are direction sectors (angles) in the simulation today. Both forms, an angle and a piece of terrain,
@@ -102,6 +111,9 @@ Watch is given by direction (observation sectors), not by fire areas, so it work
 | Movement order, enemy on or near the route (AW14) | Strike, then hold and wait for the JJ (AW15, AW4) | Hold and fire |
 | Movement order, enemy off the route | Go on by bounds, firing at it (AW15b) | The same (AW15b) |
 | `Reconnoitre` | Reconnaissance contact: halt and watch (RC2) | The same |
+| `Reconnoitre`, fired on | Strike (RC2b, BC5) | Break contact on its own, straight away from the enemy, then hold (BC5) |
+| `BreakContact` | No strike: bound back, firing (BC2) | The same |
+| Movement order after a broken contact, the old enemies | Not a contact: move normally; seeing them again is a new contact (BC4) | The same |
 | Movement order given while in contact | As above: strike if near the route, else bound past firing, a strong enemy near the route too (AW16b, AW16c) | Bound past firing |
 | `TakeObjective` | Strike it if on or near the route, then go on (AW17) | Go on by bounds; end at assault distance |
 | `Attack` | Strike to the end, then go on (AW11, AW13) | Strike to the end, then go on |
@@ -175,6 +187,7 @@ Others: `FiringPositionRules` (0005: search distances, cover and concealment wei
 | The assault: when to close in, when to stay on dominant ground | 0006 Q3 |
 | How near is "near the route"? | 0006 Q8 |
 | Is suppression too strong? (a withdrawal under fire took ~400 s for ~110 m; the squad's own bounds ~40 m in 20 min) | 0006 Q9 |
+| Does the RJ break contact on its own (after casualties or long fire; against a strong enemy with no platoon)? | 0006 Q15 |
 
 ### Decided: contact or reconnaissance contact (0006 Q11, 2026-12-03)
 The three conflicts the principle met were settled by the product owner:
@@ -194,6 +207,12 @@ What the translation needs, and what is missing today:
   enemy, rules of engagement. These need to move onto the order (or a mission profile attached to it).
 - **A contact policy** (contact / reconnaissance contact) as a standing rule of an order. Decided: today only
   `Reconnoitre` carries *reconnaissance*; the natural-language layer may later attach it to other orders.
+- **The reaction to contact as a pre-mission setting** (product owner, 2026-12-03, 0006 BC5). What a squad does when it
+  is fired on or meets an enemy must be definable before the mission: a long-range reconnaissance patrol might break
+  from any contact; a forward patrol of an infantry platoon or company might fight. Today there is one default (a
+  reconnoitring squad strikes a weak enemy and breaks contact from a strong one); it is to become a per-order setting.
+- **How to move in contact** as an order option (0006 A2f, CM3): bound to the destination, or break contact and move
+  concealed ("get round to the flank unseen").
 - **Watch assignments by direction** (main direction, enemy, forward, 360° and air) as vocabulary the user can name
   ("keep an eye on the river", "watch the sky").
 - **Fire areas as an angle or a terrain area** (FA1).
