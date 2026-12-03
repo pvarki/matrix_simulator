@@ -1,8 +1,8 @@
 # 0007. Finding a firing / defensive position: single fighter (Smoke test III, part 1)
 
-**Status:** draft (2026-11-30). The three points under "Decided" were confirmed by the developer; the pair reviews
-the ticket in the pull request. Not yet specified as tests. Everything else marked **[PROPOSAL]** is a suggestion to
-confirm or change before the spec phase.
+**Status:** implemented, in review (PR #57; updated 2026-12-03). The points under "Decided" were confirmed by the
+developer; the pair reviews the ticket in the pull request. Everything marked **[PROPOSAL]** is a starting value to
+confirm or calibrate.
 
 ## Decided (2026-11-30, developer)
 - **Weighting:** cover and field of fire dominate. Elevation is a small bonus and never beats cover. A position with
@@ -10,6 +10,15 @@ confirm or change before the spec phase.
 - **Area:** a circle or a rectangle. A polygon can come later.
 - **No cover in the area:** the fighter still takes the best position available, and the event records
   `NoCoverAvailable`.
+
+## Decided (2026-12-03, developer)
+- **A good position within a fixed effort, not the best point of the area.** Scoring every reachable point took 7.7 to
+  49 s on st1 (criterion 8). The fighter now looks the way a soldier does: spots on a lattice over the area (at most
+  100), a quick look at each, the full score for the best ten, then a finer lattice around the best spot. The effort is
+  counted in sight lines (at most 1400 **[PROPOSAL]**), never in time, so the choice stays deterministic. The
+  `PositionChosen` event records the spots looked at and the sight lines cast (optional fields, no version bump).
+- **`PositionNotFound`:** an area with no usable position logs the event with a reason, `NoReachablePoint` or
+  `NoFieldOfFire` (none of the spots looked at sees into the sector). The fighter stays put and the order ends.
 
 Source: pvarki/markdown-projectmatrix-pm#93, a sub-task of #9. The squad part (#94) is a separate ticket that builds
 on this one.
@@ -43,8 +52,9 @@ occupies it. I can see why it chose that position.
     (rays sampled across the sector, `LineOfSight`).
   - *Elevation:* height relative to the ground in the threat sector (a small bonus; it must not beat cover).
   - *Cost:* a small penalty for walking distance.
-- **Choice:** the highest score; ties by grid order, so the result is deterministic (ADR 0005). A position with no
-  field of fire is rejected however well hidden it is.
+- **Choice:** the highest score among the spots looked at within the effort cap (see Decided, 2026-12-03); ties by
+  grid order, so the result is deterministic (ADR 0005). A position with no field of fire is rejected however well
+  hidden it is.
 - **Explanation:** a `PositionChosen` event with the chosen point, its score terms and the next best candidates.
   The replay viewer can mark the point.
 - **Behaviour after choosing:** the fighter walks the route, then occupies the position: takes the firing posture and
@@ -52,16 +62,20 @@ occupies it. I can see why it chose that position.
   unchanged. Under fire on the way, 0003's drill wins.
 
 ## Acceptance criteria (draft)
-1. Given an area and a threat direction on synthetic terrain, the fighter picks a position that scores best by the
-   model. Cases: a ridge crest against a hollow, a forest edge against open ground, a position hidden from the threat
-   but with no field of fire (rejected).
+1. Given an area and a threat direction on synthetic terrain, the fighter picks a good position by the model within a
+   fixed effort (changed 2026-12-03 from "the position that scores best": see Decided). Cases: a ridge crest against a
+   hollow, a forest edge against open ground, a position hidden from the threat but with no field of fire (rejected),
+   cover behind a low bank in the largest area the order accepts (`DefendPositionEffortTests`).
 2. The choice depends on the threat direction: turning the threat sector turns the chosen position.
 3. The fighter moves to the position and occupies it (firing posture, observation sector set).
 4. The position is never outside the area and never across a hard boundary or a cliff.
 5. The choice can be explained: the `PositionChosen` event carries the score terms, and a test reads them.
 6. Same scenario and seed give the same position and event log (determinism).
-7. A hand-checked case on the real `st1` area (acceptance test, `./dev smoke`).
-8. Performance: choosing a position in a 200 × 200 m area takes under **[PROPOSAL]** 50 ms.
+7. A hand-checked case on the real `st1` area (acceptance test, `./dev smoke`). Done: `DefendPositionOnSt1Tests`, red
+   about 180 m off; blue ends hidden from red lying prone and sees red crouching.
+8. Performance: choosing a position in a 200 × 200 m area takes under **[PROPOSAL]** 50 ms. Measured
+   (`DefendPositionPerformanceTests`, 2026-12-03, one developer laptop): 100 / 200 / 300 m areas took 7.7 / 25 / 49 s
+   with the exhaustive search, 0.10 / 0.21 / 0.19 s with the bounded search. Not met yet: see Difficulty log.
 
 ## Difficulty log (input to "is a bottom-up simulator feasible")
 Written down while working, not at the end. Fill in as we go:
@@ -84,6 +98,21 @@ Findings so far (2026-12-02):
 - **Cost of the search.** The grid grows with the distance to the area (radius = farthest corner + 60 m; one `int` per
   2 m cell), and each candidate point costs up to 60 line-of-sight casts (5 directions × 6 distances × 2). That is about 600 000 casts for a 200 × 200 m area and 1.4 million for 300 × 300 m on the 2 m grid, an upper bound: only points inside the area that can be stood on count. Tracked in pvarki/matrix_simulator#59. The order is limited to areas at most 300 m across
   and 500 m away to keep that cheap. Not measured yet (criterion 8).
+
+Findings (2026-12-03):
+- **Measured, the exhaustive search was 500 times over budget.** 7.7 / 25 / 49 s for 100 / 200 / 300 m areas on st1,
+  against 50 ms. It runs once per order, on the tick the order takes effect, and the whole simulation waits for it.
+- **A fixed effort instead of the best point.** The bounded search (see Decided) casts at most 1400 sight lines, about
+  65 to 95 ms of the time. It found the same position as the exhaustive search in the `st3-defend` demo and in the
+  turned-threat case on st1, but only after the number of fully scored spots was raised from 6 to 10: with 6 it settled
+  for a nearby spot that scored 0.45 instead of 0.52. A quick look must rank spots that see into the sector first, or
+  hidden but blind spots crowd out the usable ones.
+- **The hidden cost was in 0003's grid, not the sight lines.** With the sight lines capped, the grid's walk still took
+  1.5 to 3.7 s: every step was tested against every cliff segment of the map. Binning the cliffs by area gave the same
+  answers about 30 times faster; a box around the start and the area trims the walk further. The drill's cover search
+  (0003) uses the same grid and gets faster too.
+- **Where the rest goes (200 m area):** the grid walk about 45 ms, collecting the area's cells about 35 ms, scoring
+  about 95 ms. 50 ms needs a lower sight-line cap (quality) or cheaper sight lines; a follow-up.
 - **What the order does not cover:** the position is judged lying prone but the fighter ends crouching (the firing
   posture); contact on the way drops the order (0003's drill); a leader's squad is not told.
 
@@ -103,13 +132,13 @@ Findings so far (2026-12-02):
   **Implemented (2026-12-02):** the drill wins, and it drops the order (0003 does that for every order), so a fighter
   under fire ends the walk or the hold and is not sent back to it afterwards. Keeping the order for after the contact
   is not built; it would need the drill to give the suspended order back, which it does not do for any order today.
-- **Area with no usable point.** If no reachable point of the area has a field of fire, the order ends silently and the
-  fighter stays put. **[PROPOSAL]** log a `PositionNotFound` event; the event log is a versioned contract (ADR 0014),
-  so this needs a decision first.
+- **Area with no usable point.** Decided 2026-12-03: the fighter logs `PositionNotFound` with a reason (see Decided).
 - **A squad leader given `DefendPosition`.** `MoveTo` makes a leader start its squad movement afresh; `DefendPosition`
   does not, so the squad's halt state is left alone. Decide whether leaders may take the order, or reject it for them.
 - **Limits of the area.** An area may be at most 300 m across and its farthest corner at most 500 m from the fighter
-  (**[PROPOSAL]**, `DefendPositionSearch`), so the search stays cheap; larger orders are rejected.
+  (**[PROPOSAL]**, `DefendPositionSearch`), so the search stays cheap; larger orders are rejected. With the bounded
+  search the sight lines no longer grow with the area, only the grid walk does (0.19 s for 300 m on st1), so the
+  limits could be relaxed once the walk is cheaper.
 - **Concealment.** 0005 scores forest at the point as concealment (weight 10). This ticket's score has no such
   term, so a forest edge only wins through cover and field of fire. **[PROPOSAL]** leave it out for now; add a
   `Concealment` term to `PositionScore` if the forest edge turns out to lose to open ground it should beat. The spec
@@ -128,9 +157,13 @@ Definition of done in AGENTS.md is met, the difficulty log is filled in, another
 tests, and its findings are handled.
 
 ## Follow-ups from review (PR #57)
-- **Criterion 7 (acceptance test on the real st1 map) is not written.** The `st3-defend` demo shows the case but is not a
-  test. A test with red at a stated distance (about 180 m) would have caught the first cover model. Own follow-up.
-- **Criterion 8 (search cost) is not measured.** Set the area limits from a measurement (pvarki/matrix_simulator#59).
-- **`PositionNotFound` event** for an area with no usable point: decide before the event log settles (ADR 0014); #59.
+- **Criterion 7:** done (2026-12-03), `DefendPositionOnSt1Tests`.
+- **Criterion 8:** measured (2026-12-03); the bounded search takes 0.1 to 0.2 s on st1, still over 50 ms. Open:
+  a lower cap, cheaper sight lines or collecting the area's cells without walking the whole box
+  (pvarki/matrix_simulator#59). The doc comment of `DefendPositionPerformanceTests` still gives only the old numbers;
+  update it in the next `test:` commit.
+- **`PositionNotFound` event:** done (2026-12-03).
+- **Later:** the effort cap can stand for a fighter's skill or the time it has; the search can be spread over a few
+  ticks so the fighter visibly takes a moment to decide.
 - **Posture.** A fighter pressed prone in its position crouches again when the fire stops (`DefendPositionPostureTests`).
 - **Numbering.** Renumbered from 0006 to 0007 because PR #56 uses 0006 (`0006-caterpillar-advance.md`).
