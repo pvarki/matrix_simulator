@@ -287,7 +287,7 @@ contact** (stay quiet and watch). Only the platoon leader's separate order makes
 - **RC2 A reconnaissance contact** (decided in principle). The squad halts, as on a new enemy (0004 S5a1), and does not
   give itself away: the RJ does not strike (AW1), does not distribute fire (S5b) and does not open fire. **Fired on, it
   always returns fire** (decided 2026-12-03, Q12: at the least to break contact): the members' contact drill applies as
-  now, whatever the squad's rules of engagement. It holds until the platoon leader's next order. Keeping the contact and reporting it on is out of
+  now. (Specified for a squad that returns fire; **to confirm:** whether a squad told to hold fire returns fire too.) It holds until the platoon leader's next order. Keeping the contact and reporting it on is out of
   scope; **heads-up (product owner):** keeping a reconnaissance contact may later mean moving with the enemy.
 - **RC3 Watch in a reconnaissance contact, by direction** (decided: by direction, not by fire areas; refined
   2026-12-03). Split by team:
@@ -328,7 +328,11 @@ contact** (stay quiet and watch). Only the platoon leader's separate order makes
   natural-language layer. Not part of A2d's tests.
 
 Specified (spec phase, 2026-12-03): RC1–RC3, AW15b, WD1 and WD2. AW14's existing tests of a squad that halts on an
-off-route enemy change with AW15b.
+off-route enemy change with AW15b. Tests: `tests/Twin.Scenarios.Tests/Squad/ReconnaissanceContactTests.cs` (RC1–RC3),
+`CaterpillarAdvancePastEnemyTests.cs` (AW15b, WD1, WD2), the AW14 tests in `CaterpillarAdvanceRouteTests.cs`; kit
+`tests/Twin.Testing/SpecWatch.cs` (a fighter watches toward a direction within half a sector, 45°). In the tests, "the
+next team" is the next nearest the enemy, "passed his level" means the passing team's place (the mean of its members)
+lies farther along than he stands, and a team's line "faces the enemy" when it runs at least 60° off the bearing to it.
 
 ## API the A1 tests need
 - `TakeObjective(Vec2 Objective)`: a public squad order (`Twin.Sim.Orders`), validated in `OrderValidator`, applied in

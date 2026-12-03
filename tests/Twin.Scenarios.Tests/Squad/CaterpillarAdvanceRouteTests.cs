@@ -97,8 +97,10 @@ public class CaterpillarAdvanceRouteTests
     }
 
     [Fact]
-    public void AW14_AW15_on_a_long_move_an_enemy_beyond_the_cap_is_off_the_route_and_the_squad_halts_and_waits_for_orders()
+    public void AW14_AW15b_on_a_long_move_an_enemy_beyond_the_cap_is_off_the_route_and_the_squad_bounds_on_past_it()
     {
+        // Changed with AW15b (product owner, 2026-12-03): the squad no longer halts and waits for orders, it bounds on
+        // along its route; it does not strike the enemy.
         // 130 m north of a 400 m route: within half its length, but beyond the 100 m cap.
         (string Id, Vec2 At)[] beyondTheCap = [("red-a", new Vec2(230, 171)), ("red-b", new Vec2(250, 171))];
         var route = Start.DistanceTo(East);
@@ -111,8 +113,9 @@ public class CaterpillarAdvanceRouteTests
 
         sim.RunFor(ThreeMinutes);
 
-        Assert.True(sim.Squad("r1").IsHalted, "the squad should be halted, waiting for orders");
-        Assert.Empty(SpecAdvance.Bounds(sim));
+        Assert.NotEmpty(SpecAdvance.Bounds(sim));
+        Assert.All(SpecAdvance.Bounds(sim), b => Assert.True(OffRoute(b.Point, Start, East) < SpecAdvance.NearRouteMaxMeters / 2,
+            $"bound {b.Command.Command} should keep to the route"));
         Assert.Equal(0, StrikesBy(sim, "rj"));
     }
 
@@ -131,7 +134,10 @@ public class CaterpillarAdvanceRouteTests
 
         sim.RunFor(ThreeMinutes);
 
-        Assert.Empty(SpecAdvance.Bounds(sim));
+        // Off the route, it is not struck; the squad bounds on along its route (AW15b, changed 2026-12-03).
+        Assert.NotEmpty(SpecAdvance.Bounds(sim));
+        Assert.All(SpecAdvance.Bounds(sim), b => Assert.True(OffRoute(b.Point, Start, shortEnd) < OffRoute(new Vec2(100, 121), Start, shortEnd) / 2,
+            $"bound {b.Command.Command} should keep to the route"));
         Assert.Equal(0, StrikesBy(sim, "rj"));
     }
 
