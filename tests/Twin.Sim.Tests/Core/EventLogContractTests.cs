@@ -30,7 +30,8 @@ namespace Twin.Sim.Tests.Core;
 /// tells blue1 it cannot fire (48), asks to move team b to a firing position (49) and is granted (50). Backlog 0007
 /// appends: blue2 chooses a defensive position (51); chooses another with no cover anywhere, after looking at 40 spots
 /// with 1180 sight lines (52, the effort fields are optional: line 51 has none); and finds no position with a field of
-/// fire in a third area (53).
+/// fire in a third area (53). Backlog 0008 appends: blue2 improves its position into a forest edge 25 m outside its area,
+/// at the threshold 0.75 (54).
 /// </para>
 /// </summary>
 public class EventLogContractTests
