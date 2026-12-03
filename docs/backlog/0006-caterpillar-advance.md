@@ -224,7 +224,7 @@ the RJ's own ideas.
 - **AW15 A movement order meets an enemy** (`MoveTo`, `MoveThroughCorridor`; decided). A weak enemy on or near the
   route is struck (AW1–AW4: the squad then holds and waits for its platoon leader). With no enemy near the route, the
   contact is a new fire contact: the squad halts and waits for the platoon leader's order (0004 S5a1), and the RJ does
-  not strike. A strong enemy: the squad holds and fires (AW5). With no order at all, a weak enemy is struck wherever it
+  not strike. (**Changed 2026-12-03 by AW15b**, part A2d: the squad goes on by bounds, firing at the enemy.) A strong enemy: the squad holds and fires (AW5). With no order at all, a weak enemy is struck wherever it
   is (AW9).
 - **AW16 An order given in contact goes on** (decided). A movement order (`MoveTo`, `MoveThroughCorridor`,
   `ResumeMovement`) the RJ gets while it knows of an enemy takes the squad on toward its destination: the enemies it
@@ -262,7 +262,7 @@ member itself; a member who watched it move kept the old position, and nobody re
   its reaction time later, as on a new enemy: the members' fire areas, and so their watch, turn to it, and they keep it
   in sight. A move within the front changes nothing. A leader holding fire does not distribute fire (S5b), so this does not
   apply to it.
-  (To be revisited with Q11: a squad in reconnaissance contact should watch the enemy too, without fire areas.)
+  (A squad in reconnaissance contact watches the enemy by direction instead, without fire areas: A2d, RC3.)
 
 Tests (A2c): `tests/Twin.Scenarios.Tests/Squad/EnemyTrackingTests.cs` (ET1–ET3, ET5); kit `tests/Twin.Testing/SpecTracking.cs`.
 ET4 is AW13's withdrawal test in `CaterpillarAdvanceRouteTests.cs`; its wait for the withdrawal is now 40 min (the pair,
@@ -270,6 +270,50 @@ suppressed by the squad's fire, crawls).
 
 Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceStrikeTests.cs`, `CaterpillarAdvanceMissionTests.cs`,
 `CaterpillarAdvanceMissionEdgeCaseTests.cs`.
+
+## A2d: contact or reconnaissance contact; watching by direction (resolves Q11; product owner, 2026-12-03; draft, not yet specified)
+Every enemy the squad spots starts either a **contact** (the default: the enemy is destroyed) or a **reconnaissance
+contact** (stay quiet and watch). Only the platoon leader's separate order makes it a reconnaissance contact (decided).
+
+- **RC1 `Reconnoitre(point)`** (decided). A new squad order: go to the point and observe it, staying quiet. A new enemy
+  met on the way or there starts a reconnaissance contact (RC2). Neither a strong enemy nor a transfer makes any other
+  order quiet (decided: only this order does).
+- **RC2 A reconnaissance contact** (decided in principle). The squad halts, as on a new enemy (0004 S5a1), and does not
+  give itself away: the RJ does not strike (AW1), does not distribute fire (S5b) and does not open fire.
+  **[PROPOSAL, to decide]** If fired on, its members' contact drill applies as now (they return fire under their own
+  rules of engagement). It holds until the platoon leader's next order. Keeping the contact and reporting it on is out of
+  scope; **heads-up (product owner):** keeping a reconnaissance contact may later mean moving with the enemy.
+- **RC3 Watch in a reconnaissance contact, by direction** (decided: by direction, not by fire areas). Split by team:
+  - the team nearest the enemy watches the enemy's direction;
+  - the other teams keep the main direction (the squad's watch before the contact: its direction of movement, or the
+    order's watch direction);
+  - the machine gunner watches the enemy, whichever team it is in;
+  - the last team (the support team, last in the order of turns) also covers the rest of the 360°: the directions
+    nobody else watches, and the air. **[PROPOSAL]** If the last team is the one nearest the enemy, the team before it
+    takes the 360°.
+  These are observation sectors (0004 S2c) given without fire areas, so a squad holding fire watches its enemy too.
+- **RC4 Otherwise a contact** (decided). On any other order a spotted enemy is engaged as A2 and A2b say. **Later, not
+  specified yet** (decided to record and implement later): the RJ takes dominant terrain and opens the fire fight;
+  against a strong enemy the rest of the platoon supports the squad by default; with no platoon, the squad opens fire
+  hard and breaks contact (0004 S6b). Rules of engagement are to be set in natural language too
+  ([`docs/squad-behaviour.md`](../squad-behaviour.md)).
+- **AW15b A transfer destroys an off-route enemy on the move** (decided; changes AW15's "halt and wait"). On a movement
+  order (`MoveTo`, `MoveThroughCorridor`) an enemy off the route no longer halts the squad: unless the platoon leader
+  orders otherwise, the squad goes on to its destination by bounds (A1), firing at the enemy as it goes, and holds there
+  (AW4). An enemy on or near the route is still struck first (AW15). **[PROPOSAL]** A strong enemy off the route is
+  treated the same; a strong enemy on or near the route, as AW5.
+- **WD1 Watch while bounding past an enemy** (decided, for AW15b and every advance in contact). The forward watch (for
+  more enemies, toward the destination) is kept by the team that moves; the teams in place watch and fire at the enemy.
+  When the team that moved is ready and is now the point (no team ahead of it), one of its fighters watches forward and
+  the rest watch and fire at the enemy (**[PROPOSAL]**: the fighter farthest forward). When another team bounds past it
+  and takes the forward watch, that fighter turns to fire at the enemy.
+- **FA1 A fire area as an angle or as an area** (decided: there should be both). In the simulation a fire area is
+  already a direction sector (an angle from the fighter, 0004 S5b). A fire area given as a piece of terrain (between
+  landmarks, as in real orders) is not modelled; both forms should be available to the platoon leader and to the
+  natural-language layer. Not part of A2d's tests.
+
+To specify next (spec phase): RC1–RC3, AW15b and WD1. AW15's existing tests of a squad that halts on an off-route enemy
+change with AW15b (a human-approved test change).
 
 ## API the A1 tests need
 - `TakeObjective(Vec2 Objective)`: a public squad order (`Twin.Sim.Orders`), validated in `OrderValidator`, applied in
@@ -359,15 +403,14 @@ Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceStrikeTests.cs`, `Cat
   with A4 (a bound under fire), where the same mechanics slowed the squad's own bounds to about 40 m in 20 minutes.
 - ~~**Q10 Does the squad's watch follow a moving enemy?**~~ **Decided 2026-12-03 (product owner):** the enemy must be
   followed and reacted to, above all one that crawls to the squad's rear; AW13's test stays as it is. See ET5.
-- **Q11 Contact or reconnaissance contact (product owner, 2026-12-03; decided in principle, to specify).** By default an
-  enemy the squad spots is destroyed (contact). When the order is to stay quiet (a reconnaissance mission; a transfer
-  past a strong enemy) the squad makes a reconnaissance contact: it at least halts and watches both its most important
-  direction (its old watch direction) and the enemy's, without giving itself away (keeping contact and reporting it on is
-  out of scope for now). Every sighting thus starts one or the other. Before it is specified, settle how it meets AW5/AW7
-  (a strong enemy: hold *and fire*), AW15 (an enemy off the route on a transfer: halt and wait, no strike) and ET5 (a
-  leader holding fire gives no fire distribution, so its squad's watch does not turn). See
+- ~~**Q11 Contact or reconnaissance contact.**~~ **Decided 2026-12-03 (product owner):** a reconnaissance contact only on
+  the platoon leader's separate order (`Reconnoitre`, RC1); otherwise a contact. A strong enemy does not make an order
+  quiet (AW5/AW7 stand until the platoon-support and break-contact rules come, RC4). AW15 changes: an off-route enemy is
+  destroyed on the move (AW15b). The watch turns by direction, by team (RC3, WD1). See part A2d and
   [`docs/squad-behaviour.md`](../squad-behaviour.md), which also records the long-term goal of describing behaviour in
   natural language for an LLM to turn into parameters.
+- **Q12 Fired on in a reconnaissance contact? To decide (2026-12-03).** Proposed (RC2): the members' contact drill
+  applies as now, so they return fire under their own rules of engagement; the squad stays halted.
 
 ## Values
 | Name | Value | Meaning |
