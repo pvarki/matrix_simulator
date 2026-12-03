@@ -74,11 +74,12 @@ internal static class DefendPositionSearch
     /// </summary>
     private const double SpacingWeight = 0.15;
 
-    /// <summary>The best distance to the nearest teammate for a spot in forest (0008).</summary>
-    private const double ForestSpacingMeters = 20;
-
-    /// <summary>The best distance to the nearest teammate for a spot in the open (0008).</summary>
-    private const double OpenSpacingMeters = 30;
+    /// <summary>
+    /// The best distance to the nearest teammate follows the squad doctrine's interval between neighbours (0004,
+    /// <see cref="Squads.SquadDoctrine.IntervalMeters"/>): the interval in forest, this many times it in the open
+    /// (0008, decided 2026-12-04, <b>[PROPOSAL]</b>).
+    /// </summary>
+    private const double OpenSpacingFactor = 2;
 
     /// <summary>The penalty for lying outside the ordered area beyond the free margin (0008).</summary>
     private const double OutsideAreaWeight = 0.4;
@@ -170,7 +171,7 @@ internal static class DefendPositionSearch
             (grid, cells, order) = Walk(simulation, agent, area.Contains, world, spacing, farthest + DetourMeters, null);
         }
 
-        return Search(new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: false, Teammates(simulation, agent)),
+        return Search(new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: false, Teammates(simulation, agent), simulation.Config.SquadDoctrine.IntervalMeters),
             grid, cells, order);
     }
 
@@ -189,7 +190,7 @@ internal static class DefendPositionSearch
 
         var spacing = simulation.Config.Combat.Doctrine.Drill.SearchGridMeters;
         var start = agent.Position.Xy;
-        var looker = new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, Teammates(simulation, agent));
+        var looker = new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, Teammates(simulation, agent), simulation.Config.SquadDoctrine.IntervalMeters);
         var (grid, cells, order) = Walk(
             simulation, agent, p => p.DistanceTo(start) <= ImproveRadiusMeters && looker.OutsideArea(p) < 1, world, spacing,
             ImproveRadiusMeters + DetourMeters, null);
@@ -205,7 +206,7 @@ internal static class DefendPositionSearch
         }
 
         var here = agent.Position.Xy;
-        return new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, Teammates(simulation, agent))
+        return new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, Teammates(simulation, agent), simulation.Config.SquadDoctrine.IntervalMeters)
             .Score(here, quick: false, [here]);
     }
 
@@ -418,7 +419,7 @@ internal static class DefendPositionSearch
     /// <summary>Scores spots for one threat and counts the sight lines it casts.</summary>
     private sealed class Looker(
         IWorldQuery world, CombatRules rules, double range, ObservationSector threat, Orders.DefenceArea area, bool calm,
-        IReadOnlyList<Vec2> teammates)
+        IReadOnlyList<Vec2> teammates, double interval)
     {
         private readonly Vec2 _ahead = threat.Centre.Normalized();
 
@@ -554,7 +555,8 @@ internal static class DefendPositionSearch
         }
 
         /// <summary>
-        /// How far the distance to the nearest teammate is from the best one (20 m in forest, 30 m in the open):
+        /// How far the distance to the nearest teammate is from the best one (the doctrine interval in forest, twice it in
+        /// the open):
         /// ((d − best) / best)², at most 1; 0 without a teammate.
         /// </summary>
         private double Spacing(Vec2 point, bool inForest)
@@ -565,7 +567,7 @@ internal static class DefendPositionSearch
             }
 
             var nearest = teammates.Min(t => t.DistanceTo(point));
-            var best = inForest ? ForestSpacingMeters : OpenSpacingMeters;
+            var best = inForest ? interval : OpenSpacingFactor * interval;
             return Math.Min(1, ((nearest - best) / best) * ((nearest - best) / best));
         }
     }
