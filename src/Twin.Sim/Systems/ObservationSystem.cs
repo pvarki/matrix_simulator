@@ -61,6 +61,16 @@ public sealed class ObservationSystem : ISimSystem
                 unit.Heading = sectors[0];
             }
         }
+
+        // A watch the squad leader gave by direction stands over the formation's sectors (backlog 0006 A2d, RC3).
+        foreach (var unit in simulation.Units)
+        {
+            if (unit.AssignedWatch is { } assigned && unit.Health != Combat.Health.OutOfAction)
+            {
+                unit.ObservationSectors = assigned.Sectors;
+                unit.WatchesAir = assigned.Air;
+            }
+        }
     }
 
     private static Vec2 Left(Vec2 direction) => new(-direction.Y, direction.X);

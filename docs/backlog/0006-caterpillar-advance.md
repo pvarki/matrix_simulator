@@ -342,6 +342,41 @@ an off-route enemy change with AW15b, and AW16's test with AW16b. Tests: `tests/
 `CaterpillarAdvancePastEnemyTests.cs` (AW15b, WD1, WD2), the AW14 tests in `CaterpillarAdvanceRouteTests.cs`; kit
 `tests/Twin.Testing/SpecWatch.cs` (a fighter watches a direction when the centre of his watch is within ±15° of it).
 
+- As implemented (A2d, 2026-12-03):
+  - `Reconnoitre` makes the squad quiet (`Squad.Quiet`) until the platoon leader's next order; a posture, formation or
+    fire command, or `ResumeMovement`, keeps it. Quiet, the leader halts on a new enemy and gives no strike and no fire
+    distribution; 0005's firing-position moves stand aside; a member fires only at an enemy firing at it, whatever the
+    rules of engagement.
+  - RC3's watch is a squad command (`SquadWatchAssignment`, logged `AssignWatch`), given the leader's reaction time
+    after it learns of the enemy, from the teams' places then. Each member's watch (`Unit.AssignedWatch`: sectors and
+    the air) stands over its formation sectors and fire area until the next order. The main direction is the way to
+    the suspended movement order's destination, or the leader's heading. The team moving alongside takes spots level
+    with the first, on the side away from the enemy, at the squad interval.
+  - AW15b and AW16b: the leader's decision (its reaction time after a new enemy, or after a movement order given while
+    it knows of one) starts an advance of the new kind `Pass` to the order's destination when no enemy lies near the
+    route, or when the enemy is strong and none lies near it. A strong enemy near the route still halts the squad (AW5).
+    A pass keeps every bound's middle within `ObjectiveRadiusMeters` of the straight line from where it started to the
+    destination, keeps its bounds outside assault distance but does not stop there, and ends `ObjectiveHeld` at the
+    destination. A pass at the reference squad's pace takes about 35 minutes for 400 m.
+  - WD1 holds in every advance in contact (`SquadAdvancing.ForwardWatch`): a member on its way to its spot watches
+    along the axis, turning forward as it sets off; of the members in place, the one nobody is past along the axis
+    watches forward too.
+  - WD2 needed no change: a bound's line already runs across the bearing to the enemy.
+  - A strong enemy near the route halts a move ordered in contact too (AW5): the leader's decision halts the squad again,
+    which the order had set moving.
+  - A pass inherits the advance's start: permits and refusals start afresh, and the squad gets a forest-edge permit
+    (AB3), also on a plain `MoveTo`. With a kept corridor the corridor limits the bounds instead of the straight line; at
+    its destination a pass may come within assault distance of an enemy.
+  - Not done: during a pass a new weak enemy near the route is not struck (the leader decides only with no advance
+    under way). A `Reconnoitre` given while the leader already knows of an enemy walks on quietly without halting or
+    setting a watch (the order un-halts the squad for the enemies it knows, as any order does). After a strike started
+    by a move ordered in contact, `ResumeMovement` has nothing to take up (the order is not suspended).
+  - Waiting for the break-contact order (*irti*, Q13), skipped until it is specified (human-approved test change): `AB1`,
+    `AB2` in `CaterpillarAdvanceDecisionTests.cs`, `AC2` grant in `CaterpillarAdvanceCorridorTests.cs`, and
+    `A_new_movement_order_to_the_squad_leader_ends_the_advance` in `CaterpillarAdvanceEdgeCaseTests.cs`. Changed with
+    AW16b: `While_a_team_bounds_the_others_stay_put_even_when_the_order_came_while_the_squad_moved_on` waits for the
+    move by bounds to end instead of the leader's arrival.
+
 ## API the A1 tests need
 - `TakeObjective(Vec2 Objective)`: a public squad order (`Twin.Sim.Orders`), validated in `OrderValidator`, applied in
   `OrderSystem`.
@@ -438,6 +473,16 @@ an off-route enemy change with AW15b, and AW16's test with AW16b. Tests: `tests/
   natural language for an LLM to turn into parameters.
 - ~~**Q12 Fired on in a reconnaissance contact?**~~ **Decided 2026-12-03 (product owner):** it always returns fire, at
   the least to break contact, also a squad told to hold fire (RC2).
+- **Q13 Breaking contact (*irti*) and orders given in contact. Open (product owner, 2026-12-03).** Comments so far: an
+  order whose route has the enemy on it strikes it; one whose route does not should break contact and then move
+  normally to the objective, and a move back away from the enemy (an order that ends an advance) should become a
+  break-contact. How this squares with AW15b (an off-route enemy passed by bounds, firing) is to be decided in the spec
+  of the break-contact order. Four tests wait for it, skipped (see A2d, "As implemented").
+- **Q14 Spotting is symmetric. To look into (product owner, 2026-12-03).** Today spotting time depends on the
+  observer's experience, the distance, the angle off its watch, the target's posture (size), the sight's transmission
+  and muzzle flash; not on movement. Two like fighters facing each other spot each other at once: a reconnoitring squad
+  gains only from a low posture and from not firing. Movement giving a fighter away, and careful movement, are to be
+  considered for reconnaissance (RC1).
 
 ## Values
 | Name | Value | Meaning |

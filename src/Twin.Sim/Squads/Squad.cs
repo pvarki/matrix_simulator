@@ -235,6 +235,19 @@ public sealed class Squad
     /// </summary>
     internal bool HoldsOnOrder { get; set; }
 
+    /// <summary>
+    /// True while the platoon leader's <see cref="Orders.Reconnoitre"/> stands (backlog 0006 A2d, RC1): an enemy the squad
+    /// meets starts a reconnaissance contact (RC2). Ended by the platoon leader's next order other than a posture,
+    /// formation or fire command or <see cref="Orders.ResumeMovement"/>.
+    /// </summary>
+    internal bool Quiet { get; set; }
+
+    /// <summary>
+    /// When the leader in a reconnaissance contact gives its teams their watch by direction (RC3): its reaction time after
+    /// it learned of a new enemy; null when none is due.
+    /// </summary>
+    internal double? WatchAssignmentDue { get; set; }
+
     /// <summary>A member's role and team. (Its experience is its own as a fighter: <see cref="Combat.Combatant.Experience"/>.)</summary>
     /// <exception cref="KeyNotFoundException">The agent is not in this squad.</exception>
     public SquadMember Member(string unitId) =>
@@ -343,6 +356,8 @@ public sealed class Squad
         });
         hash.Add(StrikeDecisionAt);
         hash.Add(HoldsOnOrder);
+        hash.Add(Quiet);
+        hash.Add(WatchAssignmentDue);
         hash.Add(Advance is not null);
         Advance?.AddTo(hash);
         hash.AddAll(TeamTakeovers, takeover => AddTakeover(hash, takeover));

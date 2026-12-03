@@ -75,6 +75,23 @@ public sealed record Attack(Vec2 Objective) : Order
 }
 
 /// <summary>
+/// A squad order (backlog 0006 A2d, RC1): reconnoitre <paramref name="Point"/>, staying quiet (tiedustele). The squad moves
+/// there as on <see cref="MoveTo"/>, but an enemy it meets starts a reconnaissance contact, not a contact (RC2): the squad
+/// halts and gives itself away to nobody: its leader neither strikes nor distributes fire, and its members fire only back
+/// at whoever fires at them, whatever their rules of engagement. The leader gives each team a watch by direction (RC3).
+/// It stands until the platoon leader's next order. Accepted only by the leader of a squad, for a point on the map.
+/// </summary>
+/// <param name="Point">The point to reconnoitre, in map coordinates.</param>
+public sealed record Reconnoitre(Vec2 Point) : Order
+{
+    internal override void AddTo(StateHasher hash)
+    {
+        hash.Add(nameof(Reconnoitre));
+        hash.Add(Point);
+    }
+}
+
+/// <summary>
 /// Halt where the unit is (backlog 0001). On the next tick the current order ends, including a
 /// <see cref="FireAt"/>, so the unit stops shooting too. The unit keeps no current order and has zero velocity.
 /// It becomes idle on that tick, or, if it is in a combat state (suppressed, pinned, changing posture), once that

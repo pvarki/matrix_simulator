@@ -175,6 +175,18 @@ public sealed class SpottingSystem : ISimSystem
             return attacker.Position.Xy - here;
         }
 
+        if (unit.AssignedWatch is { } assigned && !unit.HoldsWatch)
+        {
+            unit.WatchesSectors = unit.ObservationSectors.Count > 0; // ObservationSystem applies its sectors
+            return assigned.Sectors[0].Centre; // the watch its leader gave it by direction (backlog 0006 A2d, RC3)
+        }
+
+        if (!unit.HoldsWatch && simulation.SquadOf(unit.Id) is { } advancing &&
+            SquadAdvancing.ForwardWatch(simulation, advancing, unit) is { } forward)
+        {
+            return forward; // the forward watch while the squad bounds in contact (backlog 0006 A2d, WD1)
+        }
+
         if (unit.FireArea is { } area && !unit.HoldsWatch)
         {
             return area.Centre; // it watches the fire area its leader gave it (backlog 0004 S5b)
@@ -391,10 +403,20 @@ internal static class SquadAlerts
                 squad.Advance = null; // a new enemy ends the hold after an advance: 0005 applies again (backlog 0006, AB4)
             }
 
+            var reaction = simulation.Config.SquadDoctrine.ReactionSeconds(unit.Combatant!.Experience);
+            if (squad.Quiet)
+            {
+                // A reconnaissance contact (backlog 0006 A2d, RC2): the squad halts and stays quiet; no strike, no fire
+                // distribution. The leader gives its teams their watch by direction its reaction time later (RC3).
+                Halt(simulation, squad, unit, enemyId);
+                squad.WatchAssignmentDue ??= simulation.TimeSeconds + reaction;
+                return;
+            }
+
             if (squad.Advance is null && !squad.HoldsOnOrder)
             {
                 // The leader decides whether to strike its reaction time after the last new enemy it learns of (A2, AW1).
-                squad.StrikeDecisionAt = simulation.TimeSeconds + simulation.Config.SquadDoctrine.ReactionSeconds(unit.Combatant!.Experience);
+                squad.StrikeDecisionAt = simulation.TimeSeconds + reaction;
             }
 
             Halt(simulation, squad, unit, enemyId);
@@ -416,7 +438,7 @@ internal static class SquadAlerts
     /// </summary>
     public static void Moved(Simulation simulation, Unit unit, Vec2 position)
     {
-        if (simulation.SquadOf(unit.Id) is not { } squad || squad.LeaderId != unit.Id || squad.Front is not { } front ||
+        if (simulation.SquadOf(unit.Id) is not { } squad || squad.LeaderId != unit.Id || squad.Quiet || squad.Front is not { } front ||
             unit.Combatant is not { } combatant || combatant.Rules == RulesOfEngagement.HoldFire ||
             front.Covers(position - unit.Position.Xy))
         {
@@ -424,6 +446,19 @@ internal static class SquadAlerts
         }
 
         squad.FireCommandDue ??= simulation.TimeSeconds + simulation.Config.SquadDoctrine.ReactionSeconds(combatant.Experience);
+    }
+
+    /// <summary>
+    /// Takes back the watch the leader gave its members by direction (backlog 0006 A2d, RC3): each looks as before.
+    /// </summary>
+    public static void TakeBackWatch(Simulation simulation, Squad squad)
+    {
+        foreach (var member in squad.Members)
+        {
+            simulation.GetUnit(member.UnitId).AssignedWatch = null;
+        }
+
+        squad.Deliveries.RemoveAll(d => d.Command is SquadWatchAssignment);
     }
 
     /// <summary>

@@ -47,6 +47,13 @@ public sealed class SquadSystem : ISimSystem
                 squad.FireCommandDue = null; // with the leader's place empty it waits for the successor
                 DistributeFire(simulation, squad, simulation.GetUnit(leaderId)); // on its own, having learned of an enemy (S5b)
             }
+
+            if (squad.WatchAssignmentDue is { } watchDue && simulation.TimeSeconds >= watchDue - CombatQueries.TimeEpsilon &&
+                squad.LeaderId is { } watchLeaderId)
+            {
+                squad.WatchAssignmentDue = null; // with the leader's place empty it waits for the successor
+                SquadWatch.Reconnaissance(simulation, squad, simulation.GetUnit(watchLeaderId)); // in a reconnaissance contact (0006 RC3)
+            }
         }
     }
 
@@ -224,6 +231,20 @@ public sealed class SquadSystem : ISimSystem
             case MoveTo or MoveThroughCorridor:
                 squad.Heard(unit.Id, command); // the movement order brief: the member now knows the squad's order
                 break;
+            case SquadWatchAssignment assignment:
+                // Its watch by direction (backlog 0006 A2d, RC3); a team that comes up alongside another goes to its spot.
+                if (assignment.Watches.TryGetValue(unit.Id, out var watch))
+                {
+                    unit.AssignedWatch = watch;
+                    unit.WatchTarget = null;
+                }
+
+                if (assignment.Moves.TryGetValue(unit.Id, out var alongside))
+                {
+                    FiringPositionSystem.Head(simulation, unit, [unit.Position.Xy, alongside]);
+                }
+
+                break;
             case SquadFireDistribution distribution:
                 unit.FireArea = distribution.Areas.GetValueOrDefault(unit.Id); // its fire area (S5b)
                 unit.CeasedFire = false;
@@ -244,6 +265,11 @@ public sealed class SquadSystem : ISimSystem
                 ContactDrillSystem.Answer(unit);
                 FiringPositionSystem.Head(simulation, unit, [unit.Position.Xy, boundSpot]); // its spot in its team's bound (0006)
                 unit.ReportedCannotFire = null;
+                if (SquadAdvancing.ForwardWatch(simulation, squad, unit) is { } forward)
+                {
+                    unit.WatchDirection = forward; // it sets off watching straight forward (0006 A2d, WD1)
+                }
+
                 break;
             case MoveTeamToFiringPosition move when unit.Drill is null && move.Spots.TryGetValue(unit.Id, out var spot):
                 FiringPositionSystem.Head(simulation, unit, [unit.Position.Xy, spot]); // its spot in its team's line (backlog 0005)
@@ -307,13 +333,13 @@ public sealed class SquadSystem : ISimSystem
             squad.LeaderId = takesOver;
             simulation.Log(new LeaderChanged(now, takesOver, squad.Id));
             var newLeader = simulation.GetUnit(takesOver);
-            if (newLeader.KnownEnemies.Count > 0 && newLeader.Combatant!.Rules != RulesOfEngagement.HoldFire)
+            if (newLeader.KnownEnemies.Count > 0 && newLeader.Combatant!.Rules != RulesOfEngagement.HoldFire && !squad.Quiet)
             {
                 // A successor that knows of enemies distributes fire its reaction time after taking over (S5b).
                 squad.FireCommandDue = now + simulation.Config.SquadDoctrine.ReactionSeconds(newLeader.Combatant.Experience);
             }
 
-            if (newLeader.KnownEnemies.Count > 0 && squad.Advance is null && !squad.HoldsOnOrder)
+            if (newLeader.KnownEnemies.Count > 0 && squad.Advance is null && !squad.HoldsOnOrder && !squad.Quiet)
             {
                 // A successor that knows of enemies decides whether to strike its reaction time after taking over (0006 A2).
                 squad.StrikeDecisionAt = now + simulation.Config.SquadDoctrine.ReactionSeconds(newLeader.Combatant!.Experience);

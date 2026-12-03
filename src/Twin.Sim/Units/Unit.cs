@@ -264,6 +264,13 @@ public sealed class Unit
     /// <summary>True from a <see cref="Watch"/> order until the next order: the unit keeps that direction.</summary>
     internal bool HoldsWatch { get; set; }
 
+    /// <summary>
+    /// The watch its squad leader gave it by direction (backlog 0006 A2d, RC3): observation sectors (the first one's
+    /// centre is where it looks) and whether it also watches the air. They stand over its fire area and its formation's
+    /// sectors until taken back. Null when it has none.
+    /// </summary>
+    internal Squads.AssignedWatch? AssignedWatch { get; set; }
+
     /// <summary>True while a squad member that knows of an enemy stands still, crouching, until the squad moves on.</summary>
     internal bool IsAlerted { get; set; }
 
@@ -377,6 +384,17 @@ public sealed class Unit
             hash.Add(sector.WidthDegrees);
         });
         hash.Add(WatchesAir);
+        hash.Add(AssignedWatch is not null);
+        if (AssignedWatch is { } assigned)
+        {
+            hash.AddAll(assigned.Sectors, sector =>
+            {
+                hash.Add(sector.Centre);
+                hash.Add(sector.WidthDegrees);
+            });
+            hash.Add(assigned.Air);
+        }
+
         hash.Add(FireArea is not null);
         FireArea?.AddTo(hash);
         hash.Add(CeasedFire);

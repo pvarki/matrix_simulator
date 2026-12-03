@@ -373,7 +373,8 @@ internal static class SquadAdvancing
         var frontPlace = places.Values.First(p => advance.Progress(p) >= front - 1e-9);
         // No bound ends inside assault distance (AB5), so the front is at it once no bound of the shortest length past the
         // front could stay outside it.
-        if (!advance.ToTheEnd && enemies.Min(e => e.Known.DistanceTo(frontPlace)) <= rules.AssaultDistanceMeters + rules.BoundMinAheadMeters + 1e-6)
+        if (!advance.ToTheEnd && advance.Mode != AdvanceMode.Pass &&
+            enemies.Min(e => e.Known.DistanceTo(frontPlace)) <= rules.AssaultDistanceMeters + rules.BoundMinAheadMeters + 1e-6)
         {
             advance.AtAssaultDistance = true;
         }
@@ -568,9 +569,11 @@ internal static class SquadAdvancing
     }
 
     /// <summary>
-    /// The leader's own decision in contact (backlog 0006 A2), its reaction time after the last new enemy it learned of:
-    /// against a weak enemy, with no standing order from its platoon leader and no advance under way, it strikes: it takes
-    /// the middle of the enemy's positions as its objective (AW1, AW2). Against a strong one it holds and fires (AW5).
+    /// The leader's own decision in contact (backlog 0006 A2), its reaction time after the last new enemy it learned of, or
+    /// after a movement order given in contact (AW16b): against a weak enemy, with no standing order from its platoon leader
+    /// and no advance under way, it strikes: it takes the middle of the enemy's positions as its objective (AW1, AW2).
+    /// Against a strong one it holds and fires (AW5). On a movement order only a weak enemy on or near the route is struck;
+    /// past any other the squad goes on by bounds to its destination, firing (AW15b).
     /// </summary>
     public static void Decide(Simulation simulation, Squad squad)
     {
@@ -580,7 +583,7 @@ internal static class SquadAdvancing
         }
 
         squad.StrikeDecisionAt = null;
-        if (squad.Advance is not null || squad.HoldsOnOrder || squad.LeaderId is not { } leaderId ||
+        if (squad.Advance is not null || squad.HoldsOnOrder || squad.Quiet || squad.LeaderId is not { } leaderId ||
             simulation.GetUnit(leaderId) is not { Health: not Health.OutOfAction } leader)
         {
             return;
@@ -593,15 +596,32 @@ internal static class SquadAdvancing
         }
 
         var enemies = KnownEnemies(simulation, leader);
-        if (enemies.Count == 0 || !Weak(squad, leader, enemies))
+        if (enemies.Count == 0)
         {
             return;
         }
 
-        // On a movement order only an enemy on or near the route is struck; one away from it is a new fire contact: the
-        // squad stays halted and waits for its platoon leader (AW15). With no order, any weak enemy is struck (AW9).
-        if (Route(squad, leader) is { } route &&
-            !enemies.Any(e => Segments.DistanceToPolyline(e.Known, route) <= NearRoute(simulation, route)))
+        var weak = Weak(squad, leader, enemies);
+        if (Route(squad, leader) is { } route && (squad.SuspendedOrder ?? leader.CurrentOrder) is { } movement &&
+            !(weak && enemies.Any(e => Segments.DistanceToPolyline(e.Known, route) <= NearRoute(simulation, route))))
+        {
+            // On a movement order an enemy off the route, or a strong one, does not stop the squad: it goes on to its
+            // destination by bounds, firing at the enemy (AW15b). A strong enemy on the route stops it: it holds and fires
+            // (AW5), also when the order came in contact and the squad had moved on (AW16b).
+            if (!enemies.Any(e => Segments.DistanceToPolyline(e.Known, route) <= NearRoute(simulation, route)))
+            {
+                Start(simulation, squad, leader, route[^1], movement, AdvanceMode.Pass);
+            }
+            else if (!squad.IsHalted)
+            {
+                squad.HaltedFor.Clear();
+                SquadAlerts.HaltForKnownEnemies(simulation, squad);
+            }
+
+            return;
+        }
+
+        if (!weak)
         {
             return;
         }
@@ -685,6 +705,31 @@ internal static class SquadAdvancing
     private static bool Weak(Squad squad, Unit leader, IReadOnlyList<FiringPositionSearch.Target> enemies) =>
         Math.Max(squad.EnemyEstimate.Fighters, enemies.Count) <= 3 && !squad.EnemyEstimate.HeavyMachineGun && !leader.KnowsHeavyMachineGun;
 
+    /// <summary>
+    /// The forward watch in an advance in contact (backlog 0006 A2d, WD1), or null if <paramref name="unit"/> does not keep it:
+    /// the team on a bound watches straight along the direction of advance as it runs; of the members in place, the foremost
+    /// fighter, the one nobody is past, watches forward too, until the first fighter of a team bounding past has passed his
+    /// level. Everyone else watches and fires at the enemy, as before.
+    /// </summary>
+    public static Vec2? ForwardWatch(Simulation simulation, Squad squad, Unit unit)
+    {
+        if (squad.Advance is not { Holding: false } advance || squad.LeaderId is not { } leaderId ||
+            KnownEnemies(simulation, simulation.GetUnit(leaderId)).Count == 0)
+        {
+            return null;
+        }
+
+        if (unit.FiringRoute is not null || unit.Velocity.Xy.Length > 1e-9)
+        {
+            return advance.AxisDirection; // on its way to its spot in a bound
+        }
+
+        var level = advance.Progress(unit.Position.Xy);
+        return InAction(simulation, squad).All(m => m.Id == unit.Id || advance.Progress(m.Position.Xy) <= level + 1e-9)
+            ? advance.AxisDirection
+            : null;
+    }
+
     /// <summary>True for a squad that is advancing or holding after it: 0005's own firing-position moves stand aside (AD10).</summary>
     public static bool Advancing(Squad squad) => squad.Advance is not null;
 
@@ -704,8 +749,15 @@ internal static class SquadAdvancing
 
         // No intermediate point lies nearer than assault distance to an enemy the leader knows of (AB5).
         // A strike goes to the end, into the enemy's positions (A2, AW3).
+        // A pass takes its destination even within assault distance of an enemy: the order's destination stands (AW15b).
         bool OutsideAssaultDistance(Vec2 middle) =>
-            advance.ToTheEnd || enemies.All(e => e.Known.DistanceTo(middle) >= rules.AssaultDistanceMeters - 1e-6);
+            OnTheWay(middle) && (advance.ToTheEnd || (advance.Mode == AdvanceMode.Pass && atObjective) ||
+                enemies.All(e => e.Known.DistanceTo(middle) >= rules.AssaultDistanceMeters - 1e-6));
+
+        // Past an enemy the squad keeps to its route, within the objective's radius of it, and does not go for the enemy
+        // (AW15b). A corridor it keeps limits the bounds instead: its centerline may bend.
+        bool OnTheWay(Vec2 middle) => advance.Mode != AdvanceMode.Pass || corridor is not null ||
+            Segments.DistanceToPolyline(middle, [advance.AxisStart, advance.Objective]) <= rules.ObjectiveRadiusMeters + 1e-6;
 
         if (advance.AtAssaultDistance)
         {

@@ -18,7 +18,7 @@ A squad's behaviour comes from four layers. Each lower layer only fills in what 
 | Layer | What it says | Where it lives now | Set by |
 |---|---|---|---|
 | 1. The order (mission) | What to achieve: move, take, defend, attack | `src/Twin.Sim/Orders/Order.cs` | The platoon leader (JJ), per order |
-| 2. Standing rules | How to behave meanwhile: rules of engagement, contact policy | `RulesOfEngagement` per fighter; contact policy by order (`Reconnoitre`, 0006 A2d, not yet modelled) | Scenario / the JJ |
+| 2. Standing rules | How to behave meanwhile: rules of engagement, contact policy | `RulesOfEngagement` per fighter; contact policy by order (`Reconnoitre`, 0006 A2d) | Scenario / the JJ |
 | 3. Decision rules | What the RJ does in a situation (contact, a weak or strong enemy, a moving enemy) | Systems in `src/Twin.Sim/Systems` | Code (doctrine) |
 | 4. Doctrine values | The numbers the rules use (distances, times, thresholds) | `SquadDoctrine`, `AdvanceRules`, `ObservationRules`, `FiringPositionRules`, ... | Simulation config, one set for the whole simulation |
 
@@ -29,12 +29,12 @@ ideas.** Layers 1–2 constrain layer 3, never the other way.
 
 | Order | Meaning | Contact behaviour today |
 |---|---|---|
-| `MoveTo(destination)` | Move there in formation | Halts on a new enemy (0004 S5a1); strikes a weak enemy on or near the route (0006 AW15); goes on by bounds past an enemy off the route, firing at it (AW15b, decided, not yet specified) |
+| `MoveTo(destination)` | Move there in formation | Halts on a new enemy (0004 S5a1); strikes a weak enemy on or near the route (0006 AW15); goes on by bounds past an enemy off the route, firing at it (AW15b) |
 | `MoveThroughCorridor(corridor)` | Move along a corridor, respecting its boundaries | As `MoveTo`; the route is the rest of the centerline |
 | `TakeObjective(point)` | Take a point; bounds (caterpillar) in contact | Goes on to the objective; strikes a weak enemy on or near the route first (AW17); ends at assault distance |
 | `Defend(position)` | Hold or defend a point | Never strikes on its own, never chases (AW10) |
 | `Attack(point)` | Attack toward a point, strike everything met | Strikes every enemy met, weak or strong, to the end (AW11, AW13), then goes on |
-| `Reconnoitre(point)` (decided 2026-12-03, not yet specified) | Go there and observe, staying quiet | A reconnaissance contact on any enemy: halt, no strike, no fire distribution, watch the main direction and the enemy's by team (0006 RC1–RC3) |
+| `Reconnoitre(point)` | Go there and observe, staying quiet | A reconnaissance contact on any enemy: halt, no strike, no fire distribution, watch the main direction and the enemy's by team (0006 RC1–RC3) |
 | `Stop`, `Watch(direction)` | Hold where it is (and watch) | A hold: no strike until the next movement order (AW8) |
 | `ResumeMovement` | Take up the halted movement order | As the movement order |
 | `SetSquadPosture`, `SetSquadFormation` | Posture, formation | – |
@@ -50,7 +50,7 @@ ideas.** Layers 1–2 constrain layer 3, never the other way.
 | `ReturnFire` | Fire back at whoever fires at you | Normal |
 | `FreeFire` | Also engage the nearest visible enemy | Normal |
 
-**Contact policy (decided 2026-12-03, 0006 A2d; not yet specified or modelled).** By default an enemy the squad spots
+**Contact policy (decided 2026-12-03, 0006 A2d).** By default an enemy the squad spots
 is destroyed (*contact*). Only the platoon leader's separate order, `Reconnoitre`, makes it a *reconnaissance contact*:
 the squad halts, does not strike, distribute fire or open fire, and watches both its main direction and the enemy's
 (RC2, RC3). Fired on, it always returns fire, at the least to break contact (Q12). A strong enemy or a transfer does not make an order quiet. Keeping the contact (tiedustelukosketus) and
@@ -84,7 +84,9 @@ Watch is given by direction (observation sectors), not by fire areas, so it work
   bounds past an enemy ends in a line along the direction of movement, at least 50° off the bearing to the enemy, so
   all of it can fire (WD2).
 - **Breaking contact** (*irti*) is a separate order, to come: only it lets a squad in a fire fight move on normally
-  (AW16b).
+  (AW16b). How it meets orders given in contact, and a move back away from the enemy, is open (0006 Q13).
+- **Spotting is symmetric** today: movement does not give a fighter away, so reconnaissance gains only from a low
+  posture and from not firing (0006 Q14).
 - **Fire areas** are direction sectors (angles) in the simulation today. Both forms, an angle and a piece of terrain,
   should be available (FA1).
 
@@ -98,9 +100,9 @@ Watch is given by direction (observation sectors), not by fire areas, so it work
 |---|---|---|
 | No order | Strike (AW9) | Hold and fire (AW5) |
 | Movement order, enemy on or near the route (AW14) | Strike, then hold and wait for the JJ (AW15, AW4) | Hold and fire |
-| Movement order, enemy off the route | Go on by bounds, firing at it (AW15b; until implemented: halt and wait, AW15) | The same (AW15b) |
+| Movement order, enemy off the route | Go on by bounds, firing at it (AW15b) | The same (AW15b) |
 | `Reconnoitre` | Reconnaissance contact: halt and watch (RC2) | The same |
-| Movement order given while in contact | As above: strike if near the route, else bound past firing (AW16b; until implemented: go on, AW16) | Bound past firing |
+| Movement order given while in contact | As above: strike if near the route, else bound past firing (AW16b); a strong enemy near the route halts it (AW5) | Bound past firing |
 | `TakeObjective` | Strike it if on or near the route, then go on (AW17) | Go on by bounds; end at assault distance |
 | `Attack` | Strike to the end, then go on (AW11, AW13) | Strike to the end, then go on |
 | `Defend`, `Stop`, `Watch`, a held objective | No strike (AW8, AW10, AW9) | No strike |

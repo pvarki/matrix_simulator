@@ -42,7 +42,7 @@ internal static class OrderValidator
             throw new OrderRejectedException($"Unit '{unitId}' is not a fighter.");
         }
 
-        if (order is SetSquadPosture or SetSquadFormation or ResumeMovement or DirectSquadFire or SquadCeaseFire or TakeObjective or Defend or Attack &&
+        if (order is SetSquadPosture or SetSquadFormation or ResumeMovement or DirectSquadFire or SquadCeaseFire or TakeObjective or Defend or Attack or Reconnoitre &&
             simulation.SquadOf(unitId)?.LeaderId != unitId)
         {
             throw new OrderRejectedException($"Unit '{unitId}' does not lead a squad.");
@@ -85,6 +85,7 @@ internal static class OrderValidator
             TakeObjective take => take.Objective,
             Defend defend => defend.Position,
             Attack attack => attack.Objective,
+            Reconnoitre recon => recon.Point,
             _ => (Vec2?)null,
         };
         if (point is { } objective && !simulation.Terrain.Contains(objective))

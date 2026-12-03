@@ -141,6 +141,12 @@ internal enum AdvanceMode
 
     /// <summary>Attack toward a point, striking every enemy met (<see cref="Attack"/>, AW11).</summary>
     Attack,
+
+    /// <summary>
+    /// A movement order goes on in contact, past an enemy off the route or a strong one, by bounds to its destination,
+    /// firing at the enemy; at the destination the squad holds (backlog 0006 A2d, AW15b, AW16b).
+    /// </summary>
+    Pass,
 }
 
 /// <summary>A request to cross <paramref name="BoundaryId"/> at <paramref name="At"/>, asked at <paramref name="AskedAt"/> (AC2).</summary>

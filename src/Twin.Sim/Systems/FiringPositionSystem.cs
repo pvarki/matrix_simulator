@@ -69,9 +69,9 @@ public sealed class FiringPositionSystem : ISimSystem
             return;
         }
 
-        if (SquadAdvancing.Advancing(squad))
+        if (SquadAdvancing.Advancing(squad) || squad.Quiet)
         {
-            unit.CannotFireSince = null; // the bounds place the teams (backlog 0006, AD10)
+            unit.CannotFireSince = null; // the bounds place the teams (backlog 0006, AD10); a reconnoitring squad stays put (RC2)
             return;
         }
 
@@ -231,9 +231,9 @@ public sealed class FiringPositionSystem : ISimSystem
 
     private static void Teams(Simulation simulation, Squad squad)
     {
-        if (SquadAdvancing.Advancing(squad))
+        if (SquadAdvancing.Advancing(squad) || squad.Quiet)
         {
-            return; // the bounds place the teams (backlog 0006, AD10)
+            return; // the bounds place the teams (backlog 0006, AD10); a reconnoitring squad stays put (RC2)
         }
 
         var now = simulation.TimeSeconds;
