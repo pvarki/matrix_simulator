@@ -53,7 +53,7 @@ ideas.** Layers 1–2 constrain layer 3, never the other way.
 **Contact policy (decided 2026-12-03, 0006 A2d; not yet specified or modelled).** By default an enemy the squad spots
 is destroyed (*contact*). Only the platoon leader's separate order, `Reconnoitre`, makes it a *reconnaissance contact*:
 the squad halts, does not strike, distribute fire or open fire, and watches both its main direction and the enemy's
-(RC2, RC3). A strong enemy or a transfer does not make an order quiet. Keeping the contact (tiedustelukosketus) and
+(RC2, RC3). Fired on, it always returns fire, at the least to break contact (Q12). A strong enemy or a transfer does not make an order quiet. Keeping the contact (tiedustelukosketus) and
 reporting it on is out of scope; it may later mean moving with the enemy (heads-up, product owner).
 
 **Recorded for later (product owner, 2026-12-03; RC4).** In a contact the RJ takes dominant terrain and opens the fire
@@ -75,11 +75,12 @@ fire hard and breaks contact. Rules of engagement should be given in natural lan
 
 ### Watching by direction (decided 2026-12-03, 0006 RC3, WD1; not yet specified)
 Watch is given by direction (observation sectors), not by fire areas, so it works for a squad that does not fire.
-- **Reconnaissance contact:** the team nearest the enemy watches the enemy; the other teams keep the main direction; the
-  machine gunner watches the enemy; the last team also covers the rest of the 360° and the air.
+- **Reconnaissance contact:** the team nearest the enemy watches the enemy; the next team the main direction; the
+  remaining team the rest of the 360° and the air; the machine gunner the enemy.
 - **Bounding past an enemy:** the moving team watches forward for more enemies; the teams in place watch and fire at the
-  enemy. When the moved team is ready and is the point, one of its fighters watches forward and the rest the enemy;
-  when another team bounds past and takes the forward watch, that fighter turns to the enemy.
+  enemy. When the moved team is ready and is the point, its foremost fighter watches forward and the rest the enemy;
+  once another team has bounded past his level, he turns to the enemy too. A team that bounds past an enemy ends in a
+  line facing it, extending the squad's line along the direction of movement (WD2).
 - **Fire areas** are direction sectors (angles) in the simulation today. Both forms, an angle and a piece of terrain,
   should be available (FA1).
 
@@ -93,7 +94,7 @@ Watch is given by direction (observation sectors), not by fire areas, so it work
 |---|---|---|
 | No order | Strike (AW9) | Hold and fire (AW5) |
 | Movement order, enemy on or near the route (AW14) | Strike, then hold and wait for the JJ (AW15, AW4) | Hold and fire |
-| Movement order, enemy off the route | Go on by bounds, firing at it (AW15b; until implemented: halt and wait, AW15) | Proposed: the same |
+| Movement order, enemy off the route | Go on by bounds, firing at it (AW15b; until implemented: halt and wait, AW15) | The same (AW15b) |
 | `Reconnoitre` | Reconnaissance contact: halt and watch (RC2) | The same |
 | Movement order given while in contact | Go on; known enemies neither halt nor make it strike (AW16) | Go on |
 | `TakeObjective` | Strike it if on or near the route, then go on (AW17) | Go on by bounds; end at assault distance |
@@ -168,7 +169,6 @@ Others: `FiringPositionRules` (0005: search distances, cover and concealment wei
 | The assault: when to close in, when to stay on dominant ground | 0006 Q3 |
 | How near is "near the route"? | 0006 Q8 |
 | Is suppression too strong? (a withdrawal under fire took ~400 s for ~110 m; the squad's own bounds ~40 m in 20 min) | 0006 Q9 |
-| Fired on in a reconnaissance contact: return fire? | 0006 Q12 |
 
 ### Decided: contact or reconnaissance contact (0006 Q11, 2026-12-03)
 The three conflicts the principle met were settled by the product owner:
