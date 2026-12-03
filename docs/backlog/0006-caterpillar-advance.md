@@ -46,6 +46,8 @@ Each part is its own spec → review → implement cycle and pull request.
 | **A1b** | Decisions from the A1 review (2026-12-02, Q4–Q7): the objective order overrides the forest edge on the way and a corridor it lies outside; a new enemy ends the hold; no bound ends inside assault distance; the advance in a system of its own |
 | **A1c** | Decisions from the A1b review (2026-12-02): the move in formation before contact keeps to the corridor; the RJ may ask permission to bound across a drawn hard boundary of the corridor it keeps |
 | **A2** | The RJ's own decisions: it advances on its own against a weak enemy (UF8) and picks the objective itself, the best terrain within a radius toward the enemy |
+| **A2b** | The product owner's refinement: an attack finishes its enemy; a transfer strikes only a weak enemy near its route; an order given in contact goes on; hold fire stops the RJ's own strike (AW13–AW18) |
+| **A2c** | Following a known enemy: a member who sees it knows where it is, and reports a move (ET1–ET4; changes 0004) |
 | **A3** | The finer choice of team: in line, the team nearest the best intermediate point; bringing a team level to support another (the "weighty reason") |
 | **A4** | A bound under fire: the team leader judges whether its team can go and the RJ urges the others to fire harder (open question Q1); an inexperienced team's bound ends on its team leader's word (0004 BO3); a suppressed member stays and follows (BO4); a team that cannot bound reports it and the next one goes (BO5) |
 | **A5** | The st1 ambush and patrol demos advance; the Godot replay shows the objective, the bounding team and its intermediate point |
@@ -239,6 +241,26 @@ the RJ's own ideas.
 Tests (A2b): `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceRouteTests.cs`; 0004's SP10 test of a halted squad now
 expects a squad holding fire to wait for orders (AW18).
 
+## A2c: following a known enemy (changes 0004 S5a1; product owner, 2026-12-03; draft for review)
+AW13's enemy that moves away from the positions the squad took can only be struck again if the squad learns where it
+went. Until now a known enemy's position was set only when it was first spotted or reported, or when it fired at the
+member itself; a member who watched it move kept the old position, and nobody reported a move.
+- **ET1 Following an enemy in sight** (decided). A fighter that has spotted an enemy itself knows where it is while it
+  sees it: in its field of view and line of sight, as for spotting, with no spotting time. Its known position follows the
+  enemy (updated whenever the enemy is more than `TrackStepMeters` from it, logged as `EnemyTracked`). Out of sight, the
+  last position seen stays.
+- **ET2 Reporting a move** (decided). A squad member who sees a known enemy more than `TrackReportMeters` from the
+  position it last reported or learned reports it as it would a spotting (its command reaction time later, spoken, within
+  voice range; logged as `SpotReported`). Every hearer takes the new position (`SpotReceived`). The report is relayed on
+  until the leader knows a position within `TrackReportMeters` of it.
+- **ET3 Not a new contact** (decided). A known enemy's new position, seen or heard, neither stops nor alerts a member, nor
+  halts the squad, nor starts a strike decision, nor ends a hold (AB4 stays for a new enemy).
+- **ET4 An advance acts on it.** A strike leg goes for the enemy's latest known positions (AW13).
+
+Tests (A2c): `tests/Twin.Scenarios.Tests/Squad/EnemyTrackingTests.cs` (ET1–ET3); kit `tests/Twin.Testing/SpecTracking.cs`.
+ET4 is AW13's withdrawal test in `CaterpillarAdvanceRouteTests.cs`; its wait for the withdrawal is now 40 min (the pair,
+suppressed by the squad's fire, crawls).
+
 Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceStrikeTests.cs`, `CaterpillarAdvanceMissionTests.cs`,
 `CaterpillarAdvanceMissionEdgeCaseTests.cs`.
 
@@ -335,5 +357,7 @@ Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceStrikeTests.cs`, `Cat
 | `AssaultDistanceMeters` | 50 m **[PROPOSAL]** | No bound's intermediate point nearer than this to a known enemy; the front is at assault distance once within this plus `BoundMinAheadMeters` (AB5) |
 | `SearchGridMeters` | 4 m **[PROPOSAL]** | Spacing of the points the RJ looks at for an intermediate point (not in the tests) |
 | `RetrySeconds` | 5 s **[PROPOSAL]** | Having found nowhere to go, the RJ looks again after this (not in the tests) |
+| `TrackStepMeters` | 2 m **[PROPOSAL]** | A fighter's known position of an enemy in sight is updated once the enemy is this far from it (ET1) |
+| `TrackReportMeters` | 10 m **[PROPOSAL]** | A member reports a known enemy seen this far from where it last reported or learned it (ET2) |
 | `NearRouteFraction` | 0.5 **[PROPOSAL]** | An enemy is near the route within this fraction of the remaining route's length (AW14, Q8) |
 | `NearRouteMaxMeters` | 100 m **[PROPOSAL]** | ...but never farther than this from it (AW14, Q8) |

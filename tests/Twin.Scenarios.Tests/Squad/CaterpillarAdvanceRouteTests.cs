@@ -207,7 +207,9 @@ public class CaterpillarAdvanceRouteTests
         // The pair withdraws 100 m east and 60 m south, in view on the open ground.
         (string Id, Vec2 At)[] withdrawn = [("red-a", new Vec2(195, 121)), ("red-b", new Vec2(215, 121))];
         sim.Order("red-a", new MoveTo(withdrawn[0].At)).Order("red-b", new MoveTo(withdrawn[1].At));
-        sim.RunUntil(s => withdrawn.All(r => s.Unit(r.Id).Position.Xy.DistanceTo(r.At) <= 1), ThreeMinutes, "the pair has withdrawn");
+        // Under the squad's fire the pair is suppressed and crawls: the withdrawal takes minutes. The squad follows it as
+        // it goes (A2c).
+        sim.RunUntil(s => withdrawn.All(r => s.Unit(r.Id).Position.Xy.DistanceTo(r.At) <= 1), Long, "the pair has withdrawn");
 
         sim.RunUntil(s => AllWithin(s, MiddleOf(s, "red-a", "red-b"), SpecAdvance.ObjectiveRadiusMeters), Long,
             "the whole squad on the enemy's new positions");
