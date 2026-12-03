@@ -25,6 +25,10 @@ only among points inside the ordered area (that fighter's was a 20 m circle on t
 - **In calm time open ground is penalized** (changed 2026-12-03): a fighter not in immediate danger should not stay in
   the open when forest is near. While improving, a spot loses 0.2 × (1 − forest points) **[PROPOSAL]**: open ground or
   a lone bush the full 0.2, deep forest nothing. The first choice is not affected.
+- **A long calm move is walked upright** (decided 2026-12-03): a move of at least 10 m **[PROPOSAL]** while improving;
+  the fighter crouches again on arrival. Shorter moves are made crouching.
+- **Several looks before settling** (implementation, 2026-12-03): a look that finds nothing better is repeated 10 s
+  later at spots shifted half a lattice step; the fighter settles after four such looks in a row.
 - **Forest counts in its own right.** Forest at the spot gives points; a forest edge facing the threat more; such an
   edge on higher ground more still.
 
@@ -60,10 +64,11 @@ only among points inside the ordered area (that fighter's was a 20 m circle on t
 6. Determinism: the same run twice gives the same events.
 7. Event log: `PositionImproved` and the new score terms round-trip; a golden v1 line is appended.
 8. In the `st3-contact` demo the fighter on the open field moves off it before red appears. Checked by running the demo
-   (2026-12-03, with forest scored by depth): blue-1 moves into a forest edge facing the threat (score 0.48 → 0.70) and
-   blue-3 into the forest (0.50 → 0.67). blue-2's first spot, a small patch of forest, now counts as no forest; it moves
-   to better cover nearby (0.46 → 0.57) but finds no real forest within reach. The fight ends blue 2/4, red 0/6 out of
-   action; before 0008 it ended blue 4/4, red 0/6, with blue on the open field. Not an automated test yet.
+   (2026-12-03, with forest scored by depth, the calm open-ground penalty and upright calm moves): all four blue
+   fighters end in forest edges facing the threat (blue-1 0.48 → 0.65 → 0.69, blue-2 0.46 → 0.37 → 0.41 on the calm
+   scale, blue-3 0.50 → 0.67; blue-4 already in forest). Red appears earlier (146.5 s) because blue settles sooner. The
+   fight ends blue 3/4, red 1/6 out of action; before 0008 it ended blue 4/4, red 0/6. Being in the forest edge does not
+   yet win the fight: red attacks from deeper forest with six against four. Not an automated test yet.
 ## Difficulty log
 - **The first search and the improvement share one search.** 0007's bounded search was split into a core over any set
   of candidate points; the first choice passes the area's points, the improvement a 40 m disc around the fighter with
@@ -76,7 +81,11 @@ only among points inside the ordered area (that fighter's was a 20 m circle on t
   checked only the spotting list, so under test rules a fighter kept moving with red in plain view. The check now uses
   the same rule as `Simulation.KnowsOf`; a spec test (DI5) waited for a spotting event that those rules never log and
   was rewritten to step the run and ask `KnowsOf`.
-- **Moving crouched is slow.** A fighter improving its position walks crouching (it occupied the position crouched):
+- **A narrow good band is easy to step over.** With forest scored by depth, the best spots in a forest edge lie in a band
+  2 to 4 cells inside it: deep enough for full forest points, near enough to the edge for the edge bonus. The 10 m
+  lattice of the calm search stepped over it, and refinement only looked around the best spot found, 15 m away. Looking
+  again at shifted spots before settling found it; it costs no more per look, only more looks.
+- **Moving crouched is slow (now upright for long calm moves).** A fighter improving its position walks crouching (it occupied the position crouched):
   34 m took about 50 s. Realistic enough for calm time; a follow-up could let it stand to move when no enemy is known.
 - **Cost:** a look costs a full score of the current spot (60 sight lines) every 10 s, and a search (at most 1500) only
   while the spot is below the threshold; a settled fighter costs nothing.
