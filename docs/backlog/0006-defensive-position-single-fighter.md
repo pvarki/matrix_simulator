@@ -82,14 +82,13 @@ Findings so far (2026-12-02):
   convention, not the world. Lesson: a test or a demo with a real enemy at a stated distance is worth more than another
   synthetic case.
 - **Cost of the search.** The grid grows with the distance to the area (radius = farthest corner + 60 m; one `int` per
-  2 m cell), and each candidate point costs 20 line-of-sight casts. The order is limited to areas at most 300 m across
+  2 m cell), and each candidate point costs up to 60 line-of-sight casts (5 directions × 6 distances × 2). That is about 600 000 casts for a 200 × 200 m area and 1.4 million for 300 × 300 m on the 2 m grid, an upper bound: only points inside the area that can be stood on count. Tracked in pvarki/matrix_simulator#59. The order is limited to areas at most 300 m across
   and 500 m away to keep that cheap. Not measured yet (criterion 8).
 - **What the order does not cover:** the position is judged lying prone but the fighter ends crouching (the firing
   posture); contact on the way drops the order (0003's drill); a leader's squad is not told.
 
 ## Open questions
-- **Where is the threat likely to be?** Now: sample points at 100 m and 150 m along the sector, a fixed guess. Better
-  first step: more distances (50 to 300 m in steps of 50 m). Better in the end: derive where an enemy can plausibly be
+- **Where is the threat likely to be?** Now: sample points at 50, 100, 150, 200, 250 and 300 m along the sector (commit aeb4275), a fixed guess. Better in the end: derive where an enemy can plausibly be
   from the terrain itself. Example: the fighter lies at a forest edge with a 250 m field in the threat direction and a
   forest edge on its far side: the enemy is expected at that far edge, and looking at the middle of the field is a waste.
   Candidate rules: the nearest cover on the far side, the edge of the open ground, the longest sight line in the sector.
@@ -127,3 +126,11 @@ Findings so far (2026-12-02):
 ## Done when
 Definition of done in AGENTS.md is met, the difficulty log is filled in, another fireteam has reviewed the design and
 tests, and its findings are handled.
+
+## Follow-ups from review (PR #57)
+- **Criterion 7 (acceptance test on the real st1 map) is not written.** The `st3-defend` demo shows the case but is not a
+  test. A test with red at a stated distance (about 180 m) would have caught the first cover model. Own follow-up.
+- **Criterion 8 (search cost) is not measured.** Set the area limits from a measurement (pvarki/matrix_simulator#59).
+- **`PositionNotFound` event** for an area with no usable point: decide before the event log settles (ADR 0014); #59.
+- **Posture.** A fighter pressed prone in its position crouches again when the fire stops (`DefendPositionPostureTests`).
+- **Numbering.** PR #56 also uses 0006 (`0006-caterpillar-advance.md`); one of the two tickets must be renumbered.
