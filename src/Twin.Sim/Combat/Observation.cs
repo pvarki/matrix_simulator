@@ -39,6 +39,12 @@ public sealed record ObservationRules(
     /// </summary>
     public static ObservationRules Off { get; } = Default with { IsOff = true };
 
+    /// <summary>
+    /// A fighter follows an enemy it has spotted while it sees it (backlog 0006 A2c, ET1): its known position is updated
+    /// once the enemy is this many metres from it. **[PROPOSAL]**
+    /// </summary>
+    public double TrackStepMeters { get; init; } = 2;
+
     /// <summary>True for <see cref="Off"/>: spotting is switched off.</summary>
     public bool IsOff { get; private init; }
 

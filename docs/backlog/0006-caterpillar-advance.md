@@ -346,6 +346,14 @@ Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceStrikeTests.cs`, `Cat
 - **Q8 How near is "near the route"? To hone (2026-12-02).** AW14's band is a fraction of the route's length with a cap
   (0.5 and 100 m to start with). Both numbers, and whether the length is of the whole route or of what remains, are to
   be tuned on real map data.
+- **Q9 Is suppression too strong? To look into (product owner, 2026-12-03).** In AW13's withdrawal test two red fighters,
+  suppressed by the squad's fire at close range with weapons that never hit, took about 400 s to crawl some 110 m away;
+  the test allows 40 minutes for it. The suppression mechanics (backlog 0002/0003) may be too strong. Look at it together
+  with A4 (a bound under fire), where the same mechanics slowed the squad's own bounds to about 40 m in 20 minutes.
+- **Q10 Does the squad's watch follow a moving enemy? (2026-12-03.)** A member watches its fire area (0004 S5b), which
+  the RJ gives only when it learns of a new enemy. An enemy that moves behind the members, out of their field of view, is
+  lost to them (ET1: the last position seen stays). Should the RJ give a new fire distribution when a known enemy moves
+  out of the squad's front, or should a member keep watching the enemy it is following?
 
 ## Values
 | Name | Value | Meaning |

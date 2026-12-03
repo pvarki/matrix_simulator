@@ -243,7 +243,13 @@ public sealed class Unit
     /// </summary>
     internal (int Enemies, object? Area)? ReportedCannotFire { get; set; }
 
-    /// <summary>Enemies the unit has reported or relayed: a member reports an enemy once.</summary>
+    /// <summary>
+    /// For each enemy the unit knows of, where it last reported or learned it: a move farther than
+    /// <see cref="Squads.SquadDoctrine.TrackReportMeters"/> from there is reported (backlog 0006 A2c, ET2).
+    /// </summary>
+    internal SortedDictionary<string, Vec2> ReportedAt { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Enemies the unit has reported or relayed: a member reports a new enemy once.</summary>
     internal SortedSet<string> Reported { get; } = new(StringComparer.Ordinal);
 
     /// <summary>The last known position of the enemy the unit learned of last; it watches there until it moves on.</summary>
@@ -338,6 +344,11 @@ public sealed class Unit
             hash.Add(entry.Value);
         });
         hash.AddAll(KnownEnemies, entry =>
+        {
+            hash.Add(entry.Key);
+            hash.Add(entry.Value);
+        });
+        hash.AddAll(ReportedAt, entry =>
         {
             hash.Add(entry.Key);
             hash.Add(entry.Value);

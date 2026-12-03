@@ -222,6 +222,10 @@ public static class EventLog
                 w.WriteString("enemy", spotted.EnemyId);
                 WritePoint(w, "enemyPosition", spotted.EnemyPosition);
                 break;
+            case EnemyTracked tracked:
+                w.WriteString("enemy", tracked.EnemyId);
+                WritePoint(w, "enemyPosition", tracked.EnemyPosition);
+                break;
             case SpotReported spot:
                 w.WriteString("enemy", spot.EnemyId);
                 WritePoint(w, "enemyPosition", spot.EnemyPosition);
@@ -312,6 +316,7 @@ public static class EventLog
             Tags.ContactDrillStageChanged => new ContactDrillStageChanged(time, agent, Enum.Parse<ContactDrillStage>(Text(j, "stage"))),
             Tags.ContactReported => new ContactReported(time, agent, Text(j, "attacker"), Point2(j.GetProperty("attackerPosition"))),
             Tags.EnemySpotted => new EnemySpotted(time, agent, Text(j, "enemy"), Point2(j.GetProperty("enemyPosition"))),
+            Tags.EnemyTracked => new EnemyTracked(time, agent, Text(j, "enemy"), Point2(j.GetProperty("enemyPosition"))),
             Tags.SpotReported => new SpotReported(time, agent, Text(j, "enemy"), Point2(j.GetProperty("enemyPosition")),
                 Enum.Parse<ReportMethod>(Text(j, "method"))),
             Tags.SpotReceived => new SpotReceived(time, agent, Text(j, "reporter"), Text(j, "enemy"), Point2(j.GetProperty("enemyPosition"))),
@@ -357,6 +362,7 @@ public static class EventLog
         ContactDrillStageChanged => Tags.ContactDrillStageChanged,
         ContactReported => Tags.ContactReported,
         EnemySpotted => Tags.EnemySpotted,
+        EnemyTracked => Tags.EnemyTracked,
         SpotReported => Tags.SpotReported,
         SpotReceived => Tags.SpotReceived,
         SquadHalted => Tags.SquadHalted,
@@ -483,6 +489,8 @@ public static class EventLog
 
         public const string EnemySpotted = "EnemySpotted";
 
+        public const string EnemyTracked = "EnemyTracked";
+
         public const string SpotReported = "SpotReported";
 
         public const string SpotReceived = "SpotReceived";
@@ -532,6 +540,9 @@ public static class EventReplay
             {
                 case EnemySpotted spotted:
                     Know(known, e.AgentId, spotted.EnemyId, spotted.EnemyPosition);
+                    break;
+                case EnemyTracked tracked:
+                    Know(known, e.AgentId, tracked.EnemyId, tracked.EnemyPosition);
                     break;
                 case SpotReceived received:
                     Know(known, e.AgentId, received.EnemyId, received.EnemyPosition);

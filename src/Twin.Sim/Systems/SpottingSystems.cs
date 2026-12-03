@@ -54,6 +54,10 @@ public sealed class SpottingSystem : ISimSystem
                 {
                     Observe(simulation, rules, observer, combatant, target, dtSeconds);
                 }
+                else
+                {
+                    Track(simulation, rules, observer, target);
+                }
             }
         }
     }
@@ -99,6 +103,33 @@ public sealed class SpottingSystem : ISimSystem
         {
             observer.SpotProgress[target.Id] = progress;
         }
+    }
+
+    /// <summary>
+    /// An enemy the observer has spotted, while it sees it (in its field of view and line of sight, as for spotting): its
+    /// known position follows the enemy, and a squad member reports a move (backlog 0006 A2c, ET1, ET2).
+    /// </summary>
+    private static void Track(Simulation simulation, ObservationRules rules, Unit observer, Unit target)
+    {
+        if (!observer.KnownEnemies.TryGetValue(target.Id, out var known))
+        {
+            return;
+        }
+
+        var toTarget = target.Position.Xy - observer.Position.Xy;
+        var angle = observer.WatchesSectors
+            ? observer.ObservationSectors.Min(s => AngleDegrees(s.Centre, toTarget))
+            : AngleDegrees(observer.WatchDirection, toTarget);
+        var position = target.Position.Xy;
+        if (angle >= rules.FieldOfViewHalfAngleDegrees || position.DistanceTo(known) <= rules.TrackStepMeters ||
+            !CombatQueries.Sight(simulation, observer, target).IsVisible(simulation.Config.Combat))
+        {
+            return;
+        }
+
+        observer.KnownEnemies[target.Id] = position;
+        simulation.Log(new EnemyTracked(simulation.TimeSeconds, observer.Id, target.Id, position));
+        SquadAlerts.ReportMove(simulation, observer, target.Id, position);
     }
 
     private static void Spot(Simulation simulation, Unit observer, Unit target)
@@ -228,15 +259,15 @@ public sealed class SpotReportSystem : ISimSystem
     private static void Speak(Simulation simulation, Squad squad, Squad.SpotReport report)
     {
         var now = simulation.TimeSeconds;
-        if (report.IsRelay && Leader(simulation, squad) is { } knowing && knowing.KnownEnemies.ContainsKey(report.EnemyId))
+        if (report.IsRelay && Leader(simulation, squad) is { } knowing && KnowsNear(simulation, knowing, report))
         {
-            return; // the leader knows: nothing left to pass on
+            return; // the leader knows (where it is, A2c): nothing left to pass on
         }
 
         var speaker = simulation.GetUnit(report.ReporterId);
         if (speaker.Health == Health.OutOfAction)
         {
-            if (!report.IsRelay || NearestKnower(simulation, squad, report.EnemyId, speaker.Position.Xy) is not { } instead)
+            if (!report.IsRelay || NearestKnower(simulation, squad, report, speaker.Position.Xy) is not { } instead)
             {
                 return; // a spotter out of action says nothing, and nobody else knows yet
             }
@@ -255,23 +286,34 @@ public sealed class SpotReportSystem : ISimSystem
                 hearer.KnowsHeavyMachineGun = true; // the report names the weapon (backlog 0004 S5a2)
             }
 
-            if (hearer != speaker && hearer.Health != Health.OutOfAction && !hearer.KnownEnemies.ContainsKey(report.EnemyId) &&
-                hearer.Position.Xy.DistanceTo(speaker.Position.Xy) <= range)
+            if (hearer == speaker || hearer.Health == Health.OutOfAction || hearer.Position.Xy.DistanceTo(speaker.Position.Xy) > range)
+            {
+                continue;
+            }
+
+            if (!hearer.KnownEnemies.TryGetValue(report.EnemyId, out var known))
             {
                 simulation.Log(new SpotReceived(now, hearer.Id, speaker.Id, report.EnemyId, report.EnemyPosition));
                 SquadAlerts.Learn(simulation, hearer, report.EnemyId, report.EnemyPosition, spotted: false);
             }
+            else if (known.DistanceTo(report.EnemyPosition) > 1e-6)
+            {
+                // A known enemy's new position (A2c, ET2): the hearer takes it; not a new contact (ET3).
+                simulation.Log(new SpotReceived(now, hearer.Id, speaker.Id, report.EnemyId, report.EnemyPosition));
+                hearer.KnownEnemies[report.EnemyId] = report.EnemyPosition;
+                hearer.ReportedAt[report.EnemyId] = report.EnemyPosition;
+            }
         }
 
         var leader = Leader(simulation, squad);
-        if (leader is not null && leader.KnownEnemies.ContainsKey(report.EnemyId) ||
+        if (leader is not null && KnowsNear(simulation, leader, report) ||
             squad.PendingReports.Any(r => r.EnemyId == report.EnemyId))
         {
             return;
         }
 
         // While the leader's place is empty the speaker keeps repeating it where it is.
-        if (NearestKnower(simulation, squad, report.EnemyId, leader?.Position.Xy ?? speaker.Position.Xy) is { } next)
+        if (NearestKnower(simulation, squad, report, leader?.Position.Xy ?? speaker.Position.Xy) is { } next)
         {
             squad.PendingReports.Add(new Squad.SpotReport(
                 next.Id, report.EnemyId, report.EnemyPosition, report.Due + simulation.Config.SquadDoctrine.RelaySeconds, IsRelay: true,
@@ -283,11 +325,22 @@ public sealed class SpotReportSystem : ISimSystem
     private static Unit? Leader(Simulation simulation, Squad squad) =>
         squad.LeaderId is { } id && simulation.GetUnit(id) is { Health: not Health.OutOfAction } leader ? leader : null;
 
-    /// <summary>Of the members in action who know of the enemy, the one nearest <paramref name="point"/>; null if none.</summary>
-    private static Unit? NearestKnower(Simulation simulation, Squad squad, string enemyId, Vec2 point) =>
+    /// <summary>
+    /// True if <paramref name="unit"/> knows of the reported enemy within <see cref="SquadDoctrine.TrackReportMeters"/> of
+    /// the reported position (backlog 0006 A2c): a report of a move is passed on until the leader knows it.
+    /// </summary>
+    private static bool KnowsNear(Simulation simulation, Unit unit, Squad.SpotReport report) =>
+        unit.KnownEnemies.TryGetValue(report.EnemyId, out var known) &&
+        known.DistanceTo(report.EnemyPosition) <= simulation.Config.SquadDoctrine.TrackReportMeters;
+
+    /// <summary>
+    /// Of the members in action who know of the reported enemy near where it was reported, the one nearest
+    /// <paramref name="point"/>; null if none.
+    /// </summary>
+    private static Unit? NearestKnower(Simulation simulation, Squad squad, Squad.SpotReport report, Vec2 point) =>
         squad.Members
             .Select(m => simulation.GetUnit(m.UnitId))
-            .Where(u => u.Health != Health.OutOfAction && u.KnownEnemies.ContainsKey(enemyId))
+            .Where(u => u.Health != Health.OutOfAction && KnowsNear(simulation, u, report))
             .OrderBy(u => u.Position.Xy.DistanceTo(point)).ThenBy(u => u.Id, StringComparer.Ordinal)
             .FirstOrDefault();
 }
@@ -312,6 +365,8 @@ internal static class SquadAlerts
         {
             return;
         }
+
+        unit.ReportedAt[enemyId] = position;
 
         unit.WatchTarget = position;
         if (simulation.SquadOf(unit.Id) is not { } squad)
@@ -347,6 +402,26 @@ internal static class SquadAlerts
                 squad.FireCommandDue ??= simulation.TimeSeconds + simulation.Config.SquadDoctrine.ReactionSeconds(unit.Combatant.Experience);
             }
         }
+    }
+
+    /// <summary>
+    /// A squad member sees a known enemy at <paramref name="position"/>: farther than
+    /// <see cref="SquadDoctrine.TrackReportMeters"/> from where it last reported or learned it, it reports the move as it
+    /// would a spotting, its reaction time later (backlog 0006 A2c, ET2). Not a new contact: nobody stops or halts (ET3).
+    /// </summary>
+    public static void ReportMove(Simulation simulation, Unit unit, string enemyId, Vec2 position)
+    {
+        if (simulation.SquadOf(unit.Id) is not { } squad ||
+            unit.ReportedAt.TryGetValue(enemyId, out var reported) &&
+            reported.DistanceTo(position) <= simulation.Config.SquadDoctrine.TrackReportMeters ||
+            squad.PendingReports.Any(r => r.ReporterId == unit.Id && r.EnemyId == enemyId && !r.IsRelay))
+        {
+            return;
+        }
+
+        unit.ReportedAt[enemyId] = position;
+        var due = simulation.TimeSeconds + simulation.Config.SquadDoctrine.ReactionSeconds(unit.Combatant!.Experience);
+        squad.PendingReports.Add(new Squad.SpotReport(unit.Id, enemyId, position, due, IsRelay: false));
     }
 
     /// <summary>

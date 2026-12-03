@@ -222,6 +222,16 @@ public sealed record TeamLeaderChanged(double Time, string AgentId, string Squad
 public sealed record EnemySpotted(double Time, string AgentId, string EnemyId, Vec2 EnemyPosition) : SimEvent(Time, AgentId);
 
 /// <summary>
+/// An agent sees an enemy it has spotted somewhere else than it knew it (backlog 0006 A2c, ET1): it knows it there now.
+/// Not a new contact.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The observer.</param>
+/// <param name="EnemyId">The enemy.</param>
+/// <param name="EnemyPosition">Where the enemy is.</param>
+public sealed record EnemyTracked(double Time, string AgentId, string EnemyId, Vec2 EnemyPosition) : SimEvent(Time, AgentId);
+
+/// <summary>
 /// A squad member spoke a spot report (backlog 0004 S5a1): its own spotting, or a relay toward its leader. Squad mates in
 /// range who did not know of the enemy log <see cref="SpotReceived"/>.
 /// </summary>
