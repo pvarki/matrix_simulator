@@ -451,7 +451,8 @@ place each fighter with it), `Scenario.ForSquad`, `WithSquad`,
 - **Members** move toward their slot at their own terrain speed, in a straight line, or by A* in a `64 × 64 m` window
   around them when the straight line is blocked; they never leave the corridor's outer limit or cross a cliff. Hard
   boundaries and the forest edge are S2b: S2a tests have none on the way.
-- **Cohesion:** the RJ moves at `0.8 ×` its speed. It halts (`UnitActivity.WaitingForSquad`) while an able member is
+- **Cohesion** *(superseded by S2e: moving off when two thirds are in place, pace instead of halt-and-regroup)*: the RJ
+  moves at `0.8 ×` its speed. It halts (`UnitActivity.WaitingForSquad`) while an able member is
   more than `20 m` from its slot, and moves on when every able member is within `5 m` of it. So a squad first forms up,
   then moves off. Members detached by a direct order do not count.
 - **Nobody is left behind** (product owner, 2026-11-18). A squad does not move on normally under fire: **while any member
@@ -719,6 +720,85 @@ Found in review and tested in `ScenarioSquadValidationTests`: a scenario that ca
 corridor whose first segment has no length). Starting in impassable terrain is not checked (as for one agent).
 Kit: `TestScenarioFolder` writes and loads a scenario directory with a flat open world; `ScenarioOnDisk.Load` follows
 the scenario's `world` key. SM10 passes before the implementation (it measures what S2a–S2c already do).
+
+#### S2e: natural squad movement (product owner, 2026-12-02; implemented)
+**Problem seen in the `st1-ambush` demo:** the fighters walked back and forth and the squad hardly got going. In the
+first 150 s the RJ advanced 34 m and stood for about half of that time; the point team walked 2–3 times the distance it
+advanced. Causes, from the event log:
+1. *The formation turned with every jog of the route.* The RJ's corridor route runs through cell centers, so its
+   segments alternate 0° and 45°. A slot's direction was the direction of the segment at that point, so a slot 30–35 m
+   to the side jumped 20 m or more each time the route jogged, and the member chased it back and forth.
+2. *The squad formed up before moving off,* and a slot that the formation's first turn put across the forest edge made
+   a member ask to leave the forest: the whole squad waited 33 s for the answer.
+3. *Halt-and-regroup:* the RJ halted when a member was more than 20 m from its slot and waited until every member was
+   within 5 m, so the squad moved in stops and starts.
+
+**Decisions** (they replace S2a's "Cohesion" and "first forms up, then moves off"; "Nobody is left behind" is unchanged):
+- **Lag.** How far a following member still has to walk to its slot itself, in the formation's direction at the slot
+  (`Simulation.SlotForwardOf`): its distance to the slot if it is behind or abreast of it; only its distance sideways if
+  it is ahead of it, because it waits for the slot to come to it. A member is **in place** when its lag is at most
+  `RegroupMeters` (5 m).
+- **Moving off when the formation is good enough.** The RJ moves off (on the order, and after any halt) once at least
+  **two thirds** of the able following members are in place (`SquadDoctrine.MoveOffShare`, ⚠ provisional) and no member
+  lags more than `StragglerMeters` (20 m). The others take their places on the move. The share counts only for moving
+  off; a moving RJ keeps moving as long as nobody lags more than 20 m.
+- **Pace instead of halt-and-regroup.** The moving RJ walks at `0.8 ×` its speed while every member's lag is at most
+  5 m, and slows evenly as the largest lag grows: `speed = 0.8 × v × (20 − lag) / (20 − 5)`. Beyond 20 m it halts
+  (`WaitingForSquad`). So a squad that keeps up never stops, and a straggler slows the RJ before it stops it.
+- **A member ahead of its slot waits for it.** It never walks back against the formation's direction: it stands, moving
+  only sideways if it is off its slot's line, until its slot reaches it, and then moves with it. In a file starting from
+  a bunch, the first ones walk off at once and the rear stands until its turn. Once the RJ has arrived (no movement
+  order left), or while the squad is halted for a casualty (SM9: the slot does not come), a member still ahead of its
+  slot walks to it, so every member ends idle in its slot (SM1).
+- **The formation's direction is smoothed.** The direction at a point of the RJ's path is the direction from the path
+  point 1.5 intervals (15 m) behind it to the one 1.5 intervals ahead, not the direction of the segment the point lies
+  on; a slot to the side is laid off from the middle of that chord, not from the path's own jogs. Beyond its ends the
+  path is extended straight in its direction over the last two intervals (20 m), so a leader that has not walked yet
+  does not turn the members behind it to its route's first 2 m jog. A route that zigzags through cell centers no longer
+  swings the far slots. The smoothed direction is also the way members face, so observation sectors turn with it, not
+  with each jog. *(Implementation, 2026-12-02: the tests were drafted with half an interval; on the 45° turns of
+  a cell-center route that turned the formation so fast that the inner flank's slots ran backward.)*
+- **No shuffling** *(found in the implementation)*: while the RJ is on its way, a member within 1 m of where it heads
+  does not step against its last step; it waits a moment instead. On the inside of a turn its slot shuffles to and fro
+  by centimetres. Once the RJ has arrived, every member walks the last bit into its slot.
+- While the RJ waits for a permission to cross a boundary it still has its order, so a member ahead of its slot keeps
+  waiting for it.
+
+**Acceptance criteria**
+- SM11 The RJ moves off before the whole squad is in place; in file the point team walks off at once and the rear waits
+  in place until its slot reaches it.
+- SM12 A member ahead of its slot never walks back toward it.
+- SM13 The RJ's speed falls evenly with the largest lag; on open ground a squad that keeps up never halts once moving.
+- SM14 On a route that zigzags through cell centers no member turns back, and no member walks much farther than the RJ.
+- SM15 In `st1-ambush`, the RJ moves off within 5 s of the order and keeps going; until first contact (anyone spots an
+  enemy, or 180 s) no member asks to cross the forest edge, the RJ waits for the squad at most 10 % of the time, and no
+  member walks more than 1.5 times the RJ's distance.
+
+**Changed S2a tests** (rewriting the S2a tests of the old rule approved by the product owner, 2026-12-02; for review):
+- SM1 "the leader waits in place while the squad forms up" → "does not move off while a member lags more than 20 m".
+- SM1 "moves off once every member is near its slot" → "moves off once two thirds are in place and nobody lags more
+  than 20 m" (file and wedge).
+- SM8 "waits for a member slowed by a bog" → "slows to the pace of a member slowed by a bog" and "does not halt for a
+  member crossing a bog, and nobody falls behind": with pacing the RJ slows to the bog's 0.6 m/s at a lag of about
+  11 m, so it never reaches the 20 m halt.
+- SM8 "moves on when the straggler is back" → "moves on slowly once a straggler lags less than 20 m", with a member
+  that rejoins from 70 m off the route (the bog no longer makes the RJ halt).
+- SM9 "a wounded member is not left behind": the RJ slows to the wounded member's pace instead of halting for it; it
+  still has to arrive with the member in its slot.
+
+**Tests:** `NaturalSquadMovementTests` (SM11–SM14), the changed `SquadMovementTests` and `MoveOffTests` (moving off
+on a later order, added in the implementation) in `tests/Twin.Scenarios.Tests/Squad/`; `St1AmbushMovementTests` (SM15,
+`./dev smoke`) in `tests/Twin.Acceptance.Tests/SmokeTest1/`.
+
+Changed with approval in the implement phase (2026-12-02):
+- FO2 waits until every member stands within 1 m of its slot before measuring, instead of until the RJ moves: under
+  S2e the RJ moves off before the squad has formed up.
+- `TestGeometry.TurnsBack` compares a step only with a previous step at most 20 trail points (10 s) back: a member that
+  stood 13 s on the inside of a turn and then walked off another way had stopped and started again, not turned back.
+
+**API the S2e tests need from `Twin.Sim`:** `Simulation.SlotForwardOf(unitId)` (the formation's smoothed direction at
+the member's slot, a unit vector; null when `SlotOf` is null); `SquadDoctrine.MoveOffShare` (init, default 2/3).
+Kit: `SpecSquad.MoveOffShare`; `SquadMovementAssertions.LagOf` and `IsInPlace`; `TestGeometry.Length` and `TurnsBack`.
 
 ### S3: formations
 - FO1 On flat open ground each formation's members are within `1 m` **[PROPOSAL]** of their slots after settling.
