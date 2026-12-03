@@ -70,7 +70,7 @@ internal static class ScenarioReplay
             return 0;
         }
 
-        if (new[] { PatrolDemo.Copse, PatrolDemo.Hill }.FirstOrDefault(v => v.Name == target) is { } variant)
+        if (new[] { PatrolDemo.Copse, PatrolDemo.Hill, PatrolDemo.Contact }.FirstOrDefault(v => v.Name == target) is { } variant)
         {
             if (options.ContainsKey("--answer"))
             {
