@@ -263,6 +263,19 @@ public static class EventLog
 
                 w.WriteEndArray();
                 w.WriteBoolean("noCover", chosen.NoCoverAvailable);
+                if (chosen.SpotsLooked is { } spots)
+                {
+                    w.WriteNumber("spotsLooked", spots);
+                }
+
+                if (chosen.SightLines is { } sightLines)
+                {
+                    w.WriteNumber("sightLines", sightLines);
+                }
+
+                break;
+            case PositionNotFound notFound:
+                w.WriteString("reason", notFound.Reason.ToString());
                 break;
             default:
                 throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e));
@@ -334,7 +347,10 @@ public static class EventLog
             Tags.PositionChosen => new PositionChosen(time, agent, Point2(j.GetProperty("position")), ReadScore(j.GetProperty("score")),
                 j.GetProperty("alternatives").EnumerateArray()
                     .Select(a => new ScoredPosition(Point2(a.GetProperty("position")), ReadScore(a.GetProperty("score")))).ToList(),
-                j.GetProperty("noCover").GetBoolean()),
+                j.GetProperty("noCover").GetBoolean(),
+                j.TryGetProperty("spotsLooked", out var spotsLooked) ? spotsLooked.GetInt32() : null,
+                j.TryGetProperty("sightLines", out var sightLines) ? sightLines.GetInt32() : null),
+            Tags.PositionNotFound => new PositionNotFound(time, agent, Enum.Parse<PositionNotFoundReason>(Text(j, "reason"))),
             _ => throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"Unknown event type '{type}'.")),
         };
     }
@@ -379,6 +395,7 @@ public static class EventLog
         TeamMoveRequested => Tags.TeamMoveRequested,
         TeamMoveAnswered => Tags.TeamMoveAnswered,
         PositionChosen => Tags.PositionChosen,
+        PositionNotFound => Tags.PositionNotFound,
         _ => throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e)),
     };
 
@@ -527,6 +544,7 @@ public static class EventLog
         public const string TeamMoveAnswered = "TeamMoveAnswered";
 
         public const string PositionChosen = "PositionChosen";
+        public const string PositionNotFound = "PositionNotFound";
     }
 }
 

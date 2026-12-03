@@ -18,20 +18,28 @@ namespace Twin.Sim.Systems;
 internal static class DefendPositionMovement
 {
     /// <summary>
-    /// Chooses the position for <paramref name="order"/> and logs why. If there is none (no reachable point of the area has
-    /// a field of fire), the order ends and the fighter stays where it is.
+    /// Chooses the position for <paramref name="order"/> and logs why. If there is none (no point of the area can be
+    /// reached, or none of the spots looked at has a field of fire), it logs <see cref="PositionNotFound"/>, the order
+    /// ends and the fighter stays where it is.
     /// </summary>
     public static void Begin(Simulation simulation, Unit unit, DefendPosition order)
     {
-        if (DefendPositionSearch.Choose(simulation, unit, order.Area, order.Threat) is not { } choice)
+        var choice = DefendPositionSearch.Choose(simulation, unit, order.Area, order.Threat);
+        if (choice is not { Route: { } route, Score: { } score })
         {
+            if (choice?.NotFound is { } reason)
+            {
+                simulation.Log(new PositionNotFound(simulation.TimeSeconds, unit.Id, reason));
+            }
+
             unit.CurrentOrder = null;
             return;
         }
 
-        unit.Defence = new DefenceState(order.Threat, choice.Route);
+        unit.Defence = new DefenceState(order.Threat, route);
         simulation.Log(new PositionChosen(
-            simulation.TimeSeconds, unit.Id, choice.Route[^1], choice.Score, choice.Alternatives, choice.NoCoverAvailable));
+            simulation.TimeSeconds, unit.Id, route[^1], score, choice.Alternatives, choice.NoCoverAvailable,
+            choice.SpotsLooked, choice.SightLines));
     }
 
     /// <summary>Walks the fighter along its route for one tick; on arrival it goes idle and crouches.</summary>

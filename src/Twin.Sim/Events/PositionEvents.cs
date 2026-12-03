@@ -27,8 +27,36 @@ public sealed record ScoredPosition(Vec2 Position, PositionScore Score);
 /// <param name="Position">The chosen point.</param>
 /// <param name="Score">Its score.</param>
 /// <param name="Alternatives">The best other candidates, highest score first (at most five).</param>
-/// <param name="NoCoverAvailable">True if no candidate with a field of fire had any cover: the fighter took the best there was.</param>
+/// <param name="NoCoverAvailable">True if no candidate the fighter scored with a field of fire had any cover: it took the best there was.</param>
+/// <param name="SpotsLooked">How many spots the fighter looked at; null in logs written before it was recorded.</param>
+/// <param name="SightLines">How many sight lines the choice cast (the search's effort, capped); null in logs written before it was recorded.</param>
 /// <remarks>Record equality compares <paramref name="Alternatives"/> by reference; compare them with <c>SequenceEqual</c>.</remarks>
 public sealed record PositionChosen(
-    double Time, string AgentId, Vec2 Position, PositionScore Score, IReadOnlyList<ScoredPosition> Alternatives, bool NoCoverAvailable)
+    double Time,
+    string AgentId,
+    Vec2 Position,
+    PositionScore Score,
+    IReadOnlyList<ScoredPosition> Alternatives,
+    bool NoCoverAvailable,
+    int? SpotsLooked = null,
+    int? SightLines = null)
     : SimEvent(Time, AgentId);
+
+/// <summary>Why a <see cref="Orders.DefendPosition"/> order found no position (backlog 0007).</summary>
+public enum PositionNotFoundReason
+{
+    /// <summary>No point of the area can be reached and stood on (for example, the way crosses a hard boundary).</summary>
+    NoReachablePoint,
+
+    /// <summary>Points of the area can be reached, but from none of them can the fighter see into the threat sector.</summary>
+    NoFieldOfFire,
+}
+
+/// <summary>
+/// A fighter found no defensive position for a <see cref="Orders.DefendPosition"/> order (backlog 0007), on the tick the
+/// order took effect. The fighter stays where it is and the order ends.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The fighter.</param>
+/// <param name="Reason">Why there was none.</param>
+public sealed record PositionNotFound(double Time, string AgentId, PositionNotFoundReason Reason) : SimEvent(Time, AgentId);
