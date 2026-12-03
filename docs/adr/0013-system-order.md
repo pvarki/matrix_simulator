@@ -36,7 +36,7 @@ Each tick: `Tick++`, then the systems in this order, then the state-change event
 | 9 | `SpotReportSystem` | spotted enemies, contact reports, squad mates in voice range | pending reports, known enemies, squad halt, `EnemyEstimate`, `squad.FireCommandDue` (S5b: the leader learns of a new enemy) | After spotting, before firing. |
 | 10 | `FireSystem` | targets, known enemies, rules of engagement, line of sight, `FireArea` and `CeasedFire` (S5b) | shots, rounds, fire pressure, hits (pin, out of action), drill start, muzzle flash | After spotting and reports, so only known enemies are targets. |
 | 11 | `SquadSystem` | command deliveries, health of leaders, suppression, `squad.FireCommandDue`, the leader's known enemies | members act on commands (S5b: their `FireArea` and `CeasedFire`), team and squad takeovers; the leader distributes fire when `squad.FireCommandDue` is reached (`squad.Front`), and a successor leader sets a new `FireCommandDue` | After firing, so a leader shot out of action leaves its place in the same tick. |
-| 12 | `FiringPositionSystem` | members in contact who cannot fire at an enemy they should (fire area, known enemies, sight lines, range), suppression, `squad.TeamFiring`, command deliveries | `FiringRoute`, `HoldsFiringPosition`, `CannotFireSince`, `ReportedCannotFire`; `CannotFireReported`, `TeamMoveRequested`, `TeamMoveAnswered`; team move commands (`MoveTeamToFiringPosition`) and `squad.TeamFiring` (backlog 0005) | After `SquadSystem`, so a member acts on its fire area in the tick it reaches it. |
+| 12 | `FiringPositionSystem` | members in contact who cannot fire at an enemy they should (fire area, known enemies, sight lines, range), suppression, `squad.TeamFiring`, command deliveries | `FiringRoute`, `HoldsFiringPosition`, `CannotFireSince`, `ReportedCannotFire`; `CannotFireReported`, `TeamMoveRequested`, `TeamMoveAnswered`; team move commands (`MoveTeamToFiringPosition`) and `squad.TeamFiring` (backlog 0005); and it moves members along `FiringRoute`: position, velocity, posture wanted (crouching, or prone to crawl when lightly suppressed) and activity (`MovingToFiringPosition`, then idle) | After `SquadSystem`, so a member acts on its fire area in the tick it reaches it. It is a mover late in the tick, after spotting and firing: a member spots and fires from its new position only on the next tick (see Q3). |
 | 13 | `ObservationSystem` | velocity, squad formation and deployment | `Heading`, `ObservationSectors`, `WatchesAir` | Last, after everyone has moved. |
 
 The reads and writes are summarised from each system's own `<summary>`; that comment stays the detailed description.
@@ -53,6 +53,9 @@ Recorded only; this ADR changes nothing about them.
     after a `MoveTo`), and use the new corridor from the next tick.
 - **Q2: spotting uses the previous tick's sectors.** `SpottingSystem` reads `ObservationSectors`
   (`SpottingSystems.cs:66`, `:161–164`), which `ObservationSystem` writes last in the tick.
+- **Q3: a member moving to a firing position spots and fires from the previous tick's position.** `FiringPositionSystem`
+  (row 12) moves members after `SpottingSystem` (row 8) and `FireSystem` (row 10), so both see where the member stood at
+  the start of the tick. The lag is one tick (PR 24 review).
 
 ## Alternatives considered
 - Call `OrderSystem` explicitly from `Step` before the loop: works the same, but the pin test would not cover it and
@@ -68,4 +71,4 @@ Recorded only; this ADR changes nothing about them.
 - `Simulation` holds world state, `Issue`, `Step`, queries and the state hash; order rules live in `OrderSystem`,
   `OrderValidator` and `SquadValidator`.
 - Renaming, splitting or adding a system means a one-line update here and in the pin test.
-- Q1 and Q2 stay one-tick lags until someone decides whether they are intended.
+- Q1, Q2 and Q3 stay one-tick lags until someone decides whether they are intended.
