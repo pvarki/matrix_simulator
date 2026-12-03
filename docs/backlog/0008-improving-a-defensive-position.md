@@ -17,6 +17,7 @@ only among points inside the ordered area (that fighter's was a 20 m circle on t
   high and drops a little with each move, so it does not move forever.
 - **The ordered area is a score term, not a wall, for improvements.** No penalty up to about 30 m outside the area,
   then a penalty growing with the square of the distance beyond that.
+- **In forest the free margin is 20 m, not 30 m** (changed 2026-12-03): keeping in touch is harder in forest.
 - **Forest counts in its own right.** Forest at the spot gives points; a forest edge facing the threat more; such an
   edge on higher ground more still.
 
@@ -26,7 +27,8 @@ only among points inside the ordered area (that fighter's was a 20 m circle on t
   - `Concealment`: 1 if the spot is forest.
   - `ForestEdge`: 1 if the spot is forest and open ground lies within 10 m of it along the threat sector's centre.
     Weighted by `1 + Elevation`, so an edge on higher ground scores more.
-  - `OutsideArea`: `((d − 30) / 30)²` for a spot `d` metres outside the area, 0 within 30 m, at most 1. Subtracted.
+  - `OutsideArea`: `((d − m) / 30)²` for a spot `d` metres outside the area, 0 within the free margin `m` (30 m in
+    the open, 20 m in forest), at most 1. Subtracted.
 - **Weights.**
   - First choice: cover 0.4, field of fire 0.4, elevation 0.1, cost −0.1, concealment 0.1, forest edge 0.15, outside
     area −0.4.
