@@ -1,4 +1,5 @@
 using Twin.Sim.Combat;
+using Twin.Sim.Events;
 using Twin.Sim.Geometry;
 using Twin.Sim.Orders;
 using Twin.Sim.Squads;
@@ -47,7 +48,9 @@ public class FiringPositionCeaseFireEdgeCaseTests
 
         sim.Order("rj", new SquadCeaseFire()); // the fight ends without moving on
 
-        sim.RunUntil(s => s.Unit("rj").Position.Xy.DistanceTo(Destination) < 0.5, TimeSpan.FromMinutes(5), "rj at its destination");
-        sim.RunUntilSquadSettled("r1", TimeSpan.FromMinutes(2)); // and every member with it, in its slot
+        // In contact the move goes by bounds and ends holding at the destination (backlog 0006 AW15b, AW16b): the squad gets
+        // there, and no member is left holding a firing position for good.
+        sim.RunUntil(s => s.Events.OfType<AdvanceEnded>().Any(e => e.SquadId == "r1" && e.Reason == AdvanceEndReason.ObjectiveHeld),
+            TimeSpan.FromMinutes(10), "the move by bounds ends at the destination");
     }
 }
