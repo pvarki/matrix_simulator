@@ -8,7 +8,7 @@ using Twin.Testing;
 namespace Twin.Scenarios.Tests.Positions;
 
 /// <summary>
-/// Edge cases of the defensive position order (backlog 0006) found in review: the size and distance of the area are
+/// Edge cases of the defensive position order (backlog 0007) found in review: the size and distance of the area are
 /// limited so the search stays cheap (<c>DefendPositionSearch.MaxAreaSideMeters</c>, <c>MaxDistanceMeters</c>: 300 m and
 /// 500 m **[PROPOSAL]**), a fighter already at the only point there is occupies it at once, and a new order ends the hold.
 /// </summary>

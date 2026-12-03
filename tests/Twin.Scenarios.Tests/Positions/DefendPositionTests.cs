@@ -9,7 +9,7 @@ using Twin.Testing;
 namespace Twin.Scenarios.Tests.Positions;
 
 /// <summary>
-/// A single fighter finds a firing / defensive position (backlog 0006, smoke test III part 1). The order is
+/// A single fighter finds a firing / defensive position (backlog 0007, smoke test III part 1). The order is
 /// <c>DefendPosition(area, threat)</c>: a <see cref="DefenceArea"/> (circle or rectangle) and the threat direction as an
 /// <see cref="ObservationSector"/>. The fighter scores the reachable points of the area by cover, field of fire,
 /// elevation and cost, walks to the best one and occupies it. It logs one <see cref="PositionChosen"/> event that says why.

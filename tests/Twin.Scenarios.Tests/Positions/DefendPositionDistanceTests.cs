@@ -9,7 +9,7 @@ using Twin.Testing;
 namespace Twin.Scenarios.Tests.Positions;
 
 /// <summary>
-/// Cover from threats at different distances (backlog 0006, found with the st3-defend demo): a position hidden from
+/// Cover from threats at different distances (backlog 0007, found with the st3-defend demo): a position hidden from
 /// attackers 100 m and 150 m off may be in plain view of one 250 m off on higher ground. The threat sector is judged at
 /// 50, 100, 150, 200, 250 and 300 m, so the fighter does not take such a trap when a position hidden at every
 /// distance is in the area.

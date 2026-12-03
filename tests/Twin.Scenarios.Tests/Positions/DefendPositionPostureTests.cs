@@ -7,7 +7,7 @@ using Twin.Testing;
 namespace Twin.Scenarios.Tests.Positions;
 
 /// <summary>
-/// The posture of a fighter that holds a defensive position (backlog 0006), a question from review: it crouches on
+/// The posture of a fighter that holds a defensive position (backlog 0007), a question from review: it crouches on
 /// arrival; when fire forces it prone and the fire stops, does it return to crouching?
 /// </summary>
 public class DefendPositionPostureTests
