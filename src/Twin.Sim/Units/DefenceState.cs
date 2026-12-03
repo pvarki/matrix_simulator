@@ -3,7 +3,7 @@ using Twin.Sim.Geometry;
 namespace Twin.Sim.Units;
 
 /// <summary>
-/// A fighter's progress on a <see cref="Orders.DefendPosition"/> order (backlog 0006): the route to the chosen position,
+/// A fighter's progress on a <see cref="Orders.DefendPosition"/> order (backlog 0007): the route to the chosen position,
 /// how far along it the fighter is, and whether it has occupied the position.
 /// </summary>
 internal sealed class DefenceState(ObservationSector threat, List<Vec2> route)

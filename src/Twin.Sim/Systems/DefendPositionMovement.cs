@@ -8,7 +8,7 @@ using Twin.Sim.World;
 namespace Twin.Sim.Systems;
 
 /// <summary>
-/// A fighter's <see cref="DefendPosition"/> order (backlog 0006): <see cref="Begin"/> chooses the position when the order
+/// A fighter's <see cref="DefendPosition"/> order (backlog 0007): <see cref="Begin"/> chooses the position when the order
 /// takes effect and logs <see cref="PositionChosen"/>; <see cref="Update"/> (called by <see cref="MovementSystem"/>) walks
 /// the route to it, then makes the fighter crouch. <see cref="ObservationSystem"/> gives it the threat sector. The order
 /// stays the unit's current order while it holds the position, so 0005's search does not move it. The contact drill (0003)

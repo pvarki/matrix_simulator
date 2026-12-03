@@ -1,4 +1,4 @@
-# 0006. Finding a firing / defensive position: single fighter (Smoke test III, part 1)
+# 0007. Finding a firing / defensive position: single fighter (Smoke test III, part 1)
 
 **Status:** draft (2026-11-30). The three points under "Decided" were confirmed by the developer; the pair reviews
 the ticket in the pull request. Not yet specified as tests. Everything else marked **[PROPOSAL]** is a suggestion to
@@ -133,4 +133,4 @@ tests, and its findings are handled.
 - **Criterion 8 (search cost) is not measured.** Set the area limits from a measurement (pvarki/matrix_simulator#59).
 - **`PositionNotFound` event** for an area with no usable point: decide before the event log settles (ADR 0014); #59.
 - **Posture.** A fighter pressed prone in its position crouches again when the fire stops (`DefendPositionPostureTests`).
-- **Numbering.** PR #56 also uses 0006 (`0006-caterpillar-advance.md`); one of the two tickets must be renumbered.
+- **Numbering.** Renumbered from 0006 to 0007 because PR #56 uses 0006 (`0006-caterpillar-advance.md`).

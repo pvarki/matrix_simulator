@@ -20,7 +20,7 @@ public sealed class MovementSystem : ISimSystem
         {
             if (unit.Defence is not null && unit.CurrentOrder is not DefendPosition)
             {
-                unit.Defence = null; // the order ended (the contact drill drops it, 0003): no walk, no hold (backlog 0006)
+                unit.Defence = null; // the order ended (the contact drill drops it, 0003): no walk, no hold (backlog 0007)
             }
 
             if (unit.CurrentOrder is DefendPosition)

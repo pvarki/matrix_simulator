@@ -7,7 +7,7 @@ using Twin.Sim.World;
 namespace Twin.Sim.Systems;
 
 /// <summary>
-/// Finds a firing / defensive position in an area for an expected threat (backlog 0006), where
+/// Finds a firing / defensive position in an area for an expected threat (backlog 0007), where
 /// <see cref="FiringPositionSearch"/> (0005) finds one against a known enemy. The threat is a sector, so each candidate
 /// is judged against sample points spread across the sector at <see cref="Distances"/> from the candidate:
 /// <list type="bullet">

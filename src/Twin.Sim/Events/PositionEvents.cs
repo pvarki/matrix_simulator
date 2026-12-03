@@ -3,7 +3,7 @@ using Twin.Sim.Geometry;
 namespace Twin.Sim.Events;
 
 /// <summary>
-/// How a candidate defensive position scored (backlog 0006). Each term is between 0 and 1; <paramref name="Total"/> is
+/// How a candidate defensive position scored (backlog 0007). Each term is between 0 and 1; <paramref name="Total"/> is
 /// their weighted sum, with the cost term subtracted.
 /// </summary>
 /// <param name="Cover">Share of the sampled threat points from which a standing attacker cannot see the fighter lying prone.</param>
@@ -19,7 +19,7 @@ public sealed record PositionScore(double Cover, double FieldOfFire, double Elev
 public sealed record ScoredPosition(Vec2 Position, PositionScore Score);
 
 /// <summary>
-/// A fighter chose a defensive position for a <see cref="Orders.DefendPosition"/> order (backlog 0006), on the tick the
+/// A fighter chose a defensive position for a <see cref="Orders.DefendPosition"/> order (backlog 0007), on the tick the
 /// order took effect. It says why: the chosen point's score terms and the best of the other candidates.
 /// </summary>
 /// <param name="Time">Simulated time.</param>

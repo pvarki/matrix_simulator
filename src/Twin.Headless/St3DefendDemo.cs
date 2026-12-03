@@ -11,7 +11,7 @@ using Twin.Sim.World;
 namespace Twin.Headless;
 
 /// <summary>
-/// A built-in demo of a single fighter finding a defensive position (<c>./dev replay st3-defend</c>, backlog 0006, smoke
+/// A built-in demo of a single fighter finding a defensive position (<c>./dev replay st3-defend</c>, backlog 0007, smoke
 /// test III). It is a demo, not a scenario file: scenario files have no orders yet, so the fighter and the order are placed
 /// here with the simulation's own API. One blue fighter starts 60 m behind the K2 point of <c>scenarios/st1</c> and is
 /// ordered to defend a circle of 40 m radius centred 30 m beyond that point toward a red fighter about 175 m off, with a

@@ -3,7 +3,7 @@ using Twin.Sim.Geometry;
 namespace Twin.Sim.Orders;
 
 /// <summary>
-/// The ground a fighter may take a defensive position in (backlog 0006): a circle or a rectangle in map coordinates.
+/// The ground a fighter may take a defensive position in (backlog 0007): a circle or a rectangle in map coordinates.
 /// Create one with <see cref="Circle"/> or <see cref="Rectangle"/>.
 /// </summary>
 public abstract record DefenceArea

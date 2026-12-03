@@ -232,7 +232,7 @@ public sealed class Unit
     internal int FiringRouteNext { get; set; }
 
     /// <summary>
-    /// The unit's progress on a <see cref="Orders.DefendPosition"/> order (backlog 0006): the route to the position it
+    /// The unit's progress on a <see cref="Orders.DefendPosition"/> order (backlog 0007): the route to the position it
     /// chose and whether it has occupied it. Null when it has no such order.
     /// </summary>
     internal DefenceState? Defence { get; set; }
