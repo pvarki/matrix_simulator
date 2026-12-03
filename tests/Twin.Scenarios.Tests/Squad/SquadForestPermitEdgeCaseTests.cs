@@ -11,9 +11,11 @@ namespace Twin.Scenarios.Tests.Squad;
 
 /// <summary>
 /// Forward and lateral forest-edge crossings (backlog 0004, decided with the product owner 2026-11-19). The squad's
-/// forest-edge permit covers crossings in the direction of movement only. A member that would leave the forest sideways
-/// because the formation is wider than the forest does not cross and does not ask: it keeps inside the edge, and the
-/// formation narrows.
+/// forest-edge permit covers every crossing, in any direction, for the rest of the order. Separately, no member's slot is
+/// put outside the forest sideways (more than <see cref="SpecSquad.ForwardCrossingDegrees"/> from the direction of
+/// movement), permit or not: a member that would leave the forest sideways because the formation is wider than the forest
+/// does not cross and does not ask; it keeps inside the edge, and the formation narrows. The first test has no permit, so
+/// the forest edge alone would stop the member there; the second holds the permit, so only the sideways rule does.
 /// Beside the forest bands below lies bog, slower than forest, so the leader's own route keeps to the forest.
 /// </summary>
 public class SquadForestPermitEdgeCaseTests
@@ -56,11 +58,12 @@ public class SquadForestPermitEdgeCaseTests
     }
 
     [Fact]
-    public void The_squads_forest_edge_permit_does_not_cover_leaving_the_forest_sideways()
+    public void A_squad_holding_the_forest_edge_permit_still_does_not_leave_the_forest_sideways()
     {
         // Forest west of x = 100, open land to x = 130, then a band of forest 40 m wide (y 80–120) with bog on both sides.
         // The squad leaves the first forest forward on a permit, crosses the open land in file and walks into the band;
-        // past x = 250 rj commands the wedge. The permit does not cover the band's sides: no member leaves the band.
+        // past x = 250 rj commands the wedge. The permit would cover crossing the band's sides, but the sideways rule keeps
+        // every member in the band, and nobody asks again.
         var world = TestMap.Create(widthMeters: 500, heightMeters: 200, fill: TerrainClass.Bog)
             .Fill(TerrainClass.Forest, 0, 0, 100, 200)
             .Fill(TerrainClass.Open, 100, 0, 130, 200)

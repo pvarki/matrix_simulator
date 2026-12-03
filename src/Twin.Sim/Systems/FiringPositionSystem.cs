@@ -63,6 +63,18 @@ public sealed class FiringPositionSystem : ISimSystem
             return;
         }
 
+        if (SquadNotFighting(squad) && !SquadAdvancing.Advancing(squad) && !squad.Quiet)
+        {
+            // However the fight ended (moving on, or a cease fire on the move), the member follows its squad again: it drops
+            // its way to a firing position and the hold (PR 24 second review). Not a bound or a move alongside: the advance
+            // and the watch by direction place the members then (backlog 0006 AD10, A2d RC3).
+            unit.FiringRoute = null;
+            unit.HoldsFiringPosition = false;
+            unit.CannotFireSince = null;
+            unit.ReportedCannotFire = null;
+            return;
+        }
+
         if (unit.FiringRoute is not null)
         {
             Move(simulation, unit, dt);
@@ -76,7 +88,7 @@ public sealed class FiringPositionSystem : ISimSystem
         }
 
         var targets = ShouldFireAt(simulation, unit);
-        if (CombatQueries.RulesOf(simulation, unit) == RulesOfEngagement.HoldFire || unit.CeasedFire || SquadNotFighting(squad) ||
+        if (CombatQueries.RulesOf(simulation, unit) == RulesOfEngagement.HoldFire || unit.CeasedFire ||
             targets.Count == 0 || targets.Any(t => CanFireAt(simulation, unit, t.Enemy)) || TeamMoving(simulation, squad, unit.Id))
         {
             unit.CannotFireSince = null;
@@ -231,6 +243,12 @@ public sealed class FiringPositionSystem : ISimSystem
 
     private static void Teams(Simulation simulation, Squad squad)
     {
+        if (SquadNotFighting(squad))
+        {
+            squad.TeamFiring.Clear(); // no team decision, answer, move or search is left pending once the fight ends
+            return;
+        }
+
         if (SquadAdvancing.Advancing(squad) || squad.Quiet)
         {
             return; // the bounds place the teams (backlog 0006, AD10); a reconnoitring squad stays put (RC2)
