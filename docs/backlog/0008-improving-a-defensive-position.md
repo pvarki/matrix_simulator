@@ -18,6 +18,10 @@ only among points inside the ordered area (that fighter's was a 20 m circle on t
 - **The ordered area is a score term, not a wall, for improvements.** No penalty up to about 30 m outside the area,
   then a penalty growing with the square of the distance beyond that.
 - **In forest the free margin is 20 m, not 30 m** (changed 2026-12-03): keeping in touch is harder in forest.
+- **Forest scores by its depth** (changed 2026-12-03), so a small patch is not taken for a forest. Depth is the gap
+  from the spot's map cell to the nearest open cell; the forest points are depth / 5 m, at most 1 (a lone forest cell
+  0, 2.5 m 50 %). The forest-edge bonus scales the same way, counting only open ground behind or beside the spot, so a
+  real edge with deep forest behind keeps the full bonus and a lone bush gets none.
 - **Forest counts in its own right.** Forest at the spot gives points; a forest edge facing the threat more; such an
   edge on higher ground more still.
 
