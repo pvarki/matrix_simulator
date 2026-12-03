@@ -267,11 +267,12 @@ member itself; a member who watched it move kept the old position, and nobody re
 Tests (A2c): `tests/Twin.Scenarios.Tests/Squad/EnemyTrackingTests.cs` (ET1–ET3, ET5); kit `tests/Twin.Testing/SpecTracking.cs`.
 ET4 is AW13's withdrawal test in `CaterpillarAdvanceRouteTests.cs`; its wait for the withdrawal is now 40 min (the pair,
 suppressed by the squad's fire, crawls).
-- As implemented (ET5): the check runs whenever the leader's known position of an enemy changes, by its own sight or by
-  a report it hears, against the front of the last fire distribution; a distribution already due is not moved. A strike
-  that holds the enemy's positions retargets on the middle of its targets' latest known positions whenever it has moved
-  (AW13, ET4); before, it retargeted only once the middle had moved more than `ObjectiveRadiusMeters`, so a squad could
-  stay where a crawling enemy had been partway through its withdrawal.
+- As implemented (ET5): the check runs whenever the leader's known position of an enemy changes (its own sight, a report
+  it hears, or fire from an enemy it knows), with the bearing from where the leader is now against the front of the last
+  fire distribution; a distribution already due is not moved. A strike that holds the enemy's positions retargets on the
+  middle of its targets' latest known positions once a member is farther than `ObjectiveRadiusMeters` from it (AW13,
+  ET4); before, it retargeted only once the middle had moved more than that from the old objective, so a squad could stay
+  where a crawling enemy had been partway through its withdrawal.
 
 Tests: `tests/Twin.Scenarios.Tests/Squad/CaterpillarAdvanceStrikeTests.cs`, `CaterpillarAdvanceMissionTests.cs`,
 `CaterpillarAdvanceMissionEdgeCaseTests.cs`.

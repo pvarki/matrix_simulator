@@ -259,7 +259,6 @@ internal static class SquadAdvancing
         var targets = advance.Mode is AdvanceMode.Attack or AdvanceMode.Take ? Targets(simulation, squad, leader, advance, enemies) : [];
         if (advance.Mode is AdvanceMode.Attack or AdvanceMode.Take)
         {
-
             if (targets.Count == 0 && advance.Striking)
             {
                 Retarget(simulation, squad, leader, advance, advance.Final); // the enemy struck down: on to the objective (AW13)
@@ -287,10 +286,13 @@ internal static class SquadAdvancing
             if (advance.Striking)
             {
                 // On the enemy's positions with an enemy there still in action: the squad stays and fights (AW13). If the
-                // enemy has moved since the squad set out (its known positions followed, A2c), it is struck where it is now.
-                if (targets.Count > 0 && Middle(targets).DistanceTo(advance.Objective) > 1e-6)
+                // enemy has moved since the squad set out (its known positions followed, A2c) so that a member is no longer
+                // on its positions, it is struck where it is now. A move within the objective radius changes nothing, so a
+                // crawling enemy does not restart the advance at every step.
+                if (targets.Count > 0 && Middle(targets) is var middle &&
+                    members.Any(m => m.Position.Xy.DistanceTo(middle) > rules.ObjectiveRadiusMeters + 1e-6))
                 {
-                    Retarget(simulation, squad, leader, advance, Middle(targets), advance.TargetIds);
+                    Retarget(simulation, squad, leader, advance, middle, new SortedSet<string>(advance.TargetIds, StringComparer.Ordinal));
                 }
 
                 return;

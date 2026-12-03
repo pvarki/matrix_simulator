@@ -365,6 +365,7 @@ internal static class SquadAlerts
         unit.KnownEnemies[enemyId] = position;
         if (!isNew)
         {
+            Moved(simulation, unit, position); // a known enemy's new position (A2c, ET5)
             return;
         }
 
@@ -407,8 +408,9 @@ internal static class SquadAlerts
     }
 
     /// <summary>
-    /// A unit has learned a known enemy's new position (seen or heard, backlog 0006 A2c). If it leads a squad whose fire it
-    /// has distributed, and the bearing to the enemy lies outside the squad's front, it distributes fire again its reaction
+    /// A unit has learned a known enemy's new position (seen, heard reported, or fired on by it; backlog 0006 A2c). If it
+    /// leads a squad whose fire it has distributed, and the bearing to the enemy from where the leader is now lies outside
+    /// the squad's front (as last distributed, from wherever the leader then stood), it distributes fire again its reaction
     /// time later, as on a new enemy, so its members' fire areas and watch turn to it (ET5). A leader holding fire gives
     /// no fire distribution (backlog 0004 S5b).
     /// </summary>
