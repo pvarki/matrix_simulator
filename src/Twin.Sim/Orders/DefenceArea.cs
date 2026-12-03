@@ -24,6 +24,9 @@ public abstract record DefenceArea
     /// <summary>True if <paramref name="point"/> lies in the area, its edge included.</summary>
     public abstract bool Contains(Vec2 point);
 
+    /// <summary>How far <paramref name="point"/> lies outside the area, in metres; 0 inside it.</summary>
+    internal abstract double DistanceOutside(Vec2 point);
+
     /// <summary>True if the area has finite values and a positive size.</summary>
     internal abstract bool IsValid { get; }
 
@@ -46,6 +49,8 @@ public abstract record DefenceArea
 
         public override bool Contains(Vec2 point) => point.DistanceTo(Middle) <= RadiusMeters + 1e-9;
 
+        internal override double DistanceOutside(Vec2 point) => Math.Max(0, point.DistanceTo(Middle) - RadiusMeters);
+
         internal override void AddTo(StateHasher hash)
         {
             hash.Add(nameof(CircleArea));
@@ -66,6 +71,13 @@ public abstract record DefenceArea
         public override bool Contains(Vec2 point) =>
             point.X >= SouthWest.X - 1e-9 && point.X <= NorthEast.X + 1e-9 &&
             point.Y >= SouthWest.Y - 1e-9 && point.Y <= NorthEast.Y + 1e-9;
+
+        internal override double DistanceOutside(Vec2 point)
+        {
+            var dx = Math.Max(0, Math.Max(SouthWest.X - point.X, point.X - NorthEast.X));
+            var dy = Math.Max(0, Math.Max(SouthWest.Y - point.Y, point.Y - NorthEast.Y));
+            return Math.Sqrt((dx * dx) + (dy * dy));
+        }
 
         internal override void AddTo(StateHasher hash)
         {

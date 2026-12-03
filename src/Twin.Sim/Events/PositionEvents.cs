@@ -3,15 +3,26 @@ using Twin.Sim.Geometry;
 namespace Twin.Sim.Events;
 
 /// <summary>
-/// How a candidate defensive position scored (backlog 0007). Each term is between 0 and 1; <paramref name="Total"/> is
-/// their weighted sum, with the cost term subtracted.
+/// How a candidate defensive position scored (backlogs 0007, 0008). Each term is between 0 and 1; <paramref name="Total"/>
+/// is their weighted sum, with the cost and outside-area terms subtracted.
 /// </summary>
 /// <param name="Cover">Share of the sampled threat points from which a standing attacker cannot see the fighter lying prone.</param>
 /// <param name="FieldOfFire">Share of the sampled threat points the fighter sees from the firing posture, in weapon range.</param>
 /// <param name="Elevation">How far the position lies above the ground where the threat is expected (capped).</param>
 /// <param name="Cost">The way there, as a share of the cap on the way that counts.</param>
 /// <param name="Total">The weighted sum the choice is made by.</param>
-public sealed record PositionScore(double Cover, double FieldOfFire, double Elevation, double Cost, double Total);
+/// <param name="Concealment">1 if the position is in forest (backlog 0008); 0 in logs written before it was scored.</param>
+/// <param name="ForestEdge">1 if the position is in forest with open ground just ahead toward the threat (backlog 0008).</param>
+/// <param name="OutsideArea">How far the position lies outside the ordered area beyond the free margin, squared and capped (backlog 0008).</param>
+public sealed record PositionScore(
+    double Cover,
+    double FieldOfFire,
+    double Elevation,
+    double Cost,
+    double Total,
+    double Concealment = 0,
+    double ForestEdge = 0,
+    double OutsideArea = 0);
 
 /// <summary>A candidate position and its score.</summary>
 /// <param name="Position">Where it is.</param>
@@ -60,3 +71,17 @@ public enum PositionNotFoundReason
 /// <param name="AgentId">The fighter.</param>
 /// <param name="Reason">Why there was none.</param>
 public sealed record PositionNotFound(double Time, string AgentId, PositionNotFoundReason Reason) : SimEvent(Time, AgentId);
+
+/// <summary>
+/// A fighter holding a defensive position moved to a better one while there was no contact (backlog 0008).
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The fighter.</param>
+/// <param name="From">Where it was.</param>
+/// <param name="To">The better position it walks to.</param>
+/// <param name="Before">How the position it left scored (calm weights).</param>
+/// <param name="After">How the new position scored (calm weights).</param>
+/// <param name="Threshold">The good-enough threshold in force when it decided to move; it drops after each move.</param>
+public sealed record PositionImproved(
+    double Time, string AgentId, Vec2 From, Vec2 To, PositionScore Before, PositionScore After, double Threshold)
+    : SimEvent(Time, AgentId);

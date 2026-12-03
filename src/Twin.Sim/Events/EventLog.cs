@@ -277,6 +277,13 @@ public static class EventLog
             case PositionNotFound notFound:
                 w.WriteString("reason", notFound.Reason.ToString());
                 break;
+            case PositionImproved improved:
+                WritePoint(w, "from", improved.From);
+                WritePoint(w, "to", improved.To);
+                WriteScore(w, "before", improved.Before);
+                WriteScore(w, "after", improved.After);
+                w.WriteNumber("threshold", Finite(improved.Threshold, "threshold"));
+                break;
             default:
                 throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e));
         }
@@ -351,6 +358,8 @@ public static class EventLog
                 j.TryGetProperty("spotsLooked", out var spotsLooked) ? spotsLooked.GetInt32() : null,
                 j.TryGetProperty("sightLines", out var sightLines) ? sightLines.GetInt32() : null),
             Tags.PositionNotFound => new PositionNotFound(time, agent, Enum.Parse<PositionNotFoundReason>(Text(j, "reason"))),
+            Tags.PositionImproved => new PositionImproved(time, agent, Point2(j.GetProperty("from")), Point2(j.GetProperty("to")),
+                ReadScore(j.GetProperty("before")), ReadScore(j.GetProperty("after")), j.GetProperty("threshold").GetDouble()),
             _ => throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"Unknown event type '{type}'.")),
         };
     }
@@ -396,6 +405,7 @@ public static class EventLog
         TeamMoveAnswered => Tags.TeamMoveAnswered,
         PositionChosen => Tags.PositionChosen,
         PositionNotFound => Tags.PositionNotFound,
+        PositionImproved => Tags.PositionImproved,
         _ => throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e)),
     };
 
@@ -412,12 +422,27 @@ public static class EventLog
         w.WriteNumber("elevation", Finite(score.Elevation, name));
         w.WriteNumber("cost", Finite(score.Cost, name));
         w.WriteNumber("total", Finite(score.Total, name));
+        WriteIfNotZero(w, "concealment", score.Concealment, name);
+        WriteIfNotZero(w, "forestEdge", score.ForestEdge, name);
+        WriteIfNotZero(w, "outsideArea", score.OutsideArea, name);
         w.WriteEndObject();
+    }
+
+    /// <summary>Score terms added in backlog 0008 are written only when not 0, so older scores round-trip unchanged.</summary>
+    private static void WriteIfNotZero(Utf8JsonWriter w, string field, double value, string name)
+    {
+        if (value != 0)
+        {
+            w.WriteNumber(field, Finite(value, name));
+        }
     }
 
     private static PositionScore ReadScore(JsonElement j) => new(
         j.GetProperty("cover").GetDouble(), j.GetProperty("fieldOfFire").GetDouble(), j.GetProperty("elevation").GetDouble(),
-        j.GetProperty("cost").GetDouble(), j.GetProperty("total").GetDouble());
+        j.GetProperty("cost").GetDouble(), j.GetProperty("total").GetDouble(),
+        Optional(j, "concealment"), Optional(j, "forestEdge"), Optional(j, "outsideArea"));
+
+    private static double Optional(JsonElement j, string name) => j.TryGetProperty(name, out var value) ? value.GetDouble() : 0;
 
     private static void WriteStrings(Utf8JsonWriter w, string name, IReadOnlyList<string> values)
     {
@@ -545,6 +570,7 @@ public static class EventLog
 
         public const string PositionChosen = "PositionChosen";
         public const string PositionNotFound = "PositionNotFound";
+        public const string PositionImproved = "PositionImproved";
     }
 }
 

@@ -54,6 +54,30 @@ internal static class DefendPositionSearch
     private const double ElevationWeight = 0.1;
     private const double CostWeight = 0.1;
 
+    /// <summary>The cost weight while improving a held position in calm time: the walk hardly matters (backlog 0008).</summary>
+    private const double CalmCostWeight = 0.02;
+
+    /// <summary>Forest at the spot (backlog 0008, <b>[PROPOSAL]</b>).</summary>
+    private const double ConcealmentWeight = 0.1;
+
+    /// <summary>A forest edge facing the threat; multiplied by 1 + elevation, so higher ground scores more (0008).</summary>
+    private const double ForestEdgeWeight = 0.15;
+
+    /// <summary>The penalty for lying outside the ordered area beyond the free margin (0008).</summary>
+    private const double OutsideAreaWeight = 0.4;
+
+    /// <summary>Up to this far outside the ordered area a spot carries no penalty (0008).</summary>
+    private const double FreeMarginMeters = 30;
+
+    /// <summary>Beyond the free margin the penalty is ((d - margin) / this)², at most 1 (0008).</summary>
+    private const double OutsideScaleMeters = 30;
+
+    /// <summary>A forest spot counts as an edge if open ground lies within this far along the threat's centre (0008).</summary>
+    private const double EdgeLookMeters = 10;
+
+    /// <summary>While improving, the fighter looks within this far of where it is (0008, <b>[PROPOSAL]</b>).</summary>
+    internal const double ImproveRadiusMeters = 40;
+
     /// <summary>An elevation of this many metres above the threat's ground scores 1.</summary>
     private const double ElevationCapMeters = 10;
 
@@ -104,8 +128,7 @@ internal static class DefendPositionSearch
             return null;
         }
 
-        var rules = simulation.Config.Combat;
-        var spacing = rules.Doctrine.Drill.SearchGridMeters;
+        var spacing = simulation.Config.Combat.Doctrine.Drill.SearchGridMeters;
         var (southWest, northEast) = area.Bounds;
         var start = agent.Position.Xy;
         var farthest = new[] { southWest, northEast, new Vec2(southWest.X, northEast.Y), new Vec2(northEast.X, southWest.Y) }
@@ -114,19 +137,58 @@ internal static class DefendPositionSearch
         var detour = new Vec2(DetourMeters, DetourMeters);
         var box = (new Vec2(Math.Min(start.X, southWest.X), Math.Min(start.Y, southWest.Y)) - detour,
             new Vec2(Math.Max(start.X, northEast.X), Math.Max(start.Y, northEast.Y)) + detour);
-        var (grid, cells, order) = Walk(simulation, agent, area, world, spacing, farthest + DetourMeters, box);
+        var (grid, cells, order) = Walk(simulation, agent, area.Contains, world, spacing, farthest + DetourMeters, box);
         if (order.Count == 0)
         {
             // The only way may run round an obstacle outside the box: walk the whole radius, as without the box.
-            (grid, cells, order) = Walk(simulation, agent, area, world, spacing, farthest + DetourMeters, null);
+            (grid, cells, order) = Walk(simulation, agent, area.Contains, world, spacing, farthest + DetourMeters, null);
         }
 
+        return Search(new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: false),
+            grid, cells, order);
+    }
+
+    /// <summary>
+    /// The best position found within <see cref="ImproveRadiusMeters"/> of where <paramref name="agent"/> stands, scored with
+    /// the calm weights (backlog 0008): the ordered area is a penalty here, not a limit. Null if the fighter cannot search.
+    /// </summary>
+    public static Choice? Improve(Simulation simulation, Unit agent, Orders.DefenceArea area, ObservationSector threat)
+    {
+        if (simulation.Terrain is not IWorldQuery world || agent.Profile is null || agent.Combatant is null)
+        {
+            return null;
+        }
+
+        var spacing = simulation.Config.Combat.Doctrine.Drill.SearchGridMeters;
+        var start = agent.Position.Xy;
+        var looker = new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true);
+        var (grid, cells, order) = Walk(
+            simulation, agent, p => p.DistanceTo(start) <= ImproveRadiusMeters && looker.OutsideArea(p) < 1, world, spacing,
+            ImproveRadiusMeters + DetourMeters, null);
+        return Search(looker, grid, cells, order);
+    }
+
+    /// <summary>How the spot where <paramref name="agent"/> stands scores with the calm weights (backlog 0008).</summary>
+    public static PositionScore? ScoreHere(Simulation simulation, Unit agent, Orders.DefenceArea area, ObservationSector threat)
+    {
+        if (simulation.Terrain is not IWorldQuery world || agent.Combatant is null)
+        {
+            return null;
+        }
+
+        var here = agent.Position.Xy;
+        return new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true)
+            .Score(here, quick: false, [here]);
+    }
+
+    private static Choice Search(
+        Looker looker, CoverSearch.Grid grid, SortedDictionary<(int I, int J), (int Node, int Index)> cells, List<(int I, int J)> order)
+    {
         if (order.Count == 0)
         {
             return new Choice(null, null, [], false, 0, 0, PositionNotFoundReason.NoReachablePoint);
         }
 
-        var looker = new Looker(world, rules, agent.Combatant.Weapon.MaxRangeMeters, threat);
         var step = LatticeStep(order);
         var looked = order.Where(c => OnLattice(c, step)).ToList();
         if (looked.Count == 0)
@@ -207,7 +269,7 @@ internal static class DefendPositionSearch
     /// area it can stand on, by their integer grid coordinates, in grid order (nearest the fighter first).
     /// </summary>
     private static (CoverSearch.Grid Grid, SortedDictionary<(int I, int J), (int Node, int Index)> Cells, List<(int I, int J)> Order) Walk(
-        Simulation simulation, Unit agent, Orders.DefenceArea area, IWorldQuery world, double spacing, double radius,
+        Simulation simulation, Unit agent, Func<Vec2, bool> candidate, IWorldQuery world, double spacing, double radius,
         (Vec2 Min, Vec2 Max)? box)
     {
         var grid = new CoverSearch.Grid(world, agent, spacing, radius, [], box: box);
@@ -217,7 +279,7 @@ internal static class DefendPositionSearch
         foreach (var node in grid.Reached())
         {
             var point = grid.Point(node);
-            if (!area.Contains(point) || !SquadSlots.CanStand(simulation, agent, null, point))
+            if (!candidate(point) || !SquadSlots.CanStand(simulation, agent, null, point))
             {
                 continue;
             }
@@ -303,8 +365,32 @@ internal static class DefendPositionSearch
     }
 
     /// <summary>Scores spots for one threat and counts the sight lines it casts.</summary>
-    private sealed class Looker(IWorldQuery world, CombatRules rules, double range, ObservationSector threat)
+    private sealed class Looker(
+        IWorldQuery world, CombatRules rules, double range, ObservationSector threat, Orders.DefenceArea area, bool calm)
     {
+        private readonly Vec2 _ahead = threat.Centre.Normalized();
+
+        /// <summary>The penalty for lying outside the ordered area: 0 within the free margin, then squared, at most 1.</summary>
+        public double OutsideArea(Vec2 point)
+        {
+            var beyond = area.DistanceOutside(point) - FreeMarginMeters;
+            return beyond <= 0 ? 0 : Math.Min(1, (beyond / OutsideScaleMeters) * (beyond / OutsideScaleMeters));
+        }
+
+        /// <summary>True if the spot is forest and open ground lies within <see cref="EdgeLookMeters"/> toward the threat.</summary>
+        private bool ForestEdge(Vec2 point)
+        {
+            for (var d = 2.0; d <= EdgeLookMeters + 1e-9; d += 2)
+            {
+                var p = point + (_ahead * d);
+                if (world.IsInside(p.X, p.Y) && world.ClassAt(p.X, p.Y) != TerrainClass.Forest)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
         // Offsets from a spot to its threat samples: every direction at every distance for the full score; for the quick
         // look the centre near and far and both edges between.
         private readonly List<Vec2> _full = [.. SampleDirections(threat).SelectMany(d => Distances.Select(r => d * r))];
@@ -360,8 +446,13 @@ internal static class DefendPositionSearch
             var field = (double)seen / samples;
             var elevation = Math.Clamp((ground - (groundAtSamples / samples)) / ElevationCapMeters, 0, 1);
             var cost = Math.Clamp(Length(route) / CostCapMeters, 0, 1);
-            var total = (CoverWeight * cover) + (FieldOfFireWeight * field) + (ElevationWeight * elevation) - (CostWeight * cost);
-            return new PositionScore(cover, field, elevation, cost, total);
+            var concealment = world.ClassAt(point.X, point.Y) == TerrainClass.Forest ? 1.0 : 0.0;
+            var edge = concealment > 0 && ForestEdge(point) ? 1.0 : 0.0;
+            var outside = OutsideArea(point);
+            var total = (CoverWeight * cover) + (FieldOfFireWeight * field) + (ElevationWeight * elevation)
+                - ((calm ? CalmCostWeight : CostWeight) * cost) + (ConcealmentWeight * concealment)
+                + (ForestEdgeWeight * edge * (1 + elevation)) - (OutsideAreaWeight * outside);
+            return new PositionScore(cover, field, elevation, cost, total, concealment, edge, outside);
         }
     }
 
