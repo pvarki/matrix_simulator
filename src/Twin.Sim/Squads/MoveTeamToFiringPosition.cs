@@ -14,4 +14,15 @@ internal sealed record MoveTeamToFiringPosition(string Team, IReadOnlyDictionary
     public override string ToString() =>
         $"{nameof(MoveTeamToFiringPosition)} {Team}: " + string.Join(", ", Spots.OrderBy(s => s.Key, StringComparer.Ordinal)
             .Select(s => FormattableString.Invariant($"{s.Key} ({s.Value.X:0.#}, {s.Value.Y:0.#})")));
+
+    internal override void AddTo(StateHasher hash)
+    {
+        hash.Add(nameof(MoveTeamToFiringPosition));
+        hash.Add(Team);
+        hash.AddAll(Spots.OrderBy(s => s.Key, StringComparer.Ordinal).ToList(), spot =>
+        {
+            hash.Add(spot.Key);
+            hash.Add(spot.Value);
+        });
+    }
 }

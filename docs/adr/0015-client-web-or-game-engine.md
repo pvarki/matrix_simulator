@@ -1,4 +1,4 @@
-# 0013. Client: a web application, a game engine, or both
+# 0015. Client: a web application, a game engine, or both
 
 - Status: Proposed (draft for the team to discuss; nothing is decided yet)
 - Date: 2026-11-19

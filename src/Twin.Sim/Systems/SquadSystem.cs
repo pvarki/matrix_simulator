@@ -91,9 +91,10 @@ public sealed class SquadSystem : ISimSystem
 
     /// <summary>
     /// The leader distributes the squad's fire over the enemies it knows of (backlog 0004 S5b): the front spans the bearings
-    /// to them from the leader, widened by <see cref="SquadDoctrine.FrontMarginDegrees"/> on each side; each team gets an
-    /// equal share left to right in the open line's team order, widened by <see cref="SquadDoctrine.TeamShareWidening"/>;
-    /// the machine gunners get the whole front. Nothing happens if the leader knows of no enemy.
+    /// to them from the leader, widened by <see cref="SquadDoctrine.FrontMarginDegrees"/> on each side; each team with a
+    /// member in action gets an equal share left to right in the open line's team order, widened by
+    /// <see cref="SquadDoctrine.TeamShareWidening"/>; the machine gunners get the whole front. Nothing happens if the
+    /// leader knows of no enemy.
     /// </summary>
     internal static void DistributeFire(Simulation simulation, Squad squad, Unit leader)
     {
@@ -114,7 +115,10 @@ public sealed class SquadSystem : ISimSystem
         var width = left - right;
         var front = new FireArea(Rotated(reference, (left + right) / 2), width);
 
-        var teams = FormationSlots.LineOrder(squad.Definition).Select(id => squad.Member(id).Team).Distinct().ToList();
+        // Only teams with a member in action get a share (PR review, 2026-12-01).
+        var teams = FormationSlots.LineOrder(squad.Definition)
+            .Where(id => !IsOut(simulation, id))
+            .Select(id => squad.Member(id).Team).Distinct().ToList();
         var share = width / teams.Count;
         var areas = new SortedDictionary<string, FireArea>(StringComparer.Ordinal);
         foreach (var member in squad.Members)
@@ -126,6 +130,11 @@ public sealed class SquadSystem : ISimSystem
             }
 
             var i = teams.IndexOf(member.Team);
+            if (i < 0)
+            {
+                continue; // its whole team is out of action
+            }
+
             var centre = left - ((i + 0.5) * share);
             areas[member.UnitId] = new FireArea(Rotated(reference, centre), share * (1 + doctrine.TeamShareWidening));
         }

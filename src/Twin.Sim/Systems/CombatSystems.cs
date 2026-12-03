@@ -96,7 +96,10 @@ public sealed class CombatStatusSystem : ISimSystem
 /// of rounds. Every shot is heard within the weapon's sound range, shows a muzzle flash, and adds fire pressure to its
 /// target and to anyone its rounds pass close by; a round passing within the under-fire distance starts the drill of an
 /// agent that may return fire. A shot may hit: the first hit pins the target, a second puts it out of action. Units act
-/// in id order and every shot draws one number, so a run is deterministic.
+/// in id order and every shot draws one number, so a run is deterministic. Shots keep the weapon's rate on average at any
+/// tick rate: a shot fired on schedule (on the first tick at or after it was due) counts the next one from when it was due,
+/// not from the tick, so the lateness does not build up; fire that starts or resumes counts from now, with no catch-up
+/// burst. A shooter that paused for less than one tick keeps its schedule.
 /// </summary>
 public sealed class FireSystem : ISimSystem
 {
@@ -277,7 +280,10 @@ public sealed class FireSystem : ISimSystem
         var available = shooter.CurrentOrder is FireAt ? shooter.RoundsLeft : shooter.RoundsLeft - Reserve(simulation, combatant);
         var rounds = Math.Min(weapon.RoundsPerBurst, available);
         shooter.RoundsLeft -= rounds;
-        shooter.NextShotTime = now + (mode == FireMode.Snap ? weapon.SnapSecondsPerShot : weapon.SecondsPerShot);
+        var scheduledFrom = now - shooter.NextShotTime < simulation.Config.TickSeconds - CombatQueries.TimeEpsilon
+            ? shooter.NextShotTime // on schedule: the next shot counts from when this one was due
+            : now; // the first shot, or fire resumed after a pause: no catch-up
+        shooter.NextShotTime = scheduledFrom + (mode == FireMode.Snap ? weapon.SnapSecondsPerShot : weapon.SecondsPerShot);
         shooter.FlashUntil = now + weapon.FlashSeconds;
         if (shooter.Drill is { } drill && shooter.DrillStage == ContactDrillStage.SnapShots)
         {
@@ -291,19 +297,7 @@ public sealed class FireSystem : ISimSystem
             shooter.IsSuppressed, shooter.Health == Health.Wounded, combatant.Experience, mode);
         var hit = HitModel.Roll(simulation.Random, HitModel.BurstProbability(probability, rounds));
         simulation.Log(new ShotFired(now, shooter.Id, target.Id, hit, mode, rounds));
-
-        foreach (var listener in simulation.Units)
-        {
-            if (listener != shooter && listener.Combatant is not null && listener.Health != Health.OutOfAction &&
-                listener.Position.Xy.DistanceTo(shooter.Position.Xy) <= weapon.SoundRangeMeters)
-            {
-                simulation.Log(new ShotHeard(now, listener.Id, shooter.Id, shooter.Position.Xy, weapon.Class));
-                if (weapon.Class == WeaponClass.HeavyMachineGun && listener.Combatant.Side != combatant.Side)
-                {
-                    listener.KnowsHeavyMachineGun = true; // an enemy's, recognised by the sound (backlog 0004 S5a2)
-                }
-            }
-        }
+        Heard(simulation, shooter, combatant, weapon, now);
 
         // Fire pressure: on the target at the round's miss distance, on everyone else at their distance from its path.
         var miss = SuppressionModel.MissDistance(rules, distance, mode, combatant.Experience, observation);
@@ -322,6 +316,23 @@ public sealed class FireSystem : ISimSystem
         }
 
         CombatQueries.UpdateActivity(target);
+    }
+
+    /// <summary>Everyone in action within the weapon's sound range hears the shot; an enemy heavy machine gun is recognised.</summary>
+    private static void Heard(Simulation simulation, Unit shooter, Combatant combatant, WeaponProfile weapon, double now)
+    {
+        foreach (var listener in simulation.Units)
+        {
+            if (listener != shooter && listener.Combatant is not null && listener.Health != Health.OutOfAction &&
+                listener.Position.Xy.DistanceTo(shooter.Position.Xy) <= weapon.SoundRangeMeters)
+            {
+                simulation.Log(new ShotHeard(now, listener.Id, shooter.Id, shooter.Position.Xy, weapon.Class));
+                if (weapon.Class == WeaponClass.HeavyMachineGun && listener.Combatant.Side != combatant.Side)
+                {
+                    listener.KnowsHeavyMachineGun = true; // an enemy's, recognised by the sound (backlog 0004 S5a2)
+                }
+            }
+        }
     }
 
     private static void PassBystanders(Simulation simulation, Unit shooter, Unit target, WeaponProfile weapon, int rounds, double miss, double now)

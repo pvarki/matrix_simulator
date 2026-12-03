@@ -25,9 +25,6 @@ namespace Twin.Sim.Systems;
 /// </summary>
 public sealed class CorridorMovementSystem : ISimSystem
 {
-    /// <summary>Tolerance when comparing simulated times computed in different ways.</summary>
-    private const double TimeEpsilon = 1e-9;
-
     /// <inheritdoc />
     public void Update(Simulation simulation, double dtSeconds)
     {
@@ -103,7 +100,7 @@ public sealed class CorridorMovementSystem : ISimSystem
         var boundary = progress.Request!.BoundaryId;
 
         if (leader is { Answer: not LeaderAnswer.NoAnswer } && leader.DelaySeconds <= timeout &&
-            waited >= leader.DelaySeconds - TimeEpsilon)
+            waited >= leader.DelaySeconds - CombatQueries.TimeEpsilon)
         {
             simulation.Log(new PermissionAnswered(now, unit.Id, boundary, leader.Answer));
             if (leader.Answer == LeaderAnswer.Grant)
@@ -132,7 +129,7 @@ public sealed class CorridorMovementSystem : ISimSystem
 
             Plan(simulation, world, unit, profile, progress);
         }
-        else if (waited >= timeout - TimeEpsilon)
+        else if (waited >= timeout - CombatQueries.TimeEpsilon)
         {
             simulation.Log(new PermissionTimedOut(now, unit.Id, boundary));
             progress.Refused = true;
@@ -270,7 +267,7 @@ public sealed class CorridorMovementSystem : ISimSystem
             simulation.Log(new EdgeDeployed(simulation.TimeSeconds, unit.Id, squad.Id));
             Request(simulation, unit, progress, crossing);
         }
-        else if (simulation.TimeSeconds >= progress.DeploymentCommandedAt + simulation.Config.SquadDoctrine.EdgeDeploymentSeconds - TimeEpsilon)
+        else if (simulation.TimeSeconds >= progress.DeploymentCommandedAt + simulation.Config.SquadDoctrine.EdgeDeploymentSeconds - CombatQueries.TimeEpsilon)
         {
             Request(simulation, unit, progress, crossing);
         }
@@ -316,7 +313,7 @@ public sealed class CorridorMovementSystem : ISimSystem
         while (remaining > 0 && progress.Next < route.Count)
         {
             var target = route[progress.Next];
-            var speed = SegmentSpeed(world, profile, route[progress.Next - 1], target) * unit.SpeedFactor;
+            var speed = profile.SegmentSpeed(world, route[progress.Next - 1], target) * unit.SpeedFactor;
             var distance = position.DistanceTo(target);
             var needed = distance / speed;
             if (needed <= remaining)
@@ -360,17 +357,6 @@ public sealed class CorridorMovementSystem : ISimSystem
             unit.Velocity = (unit.Position - previous) * (1 / dt);
             CombatQueries.SetActivity(unit, UnitActivity.Moving);
         }
-    }
-
-    /// <summary>The speed along a route segment: the same rule as the pathfinder's arc speed.</summary>
-    private static double SegmentSpeed(IWorldQuery world, MovementProfile profile, Vec2 a, Vec2 b)
-    {
-        var sa = profile.BaseSpeed(world.ClassAt(a.X, a.Y));
-        var sb = profile.BaseSpeed(world.ClassAt(b.X, b.Y));
-        var baseSpeed = sa > 0 && sb > 0 ? (sa + sb) / 2 : Math.Max(sa, sb);
-        var length = a.DistanceTo(b);
-        var slope = length > 0 ? (world.GroundHeight(b.X, b.Y) - world.GroundHeight(a.X, a.Y)) / length : 0;
-        return Math.Max(baseSpeed * profile.SlopeSpeedFactor(slope), 0.01);
     }
 }
 
@@ -416,4 +402,37 @@ internal sealed class CorridorProgress(MoveThroughCorridor order)
     public double DeploymentCommandedAt { get; set; }
 
     public int Next { get; set; }
+
+    /// <summary>Adds every field to the state hash.</summary>
+    public void AddTo(StateHasher hash)
+    {
+        hash.Add(Order);
+        hash.Add((long)State);
+        hash.AddAll(Permits, permit =>
+        {
+            hash.Add(permit.BoundaryId);
+            hash.Add(permit.At);
+            hash.Add(permit.Radius);
+        });
+        hash.Add(Refused);
+        AddCrossing(hash, Request);
+        hash.Add(RequestedAt);
+        hash.Add(SquadHalfWidth);
+        hash.AddAll(Route, hash.Add);
+        AddCrossing(hash, EdgeCrossing);
+        hash.Add(Deployment is not null);
+        Deployment?.AddTo(hash);
+        hash.Add(DeploymentCommandedAt);
+        hash.Add(Next);
+    }
+
+    private static void AddCrossing(StateHasher hash, BoundaryCrossing? crossing)
+    {
+        hash.Add(crossing is not null);
+        if (crossing is not null)
+        {
+            hash.Add(crossing.BoundaryId);
+            hash.Add(crossing.At);
+        }
+    }
 }

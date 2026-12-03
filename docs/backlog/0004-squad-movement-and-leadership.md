@@ -180,6 +180,9 @@ members keep the order of the squad data, team leader first. *(Superseded for th
 that line folded back at its middle. S3 revisits the other formations.)*
 
 ### Combat model additions: machine gun and suppression strength (S4)
+*Superseded on 2026-11-18: 0003 built machine-gun bursts (one `ShotFired`, one draw), suppression per round and light
+and heavy suppression; only the weapon class (WS3) was left, built in S5a2.*
+
 These change the 0002 combat model and are a part of their own, with no squad in the tests. Every 0002 test must
 still pass unchanged.
 
@@ -254,6 +257,10 @@ enemyPosition, weaponClass)`, `EnemyEstimateChanged(squad, fighters, factors)`, 
 level)`. `EventReplay` rebuilds squad, leader, formation, drill and suppression level, so the Godot replay can show
 them.
 
+Built so far: see `src/Twin.Sim/Events/SimEvent.cs`. `SuppressionLevelChanged` is superseded by 0003's
+`SuppressionStarted` and `SuppressionEnded` (S4 below); a member's drill is 0003's `ContactDrillStageChanged`; the
+squad's `DrillStarted`, `DrillEnded` and `BoundImpossible` come with S6.
+
 ### Scenario file
 An optional `squad` section next to the existing single `agent` (schema stays 1):
 
@@ -292,8 +299,10 @@ contact reports and the enemy estimate in the event list. Part of S2 (movement) 
 ## Parts and acceptance criteria (draft)
 
 IDs: `SQ` squad and command, `SM` squad movement, `FO` formations, `WS` weapons and suppression, `UF` under fire,
-`BO` bounding. Squad tests go in `tests/Twin.Scenarios.Tests/Squad/`, S4 tests next to the 0002 tests in
-`tests/Twin.Scenarios.Tests/Combat/` and `tests/Twin.Sim.Tests/Combat/`, acceptance tests on st1 in
+`BO` bounding, `SU` succession and the order brief (S2b), `SP` spotting (S5a1). IDs are unique only within this ticket
+(0003 also has `SU`); filter by class, e.g. `./dev test --filter OrderBriefTests.SU1_`. Squad tests go in
+`tests/Twin.Scenarios.Tests/Squad/`, S4 tests next to the 0002 tests in `tests/Twin.Scenarios.Tests/Combat/` and
+`tests/Twin.Sim.Tests/Combat/`, acceptance tests on st1 in
 `tests/Twin.Acceptance.Tests/Squad/`.
 
 ### S1: squad, roles and chain of command
@@ -721,21 +730,25 @@ the scenario's `world` key. SM10 passes before the implementation (it measures w
 
 ### S4: machine gun and suppression strength
 - WS1 A machine gun fires bursts of `BurstRounds` rounds at its interval; each round is a `ShotFired` with its own
-  hit roll.
-- WS2 The per-round hit probability follows the weapon's curve and is 0 beyond its range (pure).
+  hit roll. *— superseded by 0003's bursts (M5); the range limit is 0002's F2*
+- WS2 The per-round hit probability follows the weapon's curve and is 0 beyond its range (pure). *— superseded by
+  0003's bursts (M5); the range limit is 0002's F2*
 - WS3 The listener of a shot learns the weapon's class.
 - WS4 An agent's suppression level is `Light` after 1–4 rounds in the last 10 s and `Heavy` after 5 or more, and
-  falls back as the rounds age out.
-- WS5 One machine-gun burst makes its target heavily suppressed at once; one rifle needs five shots.
-- WS6 Every 0002 effect of suppression is the same at both levels (no 0002 test changes).
-- WS7 The suppression level is rebuilt from the log.
+  falls back as the rounds age out. *— superseded by 0003's pressure model (SU, D)*
+- WS5 One machine-gun burst makes its target heavily suppressed at once; one rifle needs five shots. *— superseded by
+  0003's pressure model (SU, D)*
+- WS6 Every 0002 effect of suppression is the same at both levels (no 0002 test changes). *— superseded: 0003
+  re-specified 0002's suppression effects*
+- WS7 The suppression level is rebuilt from the log. *— superseded by 0003's pressure model (SU, D)*
 
 ### S5: contact, the enemy estimate and the leader's decisions
 - UF1 A member that is shot at reports contact to the RJ after its reaction delay.
 - UF2 On the first report the RJ commands `TakeCoverAndReturnFire`; every member halts, goes prone and fires at the
-  enemy when it sees it.
+  enemy when it sees it. *— superseded (delivery plan: 0003's drill, no `TakeCoverAndReturnFire`)*
 - UF3 After the RJ's `Advance`, the squad resumes its corridor order in its formation.
-- UF4 Inexperienced members carry out the command later than experienced ones, by the relay delay.
+- UF4 Inexperienced members carry out the command later than experienced ones, by the relay delay. *— covered by SQ3
+  (`ChainOfCommandTests`)*
 - UF5 A lightly or heavily suppressed member acts on a command after `1.5 ×` or `3 ×` its normal delay; a suppressed
   team leader relays that much later.
 - UF6 A heavily suppressed VJ takes command after `3 × t_takeover`.
@@ -880,6 +893,36 @@ misses the enemy (t1 spotted all three within 245 m but never fired), so only th
 spotted); suppressing one out of sight is direction fire, a later ticket. Known enemies out of action still widen the
 front. A leader holding fire still distributes when ordered from outside; `DirectSquadFire` with no known enemy does
 nothing.
+
+#### S5b PR review decisions (2026-12-01; tests reviewed and implemented)
+Decided with the product owner after the PR review:
+- **Moving on calls off fire commands still on their way.** A `DirectSquadFire` or `SquadCeaseFire` command that has
+  not yet reached every member when the squad moves on (`ResumeMovement` or a new movement order) is called off: nobody
+  acts on it afterwards, so moving on resets fire control for every member alike. (First decided for the distribution
+  only; the cease fire was added after the implementation review showed that a late cease fire splits the squad.)
+- **A team with everyone out of action gets no share of the front** — ⚠ **an interim solution.** The front is split only
+  between teams with a member in action when the leader distributes fire; a distribution already given is not redone
+  when a team falls. The leader knows of the losses directly, which it should not: see the follow-up below.
+- **Follow-up, a ticket of its own (fire command acknowledgements):** a team acknowledges its fire area to the leader.
+  A team that cannot cover its fire area (for example only its machine gunner is in action; the machine gunner fires
+  over the whole front anyway) reports so, as spot reports travel (by voice, relayed with their delays), so that the
+  leader does not believe riflemen fire there; the leader then distributes fire again, its reaction time later,
+  without that team. A team is left out for losses only once the leader knows of them (a report or its own
+  observation); if a team's acknowledgement does not come, the leader finds out why. Until then a team whose only
+  member in action is its machine gunner still gets a rifle share.
+- **After a squad cease fire the leader still distributes fire on its own** when it learns of a new enemy (unchanged).
+- **Out of scope, a ticket of its own:** fire areas kept while the squad moves *in combat* (for example to seize a
+  dominant terrain feature), given by a separate order or a flag on the movement order: members keep their fire areas
+  during the move and the leader distributes fire again on arrival. Until then, moving on always drops the fire areas.
+
+| Test | Checks |
+|---|---|
+| resuming the movement drops a fire distribution still on its way (`FireDistributionLifetimeTests`) | resumed before every member has the command; 15 s later no fire area, no front |
+| resuming the movement calls off a squad cease fire still on its way (`FireDistributionLifetimeTests`) | resumed before every member has the cease fire; nobody acts on it afterwards |
+| a new movement order drops the fire areas at once (extended) | also no front |
+| after a squad cease fire a member still fires back at its own attacker (`FireControlEdgeCaseTests`, rewritten) | rj knows red-attacker before the cease fire, issues no new fire command; t1 fires back while under the cease fire |
+| a leader that holds fire does not distribute fire on its own | no `DirectSquadFire`, no front, no fire area |
+| a team with everyone out of action gets no share of the front | point team out of action; after `DirectSquadFire` the command team's areas take in red-right |
 
 Decided with the product owner in review (2026-11-19) and tested in `FireDistributionLifetimeTests`: a successor that
 knows of enemies distributes fire its reaction time after it takes command (a distribution due when the leader falls

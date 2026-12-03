@@ -1,4 +1,4 @@
-# 0014. Simulation in C#; port proven hotspots to Rust
+# 0016. Simulation in C#; port proven hotspots to Rust
 
 - Status: Accepted
 - Date: 2026-11-19

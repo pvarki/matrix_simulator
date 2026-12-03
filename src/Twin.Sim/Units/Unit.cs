@@ -170,11 +170,15 @@ public sealed class Unit
 
     /// <summary>
     /// The directions the unit observes (backlog 0004, S2c): set for members of a moving or deployed squad, empty for
-    /// anyone else. Data only for now: seeing does not depend on them until the observation model arrives.
+    /// anyone else. While the unit follows its squad, spotting watches their centres unless something else sets the
+    /// watch first (<c>SpottingSystem</c>, backlog 0004 S5a1).
     /// </summary>
     public IReadOnlyList<ObservationSector> ObservationSectors { get; internal set; } = [];
 
-    /// <summary>True if the unit also watches the air (backlog 0004, S2c; data only, as the sectors).</summary>
+    /// <summary>
+    /// True if the unit also watches the air (backlog 0004, S2c; logged and shown in the replay; spotting does not use
+    /// it).
+    /// </summary>
     public bool WatchesAir { get; internal set; }
 
     /// <summary>True if one of <see cref="ObservationSectors"/> covers the map direction <paramref name="direction"/>.</summary>
@@ -301,4 +305,86 @@ public sealed class Unit
 
     /// <summary>Convenience: true when <see cref="Activity"/> is <see cref="UnitActivity.Idle"/>.</summary>
     public bool IsIdle => Activity == UnitActivity.Idle;
+
+    /// <summary>
+    /// Adds every mutable field to the state hash. Immutable configuration (<see cref="Combatant"/>, <see cref="Profile"/>,
+    /// <see cref="MaxSpeedMps"/>, <see cref="CombatRules"/>) is left out. A new mutable field belongs here.
+    /// </summary>
+    internal void AddTo(StateHasher hash)
+    {
+        hash.Add(Id);
+        hash.Add(Position);
+        hash.Add(Velocity);
+        hash.Add((long)Activity);
+        hash.Add((long)Health);
+        hash.Add((long)Posture);
+        hash.Add(IsSuppressed);
+        hash.Add(IsHeavilySuppressed);
+        hash.Add(SuppressionPressure);
+        hash.Add((long)DrillStage);
+        hash.Add(IsAwaitingOrders);
+        hash.Add(RoundsLeft);
+        hash.Add(CurrentOrder);
+        hash.Add(WatchDirection);
+        hash.Add(IsAlerted);
+        hash.Add(HoldsWatch);
+        hash.Add(WatchTarget);
+        hash.Add((long?)PostureBeforeAlert);
+        hash.AddAll(Spotted, hash.Add);
+        hash.AddAll(Reported, hash.Add);
+        hash.AddAll(SpotProgress, entry =>
+        {
+            hash.Add(entry.Key);
+            hash.Add(entry.Value);
+        });
+        hash.AddAll(KnownEnemies, entry =>
+        {
+            hash.Add(entry.Key);
+            hash.Add(entry.Value);
+        });
+        hash.Add(Heading);
+        hash.Add(KnowsHeavyMachineGun);
+        hash.Add((long?)PostureAfterDrill);
+        hash.Add(CorridorProgress is not null);
+        CorridorProgress?.AddTo(hash);
+        hash.Add((long)DesiredPosture);
+        hash.Add(PostureChangeUntil);
+        hash.Add(PinnedUntil);
+        hash.Add(NextShotTime);
+        hash.Add(FlashUntil);
+        hash.AddAll(Attackers, hash.Add);
+        hash.AddAll(KnownAttackers, hash.Add);
+        hash.Add(Drill is not null);
+        Drill?.AddTo(hash);
+        hash.Add(WatchesSectors);
+        hash.Add((long)ActivityBeforeCombat);
+        hash.Add(HeldBySquad);
+        hash.Add(SquadSpeedFactor);
+        hash.AddAll(ObservationSectors, sector =>
+        {
+            hash.Add(sector.Centre);
+            hash.Add(sector.WidthDegrees);
+        });
+        hash.Add(WatchesAir);
+        hash.Add(FireArea is not null);
+        FireArea?.AddTo(hash);
+        hash.Add(CeasedFire);
+        hash.Add(FiringRoute is not null);
+        if (FiringRoute is not null)
+        {
+            hash.AddAll(FiringRoute, hash.Add);
+        }
+
+        hash.Add(FiringRouteNext);
+        hash.Add(HoldsFiringPosition);
+        hash.Add(CannotFireSince);
+        hash.Add(ReportedCannotFire is not null);
+        if (ReportedCannotFire is { } reported)
+        {
+            hash.Add(reported.Enemies);
+            var area = reported.Area as Squads.FireArea;
+            hash.Add(area is not null);
+            area?.AddTo(hash);
+        }
+    }
 }
