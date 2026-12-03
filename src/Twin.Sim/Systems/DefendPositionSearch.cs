@@ -81,6 +81,12 @@ internal static class DefendPositionSearch
     /// </summary>
     private const double OpenSpacingFactor = 2;
 
+    /// <summary>
+    /// Too far from the nearest teammate, the penalty grows over this span beyond the best distance, so a teammate well
+    /// off still pulls; too close, it grows over the best distance itself (0008, changed 2026-12-04, <b>[PROPOSAL]</b>).
+    /// </summary>
+    private const double FarSpacingSpanMeters = 50;
+
     /// <summary>The penalty for lying outside the ordered area beyond the free margin (0008).</summary>
     private const double OutsideAreaWeight = 0.4;
 
@@ -556,8 +562,8 @@ internal static class DefendPositionSearch
 
         /// <summary>
         /// How far the distance to the nearest teammate is from the best one (the doctrine interval in forest, twice it in
-        /// the open):
-        /// ((d − best) / best)², at most 1; 0 without a teammate.
+        /// the open): ((d − best) / best)² when too close, ((d − best) / <see cref="FarSpacingSpanMeters"/>)² when too far,
+        /// at most 1; 0 without a teammate.
         /// </summary>
         private double Spacing(Vec2 point, bool inForest)
         {
@@ -568,7 +574,8 @@ internal static class DefendPositionSearch
 
             var nearest = teammates.Min(t => t.DistanceTo(point));
             var best = inForest ? interval : OpenSpacingFactor * interval;
-            return Math.Min(1, ((nearest - best) / best) * ((nearest - best) / best));
+            var off = (nearest - best) / (nearest < best ? best : FarSpacingSpanMeters);
+            return Math.Min(1, off * off);
         }
     }
 
