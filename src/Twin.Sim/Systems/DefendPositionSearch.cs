@@ -63,6 +63,12 @@ internal static class DefendPositionSearch
     /// <summary>A forest edge facing the threat; multiplied by 1 + elevation, so higher ground scores more (0008).</summary>
     private const double ForestEdgeWeight = 0.15;
 
+    /// <summary>
+    /// In calm time, the penalty for open ground: a spot loses this × (1 − its forest points), so open ground or a lone
+    /// bush loses it in full and deep forest not at all (0008, changed 2026-12-03, <b>[PROPOSAL]</b>).
+    /// </summary>
+    private const double CalmOpenGroundWeight = 0.2;
+
     /// <summary>The penalty for lying outside the ordered area beyond the free margin (0008).</summary>
     private const double OutsideAreaWeight = 0.4;
 
@@ -160,8 +166,10 @@ internal static class DefendPositionSearch
     /// <summary>
     /// The best position found within <see cref="ImproveRadiusMeters"/> of where <paramref name="agent"/> stands, scored with
     /// the calm weights (backlog 0008): the ordered area is a penalty here, not a limit. Null if the fighter cannot search.
+    /// <paramref name="attempt"/> shifts the lattice of spots looked at (half a step, in turn along both axes, then each),
+    /// so that looks in a row see different spots.
     /// </summary>
-    public static Choice? Improve(Simulation simulation, Unit agent, Orders.DefenceArea area, ObservationSector threat)
+    public static Choice? Improve(Simulation simulation, Unit agent, Orders.DefenceArea area, ObservationSector threat, int attempt = 0)
     {
         if (simulation.Terrain is not IWorldQuery world || agent.Profile is null || agent.Combatant is null)
         {
@@ -174,7 +182,7 @@ internal static class DefendPositionSearch
         var (grid, cells, order) = Walk(
             simulation, agent, p => p.DistanceTo(start) <= ImproveRadiusMeters && looker.OutsideArea(p) < 1, world, spacing,
             ImproveRadiusMeters + DetourMeters, null);
-        return Search(looker, grid, cells, order);
+        return Search(looker, grid, cells, order, attempt);
     }
 
     /// <summary>How the spot where <paramref name="agent"/> stands scores with the calm weights (backlog 0008).</summary>
@@ -191,7 +199,8 @@ internal static class DefendPositionSearch
     }
 
     private static Choice Search(
-        Looker looker, CoverSearch.Grid grid, SortedDictionary<(int I, int J), (int Node, int Index)> cells, List<(int I, int J)> order)
+        Looker looker, CoverSearch.Grid grid, SortedDictionary<(int I, int J), (int Node, int Index)> cells, List<(int I, int J)> order,
+        int attempt = 0)
     {
         if (order.Count == 0)
         {
@@ -199,7 +208,10 @@ internal static class DefendPositionSearch
         }
 
         var step = LatticeStep(order);
-        var looked = order.Where(c => OnLattice(c, step)).ToList();
+        var half = step / 2;
+        (int I, int J)[] shifts = [(0, 0), (half, half), (half, 0), (0, half)];
+        var shift = shifts[((attempt % shifts.Length) + shifts.Length) % shifts.Length];
+        var looked = order.Where(c => OnLattice((c.I - shift.I, c.J - shift.J), step)).ToList();
         if (looked.Count == 0)
         {
             looked = [order[0]];
@@ -503,7 +515,8 @@ internal static class DefendPositionSearch
             var outside = OutsideArea(point);
             var total = (CoverWeight * cover) + (FieldOfFireWeight * field) + (ElevationWeight * elevation)
                 - ((calm ? CalmCostWeight : CostWeight) * cost) + (ConcealmentWeight * concealment)
-                + (ForestEdgeWeight * edge * (1 + elevation)) - (OutsideAreaWeight * outside);
+                + (ForestEdgeWeight * edge * (1 + elevation)) - (OutsideAreaWeight * outside)
+                - (calm ? CalmOpenGroundWeight * (1 - concealment) : 0);
             return new PositionScore(cover, field, elevation, cost, total, concealment, edge, outside);
         }
     }

@@ -1,3 +1,4 @@
+using Twin.Sim.Combat;
 using Twin.Sim.Events;
 using Twin.Sim.Orders;
 using Twin.Sim.Units;
@@ -13,7 +14,8 @@ namespace Twin.Sim.Systems;
 /// <item>it scores the spot where it stands with the calm weights; if that is at least the threshold, it is settled;</item>
 /// <item>otherwise it searches around where it stands (<see cref="DefendPositionSearch.Improve"/>); if the best spot
 /// beats the current one by <see cref="MinGain"/>, it walks there, logs <see cref="PositionImproved"/> and the threshold
-/// drops by <see cref="ThresholdStep"/>; if not, it is settled.</item>
+/// drops by <see cref="ThresholdStep"/>; if not, it looks again next time at a shifted set of spots, and after
+/// <see cref="LooksBeforeSettling"/> such looks in a row it is settled.</item>
 /// </list>
 /// Once it knows of an enemy (<see cref="Simulation.KnowsOf"/>: spotted or reported, or seen while spotting is off) it stops
 /// looking for good; contact ends the order anyway (0003's drill). The values are
@@ -32,6 +34,15 @@ internal static class DefendPositionImprovement
 
     /// <summary>How often a calm fighter looks around, in simulated seconds.</summary>
     internal const double LookEverySeconds = 10;
+
+    /// <summary>After this many looks in a row find nothing better (each at shifted spots), the fighter is settled.</summary>
+    internal const int LooksBeforeSettling = 4;
+
+    /// <summary>
+    /// A calm move at least this long is walked upright, which is faster; the fighter crouches again on arrival
+    /// (decided 2026-12-03, <b>[PROPOSAL]</b>). Shorter moves are made crouching.
+    /// </summary>
+    internal const double StandUpMeters = 10;
 
     /// <summary>One tick of a fighter holding its position.</summary>
     public static void Update(Simulation simulation, Unit unit, DefenceState defence)
@@ -76,10 +87,11 @@ internal static class DefendPositionImprovement
             return;
         }
 
-        var choice = DefendPositionSearch.Improve(simulation, unit, order.Area, order.Threat);
+        var choice = DefendPositionSearch.Improve(simulation, unit, order.Area, order.Threat, defence.FailedLooks);
         if (choice is not { Route: { Count: > 1 } route, Score: { } better } || better.Total < here.Total + MinGain)
         {
-            defence.Settled = true;
+            defence.FailedLooks++;
+            defence.Settled = defence.FailedLooks >= LooksBeforeSettling;
             return;
         }
 
@@ -87,6 +99,21 @@ internal static class DefendPositionImprovement
             simulation.TimeSeconds, unit.Id, unit.Position.Xy, route[^1], here, better, defence.Threshold));
         defence.Threshold -= ThresholdStep;
         defence.MoveTo(route);
+        if (Length(route) >= StandUpMeters)
+        {
+            CombatQueries.WantPosture(unit, Posture.Standing); // calm: upright for a long move, crouching again on arrival
+        }
+    }
+
+    private static double Length(List<Geometry.Vec2> route)
+    {
+        double length = 0;
+        for (var i = 1; i < route.Count; i++)
+        {
+            length += route[i - 1].DistanceTo(route[i]);
+        }
+
+        return length;
     }
 
     /// <summary>True if the fighter knows of a live enemy, as <see cref="Simulation.KnowsOf"/> has it.</summary>

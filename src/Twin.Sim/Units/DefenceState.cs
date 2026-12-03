@@ -27,8 +27,13 @@ internal sealed class DefenceState(ObservationSector threat, List<Vec2> route, d
     /// <summary>Simulated time of the next look for a better position; NaN until the position is first occupied.</summary>
     public double NextLookAt { get; set; } = double.NaN;
 
-    /// <summary>True once the fighter has stopped looking: its spot is good enough, or nothing better was found.</summary>
+    /// <summary>
+    /// True once the fighter has stopped looking: its spot is good enough, or several looks in a row found nothing better.
+    /// </summary>
     public bool Settled { get; set; }
+
+    /// <summary>Looks in a row that found nothing better since the last move; each looks at a shifted set of spots.</summary>
+    public int FailedLooks { get; set; }
 
     /// <summary>Sets the fighter off along a new route to a better position.</summary>
     public void MoveTo(List<Vec2> route)
@@ -36,6 +41,7 @@ internal sealed class DefenceState(ObservationSector threat, List<Vec2> route, d
         Route = route;
         Next = 1;
         Occupied = false;
+        FailedLooks = 0;
     }
 
     /// <summary>Adds every field to the state hash.</summary>
@@ -49,5 +55,6 @@ internal sealed class DefenceState(ObservationSector threat, List<Vec2> route, d
         hash.Add(Threshold);
         hash.Add(NextLookAt);
         hash.Add(Settled);
+        hash.Add(FailedLooks);
     }
 }
