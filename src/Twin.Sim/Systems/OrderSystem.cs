@@ -48,9 +48,9 @@ internal sealed class OrderSystem : ISimSystem
                 // The platoon leader's orders stand over the leader's own decisions (backlog 0006 A2, AW6, AW8): any order
                 // calls off a strike decision due; an order to hold or defend stands until a mission on the move.
                 ordered.StrikeDecisionAt = null;
-                if (order is Stop or Watch or Defend)
+                if (order is Stop or Watch or Defend or BreakContact)
                 {
-                    ordered.HoldsOnOrder = true; // hold or defend: no strike, no chase (AW8, AW10)
+                    ordered.HoldsOnOrder = true; // hold, defend or break contact: no strike, no chase (AW8, AW10, BC3)
                 }
                 else if (order is MoveTo or MoveThroughCorridor or ResumeMovement or TakeObjective or Attack or Reconnoitre)
                 {
@@ -63,6 +63,7 @@ internal sealed class OrderSystem : ISimSystem
                 {
                     ordered.Quiet = order is Reconnoitre;
                     ordered.FiredOn = false; // the platoon leader's rules of engagement stand again (RC2b)
+                    ordered.MovingBack = false;
                 }
 
                 if (order is not (SetPosture or SetSquadPosture or SetSquadFormation or DirectSquadFire or SquadCeaseFire or CeaseFire))
@@ -77,10 +78,17 @@ internal sealed class OrderSystem : ISimSystem
                     unit.KnownEnemies.Keys.Any(id => simulation.GetUnit(id).Health != Combat.Health.OutOfAction))
                 {
                     ordered.StrikeDecisionAt = simulation.TimeSeconds + simulation.Config.SquadDoctrine.ReactionSeconds(combatant.Experience);
+                    var destination = order switch
+                    {
+                        MoveTo moveTo => moveTo.Destination,
+                        MoveThroughCorridor through => through.Destination,
+                        _ => unit.Position.Xy,
+                    };
+                    ordered.MovingBack = SquadAdvancing.GoesBack(simulation, unit, destination); // A2e, BC7
                 }
             }
 
-            if (order is MoveTo or MoveThroughCorridor or Stop or Watch or TakeObjective or ResumeMovement or Defend or Attack or Reconnoitre &&
+            if (order is MoveTo or MoveThroughCorridor or Stop or Watch or TakeObjective or ResumeMovement or Defend or Attack or Reconnoitre or BreakContact &&
                 simulation.SquadOf(unitId) is { Advance: not null } advancing && advancing.LeaderId == unitId)
             {
                 // Another movement order or a stop overrides the advance (backlog 0006, AD8); a new objective replaces it.
@@ -120,7 +128,11 @@ internal sealed class OrderSystem : ISimSystem
                     StandDown(unit);
                     SquadAdvancing.StartMission(simulation, squad, unit, order); // backlog 0006 A2
                     break;
-                case TakeObjective or Defend or Attack:
+                case BreakContact breakContact when simulation.SquadOf(unitId) is { } squad && squad.LeaderId == unitId:
+                    StandDown(unit);
+                    SquadAdvancing.Start(simulation, squad, unit, breakContact.RallyPoint, breakContact, AdvanceMode.BreakContact); // A2e
+                    break;
+                case TakeObjective or Defend or Attack or BreakContact:
                     break; // the unit lost command of its squad after the order was issued
                 case Reconnoitre recon when simulation.SquadOf(unitId) is { } squad && squad.LeaderId == unitId:
                     // The squad moves to the point as on MoveTo, and briefs it as one; only the contact policy differs (A2d).

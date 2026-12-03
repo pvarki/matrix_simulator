@@ -250,6 +250,13 @@ public sealed class Squad
     internal bool FiredOn { get; set; }
 
     /// <summary>
+    /// True from a movement order given in contact whose way to its destination lies 90° or more off the bearing to the
+    /// middle of the enemies the leader knows of (a move back, backlog 0006 A2e, BC7) until the leader's decision on it: the
+    /// leader does not strike, and the squad goes back by bounds, never toward the enemy.
+    /// </summary>
+    internal bool MovingBack { get; set; }
+
+    /// <summary>
     /// When the leader in a reconnaissance contact gives its teams their watch by direction (RC3): its reaction time after
     /// it learned of a new enemy; null when none is due.
     /// </summary>
@@ -365,6 +372,7 @@ public sealed class Squad
         hash.Add(HoldsOnOrder);
         hash.Add(Quiet);
         hash.Add(FiredOn);
+        hash.Add(MovingBack);
         hash.Add(WatchAssignmentDue);
         hash.Add(Advance is not null);
         Advance?.AddTo(hash);

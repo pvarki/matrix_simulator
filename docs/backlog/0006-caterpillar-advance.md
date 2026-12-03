@@ -401,7 +401,7 @@ an off-route enemy change with AW15b, and AW16's test with AW16b. Tests: `tests/
     AW16b: `While_a_team_bounds_the_others_stay_put_even_when_the_order_came_while_the_squad_moved_on` waits for the
     move by bounds to end instead of the leader's arrival.
 
-## A2e: breaking contact (*irti*) (resolves Q13 with A2f; product owner, 2026-12-03; specified, for review)
+## A2e: breaking contact (*irti*) (resolves Q13 with A2f; product owner, 2026-12-03; implemented 2026-12-03)
 Dropping a contact is the platoon leader's decision (AW16b stands): a movement order given in contact goes on by bounds,
 firing. Breaking contact is an order of its own. Terms as in A1, with the **axis** running from where the RJ was when the
 order arrived to the rally point, and a team's **progress** measured along it; the **rearmost** team is the one with the
@@ -443,6 +443,34 @@ most progress (farthest back from the enemy).
   the enemy than the RJ, and that goes by bounds (AW16b; no concealed way, A2f), never bounds a team toward the enemy: no
   bound ends nearer the enemy than the bounding team's place. Found when reworking the AD8 edge-case test: ordered back
   to where the RJ stood, the pass filled its destination's radius by bounding the point team 12 m toward the enemy.
+- As implemented (A2e, 2026-12-03):
+  - `BreakContact` starts an advance of the new kind `BreakContact` to the rally point: A1's bound search along the
+    axis back, with no bound kept outside assault distance. It stands as a hold (AW8) until the platoon leader's next
+    mission on the move.
+  - Out of contact (BC3): the advance keeps the time of the last contact: a tick on which a member in action had a line
+    of sight to an enemy in action (`CombatQueries.Sees`), or the last time a member came under fire (new
+    `Unit.UnderFireAt`, set where fire is felt). It counts only while the leader knows of an enemy, or fire comes.
+  - Dropping the contact (BC4) is forgetting (`SquadAlerts.DropContact`): every member forgets the enemies the squad
+    knew of (positions, spotting, reports, the fire it took from them), and the squad's halt for them, its reports on
+    their way, a strike decision due and its fire distribution go. `Simulation.KnowsOf` is false for them afterwards;
+    seeing one again is a new enemy (0004 S5a1).
+  - BC5: a reconnoitring squad fired on decides about a weak enemy as in any contact (A2, with AW14's route rule). From
+    a strong one it breaks contact toward a point ten `BoundMaxMeters` straight away from the middle of the enemies it
+    knows of (kept on the map); out of contact it holds where it is (`AdvanceEnded` `ContactBroken`, then no hold logged).
+  - Once in contact, the count to out of contact runs on even when every enemy the leader knew of goes out of action;
+    meanwhile the squad bounds no more (implementation review; `BreakContactEdgeCaseTests.cs`).
+  - BC7: a **move back** is a movement order given in contact whose way lies 90° or more off the bearing from the RJ to
+    the middle of the enemies it knows of (a destination at the RJ's own place counts; CM1's angle, without its
+    concealed route). Such a destination lies no nearer that middle than the RJ. This is narrower than "no nearer the
+    enemy" on purpose: in AW15b's layout the destination, level with the enemy, lies exactly as far from the nearest red
+    as the RJ, and the squad must still pass. On a move back the RJ does not strike, not even a weak enemy, and the pass
+    ends no bound nearer the nearest known enemy than the bounding team's place (`Squad.MovingBack`,
+    `SquadAdvancing.GoesBack`).
+  - A 0004 fix found with BC4: a leader turning back on its own trail (north from the rally point) lost its place on
+    the path its formation is laid along. The route ahead dropped the trail's 0.5 m steps one "jog" at a time
+    (`SquadSlots.Append`), so the slots lay up to 100 m off, the members stopped out of the leader's voice range on
+    seeing the enemy, and the leader waited for them for good. The route ahead now drops at most `JogMeters` (3 m) of
+    the path.
 
 Tests: `tests/Twin.Scenarios.Tests/Squad/BreakContactTests.cs` (BC1–BC5), kit `tests/Twin.Testing/SpecBreakContact.cs`
 (`OutOfContactSeconds`, `InSightOfAnEnemy`, `ShotAtSince`); BC6 in AB1, AB2 (`CaterpillarAdvanceDecisionTests.cs`) and

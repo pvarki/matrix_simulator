@@ -85,7 +85,7 @@ Watch is given by direction (observation sectors), not by fire areas, so it work
   enemy; once the first fighter of another team has bounded past his level, he turns to the enemy too. A team that
   bounds past an enemy ends in a line along the direction of movement, at least 50° off the bearing to the enemy, so
   all of it can fire (WD2).
-- **Breaking contact** (*irti*, decided 2026-12-03, 0006 A2e; specified, not yet implemented) is the platoon leader's
+- **Breaking contact** (*irti*, decided 2026-12-03, 0006 A2e; implemented) is the platoon leader's
   order `BreakContact(rally point)`: the teams bound back one at a time, each behind the rearmost, the others firing,
   until no member has been in sight of an enemy or shot at for 60 s; then the squad moves to the rally point in
   formation and holds. Only it lets a squad in a fire fight move on normally afterwards (AW16b): the contact is dropped,
@@ -149,6 +149,7 @@ order.
 | `RetrySeconds` | 5 | With nowhere to bound, look again after this |
 | `NearRouteFraction` | 0.5 | An enemy is near the route within this share of the remaining route... |
 | `NearRouteMaxMeters` | 100 | ... but never farther (to be honed, 0006 Q8) |
+| `OutOfContactSeconds` | 60 | A squad breaking contact is out of contact once no member has been in sight of an enemy, nor under fire, this long (0006 A2e, BC3) |
 
 ### `ObservationRules` (0004 S5a1, accepted starting values)
 | Name | Value | Meaning |

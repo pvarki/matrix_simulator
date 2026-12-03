@@ -96,6 +96,32 @@ internal sealed class SquadAdvance(
     /// </summary>
     public CrossingRequest? Request { get; set; }
 
+    /// <summary>
+    /// Breaking contact (A2e, BC3): the last time a member in action was in sight of an enemy in action or under fire, while
+    /// the leader knew of an enemy; null before any contact. Once it lies <see cref="AdvanceRules.OutOfContactSeconds"/>
+    /// back, the squad has broken contact.
+    /// </summary>
+    public double? LastContactAt { get; set; }
+
+    /// <summary>
+    /// Breaking contact without a rally point (a reconnoitring squad's own decision, BC5): out of contact the squad holds
+    /// where it is instead of moving on to <see cref="Objective"/>.
+    /// </summary>
+    public bool HoldWhenOutOfContact { get; init; }
+
+    /// <summary>
+    /// A move back ordered in contact: its way lay 90° or more off the bearing to the middle of the enemies the leader knew
+    /// of (A2e, BC7; see <see cref="Systems.SquadAdvancing.GoesBack"/>): no bound ends nearer the enemy than the bounding
+    /// team's place.
+    /// </summary>
+    public bool Back { get; init; }
+
+    /// <summary>
+    /// True once the squad has broken contact (BC3) and its end has been logged (<c>ContactBroken</c>): it goes on to the
+    /// rally point, or holds, and that end is not logged again. A new contact clears it.
+    /// </summary>
+    public bool ContactBroken { get; set; }
+
     /// <summary>How far along the axis a point lies: its progress toward the objective.</summary>
     public double Progress(Vec2 point) => (point - AxisStart).Dot(AxisDirection);
 
@@ -116,6 +142,10 @@ internal sealed class SquadAdvance(
         hash.Add(Holding);
         hash.Add(ClosedUp);
         hash.Add(SearchAfter);
+        hash.Add(LastContactAt);
+        hash.Add(HoldWhenOutOfContact);
+        hash.Add(Back);
+        hash.Add(ContactBroken);
         hash.Add(Request is not null);
         if (Request is { } request)
         {
@@ -147,6 +177,12 @@ internal enum AdvanceMode
     /// firing at the enemy; at the destination the squad holds (backlog 0006 A2d, AW15b, AW16b).
     /// </summary>
     Pass,
+
+    /// <summary>
+    /// Break contact (<see cref="Orders.BreakContact"/>, A2e): by bounds back toward the rally point, the others firing,
+    /// until out of contact; then on to the rally point in formation, and hold.
+    /// </summary>
+    BreakContact,
 }
 
 /// <summary>A request to cross <paramref name="BoundaryId"/> at <paramref name="At"/>, asked at <paramref name="AskedAt"/> (AC2).</summary>

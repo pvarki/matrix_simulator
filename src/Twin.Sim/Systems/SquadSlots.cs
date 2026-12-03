@@ -212,7 +212,7 @@ internal static class SquadSlots
             }
 
             reach += path[^1].DistanceTo(point);
-            Append(path, point);
+            Append(path, point, maxDropMeters: JogMeters); // a leader turning back keeps its trail (A2e)
         }
 
         return path;
@@ -248,18 +248,22 @@ internal static class SquadSlots
     /// <summary>
     /// Adds a point to the path. A route through cell centers can jog back a little (past the last cell center to the
     /// exact destination, or from the start to its cell center); such a short step back would turn the path round, so
-    /// the point it steps back from is dropped.
+    /// the point it steps back from is dropped. At most <paramref name="maxDropMeters"/> of the path is dropped: when the
+    /// leader turns back, its trail of short steps would otherwise be unwound one jog at a time, and the leader's place on
+    /// the path lost.
     /// </summary>
-    private static void Append(List<Vec2> path, Vec2 point)
+    private static void Append(List<Vec2> path, Vec2 point, double maxDropMeters = double.PositiveInfinity)
     {
         if (path.Count > 0 && path[^1].DistanceTo(point) <= 1e-9)
         {
             return;
         }
 
+        var dropped = 0.0;
         while (path.Count >= 2 && path[^1].DistanceTo(path[^2]) <= JogMeters &&
-            Dot(point - path[^1], path[^1] - path[^2]) < 0)
+            dropped + path[^1].DistanceTo(path[^2]) <= maxDropMeters && Dot(point - path[^1], path[^1] - path[^2]) < 0)
         {
+            dropped += path[^1].DistanceTo(path[^2]);
             path.RemoveAt(path.Count - 1);
         }
 

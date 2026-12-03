@@ -92,6 +92,24 @@ public sealed record Reconnoitre(Vec2 Point) : Order
 }
 
 /// <summary>
+/// A squad order (backlog 0006 A2e, BC1–BC4): break contact (irtaudu) and go to <paramref name="RallyPoint"/>. In contact
+/// the teams bound back toward the rally point, one at a time, each behind the rearmost team, while the others fire; once
+/// no member has been in sight of an enemy or under fire for <see cref="Squads.AdvanceRules.OutOfContactSeconds"/>, the
+/// squad has broken contact: it moves to the rally point in formation and holds there, and the enemies of that contact are
+/// dropped (seeing one again is a new contact). With no enemy known it is a move to the rally point in formation. It
+/// stands as a hold: the leader does not strike on its own. Accepted only by the leader of a squad, for a point on the map.
+/// </summary>
+/// <param name="RallyPoint">Where the squad withdraws to, in map coordinates.</param>
+public sealed record BreakContact(Vec2 RallyPoint) : Order
+{
+    internal override void AddTo(StateHasher hash)
+    {
+        hash.Add(nameof(BreakContact));
+        hash.Add(RallyPoint);
+    }
+}
+
+/// <summary>
 /// Halt where the unit is (backlog 0001). On the next tick the current order ends, including a
 /// <see cref="FireAt"/>, so the unit stops shooting too. The unit keeps no current order and has zero velocity.
 /// It becomes idle on that tick, or, if it is in a combat state (suppressed, pinned, changing posture), once that

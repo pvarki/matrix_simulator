@@ -578,6 +578,47 @@ internal static class SquadAlerts
     }
 
     /// <summary>
+    /// The squad has broken contact (backlog 0006 A2e, BC4): the enemies of that contact are dropped. Every member forgets
+    /// the enemies it knew of (their positions, its spotting of them, its reports, the fire it took from them), so they are
+    /// no longer a contact: a movement order is a normal one, the leader does not strike them, and seeing one again is a new
+    /// enemy that halts the squad (S5a1). The squad's fire distribution, its reports on their way and its halt for them go too.
+    /// </summary>
+    public static void DropContact(Simulation simulation, Squad squad)
+    {
+        var dropped = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var member in squad.Members)
+        {
+            var unit = simulation.GetUnit(member.UnitId);
+            dropped.UnionWith(unit.KnownEnemies.Keys);
+            dropped.UnionWith(unit.Attackers);
+        }
+
+        foreach (var member in squad.Members)
+        {
+            var unit = simulation.GetUnit(member.UnitId);
+            foreach (var enemyId in dropped)
+            {
+                unit.KnownEnemies.Remove(enemyId);
+                unit.Spotted.Remove(enemyId);
+                unit.SpotProgress.Remove(enemyId);
+                unit.ReportedAt.Remove(enemyId);
+                unit.Reported.Remove(enemyId);
+            }
+
+            unit.Attackers.RemoveAll(dropped.Contains);
+            unit.KnownAttackers.RemoveAll(dropped.Contains);
+            unit.KnowsHeavyMachineGun = false;
+            unit.WatchTarget = null;
+        }
+
+        squad.HaltedFor.ExceptWith(dropped);
+        squad.PendingReports.RemoveAll(r => dropped.Contains(r.EnemyId));
+        squad.StrikeDecisionAt = null;
+        squad.FiredOn = false;
+        EndFireDistribution(simulation, squad);
+    }
+
+    /// <summary>
     /// The squad moves on (backlog 0004 S5b): its fire distribution ends at once, without a cease fire: members drop their
     /// fire areas and watch their observation sectors again, and in contact fire at the first enemy they spot. A fire
     /// distribution or cease fire still on its way is called off, so every member is left alike (PR review, 2026-12-01).

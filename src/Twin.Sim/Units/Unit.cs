@@ -210,6 +210,9 @@ public sealed class Unit
     /// </summary>
     internal List<string> KnownAttackers { get; } = [];
 
+    /// <summary>When this agent was last under fire (shot at, or a shot passed near it); a squad breaking contact counts from it (backlog 0006, BC3).</summary>
+    internal double UnderFireAt { get; set; } = double.NegativeInfinity;
+
     /// <summary>The drill under fire: when it started, its snap shots, its suspended order and where it is heading.</summary>
     internal ContactDrill? Drill { get; set; }
 
@@ -378,6 +381,7 @@ public sealed class Unit
         hash.Add(FlashUntil);
         hash.AddAll(Attackers, hash.Add);
         hash.AddAll(KnownAttackers, hash.Add);
+        hash.Add(UnderFireAt);
         hash.Add(Drill is not null);
         Drill?.AddTo(hash);
         hash.Add(WatchesSectors);
