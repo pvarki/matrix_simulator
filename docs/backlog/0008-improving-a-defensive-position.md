@@ -92,11 +92,12 @@ only among points inside the ordered area (that fighter's was a 20 m circle on t
   2 to 4 cells inside it: deep enough for full forest points, near enough to the edge for the edge bonus. The 10 m
   lattice of the calm search stepped over it, and refinement only looked around the best spot found, 15 m away. Looking
   again at shifted spots before settling found it; it costs no more per look, only more looks.
-- **Spacing pulls a spread-out line together** (2026-12-04). With the areas 60 m apart in `st3-contact` the defenders
-  now end 19 to 20 m from the nearest teammate (the forest optimum), and in `st3-attack` 15 to 40 m (two were 3 m apart
-  before). Both demos then went worse for the defenders (`st3-contact` blue 4/4, red 0/6 out of action; `st3-attack`
-  blue 0/8, red 3/8), plausibly because a shorter line lets the attacker concentrate its fire. Open: whether "too far"
-  should be penalized when the ordered areas themselves are far apart.
+- **Spacing pulls a spread-out line together** (2026-12-04). First at 20 m (forest) / 30 m (open), then at the
+  doctrine's 10 m / 20 m. With 10 m the old curve was at its maximum 20 m off, so teammates in areas 60 m apart felt no
+  pull (one ended 145 m from the nearest); the gentler far side (50 m) fixed it. With the final values the defenders end
+  10 to 11 m apart in `st3-attack` (red defends: blue 5/8, red 0/8 out of action) and 9 to 16 m in `st3-contact` (blue
+  defends, four against six: blue 4/4, red 0/6). Outcomes swing a lot between runs of these demos as the rules change;
+  they show behaviour, not balance.
 - **Moving crouched is slow (now upright for long calm moves).** A fighter improving its position walks crouching (it occupied the position crouched):
   34 m took about 50 s. Realistic enough for calm time; a follow-up could let it stand to move when no enemy is known.
 - **Cost:** a look costs a full score of the current spot (60 sight lines) every 10 s, and a search (at most 1500) only
