@@ -66,8 +66,11 @@ internal static class DefendPositionSearch
     /// <summary>The penalty for lying outside the ordered area beyond the free margin (0008).</summary>
     private const double OutsideAreaWeight = 0.4;
 
-    /// <summary>Up to this far outside the ordered area a spot carries no penalty (0008).</summary>
+    /// <summary>Up to this far outside the ordered area a spot in the open carries no penalty (0008).</summary>
     private const double FreeMarginMeters = 30;
+
+    /// <summary>The free margin for a spot in forest: keeping in touch is harder there (0008, changed 2026-12-03).</summary>
+    private const double ForestFreeMarginMeters = 20;
 
     /// <summary>Beyond the free margin the penalty is ((d - margin) / this)², at most 1 (0008).</summary>
     private const double OutsideScaleMeters = 30;
@@ -370,10 +373,14 @@ internal static class DefendPositionSearch
     {
         private readonly Vec2 _ahead = threat.Centre.Normalized();
 
-        /// <summary>The penalty for lying outside the ordered area: 0 within the free margin, then squared, at most 1.</summary>
+        /// <summary>
+        /// The penalty for lying outside the ordered area: 0 within the free margin (smaller in forest), then squared, at
+        /// most 1.
+        /// </summary>
         public double OutsideArea(Vec2 point)
         {
-            var beyond = area.DistanceOutside(point) - FreeMarginMeters;
+            var margin = world.ClassAt(point.X, point.Y) == TerrainClass.Forest ? ForestFreeMarginMeters : FreeMarginMeters;
+            var beyond = area.DistanceOutside(point) - margin;
             return beyond <= 0 ? 0 : Math.Min(1, (beyond / OutsideScaleMeters) * (beyond / OutsideScaleMeters));
         }
 
