@@ -28,7 +28,8 @@ only among points inside the ordered area (that fighter's was a 20 m circle on t
 - **A long calm move is walked upright** (decided 2026-12-03): a move of at least 10 m **[PROPOSAL]** while improving;
   the fighter crouches again on arrival. Shorter moves are made crouching.
 - **Teammates spread out** (decided 2026-12-04): neither right next to the nearest teammate nor far from it. The best
-  distance is 20 m in forest and 30 m in the open; the penalty is min(1, ((d − best) / best)²) × 0.15 **[PROPOSAL]**,
+  distance follows the squad doctrine (0004's interval between neighbours, 10 m): the interval in forest, twice it
+  (20 m) in the open (changed 2026-12-04 from 20 / 30 m); the penalty is min(1, ((d − best) / best)²) × 0.15 **[PROPOSAL]**,
   in the first choice and while improving. Teammates are fighters of the same side with the same unit id; a teammate
   walking to its position counts where it is going. Known limit: a settled fighter does not look again when a
   teammate moves later.

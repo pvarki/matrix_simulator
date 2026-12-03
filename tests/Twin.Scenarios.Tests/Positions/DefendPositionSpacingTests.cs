@@ -10,10 +10,10 @@ namespace Twin.Scenarios.Tests.Positions;
 
 /// <summary>
 /// Teammates spread out in their defensive positions (backlog 0008, decided 2026-12-04): the best distance to the
-/// nearest teammate is 20 m in forest and 30 m in the open, in the first choice and while improving. The ground: a
-/// forest west of x = 225, its edge facing the threat (east) and uniform along its length. The area is a strip 100 m
-/// long just inside that edge, so a fighter on its own takes the edge spot nearest to where it starts. Two fighters of
-/// one group start side by side, so on their own each would take the same spot.
+/// nearest teammate is the squad doctrine's interval in forest (10 m) and twice it in the open (20 m), in the first
+/// choice and while improving. The ground: a forest west of x = 225, its edge facing the threat (east) and uniform along
+/// its length. The area is a strip 100 m long just inside that edge, so a fighter on its own takes the edge spot nearest
+/// to where it starts. Two fighters of one group start side by side, so on their own each would take the same spot.
 /// </summary>
 public class DefendPositionSpacingTests
 {
@@ -55,7 +55,7 @@ public class DefendPositionSpacingTests
 
         var a = sim.Unit("a").Position.Xy;
         var b = sim.Unit("b").Position.Xy;
-        Assert.InRange(a.DistanceTo(b), 12, 30);
+        Assert.InRange(a.DistanceTo(b), 6, 16);
         Assert.Equal(TerrainClass.Forest, World().ClassAt(a.X, a.Y));
         Assert.Equal(TerrainClass.Forest, World().ClassAt(b.X, b.Y));
     }
