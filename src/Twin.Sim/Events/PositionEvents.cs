@@ -14,6 +14,7 @@ namespace Twin.Sim.Events;
 /// <param name="Concealment">1 if the position is in forest (backlog 0008); 0 in logs written before it was scored.</param>
 /// <param name="ForestEdge">1 if the position is in forest with open ground just ahead toward the threat (backlog 0008).</param>
 /// <param name="OutsideArea">How far the position lies outside the ordered area beyond the free margin, squared and capped (backlog 0008).</param>
+/// <param name="Spacing">How far the distance to the nearest teammate is from the best one, squared and capped (backlog 0008).</param>
 public sealed record PositionScore(
     double Cover,
     double FieldOfFire,
@@ -22,7 +23,8 @@ public sealed record PositionScore(
     double Total,
     double Concealment = 0,
     double ForestEdge = 0,
-    double OutsideArea = 0);
+    double OutsideArea = 0,
+    double Spacing = 0);
 
 /// <summary>A candidate position and its score.</summary>
 /// <param name="Position">Where it is.</param>

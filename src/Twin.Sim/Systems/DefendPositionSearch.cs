@@ -69,6 +69,17 @@ internal static class DefendPositionSearch
     /// </summary>
     private const double CalmOpenGroundWeight = 0.2;
 
+    /// <summary>
+    /// The penalty for being off the best distance to the nearest teammate (0008, decided 2026-12-04, <b>[PROPOSAL]</b>).
+    /// </summary>
+    private const double SpacingWeight = 0.15;
+
+    /// <summary>The best distance to the nearest teammate for a spot in forest (0008).</summary>
+    private const double ForestSpacingMeters = 20;
+
+    /// <summary>The best distance to the nearest teammate for a spot in the open (0008).</summary>
+    private const double OpenSpacingMeters = 30;
+
     /// <summary>The penalty for lying outside the ordered area beyond the free margin (0008).</summary>
     private const double OutsideAreaWeight = 0.4;
 
@@ -159,7 +170,7 @@ internal static class DefendPositionSearch
             (grid, cells, order) = Walk(simulation, agent, area.Contains, world, spacing, farthest + DetourMeters, null);
         }
 
-        return Search(new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: false),
+        return Search(new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: false, Teammates(simulation, agent)),
             grid, cells, order);
     }
 
@@ -178,7 +189,7 @@ internal static class DefendPositionSearch
 
         var spacing = simulation.Config.Combat.Doctrine.Drill.SearchGridMeters;
         var start = agent.Position.Xy;
-        var looker = new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true);
+        var looker = new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, Teammates(simulation, agent));
         var (grid, cells, order) = Walk(
             simulation, agent, p => p.DistanceTo(start) <= ImproveRadiusMeters && looker.OutsideArea(p) < 1, world, spacing,
             ImproveRadiusMeters + DetourMeters, null);
@@ -194,8 +205,27 @@ internal static class DefendPositionSearch
         }
 
         var here = agent.Position.Xy;
-        return new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true)
+        return new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, Teammates(simulation, agent))
             .Score(here, quick: false, [here]);
+    }
+
+    /// <summary>
+    /// Where the fighter's teammates are (backlog 0008): live fighters of the same side with the same unit id, other than
+    /// the fighter itself. A teammate walking to a defensive position counts where it is going; one without a unit id has
+    /// no teammates.
+    /// </summary>
+    private static List<Vec2> Teammates(Simulation simulation, Unit agent)
+    {
+        if (agent.Combatant is not { UnitId: { } group } own)
+        {
+            return [];
+        }
+
+        return simulation.Units
+            .Where(u => u.Id != agent.Id && u.Health != Combat.Health.OutOfAction &&
+                        u.Combatant is { } c && c.Side == own.Side && c.UnitId == group)
+            .Select(u => u.Defence is { Occupied: false, Route.Count: > 0 } walking ? walking.Route[^1] : u.Position.Xy)
+            .ToList();
     }
 
     private static Choice Search(
@@ -387,7 +417,8 @@ internal static class DefendPositionSearch
 
     /// <summary>Scores spots for one threat and counts the sight lines it casts.</summary>
     private sealed class Looker(
-        IWorldQuery world, CombatRules rules, double range, ObservationSector threat, Orders.DefenceArea area, bool calm)
+        IWorldQuery world, CombatRules rules, double range, ObservationSector threat, Orders.DefenceArea area, bool calm,
+        IReadOnlyList<Vec2> teammates)
     {
         private readonly Vec2 _ahead = threat.Centre.Normalized();
 
@@ -517,7 +548,25 @@ internal static class DefendPositionSearch
                 - ((calm ? CalmCostWeight : CostWeight) * cost) + (ConcealmentWeight * concealment)
                 + (ForestEdgeWeight * edge * (1 + elevation)) - (OutsideAreaWeight * outside)
                 - (calm ? CalmOpenGroundWeight * (1 - concealment) : 0);
-            return new PositionScore(cover, field, elevation, cost, total, concealment, edge, outside);
+            var spacing = Spacing(point, inForest);
+            total -= SpacingWeight * spacing;
+            return new PositionScore(cover, field, elevation, cost, total, concealment, edge, outside, spacing);
+        }
+
+        /// <summary>
+        /// How far the distance to the nearest teammate is from the best one (20 m in forest, 30 m in the open):
+        /// ((d − best) / best)², at most 1; 0 without a teammate.
+        /// </summary>
+        private double Spacing(Vec2 point, bool inForest)
+        {
+            if (teammates.Count == 0)
+            {
+                return 0;
+            }
+
+            var nearest = teammates.Min(t => t.DistanceTo(point));
+            var best = inForest ? ForestSpacingMeters : OpenSpacingMeters;
+            return Math.Min(1, ((nearest - best) / best) * ((nearest - best) / best));
         }
     }
 
