@@ -22,6 +22,9 @@ only among points inside the ordered area (that fighter's was a 20 m circle on t
   from the spot's map cell to the nearest open cell; the forest points are depth / 5 m, at most 1 (a lone forest cell
   0, 2.5 m 50 %). The forest-edge bonus scales the same way, counting only open ground behind or beside the spot, so a
   real edge with deep forest behind keeps the full bonus and a lone bush gets none.
+- **In calm time open ground is penalized** (changed 2026-12-03): a fighter not in immediate danger should not stay in
+  the open when forest is near. While improving, a spot loses 0.2 × (1 − forest points) **[PROPOSAL]**: open ground or
+  a lone bush the full 0.2, deep forest nothing. The first choice is not affected.
 - **Forest counts in its own right.** Forest at the spot gives points; a forest edge facing the threat more; such an
   edge on higher ground more still.
 
