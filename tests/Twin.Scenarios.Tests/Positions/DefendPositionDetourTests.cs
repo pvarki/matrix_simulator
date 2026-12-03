@@ -19,7 +19,7 @@ public class DefendPositionDetourTests
     private static readonly ObservationSector East = new(new Vec2(1, 0), 40);
 
     [Fact]
-    public void DD1_an_area_reachable_only_by_a_long_way_round_is_still_found()
+    public void DT1_an_area_reachable_only_by_a_long_way_round_is_still_found()
     {
         // The wall runs from y = 0 to 360 at x = 200; the gap is from y = 360 to 400.
         var world = TestMap.Create(widthMeters: 500, heightMeters: 400)
