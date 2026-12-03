@@ -123,11 +123,16 @@ public class DefendPositionImprovementTests
     [Fact]
     public void DI4_a_fighter_whose_first_spot_is_good_enough_does_not_move()
     {
-        // A low rise (0.5 m) across the area: behind it a prone fighter is hidden from the east and, crouching, sees over it.
+        // A low rise (0.5 m) at x = 214: close behind it a prone fighter is hidden from the east and, crouching, sees over
+        // it. The area is a small circle just behind the rise, so every spot in it is that good from the start.
         var world = TestMap.Create(widthMeters: 500, heightMeters: 300)
             .WithMound(fromX: 214, fromY: 60, toX: 216, toY: 140, height: 0.5).Build();
-
-        var sim = Defend(world);
+        var area = DefenceArea.Circle(new Vec2(210, 100), radiusMeters: 3);
+        var sim = Scenario.ForCombat().WithTerrain(world)
+            .WithFighter("blue", new Vec2(190, 100), Side.Blue, RulesOfEngagement.HoldFire)
+            .Build();
+        sim.Order("blue", new DefendPosition(area, East));
+        sim.RunFor(Calm);
 
         var first = sim.Events.OfType<PositionChosen>().Single();
         Assert.True(first.Score.Total >= StartThreshold, $"the first spot scores only {first.Score.Total}; the test needs a good one");
@@ -152,12 +157,25 @@ public class DefendPositionImprovementTests
     [Fact]
     public void DI5_once_the_fighter_knows_of_an_enemy_it_stops_improving()
     {
-        // Red stands in the open 150 m east of the area, in plain view, holding fire.
-        var sim = Defend(WithForest(forestFromY: 135), ("red", new Vec2(350, 100)));
+        // Red stands in the open 150 m east of the area, in plain view, holding fire. Spotting is off in these rules, so
+        // blue knows of red as soon as it sees it (Simulation.KnowsOf); the run is stepped to find that moment.
+        var sim = Scenario.ForCombat().WithTerrain(WithForest(forestFromY: 135))
+            .WithFighter("blue", new Vec2(160, 100), Side.Blue, RulesOfEngagement.HoldFire)
+            .WithFighter("red", new Vec2(350, 100), Side.Red, RulesOfEngagement.HoldFire)
+            .Build();
+        sim.Order("blue", new DefendPosition(Area, East));
+        double? knownAt = null;
+        while (sim.TimeSeconds < Calm.TotalSeconds)
+        {
+            sim.Step();
+            if (knownAt is null && sim.Simulation.KnowsOf("blue", "red"))
+            {
+                knownAt = sim.TimeSeconds;
+            }
+        }
 
-        var known = sim.Events.OfType<EnemySpotted>().FirstOrDefault(e => e.AgentId == "blue");
-        Assert.NotNull(known);
-        Assert.DoesNotContain(Improvements(sim), e => e.Time >= known.Time);
+        Assert.NotNull(knownAt);
+        Assert.DoesNotContain(Improvements(sim), e => e.Time >= knownAt);
     }
 
     [Fact]
