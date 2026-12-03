@@ -53,7 +53,7 @@ only among points inside the ordered area (that fighter's was a 20 m circle on t
 6. Determinism: the same run twice gives the same events.
 7. Event log: `PositionImproved` and the new score terms round-trip; a golden v1 line is appended.
 8. In the `st3-contact` demo the fighter on the open field moves off it before red appears. Checked by running the demo
-   (2026-12-03): blue-1 moves in two steps into a forest edge facing the threat (score 0.48 → 0.69 → 0.77) and blue-3
+   (2026-12-03): blue-1 moves in two steps into a forest edge facing the threat (score 0.48 → 0.69 → 0.76; the last spot is about 25 m outside its area in forest, so it pays a small penalty since the forest margin became 20 m) and blue-3
    into the forest (0.56 → 0.67), both within the free margin. The fight ends blue 2/4, red 1/6 out of action; before
    0008 it ended blue 4/4, red 0/6, with blue on the open field. Not an automated test yet.
 
