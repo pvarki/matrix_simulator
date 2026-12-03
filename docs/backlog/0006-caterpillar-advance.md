@@ -226,7 +226,7 @@ the RJ's own ideas.
   contact is a new fire contact: the squad halts and waits for the platoon leader's order (0004 S5a1), and the RJ does
   not strike. (**Changed 2026-12-03 by AW15b**, part A2d: the squad goes on by bounds, firing at the enemy.) A strong enemy: the squad holds and fires (AW5). With no order at all, a weak enemy is struck wherever it
   is (AW9).
-- **AW16 An order given in contact goes on** (decided). A movement order (`MoveTo`, `MoveThroughCorridor`,
+- **AW16 An order given in contact goes on** (decided; **changed 2026-12-03 by AW16b**, part A2d). A movement order (`MoveTo`, `MoveThroughCorridor`,
   `ResumeMovement`) the RJ gets while it knows of an enemy takes the squad on toward its destination: the enemies it
   knew of when the order came neither halt it nor make it strike. An enemy it learns of afterwards is a new contact
   (AW15).
@@ -287,16 +287,20 @@ contact** (stay quiet and watch). Only the platoon leader's separate order makes
 - **RC2 A reconnaissance contact** (decided in principle). The squad halts, as on a new enemy (0004 S5a1), and does not
   give itself away: the RJ does not strike (AW1), does not distribute fire (S5b) and does not open fire. **Fired on, it
   always returns fire** (decided 2026-12-03, Q12: at the least to break contact): the members' contact drill applies as
-  now. (Specified for a squad that returns fire; **to confirm:** whether a squad told to hold fire returns fire too.) It holds until the platoon leader's next order. Keeping the contact and reporting it on is out of
-  scope; **heads-up (product owner):** keeping a reconnaissance contact may later mean moving with the enemy.
+  now, also for a squad told to hold fire (decided 2026-12-03). It holds until the platoon leader's next order. Keeping
+  the contact and reporting it on is out of scope; **heads-up (product owner):** keeping a reconnaissance contact may later mean moving with the enemy.
 - **RC3 Watch in a reconnaissance contact, by direction** (decided: by direction, not by fire areas; refined
   2026-12-03). Split by team:
   - the team nearest the enemy watches the enemy's direction;
-  - the next team (the next nearest the enemy) watches the main direction (the squad's watch before the contact: its
-    direction of movement, or the order's watch direction);
+  - the team nearest the main direction (the farthest along it; the main direction is the squad's watch before the
+    contact: its direction of movement, or the order's watch direction) watches the main direction. If that team is the
+    one watching the enemy, the team next nearest the main direction **moves up alongside it** (abreast, across the main
+    direction) and watches the main direction from there (decided 2026-12-03);
   - the remaining team covers the rest of the 360°: the directions neither of the others watches, and the air. (Not
     literally the last team in the order of turns, but the one left over.)
   - the machine gunner watches the enemy, whichever team it is in.
+  A fighter watches a direction when the centre of his watch is within ±15° of it (the focus, `FocusHalfAngleDegrees`;
+  decided 2026-12-03: whoever watches the most important direction looks straight at it, not from the corner of his eye).
   With fewer teams in action: **[PROPOSAL]** with two, the nearest watches the enemy and the other the main direction
   and the air; with one, its members split between the enemy and the main direction.
   These are observation sectors (0004 S2c) given without fire areas, so a squad holding fire watches its enemy too.
@@ -310,29 +314,33 @@ contact** (stay quiet and watch). Only the platoon leader's separate order makes
   orders otherwise, the squad goes on to its destination by bounds (A1), firing at the enemy as it goes, and holds there
   (AW4). An enemy on or near the route is still struck first (AW15). A strong enemy off the route is treated the same
   (decided 2026-12-03), unless the order is quiet (`Reconnoitre`, RC2). **[PROPOSAL]** A strong enemy on or near the
-  route, as AW5. **[PROPOSAL, to confirm]** AW16 stands: a movement order the platoon leader gives while the squad
-  already knows of the enemy is the platoon leader deciding otherwise, so the squad moves on in formation, as now.
+  route, as AW5.
+- **AW16b A movement order given in contact follows the same rules** (decided 2026-12-03; changes AW16). There is no
+  point in standing up in a fire fight and walking on as if the enemy were not there: a movement order the platoon
+  leader gives while the squad knows of an enemy is carried out as AW15 and AW15b say: a weak enemy on or near the route
+  is struck, any other is passed by bounds, firing at it. Only a separate order to break contact (*irti*, **later, not
+  specified yet**) lets the squad drop the contact and move on normally.
 - **WD1 Watch while bounding past an enemy** (decided, for AW15b and every advance in contact; refined 2026-12-03). The
-  forward watch (for more enemies, toward the destination) is kept by the team that moves; the teams in place watch and
-  fire at the enemy. When the team that moved is ready and is now the point (no team ahead of it), its foremost fighter
-  (decided) watches forward and the rest watch and fire at the enemy. When another team bounds past it, that fighter
-  turns to fire at the enemy once the passing team has passed his level (decided: not before).
+  forward watch (for more enemies: straight along the direction of advance, the route's direction) is kept by the team
+  that moves; the teams in place watch and fire at the enemy. When the team that moved is ready and is now the point
+  (no team ahead of it), its foremost fighter (decided) watches straight forward and the other two watch and fire at the
+  enemy. When another team bounds past it, that fighter turns to fire at the enemy once the first fighter of the passing
+  team has passed his level (decided 2026-12-03: not before). Watching means the watch's centre within ±15° (RC3).
 - **WD2 A bound past an enemy ends in a line facing it** (decided 2026-12-03). A team bounding along the route past an
   enemy off it extends the squad's line facing the enemy: running forward in file, its first fighter stops first, at
   the near end, as the line's continuation; the next stops beside him, farther along the direction of movement; the
   last farthest along, and he watches forward (WD1). (Example: with the enemy ahead and the movement to the right, each
-  stops to the right of the one before.)
+  stops to the right of the one before.) The line runs along the direction of advance, but so that everyone in it can
+  fire at the enemy: at least 50° off the bearing to the enemy (decided 2026-12-03).
 - **FA1 A fire area as an angle or as an area** (decided: there should be both). In the simulation a fire area is
   already a direction sector (an angle from the fighter, 0004 S5b). A fire area given as a piece of terrain (between
   landmarks, as in real orders) is not modelled; both forms should be available to the platoon leader and to the
   natural-language layer. Not part of A2d's tests.
 
-Specified (spec phase, 2026-12-03): RC1–RC3, AW15b, WD1 and WD2. AW14's existing tests of a squad that halts on an
-off-route enemy change with AW15b. Tests: `tests/Twin.Scenarios.Tests/Squad/ReconnaissanceContactTests.cs` (RC1–RC3),
+Specified (spec phase, 2026-12-03): RC1–RC3, AW15b, AW16b, WD1 and WD2. AW14's existing tests of a squad that halts on
+an off-route enemy change with AW15b, and AW16's test with AW16b. Tests: `tests/Twin.Scenarios.Tests/Squad/ReconnaissanceContactTests.cs` (RC1–RC3),
 `CaterpillarAdvancePastEnemyTests.cs` (AW15b, WD1, WD2), the AW14 tests in `CaterpillarAdvanceRouteTests.cs`; kit
-`tests/Twin.Testing/SpecWatch.cs` (a fighter watches toward a direction within half a sector, 45°). In the tests, "the
-next team" is the next nearest the enemy, "passed his level" means the passing team's place (the mean of its members)
-lies farther along than he stands, and a team's line "faces the enemy" when it runs at least 60° off the bearing to it.
+`tests/Twin.Testing/SpecWatch.cs` (a fighter watches a direction when the centre of his watch is within ±15° of it).
 
 ## API the A1 tests need
 - `TakeObjective(Vec2 Objective)`: a public squad order (`Twin.Sim.Orders`), validated in `OrderValidator`, applied in
@@ -429,7 +437,7 @@ lies farther along than he stands, and a team's line "faces the enemy" when it r
   [`docs/squad-behaviour.md`](../squad-behaviour.md), which also records the long-term goal of describing behaviour in
   natural language for an LLM to turn into parameters.
 - ~~**Q12 Fired on in a reconnaissance contact?**~~ **Decided 2026-12-03 (product owner):** it always returns fire, at
-  the least to break contact (RC2).
+  the least to break contact, also a squad told to hold fire (RC2).
 
 ## Values
 | Name | Value | Meaning |

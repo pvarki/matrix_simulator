@@ -75,12 +75,16 @@ fire hard and breaks contact. Rules of engagement should be given in natural lan
 
 ### Watching by direction (decided 2026-12-03, 0006 RC3, WD1; not yet specified)
 Watch is given by direction (observation sectors), not by fire areas, so it works for a squad that does not fire.
-- **Reconnaissance contact:** the team nearest the enemy watches the enemy; the next team the main direction; the
-  remaining team the rest of the 360° and the air; the machine gunner the enemy.
+- **Reconnaissance contact:** the team nearest the enemy watches the enemy; the team nearest the main direction watches
+  it (if that is the team watching the enemy, the next one moves up alongside it); the remaining team the rest of the
+  360° and the air; the machine gunner the enemy. Watching a direction means looking straight at it (±15°).
 - **Bounding past an enemy:** the moving team watches forward for more enemies; the teams in place watch and fire at the
-  enemy. When the moved team is ready and is the point, its foremost fighter watches forward and the rest the enemy;
-  once another team has bounded past his level, he turns to the enemy too. A team that bounds past an enemy ends in a
-  line facing it, extending the squad's line along the direction of movement (WD2).
+  enemy. When the moved team is ready and is the point, its foremost fighter watches straight forward and the rest the
+  enemy; once the first fighter of another team has bounded past his level, he turns to the enemy too. A team that
+  bounds past an enemy ends in a line along the direction of movement, at least 50° off the bearing to the enemy, so
+  all of it can fire (WD2).
+- **Breaking contact** (*irti*) is a separate order, to come: only it lets a squad in a fire fight move on normally
+  (AW16b).
 - **Fire areas** are direction sectors (angles) in the simulation today. Both forms, an angle and a piece of terrain,
   should be available (FA1).
 
@@ -96,7 +100,7 @@ Watch is given by direction (observation sectors), not by fire areas, so it work
 | Movement order, enemy on or near the route (AW14) | Strike, then hold and wait for the JJ (AW15, AW4) | Hold and fire |
 | Movement order, enemy off the route | Go on by bounds, firing at it (AW15b; until implemented: halt and wait, AW15) | The same (AW15b) |
 | `Reconnoitre` | Reconnaissance contact: halt and watch (RC2) | The same |
-| Movement order given while in contact | Go on; known enemies neither halt nor make it strike (AW16) | Go on |
+| Movement order given while in contact | As above: strike if near the route, else bound past firing (AW16b; until implemented: go on, AW16) | Bound past firing |
 | `TakeObjective` | Strike it if on or near the route, then go on (AW17) | Go on by bounds; end at assault distance |
 | `Attack` | Strike to the end, then go on (AW11, AW13) | Strike to the end, then go on |
 | `Defend`, `Stop`, `Watch`, a held objective | No strike (AW8, AW10, AW9) | No strike |

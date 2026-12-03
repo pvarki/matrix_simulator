@@ -144,19 +144,19 @@ public class CaterpillarAdvanceRouteTests
     // ---- AW16: an order given in contact goes on ----
 
     [Fact]
-    public void AW16_a_move_ordered_in_contact_goes_on_to_its_destination_past_the_enemy_it_knew_of()
+    public void AW16b_a_move_ordered_in_contact_strikes_a_weak_enemy_near_the_route_as_any_move_does()
     {
-        // One red fighter near the route. The squad, with no order, learns of it; before rj decides to strike, the platoon
-        // leader orders the move east. The squad goes on to its destination: no halt on red, no strike.
+        // Changed with AW16b (product owner, 2026-12-03; was: the squad walks on to its destination, no strike). One red
+        // fighter near the route. The squad, with no order, learns of it; at once the platoon leader orders the move east.
+        // The move follows AW15: a weak enemy near the route is struck.
         (string Id, Vec2 At)[] red = [("red-a", NearTheRouteMiddle)];
         var sim = Lateral(red, NeverHits);
         sim.RunUntil(s => s.Simulation.KnowsOf("rj", "red-a"), TwoMinutes, "rj learns of red");
 
         sim.Order("rj", new MoveTo(East));
-        sim.RunUntil(s => s.Unit("rj").Position.Xy.DistanceTo(East) <= 1, Long, "rj gets to its destination");
+        sim.RunUntil(s => SpecAdvance.Bounds(s).Count > 0, TwoMinutes, "the strike's first bound");
 
-        Assert.Empty(SpecAdvance.Bounds(sim));
-        Assert.Equal(0, StrikesBy(sim, "rj"));
+        Assert.Equal(1, StrikesBy(sim, "rj"));
     }
 
     // ---- AW17: taking an objective strikes a weak enemy near the route, then goes on ----

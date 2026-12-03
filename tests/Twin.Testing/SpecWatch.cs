@@ -3,14 +3,14 @@ using Twin.Sim.Geometry;
 namespace Twin.Testing;
 
 /// <summary>
-/// Vocabulary of backlog 0006 A2d (watching by direction, RC3, WD1, WD2) as the tests use it. A fighter "watches toward"
-/// a direction when its watch direction (the centre of its first observation sector, 0004 S2c) is within half a sector's
-/// width of it, so the direction lies inside the sector it watches.
+/// Vocabulary of backlog 0006 A2d (watching by direction, RC3, WD1, WD2) as the tests use it. A fighter watches a
+/// direction when the centre of his watch (his watch direction) is within the focus, ±15°, of it (product owner
+/// 2026-12-03: whoever watches the most important direction looks straight at it, not from the corner of his eye).
 /// </summary>
 public static class SpecWatch
 {
-    /// <summary>Half an observation sector's width, in degrees: how far a watch may be off a direction and still watch it.</summary>
-    public const double ToleranceDegrees = SpecSquad.SectorWidthDegrees / 2;
+    /// <summary>How far a fighter's watch direction may be off a direction he watches, in degrees (the focus half angle).</summary>
+    public const double ToleranceDegrees = SpecSpotting.FocusHalfAngleDegrees;
 
     /// <summary>The angle in degrees between <paramref name="agentId"/>'s watch direction and <paramref name="direction"/>.</summary>
     public static double OffDegrees(ScenarioRun sim, string agentId, Vec2 direction)
@@ -25,15 +25,20 @@ public static class SpecWatch
         return Math.Acos(Math.Clamp(watch.Normalized().Dot(direction.Normalized()), -1, 1)) * 180 / Math.PI;
     }
 
-    /// <summary>True if <paramref name="agentId"/> watches toward <paramref name="direction"/> (within <see cref="ToleranceDegrees"/>).</summary>
+    /// <summary>True if <paramref name="agentId"/> watches <paramref name="direction"/> (within <see cref="ToleranceDegrees"/>).</summary>
     public static bool WatchesToward(ScenarioRun sim, string agentId, Vec2 direction) =>
         OffDegrees(sim, agentId, direction) <= ToleranceDegrees + 1e-6;
 
-    /// <summary>True if <paramref name="agentId"/> watches toward <paramref name="point"/> as seen from where it stands.</summary>
-    public static bool WatchesPoint(ScenarioRun sim, string agentId, Vec2 point)
+    /// <summary>
+    /// True if <paramref name="agentId"/> watches toward one of <paramref name="points"/> as seen from where it stands:
+    /// toward an enemy (a fighter firing at a group of enemies looks at the ones in his own fire area).
+    /// </summary>
+    public static bool WatchesAnyOf(ScenarioRun sim, string agentId, IEnumerable<Vec2> points)
     {
         ArgumentNullException.ThrowIfNull(sim);
-        return WatchesToward(sim, agentId, point - sim.Unit(agentId).Position.Xy);
+        ArgumentNullException.ThrowIfNull(points);
+        var at = sim.Unit(agentId).Position.Xy;
+        return points.Any(p => WatchesToward(sim, agentId, p - at));
     }
 
     /// <summary>A diagnostic: each fighter's watch direction and how far it is off <paramref name="point"/>.</summary>
@@ -42,5 +47,13 @@ public static class SpecWatch
         ArgumentNullException.ThrowIfNull(sim);
         return string.Join("; ", agentIds.Select(id =>
             $"{id} at {sim.Unit(id).Position.Xy} watches {sim.Unit(id).WatchDirection} ({OffDegrees(sim, id, point - sim.Unit(id).Position.Xy):0}° off {point})"));
+    }
+
+    /// <summary>A diagnostic: each fighter's watch direction and how far it is off <paramref name="direction"/>.</summary>
+    public static string DescribeToward(ScenarioRun sim, IEnumerable<string> agentIds, Vec2 direction)
+    {
+        ArgumentNullException.ThrowIfNull(sim);
+        return string.Join("; ", agentIds.Select(id =>
+            $"{id} watches {sim.Unit(id).WatchDirection} ({OffDegrees(sim, id, direction):0}° off {direction})"));
     }
 }

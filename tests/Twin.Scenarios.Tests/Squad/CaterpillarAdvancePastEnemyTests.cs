@@ -8,12 +8,13 @@ using Twin.Testing;
 namespace Twin.Scenarios.Tests.Squad;
 
 /// <summary>
-/// Backlog 0006 part A2d: a transfer destroys an enemy off its route on the move (AW15b), and the squad's watch while it
-/// bounds past (WD1, WD2).
+/// Backlog 0006 part A2d: a transfer destroys an enemy off its route on the move (AW15b), also when the move is ordered in
+/// contact (AW16b), and the squad's watch while it bounds past (WD1, WD2).
 /// <para>
 /// Open flat ground 480 m × 320 m. The reference squad, returning fire with weapons that never hit, stands in a row from
-/// rj at (40, 41) and is ordered east to (440, 41): a route 400 m long. Red fighters, holding fire, stand 130 m north of
-/// the route's middle: within half the route's length but beyond the 100 m cap, so off the route (AW14).
+/// rj at (40, 41) and is ordered east to (440, 41): a route 400 m long, the direction of advance east. Red fighters,
+/// holding fire, stand 130 m north of the route's middle: within half the route's length but beyond the 100 m cap, so
+/// off the route (AW14).
 /// </para>
 /// </summary>
 public class CaterpillarAdvancePastEnemyTests
@@ -24,6 +25,9 @@ public class CaterpillarAdvancePastEnemyTests
     private static readonly Vec2 Start = new(40, 41);
     private static readonly Vec2 East = new(440, 41);
 
+    /// <summary>The direction of advance: straight along the route.</summary>
+    private static readonly Vec2 Advance = (East - Start).Normalized();
+
     /// <summary>A weak enemy (two fighters) off the route.</summary>
     private static readonly (string Id, Vec2 At)[] OffTheRoute = [("red-a", new Vec2(230, 171)), ("red-b", new Vec2(250, 171))];
 
@@ -33,11 +37,12 @@ public class CaterpillarAdvancePastEnemyTests
 
     private static readonly Vec2 EnemyMiddle = new(240, 171);
 
+    private static readonly Vec2[] Enemy = [.. OffTheRoute.Select(r => r.At)];
+
     private static WeaponProfile NeverHits(SquadMemberSpec member) =>
         SpecSuppression.NeverHits(member.UnitId == "kk" ? SpecSuppression.MachineGun : SpecShooting.Rifle);
 
-    /// <summary>The squad ordered east, run until its leader knows of every red fighter.</summary>
-    private static ScenarioRun Moving((string Id, Vec2 At)[] reds)
+    private static ScenarioRun Lateral((string Id, Vec2 At)[] reds)
     {
         Assert.True(reds.All(r =>
                 OffRoute(r.At) > SpecAdvance.NearRouteMaxMeters &&
@@ -52,7 +57,13 @@ public class CaterpillarAdvancePastEnemyTests
             scenario.WithFighter(id, at, Side.Red, RulesOfEngagement.HoldFire);
         }
 
-        var sim = scenario.Build().Order("rj", new MoveTo(East));
+        return scenario.Build();
+    }
+
+    /// <summary>The squad ordered east, run until its leader knows of every red fighter.</summary>
+    private static ScenarioRun Moving((string Id, Vec2 At)[] reds)
+    {
+        var sim = Lateral(reds).Order("rj", new MoveTo(East));
         sim.RunUntil(s => reds.All(r => s.Simulation.KnowsOf("rj", r.Id)), TwoMinutes, "rj knows of every red fighter");
         return sim;
     }
@@ -74,15 +85,25 @@ public class CaterpillarAdvancePastEnemyTests
     private static IEnumerable<string> Members(ScenarioRun sim) =>
         SpecSquad.ReferenceTeams.SelectMany(t => InAction(sim, t));
 
-    private static Vec2 Forward(ScenarioRun sim, string id) => East - sim.Unit(id).Position.Xy;
+    /// <summary>How far along the route a point lies.</summary>
+    private static double Along(Vec2 point) => SpecAdvance.Along(point, Start, Advance);
 
-    private static string Foremost(ScenarioRun sim, string team) => InAction(sim, team).MaxBy(id => sim.Unit(id).Position.X)!;
+    private static double Along(ScenarioRun sim, string id) => Along(sim.Unit(id).Position.Xy);
 
-    /// <summary>The team farthest along the route (its place farthest east): the point.</summary>
-    private static string PointTeam(ScenarioRun sim) => SpecSquad.ReferenceTeams.MaxBy(t => SpecAdvance.Place(sim, t).X)!;
+    private static string Foremost(ScenarioRun sim, string team) => InAction(sim, team).MaxBy(id => Along(sim, id))!;
+
+    /// <summary>The team farthest along the route (its place farthest along): the point.</summary>
+    private static string PointTeam(ScenarioRun sim) => SpecSquad.ReferenceTeams.MaxBy(t => Along(SpecAdvance.Place(sim, t)))!;
+
+    /// <summary>True if no fighter of another team is farther along the route than <paramref name="team"/>'s foremost fighter.</summary>
+    private static bool NobodyPast(ScenarioRun sim, string team)
+    {
+        var level = Along(sim, Foremost(sim, team));
+        return SpecSquad.ReferenceTeams.Where(t => t != team).SelectMany(t => InAction(sim, t)).All(id => Along(sim, id) <= level);
+    }
 
     /// <summary>
-    /// Runs until a team that has bounded is the point and ready to fire (AD2), with no member of another team past its
+    /// Runs until a team that has bounded is the point and ready to fire (AD2), with no fighter of another team past its
     /// foremost fighter's level; then 5 s more (a reaction time). Returns the team.
     /// </summary>
     private static string UntilPointReady(ScenarioRun sim)
@@ -99,10 +120,10 @@ public class CaterpillarAdvancePastEnemyTests
         return point;
     }
 
-    private static bool NobodyPast(ScenarioRun sim, string team)
+    private static void AssertKeepsToTheRoute(ScenarioRun sim)
     {
-        var level = sim.Unit(Foremost(sim, team)).Position.X;
-        return SpecSquad.ReferenceTeams.Where(t => t != team).SelectMany(t => InAction(sim, t)).All(id => sim.Unit(id).Position.X <= level);
+        Assert.All(SpecAdvance.Bounds(sim), b => Assert.True(OffRoute(b.Point) < OffRoute(EnemyMiddle) / 2,
+            $"bound {b.Command.Command} should keep to the route, not go for the enemy"));
     }
 
     // ---- AW15b: a transfer destroys an enemy off its route on the move ----
@@ -115,8 +136,7 @@ public class CaterpillarAdvancePastEnemyTests
         sim.RunUntil(s => SpecAdvance.Bounds(s).Count >= 2, TwoMinutes, "two bounds");
 
         Assert.Equal(0, StrikesBy(sim));
-        Assert.All(SpecAdvance.Bounds(sim), b => Assert.True(OffRoute(b.Point) < OffRoute(EnemyMiddle) / 2,
-            $"bound {b.Command.Command} should keep to the route, not go for the enemy"));
+        AssertKeepsToTheRoute(sim);
     }
 
     [Fact]
@@ -153,14 +173,30 @@ public class CaterpillarAdvancePastEnemyTests
         sim.RunUntil(s => SpecAdvance.Bounds(s).Count >= 2, TwoMinutes, "two bounds");
 
         Assert.Equal(0, StrikesBy(sim));
-        Assert.All(SpecAdvance.Bounds(sim), b => Assert.True(OffRoute(b.Point) < OffRoute(EnemyMiddle) / 2,
-            $"bound {b.Command.Command} should keep to the route"));
+        AssertKeepsToTheRoute(sim);
+    }
+
+    // ---- AW16b: a move ordered in contact follows the same rules ----
+
+    [Fact]
+    public void AW16b_a_move_ordered_in_contact_passes_an_enemy_off_the_route_by_bounds_not_in_formation()
+    {
+        // The squad, with no order, learns of red; at once the platoon leader orders the move east. No point in standing
+        // up in a fire fight and walking on as if the enemy were not there (product owner, 2026-12-03).
+        var sim = Lateral(OffTheRoute);
+        sim.RunUntil(s => OffTheRoute.Any(r => s.Simulation.KnowsOf("rj", r.Id)), TwoMinutes, "rj learns of an enemy");
+
+        sim.Order("rj", new MoveTo(East));
+        sim.RunUntil(s => SpecAdvance.Bounds(s).Count >= 2, TwoMinutes, "two bounds");
+
+        Assert.Equal(0, StrikesBy(sim));
+        AssertKeepsToTheRoute(sim);
     }
 
     // ---- WD1: the watch while bounding past an enemy ----
 
     [Fact]
-    public void WD1_while_a_team_bounds_past_the_enemy_it_watches_forward_and_the_teams_in_place_watch_the_enemy()
+    public void WD1_while_a_team_bounds_past_the_enemy_it_watches_straight_forward_and_the_teams_in_place_watch_the_enemy()
     {
         var sim = Moving(OffTheRoute);
         sim.RunUntil(s =>
@@ -177,71 +213,70 @@ public class CaterpillarAdvancePastEnemyTests
 
         foreach (var id in InAction(sim, moving))
         {
-            Assert.True(SpecWatch.WatchesToward(sim, id, Forward(sim, id)),
-                $"{id} (moving) should watch forward: {SpecWatch.Describe(sim, [id], East)}");
+            Assert.True(SpecWatch.WatchesToward(sim, id, Advance),
+                $"{id} (moving) should watch straight forward: {SpecWatch.DescribeToward(sim, [id], Advance)}");
         }
 
         foreach (var id in Members(sim).Where(id => sim.Squad("r1").Member(id).Team != moving))
         {
-            Assert.True(SpecWatch.WatchesPoint(sim, id, EnemyMiddle),
+            Assert.True(SpecWatch.WatchesAnyOf(sim, id, Enemy),
                 $"{id} (in place) should watch the enemy: {SpecWatch.Describe(sim, [id], EnemyMiddle)}");
         }
     }
 
     [Fact]
-    public void WD1_when_the_team_that_moved_is_the_point_and_ready_its_foremost_fighter_watches_forward_and_the_rest_the_enemy()
+    public void WD1_when_the_team_that_moved_is_the_point_and_ready_its_foremost_fighter_watches_straight_forward_and_the_others_the_enemy()
     {
         var sim = Moving(OffTheRoute);
         var point = UntilPointReady(sim);
         var foremost = Foremost(sim, point);
 
-        Assert.True(SpecWatch.WatchesToward(sim, foremost, Forward(sim, foremost)),
-            $"{foremost} (the point's foremost) should watch forward: {SpecWatch.Describe(sim, [foremost], East)}");
+        Assert.True(SpecWatch.WatchesToward(sim, foremost, Advance),
+            $"{foremost} (the point's foremost) should watch straight forward: {SpecWatch.DescribeToward(sim, [foremost], Advance)}");
         foreach (var id in InAction(sim, point).Where(id => id != foremost))
         {
-            Assert.True(SpecWatch.WatchesPoint(sim, id, EnemyMiddle), $"{id} should watch the enemy: {SpecWatch.Describe(sim, [id], EnemyMiddle)}");
+            Assert.True(SpecWatch.WatchesAnyOf(sim, id, Enemy), $"{id} should watch the enemy: {SpecWatch.Describe(sim, [id], EnemyMiddle)}");
         }
     }
 
     [Fact]
-    public void WD1_the_point_fighter_watches_forward_until_a_passing_team_has_passed_his_level_and_then_turns_to_the_enemy()
+    public void WD1_the_point_fighter_watches_forward_until_the_first_fighter_of_a_passing_team_has_passed_his_level_then_turns_to_the_enemy()
     {
-        // "Passed his level": the passing team's place (the mean of its members) lies farther east than he stands.
         var sim = Moving(OffTheRoute);
         var point = UntilPointReady(sim);
         var fighter = Foremost(sim, point);
-        var level = sim.Unit(fighter).Position.X;
+        var level = Along(sim, fighter);
         var turnedEarly = new List<string>();
 
         sim.RunUntil(s =>
             {
-                var passed = SpecSquad.ReferenceTeams.Where(t => t != point).Any(t => SpecAdvance.Place(s, t).X > level);
-                if (!passed && !SpecWatch.WatchesToward(s, fighter, Forward(s, fighter)))
+                var passed = SpecSquad.ReferenceTeams.Where(t => t != point).SelectMany(t => InAction(s, t)).Any(id => Along(s, id) > level);
+                if (!passed && !SpecWatch.WatchesToward(s, fighter, Advance))
                 {
-                    turnedEarly.Add($"t={s.TimeSeconds:0.0}: {SpecWatch.Describe(s, [fighter], East)}");
+                    turnedEarly.Add($"t={s.TimeSeconds:0.0}: {SpecWatch.DescribeToward(s, [fighter], Advance)}");
                 }
 
                 return passed;
-            }, Long, $"a team passes {fighter}'s level");
+            }, Long, $"a fighter of another team passes {fighter}'s level");
 
         Assert.True(turnedEarly.Count == 0, $"{fighter} should watch forward until passed; {string.Join(" | ", turnedEarly.Take(3))}");
-        sim.RunUntil(s => SpecWatch.WatchesPoint(s, fighter, EnemyMiddle), TimeSpan.FromSeconds(10), $"{fighter} turns to the enemy");
+        sim.RunUntil(s => SpecWatch.WatchesAnyOf(s, fighter, Enemy), TimeSpan.FromSeconds(10), $"{fighter} turns to the enemy");
     }
 
-    // ---- WD2: a bound past an enemy ends in a line facing it ----
+    // ---- WD2: a bound past an enemy ends in a line along the advance that can fire at it ----
 
     [Fact]
-    public void WD2_a_team_that_bounds_past_the_enemy_ends_in_a_line_facing_it_along_the_direction_of_movement()
+    public void WD2_a_team_that_bounds_past_the_enemy_ends_in_a_line_at_least_50_degrees_off_the_bearing_to_it()
     {
         var sim = Moving(OffTheRoute);
         var point = UntilPointReady(sim);
 
-        var members = InAction(sim, point).Select(id => sim.Unit(id).Position.Xy).OrderBy(p => p.X).ToList();
+        var members = InAction(sim, point).Select(id => sim.Unit(id).Position.Xy).OrderBy(Along).ToList();
         var line = members[^1] - members[0];
         var bearing = EnemyMiddle - SpecAdvance.Place(sim, point);
         var angle = Math.Acos(Math.Abs(line.Normalized().Dot(bearing.Normalized()))) * 180 / Math.PI;
 
         Assert.True(line.Length >= SpecSquad.IntervalMeters, $"the team should stand in a line, not a clump: {line.Length:0.0} m from end to end");
-        Assert.True(angle >= 60, $"the team's line should face the enemy (run across the bearing to it): {angle:0}° from the bearing; members at {string.Join(", ", members)}");
+        Assert.True(angle >= 50, $"the team's line should run at least 50° off the bearing to the enemy, so all can fire: {angle:0}°; members at {string.Join(", ", members)}");
     }
 }
