@@ -256,9 +256,9 @@ internal static class SquadAdvancing
         var rules = simulation.Config.SquadDoctrine.Advance;
         var members = InAction(simulation, squad);
         var enemies = KnownEnemies(simulation, leader);
+        var targets = advance.Mode is AdvanceMode.Attack or AdvanceMode.Take ? Targets(simulation, squad, leader, advance, enemies) : [];
         if (advance.Mode is AdvanceMode.Attack or AdvanceMode.Take)
         {
-            var targets = Targets(simulation, squad, leader, advance, enemies);
 
             if (targets.Count == 0 && advance.Striking)
             {
@@ -286,7 +286,14 @@ internal static class SquadAdvancing
         {
             if (advance.Striking)
             {
-                return; // on the enemy's positions with an enemy there still in action: the squad stays and fights (AW13)
+                // On the enemy's positions with an enemy there still in action: the squad stays and fights (AW13). If the
+                // enemy has moved since the squad set out (its known positions followed, A2c), it is struck where it is now.
+                if (targets.Count > 0 && Middle(targets).DistanceTo(advance.Objective) > 1e-6)
+                {
+                    Retarget(simulation, squad, leader, advance, Middle(targets), advance.TargetIds);
+                }
+
+                return;
             }
 
             End(simulation, squad, leader, AdvanceEndReason.ObjectiveHeld);

@@ -129,6 +129,7 @@ public sealed class SpottingSystem : ISimSystem
 
         observer.KnownEnemies[target.Id] = position;
         simulation.Log(new EnemyTracked(simulation.TimeSeconds, observer.Id, target.Id, position));
+        SquadAlerts.Moved(simulation, observer, position);
         SquadAlerts.ReportMove(simulation, observer, target.Id, position);
     }
 
@@ -302,6 +303,7 @@ public sealed class SpotReportSystem : ISimSystem
                 simulation.Log(new SpotReceived(now, hearer.Id, speaker.Id, report.EnemyId, report.EnemyPosition));
                 hearer.KnownEnemies[report.EnemyId] = report.EnemyPosition;
                 hearer.ReportedAt[report.EnemyId] = report.EnemyPosition;
+                SquadAlerts.Moved(simulation, hearer, report.EnemyPosition);
             }
         }
 
@@ -402,6 +404,24 @@ internal static class SquadAlerts
                 squad.FireCommandDue ??= simulation.TimeSeconds + simulation.Config.SquadDoctrine.ReactionSeconds(unit.Combatant.Experience);
             }
         }
+    }
+
+    /// <summary>
+    /// A unit has learned a known enemy's new position (seen or heard, backlog 0006 A2c). If it leads a squad whose fire it
+    /// has distributed, and the bearing to the enemy lies outside the squad's front, it distributes fire again its reaction
+    /// time later, as on a new enemy, so its members' fire areas and watch turn to it (ET5). A leader holding fire gives
+    /// no fire distribution (backlog 0004 S5b).
+    /// </summary>
+    public static void Moved(Simulation simulation, Unit unit, Vec2 position)
+    {
+        if (simulation.SquadOf(unit.Id) is not { } squad || squad.LeaderId != unit.Id || squad.Front is not { } front ||
+            unit.Combatant is not { } combatant || combatant.Rules == RulesOfEngagement.HoldFire ||
+            front.Covers(position - unit.Position.Xy))
+        {
+            return;
+        }
+
+        squad.FireCommandDue ??= simulation.TimeSeconds + simulation.Config.SquadDoctrine.ReactionSeconds(combatant.Experience);
     }
 
     /// <summary>

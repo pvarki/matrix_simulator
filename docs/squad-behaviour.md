@@ -69,8 +69,9 @@ fire hard and breaks contact. Rules of engagement should be given in natural lan
   relayed until the RJ knows.
 - A fighter follows an enemy it has spotted while it sees it (ET1); a move of more than 10 m is reported and relayed
   like a spotting (ET2). Neither is a new contact (ET3).
-- Specified, not yet implemented (ET5): when the RJ learns that a known enemy has moved outside the squad's front, it
-  distributes fire again, so the members turn to it.
+- When the RJ learns (seeing it or hearing it reported) that a known enemy has moved outside the squad's front, it
+  distributes fire again its reaction time later, so the members turn to it (ET5). A move within the front changes
+  nothing; a leader holding fire gives no fire distribution.
 
 ### Watching by direction (decided 2026-12-03, 0006 RC3, WD1; not yet specified)
 Watch is given by direction (observation sectors), not by fire areas, so it works for a squad that does not fire.
