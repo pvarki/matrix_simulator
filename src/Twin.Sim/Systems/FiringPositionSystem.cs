@@ -111,7 +111,7 @@ public sealed class FiringPositionSystem : ISimSystem
     /// have known of, so knowing of one is not enough: once the squad moves on (which ends the distribution) a member
     /// follows its squad rather than seeking a firing position.
     /// </summary>
-    private static bool SquadNotFighting(Squad squad) => !squad.IsHalted && squad.Front is null;
+    internal static bool SquadNotFighting(Squad squad) => !squad.IsHalted && squad.Front is null;
 
     /// <summary>The member sets out along the route to its firing position (or, already there, only crouches).</summary>
     internal static void Head(Simulation simulation, Unit unit, List<Vec2> route)
