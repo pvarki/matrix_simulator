@@ -143,7 +143,7 @@ public sealed class FireSystem : ISimSystem
             }
 
             // Doctrine: the duty to return fire may beat an order whose target cannot be engaged now.
-            return combatant.Rules != RulesOfEngagement.HoldFire && simulation.Config.Combat.Doctrine.ReturnFireOverridesFireAt
+            return CombatQueries.RulesOf(simulation, shooter) != RulesOfEngagement.HoldFire && simulation.Config.Combat.Doctrine.ReturnFireOverridesFireAt
                 ? WithMode(simulation, shooter, Nearest(simulation, shooter, CombatQueries.Attackers(simulation, shooter)), FireMode.Aimed)
                 : null;
         }
@@ -151,7 +151,7 @@ public sealed class FireSystem : ISimSystem
         // A squad reconnoitring gives itself away to nobody, but fired on it always returns fire, at the least to break
         // contact, whatever its rules of engagement (backlog 0006 A2d, RC2, Q12).
         var quiet = simulation.SquadOf(shooter.Id) is { Quiet: true };
-        if ((combatant.Rules == RulesOfEngagement.HoldFire && !quiet) || InReserve(simulation, shooter, combatant))
+        if ((CombatQueries.RulesOf(simulation, shooter) == RulesOfEngagement.HoldFire && !quiet) || InReserve(simulation, shooter, combatant))
         {
             return null;
         }
@@ -200,7 +200,7 @@ public sealed class FireSystem : ISimSystem
                 : null;
         }
 
-        return combatant.Rules == RulesOfEngagement.FreeFire || InContact(simulation, shooter)
+        return CombatQueries.RulesOf(simulation, shooter) == RulesOfEngagement.FreeFire || InContact(simulation, shooter)
             ? WithMode(simulation, shooter, Nearest(simulation, shooter, simulation.Units), FireMode.Aimed)
             : null;
     }
@@ -239,13 +239,7 @@ public sealed class FireSystem : ISimSystem
                 return WithMode(simulation, shooter, Nearest(simulation, shooter, attackers), FireMode.Snap);
             case ContactDrillStage.ReturningFire:
                 var attacker = Nearest(simulation, shooter, attackers);
-                if (attacker is not null)
-                {
-                    return WithMode(simulation, shooter, attacker, FireMode.Aimed);
-                }
-
-                // A reconnoitring squad fires only back (backlog 0006 A2d, RC2).
-                return simulation.SquadOf(shooter.Id) is { Quiet: true } ? null : FreeTarget(simulation, shooter, combatant);
+                return attacker is not null ? WithMode(simulation, shooter, attacker, FireMode.Aimed) : FreeTarget(simulation, shooter, combatant);
             default:
                 return null; // moving to cover or to a firing position: no fire on the way
         }
@@ -428,6 +422,15 @@ internal static class CombatQueries
 {
     /// <summary>Tolerance when comparing simulated times computed in different ways.</summary>
     public const double TimeEpsilon = 1e-9;
+
+    /// <summary>
+    /// The rules of engagement <paramref name="unit"/> fights by: its own, except that a member of a squad fired on while
+    /// reconnoitring returns fire even if told to hold it (backlog 0006 A2d, RC2b, Q12). Null for a non-combatant.
+    /// </summary>
+    public static RulesOfEngagement? RulesOf(Simulation simulation, Unit unit) =>
+        unit.Combatant?.Rules is RulesOfEngagement.HoldFire && simulation.SquadOf(unit.Id) is { FiredOn: true }
+            ? RulesOfEngagement.ReturnFire
+            : unit.Combatant?.Rules;
 
     private static readonly UnitActivity[] CombatActivities =
         [UnitActivity.Suppressed, UnitActivity.Pinned, UnitActivity.OutOfAction, UnitActivity.ChangingPosture];

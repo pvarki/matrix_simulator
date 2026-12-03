@@ -76,7 +76,7 @@ public sealed class FiringPositionSystem : ISimSystem
         }
 
         var targets = ShouldFireAt(simulation, unit);
-        if (unit.Combatant.Rules == RulesOfEngagement.HoldFire || unit.CeasedFire || SquadNotFighting(squad) ||
+        if (CombatQueries.RulesOf(simulation, unit) == RulesOfEngagement.HoldFire || unit.CeasedFire || SquadNotFighting(squad) ||
             targets.Count == 0 || targets.Any(t => CanFireAt(simulation, unit, t.Enemy)) || TeamMoving(simulation, squad, unit.Id))
         {
             unit.CannotFireSince = null;

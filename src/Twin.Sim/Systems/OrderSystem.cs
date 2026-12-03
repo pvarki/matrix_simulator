@@ -62,6 +62,7 @@ internal sealed class OrderSystem : ISimSystem
                 if (order is not (SetPosture or SetSquadPosture or SetSquadFormation or DirectSquadFire or SquadCeaseFire or CeaseFire or ResumeMovement))
                 {
                     ordered.Quiet = order is Reconnoitre;
+                    ordered.FiredOn = false; // the platoon leader's rules of engagement stand again (RC2b)
                 }
 
                 if (order is not (SetPosture or SetSquadPosture or SetSquadFormation or DirectSquadFire or SquadCeaseFire or CeaseFire))

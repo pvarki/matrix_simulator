@@ -292,8 +292,10 @@ contact** (stay quiet and watch). Only the platoon leader's separate order makes
 - **RC2b Fired on, a reconnaissance contact becomes a contact** (decided 2026-12-03, refines Q12). Fire is opened by
   the squad as a whole, at every target: once the squad is fired on it is no longer quiet; the leader distributes fire
   and decides whether to strike as in any contact (A2), most likely followed by breaking contact (Q13). A squad told to
-  hold fire returns fire too (Q12): fired on, its members fight returning fire (**[PROPOSAL]** their rules of engagement
-  become `ReturnFire`).
+  hold fire returns fire too (Q12): fired on, its members fight returning fire (their rules of engagement count as
+  `ReturnFire`; decided 2026-12-03). Firing at every target, not only at the one firing, takes the initiative against
+  the others too, who would hear the fire and come into contact anyway, and may cause them greater losses (product
+  owner).
 - **RC3 Watch in a reconnaissance contact, by direction** (decided: by direction, not by fire areas; refined
   2026-12-03). Split by team:
   - the team nearest the enemy watches the enemy's direction;
@@ -375,6 +377,12 @@ an off-route enemy change with AW15b, and AW16's test with AW16b. Tests: `tests/
   - A pass inherits the advance's start: permits and refusals start afresh, and the squad gets a forest-edge permit
     (AB3), also on a plain `MoveTo`. With a kept corridor the corridor limits the bounds instead of the straight line; at
     its destination a pass may come within assault distance of an enemy.
+  - RC2b: a quiet squad any of whose members has an attacker becomes a contact (`SquadSystem`): `Squad.Quiet` ends,
+    `Squad.FiredOn` is set until the platoon leader's next order, the leader distributes fire and decides whether to
+    strike its reaction time later. `CombatQueries.RulesOf` gives `ReturnFire` for a member told to hold fire while
+    `FiredOn`; every rules-of-engagement check reads it.
+  - AW16c: the leader's decision on a movement order passes a strong enemy near the route when the squad is not halted
+    (the order given in contact set it moving); met on the move (the squad halted for it), it holds (AW5).
   - Not done: during a pass a new weak enemy near the route is not struck (the leader decides only with no advance
     under way). A `Reconnoitre` given while the leader already knows of an enemy walks on quietly without halting or
     setting a watch (the order un-halts the squad for the enemies it knows, as any order does). After a strike started

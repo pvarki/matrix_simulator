@@ -243,6 +243,13 @@ public sealed class Squad
     internal bool Quiet { get; set; }
 
     /// <summary>
+    /// True once the squad, reconnoitring, has been fired on (backlog 0006 A2d, RC2b): the reconnaissance contact became a
+    /// contact, and its members fight returning fire whatever their rules of engagement (Q12), until the platoon leader's
+    /// next order other than a posture, formation or fire command or <see cref="Orders.ResumeMovement"/>.
+    /// </summary>
+    internal bool FiredOn { get; set; }
+
+    /// <summary>
     /// When the leader in a reconnaissance contact gives its teams their watch by direction (RC3): its reaction time after
     /// it learned of a new enemy; null when none is due.
     /// </summary>
@@ -357,6 +364,7 @@ public sealed class Squad
         hash.Add(StrikeDecisionAt);
         hash.Add(HoldsOnOrder);
         hash.Add(Quiet);
+        hash.Add(FiredOn);
         hash.Add(WatchAssignmentDue);
         hash.Add(Advance is not null);
         Advance?.AddTo(hash);

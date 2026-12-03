@@ -590,7 +590,7 @@ internal static class SquadAdvancing
         }
 
         // The platoon leader's hold-fire rule stands over the leader's own idea (AW18).
-        if (leader.Combatant?.Rules == RulesOfEngagement.HoldFire)
+        if (CombatQueries.RulesOf(simulation, leader) == RulesOfEngagement.HoldFire)
         {
             return;
         }
@@ -606,16 +606,12 @@ internal static class SquadAdvancing
             !(weak && enemies.Any(e => Segments.DistanceToPolyline(e.Known, route) <= NearRoute(simulation, route))))
         {
             // On a movement order an enemy off the route, or a strong one, does not stop the squad: it goes on to its
-            // destination by bounds, firing at the enemy (AW15b). A strong enemy on the route stops it: it holds and fires
-            // (AW5), also when the order came in contact and the squad had moved on (AW16b).
-            if (!enemies.Any(e => Segments.DistanceToPolyline(e.Known, route) <= NearRoute(simulation, route)))
+            // destination by bounds, firing at the enemy (AW15b). A strong enemy on the route that the squad met on the
+            // move halts it: it holds and fires (AW5). A move ordered in contact (the order set the squad moving again)
+            // passes a strong one near the route too: there must be a way to move in a fight (AW16b, AW16c).
+            if (!enemies.Any(e => Segments.DistanceToPolyline(e.Known, route) <= NearRoute(simulation, route)) || !squad.IsHalted)
             {
                 Start(simulation, squad, leader, route[^1], movement, AdvanceMode.Pass);
-            }
-            else if (!squad.IsHalted)
-            {
-                squad.HaltedFor.Clear();
-                SquadAlerts.HaltForKnownEnemies(simulation, squad);
             }
 
             return;

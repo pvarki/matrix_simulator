@@ -422,7 +422,7 @@ internal static class SquadAlerts
             Halt(simulation, squad, unit, enemyId);
             // The leader distributes fire its reaction time after it learns of a new enemy (backlog 0004 S5b); a leader holding
             // fire does not (its squad may not fire, and fire areas would turn its members' watch).
-            if (unit.Combatant!.Rules != RulesOfEngagement.HoldFire)
+            if (CombatQueries.RulesOf(simulation, unit) != RulesOfEngagement.HoldFire)
             {
                 squad.FireCommandDue ??= simulation.TimeSeconds + simulation.Config.SquadDoctrine.ReactionSeconds(unit.Combatant.Experience);
             }
@@ -439,13 +439,13 @@ internal static class SquadAlerts
     public static void Moved(Simulation simulation, Unit unit, Vec2 position)
     {
         if (simulation.SquadOf(unit.Id) is not { } squad || squad.LeaderId != unit.Id || squad.Quiet || squad.Front is not { } front ||
-            unit.Combatant is not { } combatant || combatant.Rules == RulesOfEngagement.HoldFire ||
+            unit.Combatant is null || CombatQueries.RulesOf(simulation, unit) == RulesOfEngagement.HoldFire ||
             front.Covers(position - unit.Position.Xy))
         {
             return;
         }
 
-        squad.FireCommandDue ??= simulation.TimeSeconds + simulation.Config.SquadDoctrine.ReactionSeconds(combatant.Experience);
+        squad.FireCommandDue ??= simulation.TimeSeconds + simulation.Config.SquadDoctrine.ReactionSeconds(unit.Combatant!.Experience);
     }
 
     /// <summary>
