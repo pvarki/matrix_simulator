@@ -78,6 +78,12 @@ internal static class DefendPositionSearch
     /// <summary>A forest spot counts as an edge if open ground lies within this far along the threat's centre (0008).</summary>
     private const double EdgeLookMeters = 10;
 
+    /// <summary>
+    /// Forest this deep counts in full (0008, changed 2026-12-03): the gap from the spot's map cell to the nearest open
+    /// cell. Shallower forest counts in proportion, a lone forest cell not at all.
+    /// </summary>
+    private const double FullForestDepthMeters = 5;
+
     /// <summary>While improving, the fighter looks within this far of where it is (0008, <b>[PROPOSAL]</b>).</summary>
     internal const double ImproveRadiusMeters = 40;
 
@@ -384,6 +390,44 @@ internal static class DefendPositionSearch
             return beyond <= 0 ? 0 : Math.Min(1, (beyond / OutsideScaleMeters) * (beyond / OutsideScaleMeters));
         }
 
+        /// <summary>
+        /// The gap from the spot's map cell to the nearest cell that is not forest, in metres: 0 for a cell next to open
+        /// ground, one cell size with one forest cell between, and so on. Cells off the map do not count as open. With
+        /// <paramref name="behindOnly"/>, open cells in front of the spot (toward the threat) are left out. Looks no farther
+        /// than <see cref="FullForestDepthMeters"/>: beyond that the depth is infinite, as it counts in full anyway.
+        /// </summary>
+        private double ForestDepth(Vec2 point, bool behindOnly)
+        {
+            var size = world.CellSize;
+            var bounds = world.Bounds;
+            var i = (int)Math.Floor((point.X - bounds.MinX) / size);
+            var j = (int)Math.Floor((point.Y - bounds.MinY) / size);
+            var reach = (int)Math.Ceiling(FullForestDepthMeters / size) + 1;
+            var depth = double.PositiveInfinity;
+            for (var l = j - reach; l <= j + reach; l++)
+            {
+                for (var k = i - reach; k <= i + reach; k++)
+                {
+                    var centre = new Vec2(bounds.MinX + ((k + 0.5) * size), bounds.MinY + ((l + 0.5) * size));
+                    if (!world.IsInside(centre.X, centre.Y) || world.ClassAt(centre.X, centre.Y) == TerrainClass.Forest)
+                    {
+                        continue;
+                    }
+
+                    if (behindOnly && (((centre.X - point.X) * _ahead.X) + ((centre.Y - point.Y) * _ahead.Y)) > 1e-9)
+                    {
+                        continue; // open ground in front of the spot is what an edge looks out over
+                    }
+
+                    var gapX = Math.Max(0, Math.Abs(k - i) - 1);
+                    var gapY = Math.Max(0, Math.Abs(l - j) - 1);
+                    depth = Math.Min(depth, size * Math.Sqrt((gapX * gapX) + (gapY * gapY)));
+                }
+            }
+
+            return depth;
+        }
+
         /// <summary>True if the spot is forest and open ground lies within <see cref="EdgeLookMeters"/> toward the threat.</summary>
         private bool ForestEdge(Vec2 point)
         {
@@ -453,8 +497,9 @@ internal static class DefendPositionSearch
             var field = (double)seen / samples;
             var elevation = Math.Clamp((ground - (groundAtSamples / samples)) / ElevationCapMeters, 0, 1);
             var cost = Math.Clamp(Length(route) / CostCapMeters, 0, 1);
-            var concealment = world.ClassAt(point.X, point.Y) == TerrainClass.Forest ? 1.0 : 0.0;
-            var edge = concealment > 0 && ForestEdge(point) ? 1.0 : 0.0;
+            var inForest = world.ClassAt(point.X, point.Y) == TerrainClass.Forest;
+            var concealment = inForest ? Math.Min(1, ForestDepth(point, behindOnly: false) / FullForestDepthMeters) : 0.0;
+            var edge = inForest && ForestEdge(point) ? Math.Min(1, ForestDepth(point, behindOnly: true) / FullForestDepthMeters) : 0.0;
             var outside = OutsideArea(point);
             var total = (CoverWeight * cover) + (FieldOfFireWeight * field) + (ElevationWeight * elevation)
                 - ((calm ? CalmCostWeight : CostWeight) * cost) + (ConcealmentWeight * concealment)
