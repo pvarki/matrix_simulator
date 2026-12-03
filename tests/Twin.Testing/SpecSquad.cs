@@ -84,12 +84,30 @@ public static class SpecSquad
     public const double HeavilySuppressedDelayFactor = 3;
 
     /// <summary>
+    /// The squad's front (S5b) reaches this far beyond the bearings to the outermost enemies the leader knows of, on each
+    /// side. ⚠ Provisional ([PROPOSAL]).
+    /// </summary>
+    public const double FrontMarginDegrees = 10;
+
+    /// <summary>
+    /// Each team's share of the front (S5b) is widened by this fraction of its width (half on each side), so neighbouring
+    /// sectors overlap. ⚠ First version, to be reworked (backlog 0004, "S5b spec decisions").
+    /// </summary>
+    public const double TeamShareWidening = 0.5;
+
+    /// <summary>
+    /// The text of the leader's fire distribution command (S5b), as logged in
+    /// <see cref="Twin.Sim.Events.CommandIssued.Command"/>.
+    /// </summary>
+    public const string DirectSquadFireCommand = "DirectSquadFire";
+
+    /// <summary>
     /// The doctrine of backlog 0004: command delays (reaction 1 s / 3 s, relay 2 s, takeover 5 s), squad movement
     /// (10 m interval, 1 m minimum gap, leader at 0.8 ×, halts beyond 20 m, moves on within 5 m, 64 m search window),
     /// the forest edge and observation (5 m inside the edge, 60 s limit, second line 10 m deeper, 90° sectors), the
-    /// slower command under suppression (1.5 × suppressed, 3 × heavily suppressed; S5a2) and the voice range of spot
-    /// reports (<see cref="SpecSpotting.VoiceRangeMeters"/>; S5a1). Every value is stated here, none is taken from the
-    /// simulation's defaults.
+    /// slower command under suppression (1.5 × suppressed, 3 × heavily suppressed; S5a2), the voice range of spot
+    /// reports (<see cref="SpecSpotting.VoiceRangeMeters"/>; S5a1) and fire control (front margin 10°, team shares
+    /// widened by half; S5b). Every value is stated here, none is taken from the simulation's defaults.
     /// </summary>
     public static SquadDoctrine Doctrine { get; } = new(
         ExperiencedReactionSeconds: ExperiencedReactionSeconds,
@@ -107,7 +125,9 @@ public static class SpecSquad
         SecondLineDepthMeters: SecondLineDepthMeters,
         SectorWidthDegrees: SectorWidthDegrees,
         SuppressedDelayFactor: SuppressedDelayFactor,
-        HeavilySuppressedDelayFactor: HeavilySuppressedDelayFactor)
+        HeavilySuppressedDelayFactor: HeavilySuppressedDelayFactor,
+        FrontMarginDegrees: FrontMarginDegrees,
+        TeamShareWidening: TeamShareWidening)
     {
         VoiceRangeMeters = SpecSpotting.VoiceRangeMeters,
     };

@@ -218,7 +218,8 @@ public sealed class Simulation
 
     /// <summary>
     /// Issues an order. It is validated immediately and takes effect at the start of the next tick.
-    /// A new order replaces the unit's current order, except <see cref="SetPosture"/>, <see cref="SetSquadPosture"/> and
+    /// A new order replaces the unit's current order, except <see cref="SetPosture"/>, <see cref="SetSquadPosture"/>,
+    /// <see cref="DirectSquadFire"/>, <see cref="SquadCeaseFire"/> and
     /// <see cref="CeaseFire"/>, which keep it (<see cref="CeaseFire"/> ends only a <see cref="FireAt"/>). <see cref="Stop"/>
     /// ends the current order and leaves the unit idle where it is, with no current order. Squad orders go only to a
     /// squad's leader. Units out of action take no orders.

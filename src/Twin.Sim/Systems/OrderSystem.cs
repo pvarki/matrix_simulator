@@ -6,8 +6,8 @@ namespace Twin.Sim.Systems;
 /// <summary>
 /// Applies the orders issued since the last tick, in issue order (ADR 0005), before every other system runs (ADR 0013).
 /// <see cref="Simulation.Issue"/> validates an order and queues it here. A new order ends the drill under fire, takes a
-/// member out of its squad's movement and replaces the unit's current order; posture, squad posture, squad formation and
-/// cease-fire orders keep it.
+/// member out of its squad's movement and replaces the unit's current order; posture, squad posture, squad formation,
+/// squad fire (S5b) and cease-fire orders keep it.
 /// </summary>
 internal sealed class OrderSystem : ISimSystem
 {
@@ -23,7 +23,8 @@ internal sealed class OrderSystem : ISimSystem
         foreach (var (unitId, order) in _pendingOrders)
         {
             var unit = simulation.GetUnit(unitId);
-            if (order is not (SetPosture or SetSquadPosture) && !(order is Rejoin && simulation.SquadOf(unitId)?.IsFollowing(unitId) == true))
+            if (order is not (SetPosture or SetSquadPosture or DirectSquadFire or SquadCeaseFire) &&
+                !(order is Rejoin && simulation.SquadOf(unitId)?.IsFollowing(unitId) == true))
             {
                 ContactDrillSystem.End(simulation, unit); // any new order ends the drill under fire
                 ContactDrillSystem.Answer(unit); // and the leader's order stands against the fire it answers
@@ -34,7 +35,8 @@ internal sealed class OrderSystem : ISimSystem
                 detachedFrom.Detach(unitId); // any order straight to a member takes it out of the squad's movement
             }
 
-            if (order is not (SetPosture or SetSquadPosture or SetSquadFormation) && simulation.SquadOf(unitId) is { } waiting &&
+            if (order is not (SetPosture or SetSquadPosture or SetSquadFormation or DirectSquadFire or SquadCeaseFire) &&
+                simulation.SquadOf(unitId) is { } waiting &&
                 waiting.LeaderId == unitId)
             {
                 waiting.OrderRequestedAt = null; // an order of its own replaces asking for the old one
@@ -56,6 +58,14 @@ internal sealed class OrderSystem : ISimSystem
                     SquadSystem.Command(simulation, squad, unit, order); // keeps the current order
                     break;
                 case SetSquadPosture or SetSquadFormation:
+                    break; // the unit lost command of its squad after the order was issued
+                case DirectSquadFire when simulation.SquadOf(unitId) is { } squad && squad.LeaderId == unitId:
+                    SquadSystem.DistributeFire(simulation, squad, unit); // keeps the current order (S5b)
+                    break;
+                case SquadCeaseFire when simulation.SquadOf(unitId) is { } squad && squad.LeaderId == unitId:
+                    SquadSystem.Command(simulation, squad, unit, order); // keeps the current order (S5b)
+                    break;
+                case DirectSquadFire or SquadCeaseFire:
                     break; // the unit lost command of its squad after the order was issued
                 case ResumeMovement when simulation.SquadOf(unitId) is { } squad && squad.LeaderId == unitId:
                     SquadAlerts.Resume(simulation, squad, unit);
