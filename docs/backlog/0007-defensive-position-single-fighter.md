@@ -14,8 +14,10 @@ confirm or calibrate.
 ## Decided (2026-12-03, developer)
 - **A good position within a fixed effort, not the best point of the area.** Scoring every reachable point took 7.7 to
   49 s on st1 (criterion 8). The fighter now looks the way a soldier does: spots on a lattice over the area (at most
-  100), a quick look at each, the full score for the best ten, then a finer lattice around the best spot. The effort is
-  counted in sight lines (at most 1400 **[PROPOSAL]**), never in time, so the choice stays deterministic. The
+  60), a quick look at each (8 sight lines: the sector's centre near and far, both edges), the full score down that
+  list until ten spots with a field of fire are found, then a finer lattice around the best spot, its effort set aside
+  first. The effort is counted in sight lines (at most 1500 **[PROPOSAL]**), never in time, so the choice stays
+  deterministic. The
   `PositionChosen` event records the spots looked at and the sight lines cast (optional fields, no version bump).
 - **`PositionNotFound`:** an area with no usable position logs the event with a reason, `NoReachablePoint` or
   `NoFieldOfFire` (none of the spots looked at sees into the sector). The fighter stays put and the order ends.
@@ -75,7 +77,7 @@ occupies it. I can see why it chose that position.
    about 180 m off; blue ends hidden from red lying prone and sees red crouching.
 8. Performance: choosing a position in a 200 × 200 m area takes under **[PROPOSAL]** 50 ms. Measured
    (`DefendPositionPerformanceTests`, 2026-12-03, one developer laptop): 100 / 200 / 300 m areas took 7.7 / 25 / 49 s
-   with the exhaustive search, 0.10 / 0.21 / 0.19 s with the bounded search. Not met yet: see Difficulty log.
+   with the exhaustive search, 0.10 / 0.20 / 0.22 s with the bounded search. Not met yet: see Difficulty log.
 
 ## Difficulty log (input to "is a bottom-up simulator feasible")
 Written down while working, not at the end. Fill in as we go:
@@ -102,8 +104,8 @@ Findings so far (2026-12-02):
 Findings (2026-12-03):
 - **Measured, the exhaustive search was 500 times over budget.** 7.7 / 25 / 49 s for 100 / 200 / 300 m areas on st1,
   against 50 ms. It runs once per order, on the tick the order takes effect, and the whole simulation waits for it.
-- **A fixed effort instead of the best point.** The bounded search (see Decided) casts at most 1400 sight lines, about
-  65 to 95 ms of the time. It found the same position as the exhaustive search in the `st3-defend` demo and in the
+- **A fixed effort instead of the best point.** The bounded search (see Decided) casts at most 1500 sight lines, about
+  65 to 100 ms of the time. It found the same position as the exhaustive search in the `st3-defend` demo and in the
   turned-threat case on st1, but only after the number of fully scored spots was raised from 6 to 10: with 6 it settled
   for a nearby spot that scored 0.45 instead of 0.52. A quick look must rank spots that see into the sector first, or
   hidden but blind spots crowd out the usable ones.
@@ -111,8 +113,14 @@ Findings (2026-12-03):
   1.5 to 3.7 s: every step was tested against every cliff segment of the map. Binning the cliffs by area gave the same
   answers about 30 times faster; a box around the start and the area trims the walk further. The drill's cover search
   (0003) uses the same grid and gets faster too.
+- **Review of the bounded search (2026-12-03) found three ways "good enough" went wrong, each now covered:** the box
+  lost an area reachable only by a long way round (now: if the box reaches no point of the area, walk the whole
+  radius; `DefendPositionDetourTests`); the first pass could spend the effort the refinement needed (now set aside
+  first); a quick look along the sector's centre alone ranks spots blind when only the centre line is blocked (now the
+  edges are looked at too). A quick look at one distance was tried and lost the cover behind a low bank: it cannot
+  tell a spot close behind the bank from one far behind it, so the quick look keeps a near and a far sample.
 - **Where the rest goes (200 m area):** the grid walk about 45 ms, collecting the area's cells about 35 ms, scoring
-  about 95 ms. 50 ms needs a lower sight-line cap (quality) or cheaper sight lines; a follow-up.
+  about 100 ms. 50 ms needs a lower sight-line cap (quality) or cheaper sight lines; a follow-up.
 - **What the order does not cover:** the position is judged lying prone but the fighter ends crouching (the firing
   posture); contact on the way drops the order (0003's drill); a leader's squad is not told.
 
