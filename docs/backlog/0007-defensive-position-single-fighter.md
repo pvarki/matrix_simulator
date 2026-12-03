@@ -168,8 +168,8 @@ tests, and its findings are handled.
 - **Criterion 7:** done (2026-12-03), `DefendPositionOnSt1Tests`.
 - **Criterion 8:** measured (2026-12-03); the bounded search takes 0.1 to 0.2 s on st1, still over 50 ms. Open:
   a lower cap, cheaper sight lines or collecting the area's cells without walking the whole box
-  (pvarki/matrix_simulator#59). The doc comment of `DefendPositionPerformanceTests` still gives only the old numbers;
-  update it in the next `test:` commit.
+  (pvarki/matrix_simulator#59). `DefendPositionPerformanceTests` asserts under 1 s per choice on st1, a guard against
+  the search growing with the area again.
 - **`PositionNotFound` event:** done (2026-12-03).
 - **Later:** the effort cap can stand for a fighter's skill or the time it has; the search can be spread over a few
   ticks so the fighter visibly takes a moment to decide.
