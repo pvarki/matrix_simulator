@@ -1,6 +1,6 @@
 # 0008. Improving a defensive position while there is no contact (Smoke test III, part 1b)
 
-**Status:** draft (2026-12-03). The points under "Decided" were confirmed by the developer. Values marked
+**Status:** implemented (2026-12-03), tests DI1–DI6 and the event log tests green. The points under "Decided" were confirmed by the developer. Values marked
 **[PROPOSAL]** are starting values to calibrate. Builds on [0007](0007-defensive-position-single-fighter.md).
 
 ## Why
@@ -50,10 +50,27 @@ only among points inside the ordered area (that fighter's was a 20 m circle on t
 5. Contact stops it: no `PositionImproved` after the fighter knows of an enemy.
 6. Determinism: the same run twice gives the same events.
 7. Event log: `PositionImproved` and the new score terms round-trip; a golden v1 line is appended.
-8. In the `st3-contact` demo the fighter on the open field moves off it before red appears.
+8. In the `st3-contact` demo the fighter on the open field moves off it before red appears. Checked by running the demo
+   (2026-12-03): blue-1 moves in two steps into a forest edge facing the threat (score 0.48 → 0.69 → 0.77) and blue-3
+   into the forest (0.56 → 0.67), both within the free margin. The fight ends blue 2/4, red 1/6 out of action; before
+   0008 it ended blue 4/4, red 0/6, with blue on the open field. Not an automated test yet.
 
 ## Difficulty log
-Fill in as we go.
+- **The first search and the improvement share one search.** 0007's bounded search was split into a core over any set
+  of candidate points; the first choice passes the area's points, the improvement a 40 m disc around the fighter with
+  the area as a penalty. About 200 lines added in `src/Twin.Sim`.
+- **The calm search shows what the bounded first choice misses.** On a low rise the first choice took a spot 14 m behind
+  it (0.71); ten seconds later the improvement found the spot right behind it (0.80). The two together give a fast
+  answer and a good one.
+- **"Knows of an enemy" has two meanings.** With spotting on, a fighter knows enemies it spotted or heard reported;
+  with spotting off (most scenario tests) it knows any enemy it sees, and no spotting event is logged. The first version
+  checked only the spotting list, so under test rules a fighter kept moving with red in plain view. The check now uses
+  the same rule as `Simulation.KnowsOf`; a spec test (DI5) waited for a spotting event that those rules never log and
+  was rewritten to step the run and ask `KnowsOf`.
+- **Moving crouched is slow.** A fighter improving its position walks crouching (it occupied the position crouched):
+  34 m took about 50 s. Realistic enough for calm time; a follow-up could let it stand to move when no enemy is known.
+- **Cost:** a look costs a full score of the current spot (60 sight lines) every 10 s, and a search (at most 1500) only
+  while the spot is below the threshold; a settled fighter costs nothing.
 
 ## Open questions
 - Does a squad's fighter improve on its own, or does the squad leader assign positions (#94)? This ticket covers a
