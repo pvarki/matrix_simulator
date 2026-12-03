@@ -13,7 +13,9 @@ namespace Twin.Sim.Tests.Orders;
 /// Spacing between teammates in defensive positions (backlog 0008, decided 2026-12-04): a fighter should be neither
 /// right next to its nearest teammate nor far from it. The best distance follows the squad doctrine's interval between
 /// neighbours (0004, <see cref="SquadDoctrine.IntervalMeters"/>, 10 m by default): the interval in forest, twice it in
-/// the open. The penalty is min(1, ((d − best) / best)²) for a nearest teammate d metres off, 0 without a teammate.
+/// the open. For a nearest teammate d metres off the penalty is min(1, ((d − best) / best)²) when too close and
+/// min(1, ((d − best) / 50 m)²) when too far (changed 2026-12-04: the far side is gentler, so a teammate 60 m off still
+/// pulls), 0 without a teammate.
 /// Teammates are fighters of the same side with the same unit id; others, and teammates out of action, do not count.
 /// Read from the score of the spot a fighter stands on; the threat is east, the area a large circle around the spot.
 /// </summary>
@@ -56,9 +58,11 @@ public class TeammateSpacingScoreTests
     [Theory]
     [InlineData(20, 0)]
     [InlineData(10, 0.25)]
-    [InlineData(30, 0.25)]
     [InlineData(1, 0.9025)]
-    [InlineData(60, 1)]
+    [InlineData(30, 0.04)]
+    [InlineData(60, 0.64)]
+    [InlineData(70, 1)]
+    [InlineData(100, 1)]
     public void In_the_open_the_best_distance_to_the_nearest_teammate_is_twice_the_doctrine_interval(double metres, double penalty)
     {
         Assert.Equal(penalty, SpacingAt(forest: false, Mate(metres)), precision: 9);
@@ -67,8 +71,9 @@ public class TeammateSpacingScoreTests
     [Theory]
     [InlineData(10, 0)]
     [InlineData(5, 0.25)]
-    [InlineData(15, 0.25)]
-    [InlineData(20, 1)]
+    [InlineData(15, 0.01)]
+    [InlineData(35, 0.25)]
+    [InlineData(60, 1)]
     public void In_forest_the_best_distance_to_the_nearest_teammate_is_the_doctrine_interval(double metres, double penalty)
     {
         Assert.Equal(penalty, SpacingAt(forest: true, Mate(metres)), precision: 9);
