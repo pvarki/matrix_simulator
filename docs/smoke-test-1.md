@@ -105,10 +105,20 @@ scenario needs `--scenario <name>`. The camera starts framed on where the agents
 `./dev replay st1-ambush` (add `--godot` to watch it) runs the scenario `scenarios/st1-ambush` (backlog 0004): the
 reference squad of nine, in a wedge, starts in the forest on the corridor's second leg and is ordered to B; three red
 fighters with a machine gun lie prone in the copse across the field, watching it. Both sides fire freely at enemies they
-have spotted. It shows what the simulation does today: spotting, spot reports, the squad halting, and each fighter's
-drill under fire; the squad leader does not yet direct fire or manoeuvre (backlog 0004 S5b, S6), so the squad stays
+have spotted. It shows what the simulation does today: spotting, spot reports, the squad halting, each fighter's drill
+under fire, the squad leader distributing fire (backlog 0004 S5b), and members that cannot fire moving to firing
+positions, on their own or by team (backlog 0005); the squad does not yet manoeuvre (0004 S6), so it fights from about
 where it halted. A squad scenario runs until its leader arrives or is blocked, one side has nobody in action, or nobody
 has fired for 120 s after the first shot; the log goes to `replays/st1-ambush-Grant.jsonl`.
+
+`./dev replay st1-patrol` (add `--godot` to watch it) runs a built-in patrol (`src/Twin.Headless/PatrolDemo.cs`): the
+reference squad walks east across the big field in the middle of st1 in file, crossing the road; past x = 480 m its leader
+commands a wedge; past x = 560 m three red fighters in the copse on the field's north side, about 20 m from the route,
+open fire on its flank. The scenario format cannot yet change formation on the way, so the run is scripted. There is no
+concealment model yet (prone fighters at a forest edge are spotted across the open field from far off), so red is placed
+only when it opens fire. It writes `replays/st1-patrol.jsonl`. `./dev replay st1-hill` is the same patrol ambushed from
+the south edge of the wooded rise north-west of the field, about 125 m from the route and 8 m above it (from lower ground
+nearer the route a low swell in the field hides the route); the wedge comes past x = 450 m, the fire past x = 520 m.
 
 The viewer draws agents as dots in their side's colour (blue, red; grey for an agent that is not a fighter), smaller the
 lower the posture, ringed orange when pinned, red when wounded and yellow when suppressed, grey with a cross when out of

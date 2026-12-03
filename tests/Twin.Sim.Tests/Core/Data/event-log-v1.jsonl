@@ -45,3 +45,6 @@
 {"v":1,"type":"WatchChanged","time":60,"agent":"blue2","direction":[1,0],"sectors":[[1,0,120]],"air":false}
 {"v":1,"type":"PostureChanged","time":100,"agent":"red1","posture":"Crouching"}
 {"v":1,"type":"AgentMoved","time":100.5,"agent":"red1","position":[0,0,0]}
+{"v":1,"type":"CannotFireReported","time":101,"agent":"blue2","leader":"blue1"}
+{"v":1,"type":"TeamMoveRequested","time":102,"agent":"blue2","team":"b"}
+{"v":1,"type":"TeamMoveAnswered","time":103,"agent":"blue2","team":"b","granted":true}

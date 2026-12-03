@@ -438,18 +438,26 @@ internal static class SquadAlerts
     /// The squad moves on (backlog 0004 S5b): its fire distribution ends at once, without a cease fire: members drop their
     /// fire areas and watch their observation sectors again, and in contact fire at the first enemy they spot. A fire
     /// distribution or cease fire still on its way is called off, so every member is left alike (PR review, 2026-12-01).
+    /// So is a team move to a firing position (backlog 0005; PR 24 review): one delivered later would leave its members
+    /// holding a firing position the squad is no longer fighting from, and the squad would wait for them for good.
     /// </summary>
     private static void EndFireDistribution(Simulation simulation, Squad squad)
     {
         squad.Front = null;
         squad.FireCommandDue = null;
-        squad.Deliveries.RemoveAll(d => d.Command is SquadFireDistribution or SquadCeaseFire);
+        squad.Deliveries.RemoveAll(d => d.Command is SquadFireDistribution or SquadCeaseFire or MoveTeamToFiringPosition);
         foreach (var member in squad.Members)
         {
             var unit = simulation.GetUnit(member.UnitId);
             unit.FireArea = null;
             unit.CeasedFire = false;
+            unit.FiringRoute = null; // and nobody holds a firing position any more (backlog 0005)
+            unit.HoldsFiringPosition = false;
+            unit.CannotFireSince = null;
+            unit.ReportedCannotFire = null;
         }
+
+        squad.TeamFiring.Clear();
     }
 
     /// <summary>The member stops where it is and crouches (unless the drill under fire decides its posture).</summary>
