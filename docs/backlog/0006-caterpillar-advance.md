@@ -565,7 +565,7 @@ most progress (farthest back from the enemy).
     - A contact broken with no enemy position known (fire alone) leaves no memory: an older one goes too.
     - **[To check]** BC5 changes with BC4b: a reconnoitring squad that broke contact on its own carries the default
       intent, *to the point*, so a new contact after that is decided as in A2 (it strikes a weak enemy). Before A2e2 the
-      squad held and did not strike. The product owner (2026-12-04) does not know a reconnaissance squad's standing
+      squad held and did not strike. The developer (2026-12-04) does not know a reconnaissance squad's standing
       operating procedures (*PTM*) well enough to decide: to check with someone who does, and probably to define in the
       order, as BC5's pre-mission setting already is (a long-range patrol might break from any contact, a forward patrol
       of an infantry platoon might not). Until then the behaviour stays as implemented.
@@ -730,7 +730,7 @@ API the A2e tests need:
   `SameEnemyDegrees` of the bearing to its old positions counts as that enemy, on every later mission: a weak enemy
   that way is not struck, and a strike there ends as `EnemyStrong` (AW7). To decide: whether the memory goes after a
   time, on a new mission order from the platoon leader, or once the squad has moved far from where it broke contact.
-  **Decided 2026-12-04 (product owner); to specify and implement in a pull request of its own:**
+  **Decided 2026-12-04 (developer); to specify and implement in a pull request of its own:**
   - **A different enemy.** The leader judges a new enemy *not* to be the enemy it broke contact with when it comes from
     a direction **at least 60°** off that enemy's (replaces the 45° `SameEnemyDegrees` proposal), **or** its make-up
     looks clearly different: the strength estimate differs from what the leader knew by **more than 2 fighters**, either
@@ -739,7 +739,7 @@ API the A2e tests need:
     same is reported as the old enemy's change of position.
   - **Time.** The memory is used for about **an hour [PROPOSAL]** after breaking contact; after that the old observation
     may still support the judgement, but no longer decides it.
-  - **The "different enemy" judgement is to be refined, for example by time** (product owner, 2026-12-04). The direction
+  - **The "different enemy" judgement is to be refined, for example by time** (developer, 2026-12-04). The direction
     alone is too coarse: an enemy outflanking the squad may be the same enemy although it comes more than 60° off. The
     leader can judge whether the old enemy would have had time to make that move, from where it was last known, the time
     since and how fast it could have moved there (on foot, over that ground). An enemy that could have got there is

@@ -1,6 +1,6 @@
 # 0008. Withdrawal (*vetäytyminen*): the squad leader breaks contact after casualties or with its ammunition spent, and takes its wounded along
 
-**Status:** decided by the product owner on 2026-12-04 (when, with whose permission, where to, the wounded taken along);
+**Status:** decided by the developer on 2026-12-04 (when, with whose permission, where to, the wounded taken along);
 the details below marked **[PROPOSAL]** and the open questions are to settle in the spec phase. Its own pull request,
 after 0006 A2e2. Builds on [0006 A2e](0006-caterpillar-advance.md) (`BreakContact`, a squad breaking contact on its own,
 BC5), [0004](0004-squad-movement-and-leadership.md) S6b and CC, and [0002](0002-shooting.md)'s casualty foundation. It
@@ -19,7 +19,7 @@ As an exercise designer, I see a squad that has taken casualties, or has fired o
 leader to withdraw; given leave, it breaks contact by bounds toward its fallback area, carrying or dragging its wounded,
 and holds there out of the enemy's sight, waiting for the platoon leader.
 
-## Decided (product owner, 2026-12-04)
+## Decided (developer, 2026-12-04)
 - **WT1 When the RJ withdraws: casualties or ammunition spent.** In contact, the RJ decides to withdraw when
   - **casualties:** at least **2 [PROPOSAL]** members of the squad are wounded or out of action (`Wounded`,
     `OutOfAction`). A member **pinned** by a hit (`Pinned`, 0002's first 60 s) **does not cause a withdrawal**; it counts
