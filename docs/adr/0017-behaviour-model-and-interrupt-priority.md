@@ -14,13 +14,24 @@ The next steps (natural-language orders, more squad behaviour, a second leader l
 team should agree on it explicitly, or replace it knowingly. This ADR records the model **as it is implemented** on
 `main` (4d5fe08) and the open points. It changes no behaviour.
 
+**What this ADR does not decide.** Two questions are being prepared separately, outside this repository, and will get
+ADRs of their own:
+- whether agents should decide on what they *believe* rather than on the true state (today some decision rules read
+  the true positions of enemies; see Consequences), and how randomness is split into streams;
+- what decides behaviour in future: hand-written rules only (today), a **hybrid** (rules for the fighter's reflexes, a
+  planner for the squad leader's goals that gives orders through the existing order path), or a planner for
+  everything.
+
+Whatever is chosen, the priority rules in section 3 are today's behaviour, pinned by scenario tests. A new model keeps
+each of them or changes it knowingly, with its changed tests reviewed by a person (golden rule 5).
+
 [`docs/squad-behaviour.md`](../squad-behaviour.md) is the catalogue of the behaviour itself (the order table, the
 decision table "On a new enemy", the doctrine values). This ADR explains the structure and the priority rules, and
 points there for the details.
 
 ## Decision
 
-### 1. Behaviour is hand-written, deterministic rules in ordered systems
+### 1. Today, behaviour is hand-written, deterministic rules in ordered systems
 - Every behaviour is code in an `ISimSystem` (`src/Twin.Sim/Systems`), run once per tick in the fixed order of
   [ADR 0013](0013-system-order.md). There is no behaviour tree, state machine framework or planner. The state a rule
   needs between ticks lives on the unit or squad (`Unit.Drill`, `Squad.IsHalted`, `Squad.Advance`,
@@ -28,7 +39,8 @@ points there for the details.
 - The numbers the rules use are data: doctrine records (`Doctrine`, `SquadDoctrine`, `AdvanceRules`,
   `ObservationRules`, `FiringPositionRules`, `ContactDrillRules`, `SuppressionRules`, `PermissionRules`), one set per
   simulation, reached from `SimulationConfig`.
-- Rules are deterministic ([ADR 0005](0005-determinism.md)); any chance goes through `Simulation.Random`.
+- Rules are deterministic ([ADR 0005](0005-determinism.md)); any chance goes through `Simulation.Random`. Today the
+  only draw is the hit roll (`FireSystem`); no decision rule draws.
 - The squad leader is an ordinary `Unit` with a squad role. Its decisions (halt, strike, hold, advance, distribute fire,
   report) live in the squad systems and helpers (`SquadSystem`, `SquadAdvanceSystem`/`SquadAdvancing`, `SquadAlerts` in
   `SpottingSystems.cs`, `SpotReportSystem`). The fighter's own reflexes (`ContactDrillSystem`, `FireSystem`,
@@ -81,21 +93,32 @@ its backlog item and pinned by a scenario test. If it changes one of P1–P14, t
 request.
 
 ## Alternatives considered
+These are the structures considered for the model this ADR records. They are not rejected for good: the choice of a
+future decision model (rules, hybrid or planner) is open and is decided separately (see Context).
+
+- **A hybrid: reflex rules plus a planner for the squad leader** (for example a hierarchical task network, HTN, that
+  turns a mission into squad orders and plans again when something changes). The current code already has its shape:
+  the drill under fire is a reflex that drops the order and then waits for orders (P1), and the squad leader's own
+  decisions already sit below the platoon leader's orders with stated priority (P5–P8, P12, P13). Today they act on
+  the squad directly, not through validated orders; a planner would issue orders instead. Not built so far because no ticket has asked for a mission
+  above today's orders; it can be added on top of this model step by step, starting with one fixed plan, which is the
+  rules model itself. If it is chosen, P2 (any order ends the drill) needs a rule for when a planner may give an order
+  (open point 9).
 - **Behaviour trees** (a fixed tree of priority branches, for example "survive, react, tasks, mission, default", with
   rule leaves). They make priority explicit and visible in one place, which is their strength and the main gap in the
   current model (see Consequences). Not chosen so far because the behaviour grew one tested rule at a time, the squad
   (not only the unit) is the decision maker, and much of the behaviour is timed and shared between units (reaction
-  times, fire distribution, bounds) that a per-unit tick-through tree does not express directly. Still the most likely
-  structure if the rules are ever gathered into one arbitration layer (open point 1).
+  times, fire distribution, bounds) that a per-unit tick-through tree does not express directly.
 - **State machines or statecharts** per unit or squad. The model already has implicit states (drill stages, halted,
   advancing, holding), but they overlap: a squad can be halted and holding while a member is in its drill. A single
   explicit machine would need many combined states; hierarchical statecharts would help but add a framework for little
   gain at the current size.
-- **Utility AI** (score each option, take the best). It makes behaviour harder to test as a specification: a scenario
-  would assert on the outcome of a weighted sum, and small weight changes would move many tests at once. The doctrine
-  for a squad leader is a decision table, not a trade-off curve, and the backlog states it that way.
-- **Goal-oriented action planning (GOAP)** or other planners. Planning cost and search order make determinism and
-  performance harder to guarantee, and the doctrine does not ask for plans longer than one decision.
+- **A planner for everything** (utility AI, HTN or goal-oriented action planning, GOAP, for every agent, reflexes
+  included). The most flexible, but the drill's step-by-step scenario tests would become outcome tests, orders would
+  become goals, and the system order of ADR 0013 would change to one decision step. Utility AI in particular makes
+  behaviour harder to test as a specification: a scenario would assert on the outcome of a weighted sum, and small
+  weight changes would move many tests at once; the squad leader's doctrine is written as a decision table. Any
+  planner must stay deterministic: ties broken by id, search limited by node count, never by clock time (ADR 0005).
 - **A language model choosing behaviour at run time.** Not deterministic and not reproducible from the event log
   (ADR 0005, ADR 0014). A language model belongs outside the simulation, turning natural language into orders (see
   `docs/squad-behaviour.md`, "Toward natural-language control"), where its output is an order the simulation validates.
@@ -109,12 +132,18 @@ request.
   `FiredOn`, `MovingBack`, `Drill`, `Advance`) and over the system order. Knowing what wins in a new combination means
   reading several systems. The table in section 3 is the only overview and has to be kept up to date by hand.
 - Bad: the squad leader's logic is spread over several systems and helpers, not one component that could be swapped
-  for a different leader model (a human player, a scripted leader, a higher echelon).
+  for a different leader model (a human player, a scripted leader, a planner, a higher echelon).
+- Bad: some decision rules read the true state, not what the agent knows. The squad leader's halt and decision start
+  from what it knows (`Unit.KnownEnemies`), but the drill's cover and firing-position search judges against the true
+  positions of its attackers (`CoverSearch`, `attacker.Position`), and `KnownEnemies` holds a position only, with no
+  time, source or uncertainty. The priority rules do not depend on this, but the inputs of P1, P4, P5 and P9 would
+  change if decisions moved onto belief (see Context).
 
 ## Open points
 1. **An explicit arbitration layer.** Should the priority rules P1–P14 become one place in the code (a small priority
-   list or behaviour tree per squad), so that a new rule states its place instead of adding a flag? Worth deciding
-   before a second leader level (platoon) is added.
+   list, a behaviour tree, or the reflex/planner split of a hybrid), so that a new rule states its place instead of
+   adding a flag? Part of the decision on the future decision model (see Context); worth making before a second leader
+   level (platoon) is added.
 2. **The squad leader as one component.** Gather the leader's decisions behind one interface, so the leader can be a
    rule set, a human or a script. (`ScriptedLeader` in `Command/Leader.cs` already scripts the answers of the leader
    above the squad.)
@@ -137,3 +166,9 @@ request.
 8. **Who set the principle in section 2.** `docs/squad-behaviour.md` attributes it to the product owner; backlog 0006
    ("Who decided") says such older marks most likely record the developer's decisions. The principle is the basis of
    the priority table, so the product owner should confirm it before this ADR is accepted.
+9. **Orders from a planner during a drill.** Under P2 any new order ends a fighter's drill. If a planner (hybrid) starts
+   to give orders, it needs a rule: wait until the drill waits for orders, or let some orders through as today's
+   posture and squad fire commands are.
+10. **Refused orders.** `OrderValidator` rejects an invalid order by throwing `OrderRejectedException`. That is enough
+    for a person or a scenario file, but a leader that decides on its own (a planner especially) needs the refusal and
+    its reason back, so it can choose again.
