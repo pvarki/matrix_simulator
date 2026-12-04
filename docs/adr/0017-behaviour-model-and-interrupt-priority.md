@@ -43,35 +43,41 @@ As in `docs/squad-behaviour.md`, "How behaviour is layered":
 3. **Decision rules**: the code in the systems.
 4. **Doctrine values**: the numbers in the records above.
 
-The product owner's principle (2026-12-02): **the platoon leader's orders stand over the squad leader's own ideas.**
-Layers 1–2 constrain layer 3, never the other way round.
+The principle, recorded in `docs/squad-behaviour.md` as the product owner's (2026-12-02): **the platoon leader's
+orders stand over the squad leader's own ideas.** Layers 1–2 constrain layer 3, never the other way round. (Backlog 0006,
+"Who decided", notes that older "product owner" marks in 0004–0006 most likely record the developer's decisions; who set
+this one is to be confirmed, open point 8.)
 
 ### 3. Interrupt and priority rules
-These are the rules the code implements now. Each is pinned by scenario tests of the backlog item named.
+These are the rules the code implements now. Each is pinned by scenario tests of the backlog item named. The "Where"
+column names members, not lines, as of commit `4d5fe08`.
 
 | # | Situation | What wins | Where |
 |---|---|---|---|
 | P1 | A fighter on `ReturnFire` or `FreeFire`, with no `FireAt` order, comes under fire | **The drill under fire** interrupts the order: it is dropped (kept in `ContactDrill.SuspendedOrder` for its hard boundaries, and for the squad halt to take over, P4), the fighter goes prone, takes cover and returns fire, then waits for orders (0003) | `ContactDrillSystem` |
-| P2 | A new order reaches a fighter in its drill | **The order**: any new order ends the drill and answers the fire, except a posture command, a squad fire distribution or cease fire, and a `Rejoin` by a member that already follows. So does a leader's bound to a member, and a new leader taking up the squad's order | `OrderSystem.cs:27-31`, `SquadSystem.cs:296-297`, `SquadSystem.cs:420-421` |
-| P3 | A squad posture command reaches a member in its drill | **The drill**: the posture is kept in `PostureAfterDrill` and taken after the drill (0004 S5a2) | `SquadSystem.cs:255` |
-| P4 | The leader learns of a new enemy while the squad moves | **The halt**: the squad stops, and the movement order (or the one the leader's drill dropped) is kept in `Squad.SuspendedOrder`; enemies in `HaltedFor` do not halt it again (0004 S5a1) | `SquadAlerts.Halt`, `SpottingSystems.cs:725` |
-| P5 | The squad is halted | **The platoon leader's next order, or the leader's own decision after its reaction time** (`StrikeDecisionAt`), by the decision table "On a new enemy". `ResumeMovement` takes the suspended order back up (0004, 0006 A2) | `SquadAlerts.Resume`, `SpottingSystems.cs:564` |
-| P6 | A platoon order reaches a squad whose leader is about to decide on its own | **The order**: it calls off `StrikeDecisionAt` (a movement order given in contact sets a new one) | `OrderSystem.cs:50`, `:80` |
-| P7 | The squad's order is a hold (`Stop`, `Watch`, `Defend`, `BreakContact`, or a hold after an advance) | **The order**: `HoldsOnOrder` blocks the leader's own strike and chase; a mission on the move allows it (0006 AW8–AW10, BC3) | `OrderSystem.cs:51-57` |
-| P8 | A squad is advancing by bounds and gets another movement order or a stop | **The new order** ends the advance (0006 AD8, reason `Order`) | `OrderSystem.cs:91-95`; a `BreakContact` order replaces an advance this way too |
-| P9 | A squad on a `Reconnoitre` order is fired on by a strong enemy | **The leader breaks contact on its own**, by bounds away from the enemies it knows of; a weak enemy it strikes as in any contact (0006 A2e, BC5). This is the only break contact the leader starts itself (see open point 6) | `SquadAdvancing.cs:845-861` |
-| P10 | A member gets a direct order from the platoon leader | **The direct order**: the member leaves the squad's control until `Rejoin` (0004 S2a) | `OrderSystem.cs:34-36` |
-| P11 | A fighter with a `FireAt` order is fired on by another enemy, and its ordered target cannot be engaged now | **Return fire**, unless on `HoldFire` and while `Doctrine.ReturnFireOverridesFireAt` is true (the default) | `CombatSystems.cs:137-148`, `Command/Doctrine.cs:24` |
-| P12 | Two rules change the same state in one tick | **The later system in the ADR 0013 order** sees the earlier one's write; an order is applied first in the tick | ADR 0013 |
+| P2 | A new order reaches a fighter in its drill | **The order** ends the drill and answers the fire. The exceptions are `SetPosture`, `SetSquadPosture`, `DirectSquadFire`, `SquadCeaseFire`, and a `Rejoin` by a member that already follows; these leave the drill running. `SetSquadFormation` and a unit `CeaseFire` are not exceptions: they end the drill (open point 7). A leader's bound to a member, and a new leader taking up the squad's order, end it too | `OrderSystem.Update`; `SquadSystem.CarryOut` (bound); `SquadSystem.GiveOrder` |
+| P3 | A squad posture command reaches a member in its drill | **The drill**: the posture is kept in `PostureAfterDrill` and taken after the drill (0004 S5a2) | `SquadSystem.CarryOut` |
+| P4 | The leader learns of a new enemy | **The halt**: the squad is halted (`IsHalted`), moving or not; if it was moving, the movement order (or the one the leader's drill dropped) is kept in `Squad.SuspendedOrder`. Enemies in `HaltedFor` do not halt it again (0004 S5a1) | `SquadAlerts.Halt` (`SpottingSystems.cs`) |
+| P5 | The squad is halted | **The platoon leader's next order, or the leader's own decision after its reaction time** (`StrikeDecisionAt`), by the decision table "On a new enemy". `ResumeMovement` takes the suspended order back up (0004, 0006 A2) | `SquadAlerts.Resume`; `SquadAdvancing.Decide` |
+| P6 | A platoon order reaches a squad whose leader is about to decide on its own | **The order**: it calls off `StrikeDecisionAt` (a movement order given in contact sets a new one) | `OrderSystem.Update` |
+| P7 | The squad's order is a hold (`Stop`, `Watch`, `Defend`, `BreakContact`, or a hold after an advance) | **The order**: `HoldsOnOrder` blocks the leader's own strike and chase; a mission on the move allows it (0006 AW8–AW10, BC3) | `OrderSystem.Update`; `SquadAdvancing.Decide` |
+| P8 | A squad is advancing by bounds and gets another movement order or a stop | **The new order** ends the advance (0006 AD8, reason `Order`); a `BreakContact` order replaces an advance this way too | `OrderSystem.Update` |
+| P9 | A squad on a `Reconnoitre` order is fired on by a strong enemy | **The leader breaks contact on its own**, by bounds away from the enemies it knows of; a weak enemy it strikes as in any contact (0006 A2e, BC5). This is the only break contact the leader starts itself (open point 6) | `SquadAdvancing.Decide` |
+| P10 | A member gets a direct order from the platoon leader | **The direct order**: the member leaves the squad's control until `Rejoin` (0004 S2a) | `OrderSystem.Update` |
+| P11 | A fighter with a `FireAt` order is fired on by another enemy, and its ordered target cannot be engaged now | **Return fire** at the nearest attacker, if the fighter is not on `HoldFire` and `Doctrine.ReturnFireOverridesFireAt` is true (the default); otherwise it waits for its ordered target. While the ordered target can be engaged, the order wins | `FireSystem.ChooseTarget`; `Doctrine.ReturnFireOverridesFireAt` |
+| P12 | The squad leader is on `HoldFire` | **The rules of engagement**: no own strike; the platoon leader's `Attack` still applies (0006 AW18) | `SquadAdvancing.Decide` |
+| P13 | The squad is reconnoitring and has not been fired on (`Quiet`), or is advancing and not holding | **The order**: no own strike decision (0006 A2d; A1) | `SquadAdvancing.Decide` |
+| P14 | Two rules change the same state in one tick | **The later system in the ADR 0013 order** sees the earlier one's write; an order is applied first in the tick | ADR 0013 |
 
 In words: reflexes that keep a fighter alive (P1) interrupt the fighter's order; an explicit order from above ends a
 reflex (P2), except posture and squad fire commands, which leave the drill running (a squad posture waits for it, P3);
-the squad leader's own initiative (P4, P5, P9) fills only the room the platoon leader's order leaves (P6–P8).
+the squad leader's own initiative (P4, P5, P9) fills only the room the platoon leader's order and rules of engagement
+leave (P6–P8, P12, P13).
 
 ### 4. How a new behaviour is added
 A new behaviour is a rule in a system (a new one, placed in the ADR 0013 table, or an existing one), its numbers in a
 doctrine record, its state on the unit or squad with the state hash, and its priority against the rules above stated in
-its backlog item and pinned by a scenario test. If it changes one of P1–P12, this table is updated in the same pull
+its backlog item and pinned by a scenario test. If it changes one of P1–P14, this table is updated in the same pull
 request.
 
 ## Alternatives considered
@@ -87,7 +93,7 @@ request.
   gain at the current size.
 - **Utility AI** (score each option, take the best). It makes behaviour harder to test as a specification: a scenario
   would assert on the outcome of a weighted sum, and small weight changes would move many tests at once. The doctrine
-  for a squad leader is a decision table, not a trade-off curve, and the product owner states it that way.
+  for a squad leader is a decision table, not a trade-off curve, and the backlog states it that way.
 - **Goal-oriented action planning (GOAP)** or other planners. Planning cost and search order make determinism and
   performance harder to guarantee, and the doctrine does not ask for plans longer than one decision.
 - **A language model choosing behaviour at run time.** Not deterministic and not reproducible from the event log
@@ -106,20 +112,28 @@ request.
   for a different leader model (a human player, a scripted leader, a higher echelon).
 
 ## Open points
-1. **An explicit arbitration layer.** Should the priority rules P1–P12 become one place in the code (a small priority
+1. **An explicit arbitration layer.** Should the priority rules P1–P14 become one place in the code (a small priority
    list or behaviour tree per squad), so that a new rule states its place instead of adding a flag? Worth deciding
    before a second leader level (platoon) is added.
 2. **The squad leader as one component.** Gather the leader's decisions behind one interface, so the leader can be a
-   rule set, a human or a script. (`ScriptedLeader` in `Command/Leader.cs` already scripts the answers of the leader above the squad.)
+   rule set, a human or a script. (`ScriptedLeader` in `Command/Leader.cs` already scripts the answers of the leader
+   above the squad.)
 3. **Doctrine per squad or per order.** `SquadDoctrine` is one set for the whole simulation and cannot be loaded from a
-   scenario file (`ScenarioDefinition.cs:80-83`), unlike `Doctrine`. Different units or experience levels may need
-   their own.
+   scenario file (`ScenarioDefinition.SquadDoctrine`); nor is `Doctrine.Drill` (`ContactDrillRules`), while the rest of
+   `Doctrine` is. Different units or experience levels may need their own.
 4. **One-tick lags.** ADR 0013's open questions Q1–Q3 are places where a rule sees another's write one tick late. They
    are part of the priority model and should be resolved or accepted there.
-5. **Missing combinations.** P1–P12 cover what the backlog asked for. Combinations no ticket has asked about yet (for
+5. **Missing combinations.** P1–P14 cover what the backlog asked for. Combinations no ticket has asked about yet (for
    example a hold order given during a break-contact advance, or a direct order to the squad leader while the squad is
    halted) have no stated rule; each new ticket should name the ones it touches.
 6. **The squad leader's own break contact.** Apart from a reconnoitring squad (P9), the leader never breaks contact on
    its own: backlog 0004 S6b (after casualties or a long fire fight) is not implemented. 0006 Q15 decided on 2026-12-04
    "not for now": a squad acting alone breaks contact on its own against a strong enemy, to be specified with the
    platoon-support rules (RC4). When it is, its priority against an advance and a hold order belongs in this table.
+7. **Formation and unit cease-fire orders end the drill.** `OrderSystem.Update` lets `SetSquadFormation` and a unit
+   `CeaseFire` end a drill under fire (P2), although elsewhere in the same method it treats both as orders that keep the
+   current state (the reconnaissance flags, the watch). Whether that is intended is not recorded; if not, it is a
+   behaviour change for a ticket, test first.
+8. **Who set the principle in section 2.** `docs/squad-behaviour.md` attributes it to the product owner; backlog 0006
+   ("Who decided") says such older marks most likely record the developer's decisions. The principle is the basis of
+   the priority table, so the product owner should confirm it before this ADR is accepted.
