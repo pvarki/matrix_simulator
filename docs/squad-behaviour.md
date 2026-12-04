@@ -211,7 +211,7 @@ What the translation needs, and what is missing today:
   enemy, rules of engagement. These need to move onto the order (or a mission profile attached to it).
 - **A contact policy** (contact / reconnaissance contact) as a standing rule of an order. Decided: today only
   `Reconnoitre` carries *reconnaissance*; the natural-language layer may later attach it to other orders.
-- **The reaction to contact as a pre-mission setting** (product owner, 2026-12-03, 0006 BC5). What a squad does when it
+- **The reaction to contact as a pre-mission setting** (developer, 2026-12-03, 0006 BC5). What a squad does when it
   is fired on or meets an enemy must be definable before the mission: a long-range reconnaissance patrol might break
   from any contact; a forward patrol of an infantry platoon or company might fight. Today there is one default (a
   reconnoitring squad strikes a weak enemy and breaks contact from a strong one); it is to become a per-order setting.
