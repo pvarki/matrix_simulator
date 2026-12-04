@@ -261,13 +261,9 @@ public sealed class SpotReportSystem : ISimSystem
         // While the leader's place is empty there is no estimate; a successor's estimate is what it knows.
         var leader = squad.LeaderId is { } leaderId && simulation.GetUnit(leaderId) is { Health: not Health.OutOfAction } unit ? unit : null;
         var estimate = leader is null ? EnemyEstimate.None : new EnemyEstimate(leader.KnownEnemies.Count, leader.KnowsHeavyMachineGun);
-        if (leader is not null && leader.KnownEnemies.Keys.Any(squad.BrokenContactEnemies.Contains))
+        if (leader is not null && squad.LastBrokenContact is { } broken)
         {
-            // One of the enemies of a contact the squad broke, seen again (backlog 0006 A2e2, BC4b): the leader knows how
-            // strong that enemy was, and judges it by all of them, not only the ones it has seen again.
-            var remembered = new SortedSet<string>(leader.KnownEnemies.Keys, StringComparer.Ordinal);
-            remembered.UnionWith(squad.BrokenContactEnemies);
-            estimate = new EnemyEstimate(remembered.Count, leader.KnowsHeavyMachineGun || squad.BrokenContactHeavyMachineGun);
+            estimate = WithBrokenContact(simulation, leader, broken, estimate);
         }
 
         if (estimate != squad.EnemyEstimate)
@@ -276,6 +272,33 @@ public sealed class SpotReportSystem : ISimSystem
             simulation.Log(new EnemyEstimateChanged(
                 simulation.TimeSeconds, leader?.Id ?? squad.LeaderId ?? string.Empty, squad.Id, estimate.Fighters, estimate.HeavyMachineGun));
         }
+    }
+
+    /// <summary>
+    /// The leader's estimate once the squad has broken contact (backlog 0006 A2e2, BC4b): a known enemy seen within
+    /// <see cref="AdvanceRules.SameEnemyDegrees"/> of the bearing to the broken contact's enemy is taken for that enemy, and
+    /// those enemies are judged by what the leader knew of it (at least its fighters, and its heavy machine gun). Enemies
+    /// elsewhere are counted as they are known. Unchanged when no known enemy comes from that direction.
+    /// </summary>
+    private static EnemyEstimate WithBrokenContact(Simulation simulation, Unit leader, Squad.BrokenContact broken, EnemyEstimate estimate)
+    {
+        var here = leader.Position.Xy;
+        var toBroken = broken.Middle - here;
+        if (toBroken.Length < 1e-9)
+        {
+            return estimate;
+        }
+
+        var limit = Math.Cos(simulation.Config.SquadDoctrine.Advance.SameEnemyDegrees * Math.PI / 180);
+        var same = leader.KnownEnemies.Values.Count(known =>
+            (known - here).Length > 1e-9 && (known - here).Normalized().Dot(toBroken.Normalized()) >= limit - 1e-12);
+        if (same == 0)
+        {
+            return estimate;
+        }
+
+        var elsewhere = leader.KnownEnemies.Count - same;
+        return new EnemyEstimate(elsewhere + Math.Max(same, broken.Fighters), estimate.HeavyMachineGun || broken.HeavyMachineGun);
     }
 
     private static void Speak(Simulation simulation, Squad squad, Squad.SpotReport report)
@@ -600,6 +623,7 @@ internal static class SquadAlerts
         // Only the members following the squad (A2e2, BC9): a detached member fights on its own order and keeps its enemies.
         var following = squad.Members.Where(m => squad.IsFollowing(m.UnitId)).ToList();
         var dropped = new SortedSet<string>(StringComparer.Ordinal);
+        var positions = new SortedDictionary<string, Vec2>(StringComparer.Ordinal);
         var heavyMachineGun = squad.EnemyEstimate.HeavyMachineGun;
         foreach (var member in following)
         {
@@ -609,10 +633,21 @@ internal static class SquadAlerts
             heavyMachineGun |= unit.KnowsHeavyMachineGun;
         }
 
-        // The leader remembers how strong the enemy it broke contact with was (A2e2, BC4b).
-        squad.BrokenContactEnemies.Clear();
-        squad.BrokenContactEnemies.UnionWith(dropped);
-        squad.BrokenContactHeavyMachineGun = heavyMachineGun;
+        // The squad's picture of where that enemy was: the leader's, then what its members knew besides.
+        foreach (var member in following.OrderBy(m => m.UnitId == squad.LeaderId ? 0 : 1))
+        {
+            foreach (var (enemyId, position) in simulation.GetUnit(member.UnitId).KnownEnemies)
+            {
+                positions.TryAdd(enemyId, position);
+            }
+        }
+
+        // The leader remembers what it knew of the enemy it broke contact with (A2e2, BC4b): where it was, how strong.
+        if (positions.Count > 0)
+        {
+            squad.LastBrokenContact = new Squad.BrokenContact(
+                [.. positions.Values], Math.Max(squad.EnemyEstimate.Fighters, positions.Count), heavyMachineGun);
+        }
 
         foreach (var member in following)
         {

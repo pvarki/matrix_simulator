@@ -536,6 +536,12 @@ most progress (farthest back from the enemy).
     `SpecBreakContact.SameEnemyDegrees`. Tests: `BreakContactSameEnemyTests.cs` (one fighter never seen before, from
     the north, the broken contact's direction: not struck, the squad holds and fires; one from the east: struck). On the
     first fix the north test fails on a strike and the east test passes.
+    As implemented: `DropContact` keeps what the leader knew of the enemy dropped (`Squad.LastBrokenContact`: its last
+    known positions, the leader's first, then its members'; its fighters, the larger of the leader's estimate and the
+    positions known; a heavy machine gun known to anyone). The estimate (`SpotReportSystem`) takes the leader's known
+    enemies within `SameEnemyDegrees` of the bearing to the middle of those positions for that enemy and counts them as
+    at least its fighters, with its heavy machine gun; the rest as they are known. The memory stays until the next
+    contact the squad breaks. Not yet: forgetting it after a time, or when the enemy is seen elsewhere.
   - BC4b strong, found while implementing: after half an hour of breaking contact with weapons that never hit, every
     member is down to the ammunition reserve (0003: fire without an order stops at 20 %), so the squad cannot fire at
     the reds when they come back, whatever the RJ decides. The tests give the squad ten times the rounds (product owner,
