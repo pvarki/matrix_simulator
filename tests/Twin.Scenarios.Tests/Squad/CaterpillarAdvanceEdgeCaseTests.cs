@@ -76,9 +76,12 @@ public class CaterpillarAdvanceEdgeCaseTests
         }
     }
 
-    [Fact(Skip = "Waits for the break-contact order (backlog 0006 Q13): a move back away from the enemy in contact should break contact (product owner, 2026-12-03).")]
+    [Fact]
     public void A_new_movement_order_to_the_squad_leader_ends_the_advance()
     {
+        // Changed with Q13 (developer, 2026-12-03): the move back is given in contact. On this open ground there is no
+        // concealed way back, so it is carried out by bounds (AW16b; a concealed move back is part A2f), which is in effect
+        // breaking contact (BC7): the advance toward the objective ends, and no team bounds toward the enemy (due north).
         var sim = Squad().Order("rj", new TakeObjective(Objective));
         sim.RunUntil(s => SpecAdvance.Bounds(s).Count >= 1, Advance, "the first bound");
 
@@ -86,8 +89,26 @@ public class CaterpillarAdvanceEdgeCaseTests
 
         var end = Assert.Single(sim.Events.OfType<AdvanceEnded>());
         Assert.Equal(AdvanceEndReason.Order, end.Reason);
-        sim.RunFor(TwoMinutes);
-        Assert.Single(SpecAdvance.Bounds(sim));
+        var until = sim.TimeSeconds + TwoMinutes.TotalSeconds;
+        var checkedBounds = 1;
+        var violations = new List<string>();
+        sim.RunUntil(s =>
+        {
+            var bounds = SpecAdvance.Bounds(s);
+            for (; checkedBounds < bounds.Count; checkedBounds++)
+            {
+                var bound = bounds[checkedBounds];
+                var place = SpecAdvance.Place(s, bound.Team);
+                if (bound.Point.Y > place.Y + 1)
+                {
+                    violations.Add($"t={bound.Time:0.##}: {bound.Team} bounded from {place} to {bound.Point}, toward the enemy, on the move back");
+                }
+            }
+
+            return s.TimeSeconds >= until;
+        }, TwoMinutes + TimeSpan.FromSeconds(1), "two minutes after the move back");
+
+        Assert.True(violations.Count == 0, string.Join("\n", violations));
     }
 
     [Fact]

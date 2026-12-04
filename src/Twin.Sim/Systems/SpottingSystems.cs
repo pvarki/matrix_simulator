@@ -261,12 +261,44 @@ public sealed class SpotReportSystem : ISimSystem
         // While the leader's place is empty there is no estimate; a successor's estimate is what it knows.
         var leader = squad.LeaderId is { } leaderId && simulation.GetUnit(leaderId) is { Health: not Health.OutOfAction } unit ? unit : null;
         var estimate = leader is null ? EnemyEstimate.None : new EnemyEstimate(leader.KnownEnemies.Count, leader.KnowsHeavyMachineGun);
+        if (leader is not null && squad.LastBrokenContact is { } broken)
+        {
+            estimate = WithBrokenContact(simulation, leader, broken, estimate);
+        }
+
         if (estimate != squad.EnemyEstimate)
         {
             squad.EnemyEstimate = estimate;
             simulation.Log(new EnemyEstimateChanged(
                 simulation.TimeSeconds, leader?.Id ?? squad.LeaderId ?? string.Empty, squad.Id, estimate.Fighters, estimate.HeavyMachineGun));
         }
+    }
+
+    /// <summary>
+    /// The leader's estimate once the squad has broken contact (backlog 0006 A2e2, BC4b): a known enemy seen within
+    /// <see cref="AdvanceRules.SameEnemyDegrees"/> of the bearing to the broken contact's enemy is taken for that enemy, and
+    /// those enemies are judged by what the leader knew of it (at least its fighters, and its heavy machine gun). Enemies
+    /// elsewhere are counted as they are known. Unchanged when no known enemy comes from that direction.
+    /// </summary>
+    private static EnemyEstimate WithBrokenContact(Simulation simulation, Unit leader, Squad.BrokenContact broken, EnemyEstimate estimate)
+    {
+        var here = leader.Position.Xy;
+        var toBroken = broken.Middle - here;
+        if (toBroken.Length < 1e-9)
+        {
+            return estimate;
+        }
+
+        var limit = Math.Cos(simulation.Config.SquadDoctrine.Advance.SameEnemyDegrees * Math.PI / 180);
+        var same = leader.KnownEnemies.Values.Count(known =>
+            (known - here).Length > 1e-9 && (known - here).Normalized().Dot(toBroken.Normalized()) >= limit - 1e-12);
+        if (same == 0)
+        {
+            return estimate;
+        }
+
+        var elsewhere = leader.KnownEnemies.Count - same;
+        return new EnemyEstimate(elsewhere + Math.Max(same, broken.Fighters), estimate.HeavyMachineGun || broken.HeavyMachineGun);
     }
 
     private static void Speak(Simulation simulation, Squad squad, Squad.SpotReport report)
@@ -398,6 +430,9 @@ internal static class SquadAlerts
 
         if (squad.LeaderId == unit.Id)
         {
+            // A new enemy after the squad broke contact (backlog 0006 A2e2, BC4b): entirely, it breaks contact again; to the
+            // point, the break-contact order has done its work and the leader decides below as in any contact.
+            SquadAdvancing.ContactAgain(simulation, squad, unit);
             if (squad.Advance is { Holding: true })
             {
                 squad.Advance = null; // a new enemy ends the hold after an advance: 0005 applies again (backlog 0006, AB4)
@@ -575,6 +610,67 @@ internal static class SquadAlerts
 
             unit.PostureBeforeAlert = null;
         }
+    }
+
+    /// <summary>
+    /// The squad has broken contact (backlog 0006 A2e, BC4): the enemies of that contact are dropped. Every member forgets
+    /// the enemies it knew of (their positions, its spotting of them, its reports, the fire it took from them), so they are
+    /// no longer a contact: a movement order is a normal one, the leader does not strike them, and seeing one again is a new
+    /// enemy that halts the squad (S5a1). The squad's fire distribution, its reports on their way and its halt for them go too.
+    /// </summary>
+    public static void DropContact(Simulation simulation, Squad squad)
+    {
+        // Only the members following the squad (A2e2, BC9): a detached member fights on its own order and keeps its enemies.
+        var following = squad.Members.Where(m => squad.IsFollowing(m.UnitId)).ToList();
+        var dropped = new SortedSet<string>(StringComparer.Ordinal);
+        var positions = new SortedDictionary<string, Vec2>(StringComparer.Ordinal);
+        var heavyMachineGun = squad.EnemyEstimate.HeavyMachineGun;
+        foreach (var member in following)
+        {
+            var unit = simulation.GetUnit(member.UnitId);
+            dropped.UnionWith(unit.KnownEnemies.Keys);
+            dropped.UnionWith(unit.Attackers);
+            heavyMachineGun |= unit.KnowsHeavyMachineGun;
+        }
+
+        // The squad's picture of where that enemy was: the leader's, then what its members knew besides.
+        foreach (var member in following.OrderBy(m => m.UnitId == squad.LeaderId ? 0 : 1))
+        {
+            foreach (var (enemyId, position) in simulation.GetUnit(member.UnitId).KnownEnemies)
+            {
+                positions.TryAdd(enemyId, position);
+            }
+        }
+
+        // The leader remembers what it knew of the enemy it broke contact with (A2e2, BC4b): where it was, how strong. A
+        // contact by fire alone, with no position known, leaves nothing to judge a new enemy by: an older memory goes too.
+        squad.LastBrokenContact = positions.Count > 0
+            ? new Squad.BrokenContact([.. positions.Values], Math.Max(squad.EnemyEstimate.Fighters, positions.Count), heavyMachineGun)
+            : null;
+
+        foreach (var member in following)
+        {
+            var unit = simulation.GetUnit(member.UnitId);
+            foreach (var enemyId in dropped)
+            {
+                unit.KnownEnemies.Remove(enemyId);
+                unit.Spotted.Remove(enemyId);
+                unit.SpotProgress.Remove(enemyId);
+                unit.ReportedAt.Remove(enemyId);
+                unit.Reported.Remove(enemyId);
+            }
+
+            unit.Attackers.RemoveAll(dropped.Contains);
+            unit.KnownAttackers.RemoveAll(dropped.Contains);
+            unit.KnowsHeavyMachineGun = false;
+            unit.WatchTarget = null;
+        }
+
+        squad.HaltedFor.ExceptWith(dropped);
+        squad.PendingReports.RemoveAll(r => dropped.Contains(r.EnemyId));
+        squad.StrikeDecisionAt = null;
+        squad.FiredOn = false;
+        EndFireDistribution(simulation, squad);
     }
 
     /// <summary>

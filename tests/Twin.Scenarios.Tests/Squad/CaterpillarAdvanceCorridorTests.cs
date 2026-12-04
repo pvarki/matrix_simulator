@@ -92,13 +92,18 @@ public class CaterpillarAdvanceCorridorTests
         return sim.Order("rj", new TakeObjective(Objective));
     }
 
-    [Fact(Skip = "Waits for the break-contact order (backlog 0006 Q13): the corridor order is given in contact and strikes the enemy on its route (AW16b); the objective order should then break contact (product owner, 2026-12-03).")]
+    [Fact]
     public void AC2_with_no_way_on_without_crossing_the_squad_leader_asks_to_cross_and_on_a_grant_the_squad_bounds_on_to_the_objective()
     {
-        var sim = InContactBeforeTheRoad(LeaderAnswer.Grant);
+        // Changed with AW16b and Q13 (developer, 2026-12-03): the corridor order, given in contact, strikes the two red
+        // fighters on its route, and the objective order ends that strike (AD8, reason Order). An objective order given in
+        // contact bounds as before (it does not break contact), so the test looks only at what follows it.
+        var sim = InContactBeforeTheRoad(LeaderAnswer.Grant).Step();
+        var endedBefore = sim.Events.OfType<AdvanceEnded>().Count();
+        var boundsBefore = SpecAdvance.Bounds(sim).Count;
 
-        var end = sim.RunUntil(s => s.Events.OfType<AdvanceEnded>().Any(), Advance, "the advance ends")
-            .Events.OfType<AdvanceEnded>().First();
+        var end = sim.RunUntil(s => s.Events.OfType<AdvanceEnded>().Count() > endedBefore, Advance, "the advance ends")
+            .Events.OfType<AdvanceEnded>().ElementAt(endedBefore);
 
         Assert.Equal(AdvanceEndReason.ObjectiveHeld, end.Reason);
         var request = Assert.Single(sim.Events.OfType<PermissionRequested>(), e => e.BoundaryId == Road.Id);
@@ -107,7 +112,7 @@ public class CaterpillarAdvanceCorridorTests
         Assert.Equal(LeaderAnswer.Grant, answer.Answer);
 
         // Every bound beyond the road came after the grant; the ones before it stayed short of the road.
-        foreach (var bound in SpecAdvance.Bounds(sim).Where(b => b.Time < answer.Time))
+        foreach (var bound in SpecAdvance.Bounds(sim).Skip(boundsBefore).Where(b => b.Time < answer.Time))
         {
             Assert.True(bound.Point.Y < Road.Line[0].Y,
                 $"t={bound.Time:0.##}: {bound.Team} bounded to {bound.Point}, across the road before the grant");

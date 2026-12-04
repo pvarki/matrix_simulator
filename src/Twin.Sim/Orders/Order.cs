@@ -92,6 +92,47 @@ public sealed record Reconnoitre(Vec2 Point) : Order
 }
 
 /// <summary>
+/// A squad order (backlog 0006 A2e, BC1–BC4; A2e2): break contact (irtaudu) and go to <paramref name="RallyPoint"/>. In
+/// contact the teams bound back toward the rally point, one at a time, each behind the rearmost team, while the others fire;
+/// once no member following the squad has been in sight of an enemy or under fire for
+/// <see cref="Squads.AdvanceRules.OutOfContactSeconds"/>, the squad has broken contact: it moves to the rally point in
+/// formation and holds there, and the enemies of that contact are dropped (seeing one again is a new contact). With no
+/// enemy known it is a move to the rally point in formation. Until the squad decides otherwise it stands as a hold: the
+/// leader does not strike on its own. What happens at a rally point still in contact, and on a new contact after the
+/// contact was broken, follows <paramref name="Intent"/> (BC3b, BC4b). Accepted only by the leader of a squad, for a point
+/// on the map.
+/// </summary>
+/// <param name="RallyPoint">Where the squad withdraws to, in map coordinates.</param>
+/// <param name="Intent">The platoon leader's intent (BC8): to the point (the default), or entirely away from the enemy.</param>
+public sealed record BreakContact(Vec2 RallyPoint, BreakContactIntent Intent = BreakContactIntent.ToPoint) : Order
+{
+    internal override void AddTo(StateHasher hash)
+    {
+        hash.Add(nameof(BreakContact));
+        hash.Add(RallyPoint);
+        hash.Add((long)Intent);
+    }
+}
+
+/// <summary>The platoon leader's intent when it orders a squad to break contact (backlog 0006 A2e2, BC8).</summary>
+public enum BreakContactIntent
+{
+    /// <summary>
+    /// Break contact to the rally point, for example to counterattack or take up a position from there. At the rally point
+    /// still in contact, and on a new contact after the contact was broken, the squad leader decides as in any contact: it
+    /// strikes a weak enemy and holds and fires against a strong one (BC3b, BC4b).
+    /// </summary>
+    ToPoint,
+
+    /// <summary>
+    /// Get away from the enemy. At the rally point still in contact the squad leader picks the next good point behind it and
+    /// bounds on to it, which is the squad's rally point from then on (BC3b); a new contact after the contact was broken
+    /// breaks contact again, with no strike (BC4b).
+    /// </summary>
+    Entirely,
+}
+
+/// <summary>
 /// Halt where the unit is (backlog 0001). On the next tick the current order ends, including a
 /// <see cref="FireAt"/>, so the unit stops shooting too. The unit keeps no current order and has zero velocity.
 /// It becomes idle on that tick, or, if it is in a combat state (suppressed, pinned, changing posture), once that

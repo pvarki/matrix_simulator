@@ -15,6 +15,14 @@ namespace Twin.Sim.Squads;
 /// An enemy is on or near the squad's route within this fraction of the leader's remaining route (A2b, AW14).
 /// </param>
 /// <param name="NearRouteMaxMeters">...but never farther than this from the route (AW14).</param>
+/// <param name="OutOfContactSeconds">
+/// A squad breaking contact is out of contact once no member in action has been in sight of an enemy in action, nor under
+/// fire, for this long (A2e, BC3; 0004 S6b).
+/// </param>
+/// <param name="SameEnemyDegrees">
+/// After the contact was broken, the squad leader takes a new enemy for the enemy it broke contact with when it is seen
+/// within this angle of the bearing to that enemy's last known positions (A2e2, BC4b), in degrees.
+/// </param>
 public sealed record AdvanceRules(
     double BoundMinAheadMeters = 10,
     double BoundMaxMeters = 100,
@@ -24,7 +32,9 @@ public sealed record AdvanceRules(
     double SearchGridMeters = 4,
     double RetrySeconds = 5,
     double NearRouteFraction = 0.5,
-    double NearRouteMaxMeters = 100)
+    double NearRouteMaxMeters = 100,
+    double OutOfContactSeconds = 60,
+    double SameEnemyDegrees = 45)
 {
     /// <summary>How near a route this long an enemy must be to count as on or near it (AW14).</summary>
     public double NearRouteMeters(double routeLengthMeters) => Math.Min(NearRouteFraction * routeLengthMeters, NearRouteMaxMeters);
@@ -50,4 +60,10 @@ public enum AdvanceEndReason
 
     /// <summary>The squad leader's estimate turned strong during a strike: it stops and holds (A2).</summary>
     EnemyStrong,
+
+    /// <summary>
+    /// A squad breaking contact is out of contact (A2e, BC3): it bounds no more, and goes on to its rally point in formation
+    /// or, with none, holds where it is.
+    /// </summary>
+    ContactBroken,
 }

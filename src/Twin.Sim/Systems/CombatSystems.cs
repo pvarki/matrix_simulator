@@ -376,6 +376,7 @@ public sealed class FireSystem : ISimSystem
     /// </summary>
     private static void UnderFire(Simulation simulation, Unit agent, Unit shooter, double now)
     {
+        agent.UnderFireAt = now;
         if (!agent.Attackers.Contains(shooter.Id))
         {
             agent.Attackers.Add(shooter.Id);
