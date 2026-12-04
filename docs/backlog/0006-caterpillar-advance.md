@@ -558,9 +558,12 @@ most progress (farthest back from the enemy).
     - A new contact while breaking contact *entirely* calls off a close-up on its way and lets the squad close up at
       its rally point again (`ClosedUp` reset).
     - A contact broken with no enemy position known (fire alone) leaves no memory: an older one goes too.
-    - **[For review]** BC5 changes with BC4b: a reconnoitring squad that broke contact on its own carries the default
+    - **[To check]** BC5 changes with BC4b: a reconnoitring squad that broke contact on its own carries the default
       intent, *to the point*, so a new contact after that is decided as in A2 (it strikes a weak enemy). Before A2e2 the
-      squad held and did not strike.
+      squad held and did not strike. The product owner (2026-12-04) does not know a reconnaissance squad's standing
+      operating procedures (*PTM*) well enough to decide: to check with someone who does, and probably to define in the
+      order, as BC5's pre-mission setting already is (a long-range patrol might break from any contact, a forward patrol
+      of an infantry platoon might not). Until then the behaviour stays as implemented.
     - **[For review]** Not covered by a test: BC4b *on the way* to the rally point (every BC4b test waits until the
       squad holds there). *To the point*, the leader's move to the rally point is then a movement order given in
       contact, so it passes by bounds (AW15b) unless it strikes. A new contact by fire alone, with no enemy reported
@@ -731,6 +734,11 @@ API the A2e tests need:
     same is reported as the old enemy's change of position.
   - **Time.** The memory is used for about **an hour [PROPOSAL]** after breaking contact; after that the old observation
     may still support the judgement, but no longer decides it.
+  - **The "different enemy" judgement is to be refined, for example by time** (product owner, 2026-12-04). The direction
+    alone is too coarse: an enemy outflanking the squad may be the same enemy although it comes more than 60° off. The
+    leader can judge whether the old enemy would have had time to make that move, from where it was last known, the time
+    since and how fast it could have moved there (on foot, over that ground). An enemy that could have got there is
+    possibly the same; one that could not is a different enemy.
   - Open for the spec phase: (a) the leader first sees only part of an enemy coming back (BC4b's strong reds appear one
     at a time): when is the make-up compared, so that one fighter of a four-fighter enemy is not judged a different
     enemy (for example once its reaction time has passed, or only when the new picture is larger)? (b) What "supports
