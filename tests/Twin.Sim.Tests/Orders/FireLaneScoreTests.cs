@@ -11,10 +11,11 @@ namespace Twin.Sim.Tests.Orders;
 /// <summary>
 /// No teammate in a fighter's line of fire (backlog 0008, decided 2026-12-04): a spot with a teammate in front of it,
 /// toward the threat, is penalized, so a group stands in a line or a shallow "(" across the threat rather than one behind
-/// another. A teammate counts as in front when it lies ahead (toward the threat's centre direction) within 30° of that
-/// direction: 1 straight ahead, falling linearly to 0 at 30°; the largest over the teammates counts. Only the fighter
-/// behind is penalized: the one in front can still fire. Teammates are as for spacing (same side, same unit id). Read from
-/// the score of the spot a fighter stands on; the threat is east.
+/// another. A teammate in line with the fighter along the threat's centre direction, within 30° of it, ahead or behind,
+/// counts: 1 straight in line, falling linearly to 0 at 30°; the largest over the teammates counts. Both pay (changed
+/// 2026-12-04): the one behind cannot fire past its teammate, and the one in front masks it, so a fighter does not step
+/// into a teammate's line of fire either. Teammates are as for spacing (same side, same unit id). Read from the score of
+/// the spot a fighter stands on; the threat is east.
 /// </summary>
 public class FireLaneScoreTests
 {
@@ -51,10 +52,13 @@ public class FireLaneScoreTests
         Assert.Equal(penalty, FireLaneWith(At(metres, degrees)), precision: 9);
     }
 
-    [Fact]
-    public void A_teammate_behind_does_not_block_this_fighter()
+    [Theory]
+    [InlineData(10, 180, 1)]
+    [InlineData(20, 165, 0.5)]
+    [InlineData(20, 150, 0)]
+    public void A_teammate_behind_in_line_counts_too_as_this_fighter_masks_its_fire(double metres, double degrees, double penalty)
     {
-        Assert.Equal(0, FireLaneWith(At(10, 180)), precision: 9);
+        Assert.Equal(penalty, FireLaneWith(At(metres, degrees)), precision: 9);
     }
 
     [Fact]
