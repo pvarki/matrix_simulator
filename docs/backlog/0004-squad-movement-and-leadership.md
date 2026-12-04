@@ -22,7 +22,8 @@ otherwise. Decided with the product owner on 2026-11-18:
 - **Immediate action needs no leader.** Under fire each member does 0003's drill on its own (snap shots, cover,
   firing position, aimed fire, contact report). There is **no `TakeCoverAndReturnFire` command**; it is replaced by
   0003's drill. The RJ's part starts after it: **a) directing fire, b) manoeuvring the squad.**
-- **Formations in S2:** file (jono) and wedge (kiila). The other five come with S3, after the slice.
+- **Formations in S2:** file (jono) and wedge (kiila). The other five come with S3, after the slice. *(S3 is
+  taken over by [0010](0010-remaining-formations.md), 2026-12-04.)*
 - **S2 in full:** hard-boundary permits, cohesion, forest-edge deployment and the `squad` section of scenario.json.
 - **S5 and S6 in full,** bounding included, in parts.
 - **S4 is mostly done by 0003** (machine gun bursts, suppression per round, light and heavy suppression). What is left
@@ -159,6 +160,9 @@ the `squad` section of scenario.json.
 - **Arrival:** when the RJ reaches the destination, the members take their slots around it and the squad is idle.
 
 ### Formations (S3)
+*Taken over by [0010](0010-remaining-formations.md) (2026-12-04), which lists what is built and the open questions.
+The draft below is kept as written; 0010 repeats its table.*
+
 `SetFormation(formation, interval?)` is issued to the RJ. The RJ commands it, and each member changes slot after its
 command delay. Formations are data: a table of `(along, across)` slots in units of the interval, per squad size.
 
@@ -177,7 +181,7 @@ at the rear. In a file they follow in that order; in a line the point team is on
 other; in a wedge the point team is at the tip and the command and support teams are in the arms. Inside a team the
 members keep the order of the squad data, team leader first. *(Superseded for the open line and the wedge by decision
 20: support team left with its machine gunner next to the RJ, the command team, the point team right; the wedge is
-that line folded back at its middle. S3 revisits the other formations.)*
+that line folded back at its middle. S3 revisits the other formations: see [0010](0010-remaining-formations.md).)*
 
 ### Combat model additions: machine gun and suppression strength (S4)
 *Superseded on 2026-11-18: 0003 built machine-gun bursts (one `ShotFired`, one draw), suppression per round and light
@@ -722,6 +726,8 @@ Kit: `TestScenarioFolder` writes and loads a scenario directory with a flat open
 the scenario's `world` key. SM10 passes before the implementation (it measures what S2a–S2c already do).
 
 ### S3: formations
+*Taken over by [0010](0010-remaining-formations.md) (2026-12-04). FO1–FO5 are tested for file and wedge (S2a tests).*
+
 - FO1 On flat open ground each formation's members are within `1 m` **[PROPOSAL]** of their slots after settling.
 - FO2 In a file, members walk the leader's path: each member's track stays within `1 m` of the leader's track.
 - FO3 `SetFormation` changes the members' slots after their command delays, not at once.
