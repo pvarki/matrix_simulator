@@ -14,8 +14,9 @@ namespace Twin.Headless;
 /// <summary>
 /// A built-in demo of an attack across open ground on a defended forest edge (<c>./dev replay st3-attack</c>, backlogs
 /// 0007 and 0008, smoke test III). The reverse of <see cref="St3ContactDemo"/>: eight red fighters (one machine gun) take
-/// defensive positions of their own along the forest edge south-east of the K2 field of <c>scenarios/st1</c>, each in a
-/// circle of 20 m radius, facing back across the field, and improve them while calm (0008). When they have had
+/// defensive positions along the forest edge south-east of the K2 field of <c>scenarios/st1</c>, in one shared circle of
+/// 60 m radius (as a squad leader's order would; they hold together as a chain), facing back across the field, and improve
+/// them while calm (0008). When they have had
 /// <see cref="BlueDelaySeconds"/> to settle, eight blue fighters (one machine gun) appear on the far side of the field,
 /// about 250 m off, and walk straight at the forest edge. Both sides fire freely at what they see, so the fire fight
 /// starts when the defenders spot the attackers on the open field. Blue appearing only when it sets off is the demo's way
@@ -39,7 +40,8 @@ internal static class St3AttackDemo
     /// <summary>Blue appears this far from red's line, across the field.</summary>
     private const double BlueStartMeters = 250;
 
-    private const double AreaRadiusMeters = 20;
+    /// <summary>The group's one shared area is a circle of this radius around the middle of red's line.</summary>
+    private const double AreaRadiusMeters = 60;
     private const double ThreatWidthDegrees = 90;
 
     /// <summary>Blue appears this many seconds after the last red fighter has first occupied its position.</summary>
@@ -80,7 +82,7 @@ internal static class St3AttackDemo
             simulation.AddUnit(id, centre - (layout.TowardBlue * RedStartBackMeters), MovementProfile.Infantry,
                 new Combatant(Side.Red, RulesOfEngagement.FreeFire, i == MachineGunIndex ? WeaponProfile.MachineGun : WeaponProfile.Rifle, "red"));
             simulation.Issue(id, new DefendPosition(
-                DefenceArea.Circle(centre, AreaRadiusMeters), new ObservationSector(layout.TowardBlue, ThreatWidthDegrees)));
+                DefenceArea.Circle(layout.RedLine, AreaRadiusMeters), new ObservationSector(layout.TowardBlue, ThreatWidthDegrees)));
         }
 
         return simulation;
