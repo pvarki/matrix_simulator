@@ -20,14 +20,16 @@ namespace Twin.Acceptance.Tests.SmokeTest3;
 /// <para>
 /// Measured on a developer laptop (2026-12-03): the exhaustive search took 7.7 s, 25 s and 49 s; the bounded search
 /// (at most 1500 sight lines) takes about 0.10 s, 0.20 s and 0.22 s. The ticket's 50 ms target is not met yet. The
-/// limit asserted here, <see cref="LimitSeconds"/>, is about five times the bounded search's worst case: it catches the
-/// search growing with the area again, not a slower machine.
+/// limit asserted here, <see cref="LimitSeconds"/>, catches the search growing with the area again, not a slower
+/// machine. It was 1 s, about five times the laptop's worst case, until the Windows CI runner took 1.02 s for the
+/// 300 m area (1448 sight lines, under the 1500 cap), so it is now 3 s. The sight-line cap, not the clock, is what
+/// bounds the work.
 /// </para>
 /// </summary>
 public class DefendPositionPerformanceTests(ITestOutputHelper output)
 {
     /// <summary>The most one choice may take on st1, for any area the order accepts.</summary>
-    private const double LimitSeconds = 1.0;
+    private const double LimitSeconds = 3.0;
 
     private static readonly LoadedWorld St1 = ScenarioOnDisk.Load("st1").Definition.World;
 
