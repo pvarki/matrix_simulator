@@ -593,9 +593,9 @@ internal static class DefendPositionSearch
         }
 
         /// <summary>
-        /// How squarely a teammate stands in front of the spot, toward the threat: 1 straight ahead along the threat's
-        /// centre direction, falling linearly to 0 at <see cref="FireLaneDegrees"/>, the largest over the teammates. A
-        /// teammate behind or beside counts nothing: it is the fighter behind whose fire is blocked.
+        /// How squarely a teammate stands in line with the spot along the threat's centre direction, ahead or behind: 1
+        /// straight in line, falling linearly to 0 at <see cref="FireLaneDegrees"/>, the largest over the teammates. Both
+        /// pay: the fighter behind cannot fire past its teammate, and the one in front masks it (changed 2026-12-04).
         /// </summary>
         private double FireLane(Vec2 point)
         {
@@ -603,10 +603,10 @@ internal static class DefendPositionSearch
             foreach (var mate in team.All)
             {
                 var v = mate - point;
-                var forward = (v.X * _ahead.X) + (v.Y * _ahead.Y);
+                var forward = Math.Abs((v.X * _ahead.X) + (v.Y * _ahead.Y));
                 if (forward <= 1e-9)
                 {
-                    continue;
+                    continue; // straight beside
                 }
 
                 var degrees = Math.Atan2(Math.Abs((v.X * _ahead.Y) - (v.Y * _ahead.X)), forward) * 180 / Math.PI;
