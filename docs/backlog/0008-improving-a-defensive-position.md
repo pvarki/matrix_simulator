@@ -30,7 +30,8 @@ only among points inside the ordered area (that fighter's was a 20 m circle on t
 - **Teammates spread out** (decided 2026-12-04): neither right next to the nearest teammate nor far from it. The best
   distance follows the squad doctrine (0004's interval between neighbours, 10 m): the interval in forest, twice it
   (20 m) in the open (changed 2026-12-04 from 20 / 30 m); the penalty is min(1, ((d − best) / best)²) when too close and
-  min(1, ((d − best) / 50 m)²) when too far (so a teammate 60 m off still pulls), × 0.15 **[PROPOSAL]**,
+  min(1, ((d − best) / 50 m)²) when too far (so a teammate 60 m off still pulls), × 0.4 **[PROPOSAL]** (0.15 at first:
+  too weak against the pull toward forest, so groups bunched up or broke; 0.4 chosen by the developer 2026-12-04),
   in the first choice and while improving. Teammates are fighters of the same side with the same unit id; a teammate
   walking to its position counts where it is going. Known limit: a settled fighter does not look again when a
   teammate moves later.
@@ -39,7 +40,8 @@ only among points inside the ordered area (that fighter's was a 20 m circle on t
   The spacing penalty is the larger of the mean over the chain neighbours and the too-close part against the nearest of
   all teammates; a neighbour out of action is skipped. The demos give the whole group one shared area. (Found while
   specifying: with one shared area, the fighters choosing one after another already end as a chain; the per-fighter
-  areas 60 m apart caused the pairs in `st3-contact`.)
+  areas 60 m apart caused the pairs in `st3-contact`.) A teammate about to choose its own position in the same tick
+  does not count yet: otherwise each member settled halfway toward the start of the next.
 - **Several looks before settling** (implementation, 2026-12-03): a look that finds nothing better is repeated 10 s
   later at spots shifted half a lattice step; the fighter settles after four such looks in a row.
 - **Forest counts in its own right.** Forest at the spot gives points; a forest edge facing the threat more; such an
@@ -104,6 +106,11 @@ only among points inside the ordered area (that fighter's was a 20 m circle on t
   10 to 11 m apart in `st3-attack` (red defends: blue 5/8, red 0/8 out of action) and 9 to 16 m in `st3-contact` (blue
   defends, four against six: blue 4/4, red 0/6). Outcomes swing a lot between runs of these demos as the rules change;
   they show behaviour, not balance.
+- **Spacing against terrain is a weighting question** (2026-12-04, shared areas, chain). Gaps between chain neighbours
+  before contact: `st3-attack` (8 red, forest all along) 0.15 → 6–56 m, the chain broke; 0.4 → 11–30 m; 0.6 → 10–33 m,
+  all in forest. `st3-contact` (4 blue, one small forest patch in reach) 0.15 → 3–4 m, bunched; 0.4 → 4, 4, 19 m, three
+  crowd into the patch; 0.6 → 6, 23, 46 m, no bunching but stretched. 0.4 was chosen. Where forest is scarce the pull
+  toward it still crowds a group.
 - **Moving crouched is slow (now upright for long calm moves).** A fighter improving its position walks crouching (it occupied the position crouched):
   34 m took about 50 s. Realistic enough for calm time; a follow-up could let it stand to move when no enemy is known.
 - **Cost:** a look costs a full score of the current spot (60 sight lines) every 10 s, and a search (at most 1500) only
