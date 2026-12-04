@@ -34,6 +34,12 @@ only among points inside the ordered area (that fighter's was a 20 m circle on t
   in the first choice and while improving. Teammates are fighters of the same side with the same unit id; a teammate
   walking to its position counts where it is going. Known limit: a settled fighter does not look again when a
   teammate moves later.
+- **The group holds together as a numbered chain** (decided 2026-12-04): a member's number is its place among its
+  teammates in the order they were added (a squad's member order); member k keeps the best distance to k − 1 and k + 1.
+  The spacing penalty is the larger of the mean over the chain neighbours and the too-close part against the nearest of
+  all teammates; a neighbour out of action is skipped. The demos give the whole group one shared area. (Found while
+  specifying: with one shared area, the fighters choosing one after another already end as a chain; the per-fighter
+  areas 60 m apart caused the pairs in `st3-contact`.)
 - **Several looks before settling** (implementation, 2026-12-03): a look that finds nothing better is repeated 10 s
   later at spots shifted half a lattice step; the fighter settles after four such looks in a row.
 - **Forest counts in its own right.** Forest at the spot gives points; a forest edge facing the threat more; such an
