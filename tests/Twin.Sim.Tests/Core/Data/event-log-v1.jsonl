@@ -48,3 +48,6 @@
 {"v":1,"type":"CannotFireReported","time":101,"agent":"blue2","leader":"blue1"}
 {"v":1,"type":"TeamMoveRequested","time":102,"agent":"blue2","team":"b"}
 {"v":1,"type":"TeamMoveAnswered","time":103,"agent":"blue2","team":"b","granted":true}
+{"v":1,"type":"PositionChosen","time":104,"agent":"blue2","position":[10,20],"score":{"cover":1,"fieldOfFire":0.5,"elevation":0.25,"cost":0.125,"total":0.725},"alternatives":[{"position":[12,20],"score":{"cover":0.5,"fieldOfFire":0.5,"elevation":0,"cost":0.25,"total":0.375}}],"noCover":false}
+{"v":1,"type":"PositionChosen","time":105,"agent":"blue2","position":[14,22],"score":{"cover":0,"fieldOfFire":0.75,"elevation":0,"cost":0.1,"total":0.29},"alternatives":[],"noCover":true,"spotsLooked":40,"sightLines":1180}
+{"v":1,"type":"PositionNotFound","time":106,"agent":"blue2","reason":"NoFieldOfFire"}

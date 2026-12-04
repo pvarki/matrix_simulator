@@ -39,8 +39,12 @@ internal static class PatrolDemo
 
     private const string SquadId = "blue";
 
-    /// <summary>One version of the patrol: where the leader commands the wedge, where red opens fire, and where red lies.</summary>
-    internal sealed record Variant(string Name, double WedgeAtX, double AmbushAtX, IReadOnlyList<(string Id, Vec2 At, bool MachineGun)> Red);
+    /// <summary>
+    /// One version of the patrol: where the leader commands the wedge, where red appears, where red lies, and how long
+    /// red holds its fire after it appears (0: it opens fire at once).
+    /// </summary>
+    internal sealed record Variant(
+        string Name, double WedgeAtX, double AmbushAtX, IReadOnlyList<(string Id, Vec2 At, bool MachineGun)> Red, double HoldFireSeconds = 0);
 
     /// <summary>The ambush from the copse 20 m from the route.</summary>
     public static Variant Copse { get; } = new(Name, 480, 560,
@@ -57,6 +61,29 @@ internal static class PatrolDemo
         ("red-mg", new Vec2(456, 698), true),
         ("red-2", new Vec2(464, 698), false),
     ]);
+
+    /// <summary>Name of the variant in which the squad meets a whole red squad on the rise.</summary>
+    public const string ContactName = "st1-contact";
+
+    /// <summary>
+    /// A red squad of nine (two machine guns) along the south edge of the wooded rise, about 125 m north of the route.
+    /// From there it sees the route only between about x = 440 and 520 m, and it appears when the blue leader is at the
+    /// east end of that stretch. Red holds its fire for the first 90 s: the blue squad spots it, halts and distributes its
+    /// fire, and members that cannot see the enemy in their fire area look for firing positions (backlog 0005). A member
+    /// fired on first goes into 0003's drill instead and is left to it (0005's FP2), which is why red waits.
+    /// </summary>
+    public static Variant Contact { get; } = new(ContactName, 450, 520,
+    [
+        ("red-1", new Vec2(424, 698), false),
+        ("red-2", new Vec2(432, 698), false),
+        ("red-mg1", new Vec2(440, 698), true),
+        ("red-3", new Vec2(448, 698), false),
+        ("red-4", new Vec2(456, 698), false),
+        ("red-5", new Vec2(464, 698), false),
+        ("red-mg2", new Vec2(472, 698), true),
+        ("red-6", new Vec2(480, 698), false),
+        ("red-7", new Vec2(488, 698), false),
+    ], HoldFireSeconds: 90);
 
     /// <summary>Machine gun 7.62 with backlog 0003's values (open, to be calibrated).</summary>
     private static WeaponProfile MachineGun => WeaponProfile.MachineGun;
@@ -119,6 +146,7 @@ internal static class PatrolDemo
     {
         var wedge = false;
         var ambush = false;
+        var opensFireAt = double.PositiveInfinity;
         return () =>
         {
             var leader = simulation.Squads.First().LeaderId is { } id ? simulation.GetUnit(id) : null;
@@ -131,6 +159,7 @@ internal static class PatrolDemo
             if (!ambush && leader is not null && leader.Position.X >= variant.AmbushAtX)
             {
                 ambush = true;
+                opensFireAt = simulation.TimeSeconds + variant.HoldFireSeconds;
                 foreach (var (redId, at, machineGun) in variant.Red)
                 {
                     simulation.AddUnit(redId, at, MovementProfile.Infantry,
@@ -140,7 +169,7 @@ internal static class PatrolDemo
                 }
             }
 
-            if (!ambush)
+            if (!ambush || simulation.TimeSeconds < opensFireAt)
             {
                 return;
             }
