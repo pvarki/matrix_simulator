@@ -1,13 +1,18 @@
 # 0006. Advancing by bounds, caterpillar style (telaketjuna eteneminen)
 
 **Status:** A1, A1b and A1c specified, tests reviewed and implemented (2026-12-02). A2e (breaking contact) specified and
-implemented 2026-12-03, tests waiting for the product owner's review; refined 2026-12-04 (A2e2, BC3b, BC4b, BC8, BC9;
+implemented 2026-12-03, tests reviewed by the developer with A2e2; refined 2026-12-04 (A2e2, BC3b, BC4b, BC8, BC9;
 specified, tests reviewed and implemented 2026-12-04); A2f decided, not yet specified. Model
 described by the product owner on 2026-12-02. Builds on [0004](0004-squad-movement-and-leadership.md) (squad, chain of command, S5b fire
 control) and [0005](0005-firing-positions-in-contact.md) (firing positions, the team position search). It replaces
 0004's part **S6a** (bounding forward), and breaking contact on the platoon leader's order (A2e) takes over that part
 of 0004's S6b; the RJ's own break-contact stays open (Q15). Values marked **[PROPOSAL]** are starting
 values; tests read them from one place in `tests/Twin.Testing`.
+
+**Who decided:** decisions are marked with who made them. The developer who drives this ticket also does the product
+owner's part of the workflow (reviewing the tests, deciding the ticket's behaviour); the product owner makes the larger
+policy decisions. A2e and A2e2 mark the developer's decisions as such. Older marks "product owner" in this ticket and in
+0004 and 0005 most likely record the developer's decisions (or another team member's), not the product owner's.
 
 ## Why
 Smoke test II asks whether single fighters can be made to work together as a squad. The squad can now move, spot, report,
@@ -404,7 +409,7 @@ an off-route enemy change with AW15b, and AW16's test with AW16b. Tests: `tests/
     AW16b: `While_a_team_bounds_the_others_stay_put_even_when_the_order_came_while_the_squad_moved_on` waits for the
     move by bounds to end instead of the leader's arrival.
 
-## A2e: breaking contact (*irti*) (resolves Q13 with A2f; product owner, 2026-12-03; implemented 2026-12-03)
+## A2e: breaking contact (*irti*) (resolves Q13 with A2f; developer, 2026-12-03; implemented 2026-12-03)
 Dropping a contact is the platoon leader's decision (AW16b stands): a movement order given in contact goes on by bounds,
 firing. Breaking contact is an order of its own. Terms as in A1, with the **axis** running from where the RJ was when the
 order arrived to the rally point, and a team's **progress** measured along it; the **rearmost** team is the one with the
@@ -433,7 +438,7 @@ most progress (farthest back from the enemy).
 - **BC5 A reconnoitring squad fired on** (decided; refines RC2b). The RJ decides its reaction time after the squad is
   fired on, as in any contact: a weak enemy is struck (A2). From a strong one it breaks contact on its own: it bounds
   (BC2) straight away from the middle of the enemies it knows of, with no rally point, until out of contact (BC3); then
-  it holds where it is and waits for the platoon leader. **A pre-mission setting** (product owner): this reaction must be
+  it holds where it is and waits for the platoon leader. **A pre-mission setting** (developer): this reaction must be
   definable before the mission. A long-range reconnaissance patrol might break from any contact; a forward patrol of an
   infantry platoon or company might not. For now there is one default; the setting comes with the mission profile
   ([`docs/squad-behaviour.md`](../squad-behaviour.md), "Toward natural-language control").
@@ -441,12 +446,12 @@ most progress (farthest back from the enemy).
   in contact do not break contact; a strike under way ends (AD8, reason `Order`) and the order's own advance follows.
   AB1, AB2 and AC2's grant test changed with this: the corridor order before them, given in contact, strikes the enemy on
   its route (AW16b), so they read the objective order's own end.
-- **BC7 A move back by bounds goes back** (follows from the product owner's remark that a move away from the enemy by
+- **BC7 A move back by bounds goes back** (follows from the developer's remark that a move away from the enemy by
   bounds is in effect breaking contact; for review). A movement order given in contact whose destination lies no nearer
   the enemy than the RJ, and that goes by bounds (AW16b; no concealed way, A2f), never bounds a team toward the enemy: no
   bound ends nearer the enemy than the bounding team's place. Found when reworking the AD8 edge-case test: ordered back
   to where the RJ stood, the pass filled its destination's radius by bounding the point team 12 m toward the enemy.
-- **Refined by the product owner, 2026-12-04 (review of the A2e implementation; to specify, part A2e2):**
+- **Refined by the developer, 2026-12-04 (review of the A2e implementation; to specify, part A2e2):**
   - **BC8 The platoon leader's intent** (decided). `BreakContact` carries the platoon leader's intent: **to the point**
     (break contact to the rally point, for example to counterattack or take up a position from there) or **entirely**
     (get away from the enemy). **[PROPOSAL]** The default is *to the point*. How the platoon leader gives it is the
@@ -468,7 +473,7 @@ most progress (farthest back from the enemy).
     to a member, such as `FireAt` or `DefendPosition`) keeps its own enemies and does not keep the squad in contact; nor does it
     bound with its team: the bound commands go only to following members (today they reach every team member). For
     review: this follows 0004 S1 (an order straight to a member takes it out of the squad's movement). The
-    product owner's principle: a soldier should never be intentionally alone on the battlefield (Q16).
+    developer's principle: a soldier should never be intentionally alone on the battlefield (Q16).
   - API the A2e2 tests need: `BreakContact(Vec2 RallyPoint, BreakContactIntent Intent = BreakContactIntent.ToPoint)`
     and `enum BreakContactIntent { ToPoint, Entirely }` (`Twin.Sim.Orders`); the intent goes into the state hash.
   - Tests (spec, 2026-12-04): `BreakContactRefinedTests.cs` (to the point: BC3b strong and weak, BC4b weak and strong,
@@ -527,7 +532,7 @@ most progress (farthest back from the enemy).
   - BC4b, found while implementing: the RJ hears the reds coming back one at a time and, as in A2, decides on what it
     knows a reaction time after the first: one fighter, so weak, a strike. The first fix remembered the enemies of the
     broken contact by identity, which the RJ cannot know.
-  - **BC4b The same enemy** (decided by the product owner, 2026-12-04, on that fix; specified 2026-12-04): the RJ
+  - **BC4b The same enemy** (decided by the developer, 2026-12-04, on that fix; specified 2026-12-04): the RJ
     **judges whether a new enemy is the enemy it broke contact with**, and if it judges so, uses what it knew of it: its
     estimate counts that enemy's fighters and its heavy machine gun. It cannot tell one enemy fighter from another; it
     judges by where the enemy comes from. **[PROPOSAL]** A new enemy seen within `SameEnemyDegrees` (45°) of the bearing
@@ -544,7 +549,7 @@ most progress (farthest back from the enemy).
     contact the squad breaks. Not yet: forgetting it after a time, or when the enemy is seen elsewhere.
   - BC4b strong, found while implementing: after half an hour of breaking contact with weapons that never hit, every
     member is down to the ammunition reserve (0003: fire without an order stops at 20 %), so the squad cannot fire at
-    the reds when they come back, whatever the RJ decides. The tests give the squad ten times the rounds (product owner,
+    the reds when they come back, whatever the RJ decides. The tests give the squad ten times the rounds (developer,
     2026-12-04); a squad out of ammunition withdrawing is a ticket of its own.
   - BC9: `InAction` and the bound commands (`TeamMembers`) take only members following the squad, and
     `DropContact` drops the enemies only of those. `InAction` serves every advance, so this holds for all bounds, not
@@ -695,7 +700,7 @@ API the A2e tests need:
   natural language for an LLM to turn into parameters.
 - ~~**Q12 Fired on in a reconnaissance contact?**~~ **Decided 2026-12-03 (product owner):** it always returns fire, at
   the least to break contact, also a squad told to hold fire (RC2).
-- ~~**Q13 Breaking contact (*irti*) and orders given in contact.**~~ **Decided 2026-12-03 (product owner):** breaking
+- ~~**Q13 Breaking contact (*irti*) and orders given in contact.**~~ **Decided 2026-12-03 (developer):** breaking
   contact is the platoon leader's order `BreakContact(rally point)`: by bounds back, the others firing, until out of
   contact for 60 s, then to the rally point in formation; after it the contact is dropped (A2e, BC1–BC4). A movement
   order given in contact still goes on by bounds (AW16b stays: the platoon leader decides when to break contact); a move
@@ -712,11 +717,11 @@ API the A2e tests need:
   or 120 s of fire without the enemy going out of action; RC4 records that with no platoon the squad opens fire hard and
   breaks contact against a strong enemy. Neither is part of A2e (only BC5's reconnoitring squad breaks contact on its
   own). To decide with the platoon-support rules.
-  **Decided 2026-12-04 (product owner), not for now:** a squad acting alone, with no platoon support nearby, breaks
+  **Decided 2026-12-04 (developer), not for now:** a squad acting alone, with no platoon support nearby, breaks
   contact on its own against a strong enemy, not against a weak one. To specify with the platoon-support rules (RC4).
   The squad leader withdrawing after casualties or with its ammunition spent, on the platoon leader's leave, is
   [backlog 0008](0008-squad-withdrawal.md) (decided 2026-12-04).
-- **Q16 A soldier alone. Open (product owner, 2026-12-04).** A soldier should never be intentionally alone on the
+- **Q16 A soldier alone. Open (developer, 2026-12-04).** A soldier should never be intentionally alone on the
   battlefield. Today any order straight to a member detaches it from its squad (0004 S1), even a posture change, and
   BC9 leaves a detached member out of the squad's contact. To revisit: whether a single member may be detached at all
   (pairs), and attaching a member to another squad.
