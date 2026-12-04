@@ -711,6 +711,8 @@ API the A2e tests need:
   own). To decide with the platoon-support rules.
   **Decided 2026-12-04 (product owner), not for now:** a squad acting alone, with no platoon support nearby, breaks
   contact on its own against a strong enemy, not against a weak one. To specify with the platoon-support rules (RC4).
+  The squad leader withdrawing after casualties or with its ammunition spent, on the platoon leader's leave, is
+  [backlog 0008](0008-squad-withdrawal.md) (decided 2026-12-04).
 - **Q16 A soldier alone. Open (product owner, 2026-12-04).** A soldier should never be intentionally alone on the
   battlefield. Today any order straight to a member detaches it from its squad (0004 S1), even a posture change, and
   BC9 leaves a detached member out of the squad's contact. To revisit: whether a single member may be detached at all
@@ -720,6 +722,20 @@ API the A2e tests need:
   `SameEnemyDegrees` of the bearing to its old positions counts as that enemy, on every later mission: a weak enemy
   that way is not struck, and a strike there ends as `EnemyStrong` (AW7). To decide: whether the memory goes after a
   time, on a new mission order from the platoon leader, or once the squad has moved far from where it broke contact.
+  **Decided 2026-12-04 (product owner); to specify and implement in a pull request of its own:**
+  - **A different enemy.** The leader judges a new enemy *not* to be the enemy it broke contact with when it comes from
+    a direction **at least 60°** off that enemy's (replaces the 45° `SameEnemyDegrees` proposal), **or** its make-up
+    looks clearly different: the strength estimate differs from what the leader knew by **more than 2 fighters**, either
+    way.
+  - **Reports to the platoon leader.** A new enemy is reported to the platoon leader as a new enemy; the enemy judged the
+    same is reported as the old enemy's change of position.
+  - **Time.** The memory is used for about **an hour [PROPOSAL]** after breaking contact; after that the old observation
+    may still support the judgement, but no longer decides it.
+  - Open for the spec phase: (a) the leader first sees only part of an enemy coming back (BC4b's strong reds appear one
+    at a time): when is the make-up compared, so that one fighter of a four-fighter enemy is not judged a different
+    enemy (for example once its reaction time has passed, or only when the new picture is larger)? (b) What "supports
+    the judgement" means after the hour. (c) How the reports to the platoon leader are modelled (no platoon-leader
+    picture exists yet; today only `EnemyEstimateChanged` is logged).
 
 ## Values
 | Name | Value | Meaning |
