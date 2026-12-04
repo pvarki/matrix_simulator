@@ -21,3 +21,4 @@ New ADRs copy `0000-template.md` and take the next number. Superseded ADRs stay,
 | [0014](0014-event-log-compatibility.md) | Event log compatibility: versions, fixed type tags, append-only golden logs | Accepted, new-type rule open |
 | [0015](0015-client-web-or-game-engine.md) | Client: a web application, a game engine, or both | Proposed |
 | [0016](0016-simulation-language-csharp-rust-for-hotspots.md) | Simulation in C#; port proven hotspots to Rust | Accepted |
+| [0017](0017-behaviour-model-and-interrupt-priority.md) | Behaviour model: ordered rule systems, and how contact interrupts orders | Proposed |
