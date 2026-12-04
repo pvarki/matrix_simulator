@@ -48,6 +48,11 @@ internal static class OrderValidator
             throw new OrderRejectedException($"Unit '{unitId}' does not lead a squad.");
         }
 
+        if (order is BreakContact { Intent: var intent } && !Enum.IsDefined(intent))
+        {
+            throw new OrderRejectedException($"Unknown break-contact intent {intent}.");
+        }
+
         if (order is SetSquadFormation { Formation: var formation } && !Enum.IsDefined(formation))
         {
             throw new OrderRejectedException($"Unknown formation {formation}.");

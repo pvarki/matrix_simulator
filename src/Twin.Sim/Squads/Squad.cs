@@ -45,6 +45,15 @@ public sealed class Squad
     /// </summary>
     public EnemyEstimate EnemyEstimate { get; internal set; } = EnemyEstimate.None;
 
+    /// <summary>
+    /// The enemies of the last contact the squad broke (backlog 0006 A2e2, BC4b), and whether a heavy machine gun was among
+    /// them: the leader remembers how strong that enemy was. Once it knows of one of them again, its estimate counts them all.
+    /// </summary>
+    internal SortedSet<string> BrokenContactEnemies { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>True if the leader knew of a heavy machine gun in the last contact the squad broke (see <see cref="BrokenContactEnemies"/>).</summary>
+    internal bool BrokenContactHeavyMachineGun { get; set; }
+
     /// <summary>The squad's front as its leader last distributed fire over it (backlog 0004 S5b); null when there is none.</summary>
     public FireArea? Front { get; internal set; }
 
@@ -318,6 +327,8 @@ public sealed class Squad
         });
         hash.Add(EnemyEstimate.Fighters);
         hash.Add(EnemyEstimate.HeavyMachineGun);
+        hash.AddAll(BrokenContactEnemies, hash.Add);
+        hash.Add(BrokenContactHeavyMachineGun);
         hash.Add(Front is not null);
         Front?.AddTo(hash);
         hash.Add(FireCommandDue);

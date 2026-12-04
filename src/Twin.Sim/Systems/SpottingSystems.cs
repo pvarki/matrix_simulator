@@ -261,6 +261,15 @@ public sealed class SpotReportSystem : ISimSystem
         // While the leader's place is empty there is no estimate; a successor's estimate is what it knows.
         var leader = squad.LeaderId is { } leaderId && simulation.GetUnit(leaderId) is { Health: not Health.OutOfAction } unit ? unit : null;
         var estimate = leader is null ? EnemyEstimate.None : new EnemyEstimate(leader.KnownEnemies.Count, leader.KnowsHeavyMachineGun);
+        if (leader is not null && leader.KnownEnemies.Keys.Any(squad.BrokenContactEnemies.Contains))
+        {
+            // One of the enemies of a contact the squad broke, seen again (backlog 0006 A2e2, BC4b): the leader knows how
+            // strong that enemy was, and judges it by all of them, not only the ones it has seen again.
+            var remembered = new SortedSet<string>(leader.KnownEnemies.Keys, StringComparer.Ordinal);
+            remembered.UnionWith(squad.BrokenContactEnemies);
+            estimate = new EnemyEstimate(remembered.Count, leader.KnowsHeavyMachineGun || squad.BrokenContactHeavyMachineGun);
+        }
+
         if (estimate != squad.EnemyEstimate)
         {
             squad.EnemyEstimate = estimate;
@@ -398,6 +407,9 @@ internal static class SquadAlerts
 
         if (squad.LeaderId == unit.Id)
         {
+            // A new enemy after the squad broke contact (backlog 0006 A2e2, BC4b): entirely, it breaks contact again; to the
+            // point, the break-contact order has done its work and the leader decides below as in any contact.
+            SquadAdvancing.ContactAgain(simulation, squad, unit);
             if (squad.Advance is { Holding: true })
             {
                 squad.Advance = null; // a new enemy ends the hold after an advance: 0005 applies again (backlog 0006, AB4)
@@ -585,15 +597,24 @@ internal static class SquadAlerts
     /// </summary>
     public static void DropContact(Simulation simulation, Squad squad)
     {
+        // Only the members following the squad (A2e2, BC9): a detached member fights on its own order and keeps its enemies.
+        var following = squad.Members.Where(m => squad.IsFollowing(m.UnitId)).ToList();
         var dropped = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var member in squad.Members)
+        var heavyMachineGun = squad.EnemyEstimate.HeavyMachineGun;
+        foreach (var member in following)
         {
             var unit = simulation.GetUnit(member.UnitId);
             dropped.UnionWith(unit.KnownEnemies.Keys);
             dropped.UnionWith(unit.Attackers);
+            heavyMachineGun |= unit.KnowsHeavyMachineGun;
         }
 
-        foreach (var member in squad.Members)
+        // The leader remembers how strong the enemy it broke contact with was (A2e2, BC4b).
+        squad.BrokenContactEnemies.Clear();
+        squad.BrokenContactEnemies.UnionWith(dropped);
+        squad.BrokenContactHeavyMachineGun = heavyMachineGun;
+
+        foreach (var member in following)
         {
             var unit = simulation.GetUnit(member.UnitId);
             foreach (var enemyId in dropped)

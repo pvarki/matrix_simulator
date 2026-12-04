@@ -48,6 +48,7 @@ internal static class SquadAdvancing
         {
             HoldWhenOutOfContact = holdWhenOutOfContact,
             Back = back,
+            Intent = brief is BreakContact breakContact ? breakContact.Intent : BreakContactIntent.ToPoint,
         };
         CombatQueries.EndOrder(leader);
         squad.TeamFiring.Clear(); // 0005's team decisions stand aside (AD10): none is left to fire when the advance ends
@@ -268,11 +269,12 @@ internal static class SquadAdvancing
             return false;
         }
 
-        if (advance.ContactBroken)
+        if (advance.ContactBroken && !ContactAgain(simulation, squad, leader))
         {
-            // A new contact after the last was broken (BC4): the squad breaks contact again, counting from now.
-            advance.ContactBroken = false;
-            advance.LastContactAt = now;
+            // A new contact after the last was broken, by fire (a new enemy seen goes through SquadAlerts.Learn): to the
+            // point, the leader decides as in any contact (A2e2, BC4b).
+            DecideSoon(simulation, squad, leader);
+            return true;
         }
 
         if (freshFire)
@@ -305,6 +307,10 @@ internal static class SquadAdvancing
         if (advance.HoldWhenOutOfContact)
         {
             End(simulation, squad, leader, AdvanceEndReason.ContactBroken); // holds where it is and waits (BC5)
+        }
+        else if (advance.BeyondRallyPoint)
+        {
+            CloseUp(simulation, squad, leader, advance); // on to the next point in team lines, and hold there (A2e2, BC3b)
         }
         else
         {
@@ -392,6 +398,29 @@ internal static class SquadAdvancing
                 }
 
                 return;
+            }
+
+            if (advance is { Mode: AdvanceMode.BreakContact, LastContactAt: not null, ContactBroken: false })
+            {
+                // At the rally point still in contact (A2e2, BC3b): the squad has not broken contact. Entirely, it bounds on
+                // to the next good point behind it, the rally point from then on; to the point, it holds there and the
+                // leader decides as in any contact (A2).
+                if (advance.Intent == BreakContactIntent.Entirely && NextPoint(simulation, leader, advance) is { } next)
+                {
+                    advance.RallyAt(next);
+                    return;
+                }
+
+                End(simulation, squad, leader, AdvanceEndReason.ObjectiveHeld);
+                DecideSoon(simulation, squad, leader);
+                return;
+            }
+
+            if (advance is { ContactBroken: true, BeyondRallyPoint: true })
+            {
+                // Closed up at the next point out of the enemy's sight (A2e2, BC3b): the leader has reached its destination,
+                // as it does at a rally point it moved to in formation (BC3).
+                simulation.Log(new Arrived(simulation.TimeSeconds, leader.Id, leader.Position.Xy));
             }
 
             End(simulation, squad, leader, AdvanceEndReason.ObjectiveHeld);
@@ -671,6 +700,104 @@ internal static class SquadAdvancing
     private const double OwnBreakContactBounds = 10;
 
     /// <summary>
+    /// How far past a rally point still in the enemy's sight, in bounds of <see cref="AdvanceRules.BoundMaxMeters"/>, the
+    /// squad leader looks for the next point when breaking contact entirely (A2e2, BC3b).
+    /// </summary>
+    private const double NextPointBounds = 2;
+
+    /// <summary>The step along the axis at which the squad leader looks for the next point (BC3b), in meters.</summary>
+    private const double NextPointStepMeters = 5;
+
+    /// <summary>
+    /// A new contact after the squad broke contact (A2e2, BC4b), on its way to the rally point or holding there. Entirely,
+    /// the squad breaks contact again toward the rally point, counting from now, and the leader does not strike: true. To
+    /// the point, the break-contact order has done its work: the advance ends and the leader decides as in any contact (A2),
+    /// striking a weak enemy and holding against a strong one: false. False also when the squad is not breaking contact.
+    /// </summary>
+    public static bool ContactAgain(Simulation simulation, Squad squad, Unit leader)
+    {
+        if (squad.Advance is not { Mode: AdvanceMode.BreakContact, ContactBroken: true } advance)
+        {
+            return false;
+        }
+
+        if (advance.Intent == BreakContactIntent.Entirely)
+        {
+            advance.ContactBroken = false;
+            advance.Holding = false;
+            advance.LastContactAt = simulation.TimeSeconds;
+            squad.HoldsOnOrder = true;
+            CombatQueries.EndOrder(leader); // the move to the rally point in formation gives way to the bounds
+            leader.CurrentOrder = null;
+            squad.SuspendedOrder = null;
+            foreach (var member in InAction(simulation, squad))
+            {
+                SquadAlerts.Alert(member); // everyone stops where it is: only the bounding team moves (AD2)
+            }
+
+            return true;
+        }
+
+        squad.Advance = null;
+        squad.HoldsOnOrder = false;
+        return false;
+    }
+
+    /// <summary>The leader decides whether to strike its reaction time from now, as on learning of an enemy (A2, AW1).</summary>
+    private static void DecideSoon(Simulation simulation, Squad squad, Unit leader)
+    {
+        squad.HoldsOnOrder = false;
+        if (leader.Combatant is { } combatant)
+        {
+            squad.StrikeDecisionAt ??= simulation.TimeSeconds + simulation.Config.SquadDoctrine.ReactionSeconds(combatant.Experience);
+        }
+    }
+
+    /// <summary>
+    /// Breaking contact entirely, at a rally point still in the enemy's sight (A2e2, BC3b): the next good point along the
+    /// axis past it, at most <see cref="NextPointBounds"/> bounds further and on the map. The nearest point from which, and
+    /// from every point of the objective's radius before it toward the enemy, a standing fighter is out of sight of every
+    /// known enemy's last known position: the squad gathers within that radius. With none, the farthest. Null if no point
+    /// past the rally point is on the map, or the leader knows of no enemy.
+    /// </summary>
+    private static Vec2? NextPoint(Simulation simulation, Unit leader, SquadAdvance advance)
+    {
+        var enemies = KnownEnemies(simulation, leader);
+        if (simulation.Terrain is not World.IWorldQuery world || enemies.Count == 0)
+        {
+            return null;
+        }
+
+        var combat = simulation.Config.Combat;
+        var rules = simulation.Config.SquadDoctrine.Advance;
+        var eye = combat.For(Posture.Standing).EyeHeight;
+        bool Hidden(Vec2 point) => enemies.All(e => !LineOfSight.Between(
+            world,
+            e.Known.WithZ(world.GroundHeight(e.Known.X, e.Known.Y) + eye),
+            point.WithZ(world.GroundHeight(point.X, point.Y) + eye),
+            combat).IsVisible(combat));
+
+        Vec2? farthest = null;
+        var radiusSteps = (int)Math.Floor(rules.ObjectiveRadiusMeters / NextPointStepMeters);
+        for (var d = NextPointStepMeters; d <= (NextPointBounds * rules.BoundMaxMeters) + 1e-9; d += NextPointStepMeters)
+        {
+            var point = advance.Objective + (advance.AxisDirection * d);
+            if (!simulation.Terrain.Contains(point))
+            {
+                break;
+            }
+
+            farthest = point;
+            if (Enumerable.Range(0, radiusSteps + 1).All(k => Hidden(point - (advance.AxisDirection * (k * NextPointStepMeters)))))
+            {
+                return point;
+            }
+        }
+
+        return farthest;
+    }
+
+    /// <summary>
     /// The leader's own decision in contact (backlog 0006 A2), its reaction time after the last new enemy it learned of, or
     /// after a movement order given in contact (AW16b): against a weak enemy, with no standing order from its platoon leader
     /// and no advance under way, it strikes: it takes the middle of the enemy's positions as its objective (AW1, AW2).
@@ -687,7 +814,7 @@ internal static class SquadAdvancing
         squad.StrikeDecisionAt = null;
         var movingBack = squad.MovingBack;
         squad.MovingBack = false;
-        if (squad.Advance is not null || squad.HoldsOnOrder || squad.Quiet || squad.LeaderId is not { } leaderId ||
+        if (squad.Advance is { Holding: false } || squad.HoldsOnOrder || squad.Quiet || squad.LeaderId is not { } leaderId ||
             simulation.GetUnit(leaderId) is not { Health: not Health.OutOfAction } leader)
         {
             return;
@@ -986,11 +1113,16 @@ internal static class SquadAdvancing
             .Select(e => new FiringPositionSearch.Target(simulation.GetUnit(e.Key), e.Value))
             .Where(t => t.Enemy.Health != Health.OutOfAction)];
 
+    /// <summary>
+    /// The members in action that follow the squad: a member detached by an order of its own takes no part in the advance,
+    /// its bounds or its contact (A2e2, BC9; 0004 S1).
+    /// </summary>
     private static List<Unit> InAction(Simulation simulation, Squad squad) =>
-        [.. squad.Members.Select(m => simulation.GetUnit(m.UnitId)).Where(u => u.Health != Health.OutOfAction)];
+        [.. squad.Members.Where(m => squad.IsFollowing(m.UnitId)).Select(m => simulation.GetUnit(m.UnitId)).Where(u => u.Health != Health.OutOfAction)];
 
     private static List<Unit> TeamMembers(Simulation simulation, Squad squad, string team) =>
-        [.. squad.Members.Where(m => m.Team == team).Select(m => simulation.GetUnit(m.UnitId)).Where(u => u.Health != Health.OutOfAction)];
+        [.. squad.Members.Where(m => m.Team == team && squad.IsFollowing(m.UnitId)).Select(m => simulation.GetUnit(m.UnitId))
+            .Where(u => u.Health != Health.OutOfAction)];
 
     private static Vec2 Mean(IReadOnlyList<Unit> units) =>
         units.Aggregate(Vec2.Zero, (sum, u) => sum + u.Position.Xy) * (1.0 / units.Count);

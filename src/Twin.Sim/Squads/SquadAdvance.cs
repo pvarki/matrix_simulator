@@ -29,7 +29,7 @@ internal sealed class SquadAdvance(
     /// The objective an attack or a taking of an objective goes on to, beyond any enemy it strikes on the way (AW11,
     /// AW17); otherwise <see cref="Objective"/>.
     /// </summary>
-    public Vec2 Final { get; } = final ?? objective;
+    public Vec2 Final { get; private set; } = final ?? objective;
 
     /// <summary>
     /// True on a leg against an enemy met on the way (AW11, AW17): the squad goes to the enemy's positions and stays in
@@ -47,8 +47,11 @@ internal sealed class SquadAdvance(
     /// </summary>
     public Corridor? Corridor { get; } = corridor;
 
-    /// <summary>The point to take.</summary>
-    public Vec2 Objective { get; } = objective;
+    /// <summary>
+    /// The point to take. Breaking contact entirely, the next point past a rally point still in contact replaces the rally
+    /// point (A2e2, BC3b; see <see cref="RallyAt"/>).
+    /// </summary>
+    public Vec2 Objective { get; private set; } = objective;
 
     /// <summary>Where the squad leader was when the order arrived: the start of the axis.</summary>
     public Vec2 AxisStart { get; } = axisStart;
@@ -122,6 +125,30 @@ internal sealed class SquadAdvance(
     /// </summary>
     public bool ContactBroken { get; set; }
 
+    /// <summary>
+    /// Breaking contact: the platoon leader's intent (A2e2, BC8), which decides what the squad does at a rally point still
+    /// in contact (BC3b) and on a new contact after the contact was broken (BC4b).
+    /// </summary>
+    public BreakContactIntent Intent { get; init; }
+
+    /// <summary>
+    /// Breaking contact entirely: true once the leader has picked the next point past a rally point still in contact (BC3b).
+    /// Out of contact the teams then close up on it, as at an objective, instead of moving to it in formation: a formation
+    /// laid along the trail back toward the enemy would bring members into its sight again.
+    /// </summary>
+    public bool BeyondRallyPoint { get; private set; }
+
+    /// <summary>
+    /// Breaking contact entirely, at a rally point still in contact (BC3b): <paramref name="next"/>, the next point past
+    /// it, is the squad's objective and rally point from then on.
+    /// </summary>
+    public void RallyAt(Vec2 next)
+    {
+        Objective = next;
+        Final = next; // not a strike leg (AW11): the squad holds once there
+        BeyondRallyPoint = true;
+    }
+
     /// <summary>How far along the axis a point lies: its progress toward the objective.</summary>
     public double Progress(Vec2 point) => (point - AxisStart).Dot(AxisDirection);
 
@@ -146,6 +173,8 @@ internal sealed class SquadAdvance(
         hash.Add(HoldWhenOutOfContact);
         hash.Add(Back);
         hash.Add(ContactBroken);
+        hash.Add((long)Intent);
+        hash.Add(BeyondRallyPoint);
         hash.Add(Request is not null);
         if (Request is { } request)
         {

@@ -91,6 +91,8 @@ Watch is given by direction (observation sectors), not by fire areas, so it work
   formation and holds. Only it lets a squad in a fire fight move on normally afterwards (AW16b): the contact is dropped,
   and seeing those enemies again is a new contact. A movement order given in contact still goes by bounds; a move back
   by bounds never bounds toward the enemy (BC7). Objective orders given in contact bound as before (BC6).
+  The order carries the platoon leader's intent (A2e2, BC8): *to the point* (the default) or *entirely*. Only members
+  following the squad count for its contact and take part in the bounds (BC9).
 - **Moving concealed** (decided, 0006 A2f; not yet specified): a move back in contact (more than 90° off the enemy)
   breaks contact and moves by a mostly concealed route when one exists, otherwise by bounds. The platoon leader chooses
   how a move in contact is made: bound to the destination, or break contact and move concealed.
@@ -112,8 +114,8 @@ Watch is given by direction (observation sectors), not by fire areas, so it work
 | Movement order, enemy off the route | Go on by bounds, firing at it (AW15b) | The same (AW15b) |
 | `Reconnoitre` | Reconnaissance contact: halt and watch (RC2) | The same |
 | `Reconnoitre`, fired on | Strike if on or near the route (RC2b, BC5, AW14), else go on by bounds | Break contact on its own, straight away from the enemy, then hold (BC5) |
-| `BreakContact` | No strike: bound back, firing (BC2); at the rally point still in contact, by the platoon leader's intent (BC3b, to specify) | The same |
-| `BreakContact`, a new contact on the way after breaking contact | Halt; *to the point*: the RJ decides as in A2; *entirely*: break contact again (BC4b, to specify) | The same, without a strike |
+| `BreakContact` | No strike: bound back, firing (BC2); at the rally point still in contact, by the platoon leader's intent: *to the point* hold and decide as in A2, *entirely* bound on to the next point out of sight (BC3b) | The same |
+| `BreakContact`, a new contact on the way after breaking contact | Halt; *to the point*: the RJ decides as in A2; *entirely*: break contact again (BC4b); the RJ judges enemies it broke contact with by all of them | The same, without a strike |
 | Movement order after a broken contact, the old enemies | Not a contact: move normally; seeing them again is a new contact (BC4) | The same |
 | Movement order given while in contact | As above: strike if near the route, else bound past firing, a strong enemy near the route too (AW16b, AW16c) | Bound past firing |
 | `TakeObjective` | Strike it if on or near the route, then go on (AW17) | Go on by bounds; end at assault distance |
