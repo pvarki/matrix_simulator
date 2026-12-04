@@ -525,14 +525,21 @@ most progress (farthest back from the enemy).
     (contact count restarted, the move in formation ended, everyone alerted) and the RJ does not strike. *To the point*,
     the advance is over and the RJ decides as in any contact.
   - BC4b, found while implementing: the RJ hears the reds coming back one at a time and, as in A2, decides on what it
-    knows a reaction time after the first: one fighter, so weak, a strike. **[For review]** The RJ now **remembers how
-    strong the enemy it broke contact with was**: `DropContact` keeps the enemies dropped and whether a heavy machine
-    gun was among them (`Squad.BrokenContactEnemies`, in the state hash), and once the RJ knows of any of them again its
-    estimate (`EnemyEstimate`) counts them all. A different enemy is judged only by what the RJ knows.
+    knows a reaction time after the first: one fighter, so weak, a strike. The first fix remembered the enemies of the
+    broken contact by identity, which the RJ cannot know.
+  - **BC4b The same enemy** (decided by the product owner, 2026-12-04, on that fix; specified 2026-12-04): the RJ
+    **judges whether a new enemy is the enemy it broke contact with**, and if it judges so, uses what it knew of it: its
+    estimate counts that enemy's fighters and its heavy machine gun. It cannot tell one enemy fighter from another; it
+    judges by where the enemy comes from. **[PROPOSAL]** A new enemy seen within `SameEnemyDegrees` (45°) of the bearing
+    from the RJ to that enemy's last known positions is taken for it; elsewhere, a new enemy is judged only by what the
+    RJ knows of it (A2). API: `AdvanceRules.SameEnemyDegrees` (default 45), mirrored by
+    `SpecBreakContact.SameEnemyDegrees`. Tests: `BreakContactSameEnemyTests.cs` (one fighter never seen before, from
+    the north, the broken contact's direction: not struck, the squad holds and fires; one from the east: struck). On the
+    first fix the north test fails on a strike and the east test passes.
   - BC4b strong, found while implementing: after half an hour of breaking contact with weapons that never hit, every
     member is down to the ammunition reserve (0003: fire without an order stops at 20 %), so the squad cannot fire at
-    the reds when they come back, whatever the RJ decides. The test gives the squad more rounds (product owner,
-    2026-12-04); a squad out of ammunition withdrawing is backlog 0008.
+    the reds when they come back, whatever the RJ decides. The tests give the squad ten times the rounds (product owner,
+    2026-12-04); a squad out of ammunition withdrawing is a ticket of its own.
   - BC9: `InAction` and the bound commands (`TeamMembers`) take only members following the squad, and
     `DropContact` drops the enemies only of those.
 

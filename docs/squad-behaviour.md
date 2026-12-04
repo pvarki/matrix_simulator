@@ -115,7 +115,7 @@ Watch is given by direction (observation sectors), not by fire areas, so it work
 | `Reconnoitre` | Reconnaissance contact: halt and watch (RC2) | The same |
 | `Reconnoitre`, fired on | Strike if on or near the route (RC2b, BC5, AW14), else go on by bounds | Break contact on its own, straight away from the enemy, then hold (BC5) |
 | `BreakContact` | No strike: bound back, firing (BC2); at the rally point still in contact, by the platoon leader's intent: *to the point* hold and decide as in A2, *entirely* bound on to the next point out of sight (BC3b) | The same |
-| `BreakContact`, a new contact on the way after breaking contact | Halt; *to the point*: the RJ decides as in A2; *entirely*: break contact again (BC4b); the RJ judges enemies it broke contact with by all of them | The same, without a strike |
+| `BreakContact`, a new contact on the way after breaking contact | Halt; *to the point*: the RJ decides as in A2; *entirely*: break contact again (BC4b); a new enemy from the direction of the enemy it broke contact with the RJ takes for that enemy, and judges it by what it knew of it | The same, without a strike |
 | Movement order after a broken contact, the old enemies | Not a contact: move normally; seeing them again is a new contact (BC4) | The same |
 | Movement order given while in contact | As above: strike if near the route, else bound past firing, a strong enemy near the route too (AW16b, AW16c) | Bound past firing |
 | `TakeObjective` | Strike it if on or near the route, then go on (AW17) | Go on by bounds; end at assault distance |

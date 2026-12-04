@@ -16,7 +16,7 @@ namespace Twin.Scenarios.Tests.Squad;
 /// <para>
 /// The layout is <see cref="BreakContactTests"/>': open ground 240 m × 400 m with a 3 m bank along y = 101; the reference
 /// squad in a row from rj at (100, 161) facing north; red fighters holding fire 160 m north on y = 321 (four: a strong
-/// enemy; two: a weak one). The squad's weapons never hit. The rally point behind the bank, (100, 41), is out of the red
+/// enemy; two: a weak one). The squad's weapons never hit, and carry ten times the rounds. The rally point behind the bank, (100, 41), is out of the red
 /// fighters' sight; the one in front of it, (100, 116), is in their sight.
 /// </para>
 /// </summary>
@@ -39,15 +39,24 @@ public class BreakContactRefinedTests
 
     private static double Bank(Vec2 p) => Math.Max(0, 3 - (0.3 * Math.Abs(p.Y - 101)));
 
-    private static WeaponProfile NeverHits(SquadMemberSpec member) =>
-        SpecSuppression.NeverHits(member.UnitId == "kk" ? SpecSuppression.MachineGun : SpecShooting.Rifle);
+    /// <summary>
+    /// Weapons that never hit, with ten times the rounds (product owner, 2026-12-04): half an hour of breaking contact
+    /// would otherwise bring every member down to its ammunition reserve (0003), so the squad could not fire at a new
+    /// contact whatever its leader decides. These tests are about the leader's decisions; a squad out of ammunition
+    /// withdrawing is backlog 0008.
+    /// </summary>
+    private static WeaponProfile NeverHitsWithPlentyOfRounds(SquadMemberSpec member)
+    {
+        var weapon = SpecSuppression.NeverHits(member.UnitId == "kk" ? SpecSuppression.MachineGun : SpecShooting.Rifle);
+        return weapon with { Rounds = 10 * weapon.Rounds };
+    }
 
     private static ScenarioRun Squad((string Id, Vec2 At)[] reds)
     {
         var scenario = Scenario.ForSquadSpotting()
             .WithSquadDoctrine(SpecAdvance.Doctrine)
             .WithTerrain(TestMap.Create(widthMeters: 240, heightMeters: 400).WithHeights(Bank).Build())
-            .WithSquad(SpecSquad.Reference(), Leader, rules: RulesOfEngagement.ReturnFire, weapons: NeverHits);
+            .WithSquad(SpecSquad.Reference(), Leader, rules: RulesOfEngagement.ReturnFire, weapons: NeverHitsWithPlentyOfRounds);
         foreach (var (id, at) in reds)
         {
             scenario.WithFighter(id, at, Side.Red, RulesOfEngagement.HoldFire);
