@@ -116,6 +116,12 @@ only among points inside the ordered area (that fighter's was a 20 m circle on t
   all in forest. `st3-contact` (4 blue, one small forest patch in reach) 0.15 → 3–4 m, bunched; 0.4 → 4, 4, 19 m, three
   crowd into the patch; 0.6 → 6, 23, 46 m, no bunching but stretched. 0.4 was chosen. Where forest is scarce the pull
   toward it still crowds a group.
+- **A line of fire against a tight chain** (2026-12-04). With "only the one behind pays", `st3-contact` had no one in
+  another's line of fire but in `st3-attack` red-3 ended behind red-1 and red-2, which stepped in front of it while
+  improving after it had settled. With "both pay" neither demo has anyone in another's line of fire before contact,
+  but the line stretches: chain gaps 9 to 42 m in `st3-attack` (red defends: blue 0/8, red 5/8 out of action) and 5, 7
+  and 54 m in `st3-contact` (blue 4/4, red 0/6). Spacing (0.4) and the line of fire (0.4) pull in different directions
+  where the good ground is narrow.
 - **Moving crouched is slow (now upright for long calm moves).** A fighter improving its position walks crouching (it occupied the position crouched):
   34 m took about 50 s. Realistic enough for calm time; a follow-up could let it stand to move when no enemy is known.
 - **Cost:** a look costs a full score of the current spot (60 sight lines) every 10 s, and a search (at most 1500) only
