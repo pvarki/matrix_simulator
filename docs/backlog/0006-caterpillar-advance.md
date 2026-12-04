@@ -454,17 +454,22 @@ most progress (farthest back from the enemy).
   - **BC3b At the rally point, still in contact** (decided). The squad has not broken contact. The RJ decides by the
     platoon leader's intent (BC8): *to the point*, the squad holds and fires there and the RJ decides as in A2 (strikes a
     weak enemy, holds against a strong one); *entirely*, the RJ picks the next good point behind the rally point from the
-    map and terrain and bounds on to it (BC2), until out of contact (BC3). **[PROPOSAL]** The next point: A1's team
-    position search along the axis beyond the rally point, at most 2 × `BoundMaxMeters` further, preferring a point out
-    of sight of every known enemy; kept on the map. Replaces BC3's "[PROPOSAL, not tested]" sentence.
-  - **BC4b A new contact on the way to the rally point** (decided), after the contact was broken: the squad halts and the
-    RJ decides as in A2, and the platoon leader's order stands over that decision again: *to the point*, the RJ decides
-    (it may strike a weak enemy); *entirely*, the squad breaks contact again toward the rally point and does not strike.
+    map and terrain and bounds on to it (BC2), until out of contact (BC3). That point is the squad's rally point from then
+    on: out of contact, the squad moves to it in formation and holds there. **[PROPOSAL]** The next point: the point of
+    the axis beyond the rally point, at most 2 × `BoundMaxMeters` (200 m) further, from which a standing fighter would be
+    out of sight of every known enemy's last known position, the nearest such; with none, the farthest; kept on the map.
+    Replaces BC3's "[PROPOSAL, not tested]" sentence.
+  - **BC4b A new contact after the contact was broken** (decided), on the way to the rally point or holding there: the
+    squad halts and the RJ decides as in A2, and the platoon leader's order stands over that decision again: *to the
+    point*, the RJ decides (it may strike a weak enemy); *entirely*, the squad breaks contact again toward the rally point
+    and does not strike.
     Today's code breaks contact again whatever the enemy (implementation review, finding 2).
   - **BC9 Only members following the squad count** (decided for now). The squad's contact (BC3) is judged, and dropped
     (BC4), only for members that follow the squad. A member detached by an order of its own (0004 S1: any order straight
     to a member, such as `FireAt` or `DefendPosition`) keeps its own enemies and does not keep the squad in contact. The
     product owner's principle: a soldier should never be intentionally alone on the battlefield (Q16).
+  - API the A2e2 tests need: `BreakContact(Vec2 RallyPoint, BreakContactIntent Intent = BreakContactIntent.ToPoint)`
+    and `enum BreakContactIntent { ToPoint, Entirely }` (`Twin.Sim.Orders`); the intent goes into the state hash.
 - As implemented (A2e, 2026-12-03):
   - `BreakContact` starts an advance of the new kind `BreakContact` to the rally point: A1's bound search along the
     axis back, with no bound kept outside assault distance. It stands as a hold (AW8) until the platoon leader's next
