@@ -426,6 +426,7 @@ public static class EventLog
         WriteIfNotZero(w, "forestEdge", score.ForestEdge, name);
         WriteIfNotZero(w, "outsideArea", score.OutsideArea, name);
         WriteIfNotZero(w, "spacing", score.Spacing, name);
+        WriteIfNotZero(w, "fireLane", score.FireLane, name);
         w.WriteEndObject();
     }
 
@@ -441,7 +442,7 @@ public static class EventLog
     private static PositionScore ReadScore(JsonElement j) => new(
         j.GetProperty("cover").GetDouble(), j.GetProperty("fieldOfFire").GetDouble(), j.GetProperty("elevation").GetDouble(),
         j.GetProperty("cost").GetDouble(), j.GetProperty("total").GetDouble(),
-        Optional(j, "concealment"), Optional(j, "forestEdge"), Optional(j, "outsideArea"), Optional(j, "spacing"));
+        Optional(j, "concealment"), Optional(j, "forestEdge"), Optional(j, "outsideArea"), Optional(j, "spacing"), Optional(j, "fireLane"));
 
     private static double Optional(JsonElement j, string name) => j.TryGetProperty(name, out var value) ? value.GetDouble() : 0;
 

@@ -87,6 +87,15 @@ internal static class DefendPositionSearch
     /// </summary>
     private const double FarSpacingSpanMeters = 50;
 
+    /// <summary>
+    /// The penalty for a teammate standing in the fighter's line of fire, toward the threat (0008, decided 2026-12-04,
+    /// <b>[PROPOSAL]</b>).
+    /// </summary>
+    private const double FireLaneWeight = 0.4;
+
+    /// <summary>A teammate ahead within this angle of the threat's centre direction stands in the line of fire (0008).</summary>
+    private const double FireLaneDegrees = 30;
+
     /// <summary>The penalty for lying outside the ordered area beyond the free margin (0008).</summary>
     private const double OutsideAreaWeight = 0.4;
 
@@ -578,8 +587,33 @@ internal static class DefendPositionSearch
                 + (ForestEdgeWeight * edge * (1 + elevation)) - (OutsideAreaWeight * outside)
                 - (calm ? CalmOpenGroundWeight * (1 - concealment) : 0);
             var spacing = Spacing(point, inForest);
-            total -= SpacingWeight * spacing;
-            return new PositionScore(cover, field, elevation, cost, total, concealment, edge, outside, spacing);
+            var fireLane = FireLane(point);
+            total -= (SpacingWeight * spacing) + (FireLaneWeight * fireLane);
+            return new PositionScore(cover, field, elevation, cost, total, concealment, edge, outside, spacing, fireLane);
+        }
+
+        /// <summary>
+        /// How squarely a teammate stands in front of the spot, toward the threat: 1 straight ahead along the threat's
+        /// centre direction, falling linearly to 0 at <see cref="FireLaneDegrees"/>, the largest over the teammates. A
+        /// teammate behind or beside counts nothing: it is the fighter behind whose fire is blocked.
+        /// </summary>
+        private double FireLane(Vec2 point)
+        {
+            double worst = 0;
+            foreach (var mate in team.All)
+            {
+                var v = mate - point;
+                var forward = (v.X * _ahead.X) + (v.Y * _ahead.Y);
+                if (forward <= 1e-9)
+                {
+                    continue;
+                }
+
+                var degrees = Math.Atan2(Math.Abs((v.X * _ahead.Y) - (v.Y * _ahead.X)), forward) * 180 / Math.PI;
+                worst = Math.Max(worst, Math.Max(0, 1 - (degrees / FireLaneDegrees)));
+            }
+
+            return worst;
         }
 
         /// <summary>
