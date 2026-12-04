@@ -95,7 +95,7 @@ public class CaterpillarAdvanceCorridorTests
     [Fact]
     public void AC2_with_no_way_on_without_crossing_the_squad_leader_asks_to_cross_and_on_a_grant_the_squad_bounds_on_to_the_objective()
     {
-        // Changed with AW16b and Q13 (product owner, 2026-12-03): the corridor order, given in contact, strikes the two red
+        // Changed with AW16b and Q13 (developer, 2026-12-03): the corridor order, given in contact, strikes the two red
         // fighters on its route, and the objective order ends that strike (AD8, reason Order). An objective order given in
         // contact bounds as before (it does not break contact), so the test looks only at what follows it.
         var sim = InContactBeforeTheRoad(LeaderAnswer.Grant).Step();

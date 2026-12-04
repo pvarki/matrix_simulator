@@ -23,7 +23,7 @@ public static class SpecBreakContact
 
     /// <summary>
     /// After the contact was broken, the squad leader judges a new enemy to be the enemy it broke contact with when it is
-    /// seen within this angle of the bearing from the leader to that enemy's last known positions (BC4b; product owner,
+    /// seen within this angle of the bearing from the leader to that enemy's last known positions (BC4b; developer,
     /// 2026-12-04: the leader judges whether it is the same enemy, and if so uses what it knew of it), in degrees. The
     /// simulation's default, <c>AdvanceRules.SameEnemyDegrees</c>.
     /// </summary>

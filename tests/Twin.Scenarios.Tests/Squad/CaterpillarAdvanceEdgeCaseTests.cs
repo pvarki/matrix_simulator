@@ -79,7 +79,7 @@ public class CaterpillarAdvanceEdgeCaseTests
     [Fact]
     public void A_new_movement_order_to_the_squad_leader_ends_the_advance()
     {
-        // Changed with Q13 (product owner, 2026-12-03): the move back is given in contact. On this open ground there is no
+        // Changed with Q13 (developer, 2026-12-03): the move back is given in contact. On this open ground there is no
         // concealed way back, so it is carried out by bounds (AW16b; a concealed move back is part A2f), which is in effect
         // breaking contact (BC7): the advance toward the objective ends, and no team bounds toward the enemy (due north).
         var sim = Squad().Order("rj", new TakeObjective(Objective));

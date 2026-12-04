@@ -8,7 +8,7 @@ using Twin.Testing;
 namespace Twin.Scenarios.Tests.Squad;
 
 /// <summary>
-/// Breaking contact with the platoon leader's intent *entirely* (backlog 0006 part A2e2, BC8; product owner, 2026-12-04):
+/// Breaking contact with the platoon leader's intent *entirely* (backlog 0006 part A2e2, BC8; developer, 2026-12-04):
 /// at a rally point still in the enemy's sight the squad leader picks the next good point behind it from the map and terrain
 /// and bounds on to it until out of contact, and that point is the squad's rally point from then on (BC3b); a new contact
 /// after the contact was broken breaks contact again, with no strike (BC4b). The intent *to the point* is in

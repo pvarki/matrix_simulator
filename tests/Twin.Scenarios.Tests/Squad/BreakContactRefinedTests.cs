@@ -8,7 +8,7 @@ using Twin.Testing;
 namespace Twin.Scenarios.Tests.Squad;
 
 /// <summary>
-/// Breaking contact refined by the product owner on the review of A2e (backlog 0006 part A2e2, 2026-12-04), with the
+/// Breaking contact refined by the developer on the review of A2e (backlog 0006 part A2e2, 2026-12-04), with the
 /// platoon leader's default intent, *to the point* (BC8): at the rally point still in contact the squad leader decides as in
 /// A2 (BC3b); a new contact after the contact was broken halts the squad and the squad leader decides as in A2 (BC4b); only
 /// members following the squad count toward its contact (BC9). Also a criterion the A2e tests left uncovered: no bound goes
@@ -40,7 +40,7 @@ public class BreakContactRefinedTests
     private static double Bank(Vec2 p) => Math.Max(0, 3 - (0.3 * Math.Abs(p.Y - 101)));
 
     /// <summary>
-    /// Weapons that never hit, with ten times the rounds (product owner, 2026-12-04): half an hour of breaking contact
+    /// Weapons that never hit, with ten times the rounds (developer, 2026-12-04): half an hour of breaking contact
     /// would otherwise bring every member down to its ammunition reserve (0003), so the squad could not fire at a new
     /// contact whatever its leader decides. These tests are about the leader's decisions; a squad out of ammunition
     /// withdrawing is backlog 0008.

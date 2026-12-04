@@ -741,4 +741,5 @@ API the A2e tests need:
 | `NearRouteFraction` | 0.5 **[PROPOSAL]** | An enemy is near the route within this fraction of the remaining route's length (AW14, Q8) |
 | `NearRouteMaxMeters` | 100 m **[PROPOSAL]** | ...but never farther than this from it (AW14, Q8) |
 | `OutOfContactSeconds` | 60 s **[PROPOSAL]** | A squad breaking contact is out of contact once no member has been in sight of an enemy or shot at for this long (BC3; 0004 S6b) |
+| `SameEnemyDegrees` | 45° **[PROPOSAL]** | After breaking contact, the RJ takes a new enemy seen within this angle of the bearing to the old enemy's last known positions for that enemy (BC4b; Q17) |
 | `ExposedShare` | 20 % **[PROPOSAL]** | A concealed route may be in the enemy's sight for at most this share of its length (A2f, CM2; not yet specified) |
