@@ -249,7 +249,13 @@ public sealed class Unit
     /// </summary>
     internal (int Enemies, object? Area)? ReportedCannotFire { get; set; }
 
-    /// <summary>Enemies the unit has reported or relayed: a member reports an enemy once.</summary>
+    /// <summary>
+    /// For each enemy the unit knows of, where it last reported or learned it: a move farther than
+    /// <see cref="Squads.SquadDoctrine.TrackReportMeters"/> from there is reported (backlog 0006 A2c, ET2).
+    /// </summary>
+    internal SortedDictionary<string, Vec2> ReportedAt { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Enemies the unit has reported or relayed: a member reports a new enemy once.</summary>
     internal SortedSet<string> Reported { get; } = new(StringComparer.Ordinal);
 
     /// <summary>The last known position of the enemy the unit learned of last; it watches there until it moves on.</summary>
@@ -263,6 +269,13 @@ public sealed class Unit
 
     /// <summary>True from a <see cref="Watch"/> order until the next order: the unit keeps that direction.</summary>
     internal bool HoldsWatch { get; set; }
+
+    /// <summary>
+    /// The watch its squad leader gave it by direction (backlog 0006 A2d, RC3): observation sectors (the first one's
+    /// centre is where it looks) and whether it also watches the air. They stand over its fire area and its formation's
+    /// sectors until taken back. Null when it has none.
+    /// </summary>
+    internal Squads.AssignedWatch? AssignedWatch { get; set; }
 
     /// <summary>True while a squad member that knows of an enemy stands still, crouching, until the squad moves on.</summary>
     internal bool IsAlerted { get; set; }
@@ -348,6 +361,11 @@ public sealed class Unit
             hash.Add(entry.Key);
             hash.Add(entry.Value);
         });
+        hash.AddAll(ReportedAt, entry =>
+        {
+            hash.Add(entry.Key);
+            hash.Add(entry.Value);
+        });
         hash.Add(Heading);
         hash.Add(KnowsHeavyMachineGun);
         hash.Add((long?)PostureAfterDrill);
@@ -372,6 +390,17 @@ public sealed class Unit
             hash.Add(sector.WidthDegrees);
         });
         hash.Add(WatchesAir);
+        hash.Add(AssignedWatch is not null);
+        if (AssignedWatch is { } assigned)
+        {
+            hash.AddAll(assigned.Sectors, sector =>
+            {
+                hash.Add(sector.Centre);
+                hash.Add(sector.WidthDegrees);
+            });
+            hash.Add(assigned.Air);
+        }
+
         hash.Add(FireArea is not null);
         FireArea?.AddTo(hash);
         hash.Add(CeasedFire);

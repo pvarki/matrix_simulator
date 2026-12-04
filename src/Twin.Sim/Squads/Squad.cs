@@ -219,6 +219,42 @@ public sealed class Squad
     /// <summary>Each team's firing-position decisions in contact, by team name (backlog 0005).</summary>
     internal SortedDictionary<string, TeamFiringState> TeamFiring { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>The squad's advance by bounds toward an objective (backlog 0006); null when it is not advancing.</summary>
+    internal SquadAdvance? Advance { get; set; }
+
+    /// <summary>
+    /// When the leader decides whether to strike a weak enemy on its own (backlog 0006 A2): its reaction time after it last
+    /// learned of a new enemy; null when no decision is due.
+    /// </summary>
+    internal double? StrikeDecisionAt { get; set; }
+
+    /// <summary>
+    /// True while the squad holds or defends (backlog 0006 A2, AW8–AW10): a platoon leader's `Stop`, `Watch` or `Defend`
+    /// stands, or the squad holds after an advance (a held objective is defended). The leader does not strike on its own
+    /// until a mission on the move (`MoveTo`, `MoveThroughCorridor`, `ResumeMovement`, `TakeObjective`, `Attack`).
+    /// </summary>
+    internal bool HoldsOnOrder { get; set; }
+
+    /// <summary>
+    /// True while the platoon leader's <see cref="Orders.Reconnoitre"/> stands (backlog 0006 A2d, RC1): an enemy the squad
+    /// meets starts a reconnaissance contact (RC2). Ended by the platoon leader's next order other than a posture,
+    /// formation or fire command or <see cref="Orders.ResumeMovement"/>.
+    /// </summary>
+    internal bool Quiet { get; set; }
+
+    /// <summary>
+    /// True once the squad, reconnoitring, has been fired on (backlog 0006 A2d, RC2b): the reconnaissance contact became a
+    /// contact, and its members fight returning fire whatever their rules of engagement (Q12), until the platoon leader's
+    /// next order other than a posture, formation or fire command or <see cref="Orders.ResumeMovement"/>.
+    /// </summary>
+    internal bool FiredOn { get; set; }
+
+    /// <summary>
+    /// When the leader in a reconnaissance contact gives its teams their watch by direction (RC3): its reaction time after
+    /// it learned of a new enemy; null when none is due.
+    /// </summary>
+    internal double? WatchAssignmentDue { get; set; }
+
     /// <summary>A member's role and team. (Its experience is its own as a fighter: <see cref="Combat.Combatant.Experience"/>.)</summary>
     /// <exception cref="KeyNotFoundException">The agent is not in this squad.</exception>
     public SquadMember Member(string unitId) =>
@@ -325,6 +361,13 @@ public sealed class Squad
             hash.Add(entry.Value.Move);
             hash.Add(entry.Value.Exhausted);
         });
+        hash.Add(StrikeDecisionAt);
+        hash.Add(HoldsOnOrder);
+        hash.Add(Quiet);
+        hash.Add(FiredOn);
+        hash.Add(WatchAssignmentDue);
+        hash.Add(Advance is not null);
+        Advance?.AddTo(hash);
         hash.AddAll(TeamTakeovers, takeover => AddTakeover(hash, takeover));
         AddTakeover(hash, LeaderTakeover);
     }

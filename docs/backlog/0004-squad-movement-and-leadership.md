@@ -1066,6 +1066,8 @@ pins `ObservationRules.Off` (no spotting time, no field of view). New spotting t
 the product owner with the S5a1 tests, 2026-11-18.)
 
 #### S5a1 acceptance criteria (draft)
+- *Changed by backlog 0006 A2c (2026-12-03):* a fighter follows an enemy it has spotted while it sees it
+  (`EnemyTracked`), and a squad member reports a known enemy's move of more than 10 m; such an update is not a new contact.
 - SP1 A regular fighter spots a standing enemy in the open straight ahead at 100 m after `t_spot` (2.5 s), not before
   and at most one tick after; `EnemySpotted(observer, enemy, position)` is logged.
 - SP2 The same enemy elsewhere in the field of view is spotted after 3 × as long; behind the observer it is never

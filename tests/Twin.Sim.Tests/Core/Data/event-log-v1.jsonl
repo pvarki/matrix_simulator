@@ -51,3 +51,5 @@
 {"v":1,"type":"PositionChosen","time":104,"agent":"blue2","position":[10,20],"score":{"cover":1,"fieldOfFire":0.5,"elevation":0.25,"cost":0.125,"total":0.725},"alternatives":[{"position":[12,20],"score":{"cover":0.5,"fieldOfFire":0.5,"elevation":0,"cost":0.25,"total":0.375}}],"noCover":false}
 {"v":1,"type":"PositionChosen","time":105,"agent":"blue2","position":[14,22],"score":{"cover":0,"fieldOfFire":0.75,"elevation":0,"cost":0.1,"total":0.29},"alternatives":[],"noCover":true,"spotsLooked":40,"sightLines":1180}
 {"v":1,"type":"PositionNotFound","time":106,"agent":"blue2","reason":"NoFieldOfFire"}
+{"v":1,"type":"AdvanceEnded","time":107,"agent":"blue2","squad":"s1","reason":"ObjectiveHeld"}
+{"v":1,"type":"EnemyTracked","time":108,"agent":"blue1","enemy":"red1","enemyPosition":[62,80]}

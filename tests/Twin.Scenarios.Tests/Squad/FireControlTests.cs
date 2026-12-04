@@ -59,7 +59,8 @@ public class FireControlTests
             scenario.WithFighter("red-right", RedRight, Side.Red, RulesOfEngagement.HoldFire);
         }
 
-        var sim = scenario.Build();
+        // The squad defends where it stands (backlog 0006 AW10): its leader does not strike on its own.
+        var sim = scenario.Build().Order("rj", new Defend(Leader));
         return redRightHidden ? sim.Order("red-right", new SetPosture(Posture.Prone)) : sim;
     }
 
