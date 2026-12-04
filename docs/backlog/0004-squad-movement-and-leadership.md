@@ -40,7 +40,7 @@ otherwise. Decided with the product owner on 2026-11-18:
 | **S5b** | The RJ directs fire: commands members or teams to fire at reported enemies (fire control) | new criteria |
 | **CC** | Casualty care (0002's foundation): tell the dead from the badly wounded; the dead are left, the wounded are carried or helped by squad mates (`GivingAid`), which slows the squad and takes fighters out of the fight; the RJ reports casualties to the platoon leader | new criteria; replaces S2a's provisional "out of action halts the squad" |
 | **S6a** | Bounding forward: one team moves a bound while two fire; the RJ advances on its own against a weak enemy (≤ 3 fighters, no reinforcing factor); a team that cannot move reports `BoundImpossible` and the next one bounds; an order to the RJ overrides its decision; afterwards the squad re-forms and resumes the corridor | UF3, UF8, UF10, BO1–BO5 |
-| **S6b** | Breaking contact by bounds back along the route after 2 casualties or 120 s of fire, until out of contact for 60 s; then the squad re-forms. Wounded are taken along (CC), not left; the squad's return fire frees a pinned member to move | UF9, BO for withdrawal |
+| **S6b** | (On the platoon leader's order: [0006 A2e](0006-caterpillar-advance.md); the RJ's own decision: 0006 Q15.) Breaking contact by bounds back along the route after 2 casualties or 120 s of fire, until out of contact for 60 s; then the squad re-forms. Wounded are taken along (CC), not left; the squad's return fire frees a pinned member to move | UF9, BO for withdrawal |
 | **Ambush** | The st1 ambush end to end as an acceptance test and a replay to watch in Godot | new |
 
 **Open questions, each decided in its part's spec phase** (not yet decided):
