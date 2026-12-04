@@ -2,7 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-11-19
-- Confirms the language row of [0007](0007-tech-stack.md) after a review of the stack
+- Confirms the language row of [0007](0007-tech-stack.md) after a review of the stack, and replaces its C++/GDExtension
+  hotspot alternative with Rust
 
 ## Context
 ADR 0007 chose C# for the simulation (`src/Twin.Sim`) and the client. In November 2026 the team reviewed the
