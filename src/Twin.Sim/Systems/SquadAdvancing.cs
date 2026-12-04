@@ -405,9 +405,16 @@ internal static class SquadAdvancing
                 // At the rally point still in contact (A2e2, BC3b): the squad has not broken contact. Entirely, it bounds on
                 // to the next good point behind it, the rally point from then on; to the point, it holds there and the
                 // leader decides as in any contact (A2).
-                if (advance.Intent == BreakContactIntent.Entirely && NextPoint(simulation, leader, advance) is { } next)
+                if (advance.Intent == BreakContactIntent.Entirely)
                 {
-                    advance.RallyAt(next);
+                    if (NextPoint(simulation, leader, advance) is { } next)
+                    {
+                        advance.RallyAt(next);
+                        return;
+                    }
+
+                    // No point past it on the map: the squad holds and fires there, and does not strike (BC4b's entirely).
+                    End(simulation, squad, leader, AdvanceEndReason.ObjectiveHeld);
                     return;
                 }
 
@@ -725,7 +732,9 @@ internal static class SquadAdvancing
         {
             advance.ContactBroken = false;
             advance.Holding = false;
+            advance.ClosedUp = false; // closed up at the rally point before, the squad must close up there again
             advance.LastContactAt = simulation.TimeSeconds;
+            squad.Deliveries.RemoveAll(d => d.Command is BoundToPosition); // a close-up on its way is called off
             squad.HoldsOnOrder = true;
             CombatQueries.EndOrder(leader); // the move to the rally point in formation gives way to the bounds
             leader.CurrentOrder = null;

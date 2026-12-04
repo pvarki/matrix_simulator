@@ -642,12 +642,11 @@ internal static class SquadAlerts
             }
         }
 
-        // The leader remembers what it knew of the enemy it broke contact with (A2e2, BC4b): where it was, how strong.
-        if (positions.Count > 0)
-        {
-            squad.LastBrokenContact = new Squad.BrokenContact(
-                [.. positions.Values], Math.Max(squad.EnemyEstimate.Fighters, positions.Count), heavyMachineGun);
-        }
+        // The leader remembers what it knew of the enemy it broke contact with (A2e2, BC4b): where it was, how strong. A
+        // contact by fire alone, with no position known, leaves nothing to judge a new enemy by: an older memory goes too.
+        squad.LastBrokenContact = positions.Count > 0
+            ? new Squad.BrokenContact([.. positions.Values], Math.Max(squad.EnemyEstimate.Fighters, positions.Count), heavyMachineGun)
+            : null;
 
         foreach (var member in following)
         {

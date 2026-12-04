@@ -92,7 +92,7 @@ Watch is given by direction (observation sectors), not by fire areas, so it work
   and seeing those enemies again is a new contact. A movement order given in contact still goes by bounds; a move back
   by bounds never bounds toward the enemy (BC7). Objective orders given in contact bound as before (BC6).
   The order carries the platoon leader's intent (A2e2, BC8): *to the point* (the default) or *entirely*. Only members
-  following the squad count for its contact and take part in the bounds (BC9).
+  following the squad count for its contact (BC9), and in every advance only they take part in the bounds.
 - **Moving concealed** (decided, 0006 A2f; not yet specified): a move back in contact (more than 90° off the enemy)
   breaks contact and moves by a mostly concealed route when one exists, otherwise by bounds. The platoon leader chooses
   how a move in contact is made: bound to the destination, or break contact and move concealed.

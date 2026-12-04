@@ -547,7 +547,24 @@ most progress (farthest back from the enemy).
     the reds when they come back, whatever the RJ decides. The tests give the squad ten times the rounds (product owner,
     2026-12-04); a squad out of ammunition withdrawing is a ticket of its own.
   - BC9: `InAction` and the bound commands (`TeamMembers`) take only members following the squad, and
-    `DropContact` drops the enemies only of those.
+    `DropContact` drops the enemies only of those. `InAction` serves every advance, so this holds for all bounds, not
+    only breaking contact: a detached member no longer holds up a held objective or `EnemyDefeated`. A detached member's
+    spot reports still reach the leader (a shout is information), so a member that kept its enemies may bring the squad
+    a new contact (BC4b).
+  - From the implementation review (2026-12-04):
+    - *Entirely*, with no point past the rally point on the map (`NextPoint` none), the squad holds and fires there and
+      the RJ does not strike. Where the next point is the farthest one and still in sight, the squad bounds on again
+      from it, up to 200 m at a time, until out of contact or at the map's edge.
+    - A new contact while breaking contact *entirely* calls off a close-up on its way and lets the squad close up at
+      its rally point again (`ClosedUp` reset).
+    - A contact broken with no enemy position known (fire alone) leaves no memory: an older one goes too.
+    - **[For review]** BC5 changes with BC4b: a reconnoitring squad that broke contact on its own carries the default
+      intent, *to the point*, so a new contact after that is decided as in A2 (it strikes a weak enemy). Before A2e2 the
+      squad held and did not strike.
+    - **[For review]** Not covered by a test: BC4b *on the way* to the rally point (every BC4b test waits until the
+      squad holds there). *To the point*, the leader's move to the rally point is then a movement order given in
+      contact, so it passes by bounds (AW15b) unless it strikes. A new contact by fire alone, with no enemy reported
+      yet, ends the advance but halts the squad only when the contact report reaches the leader (0004 S5a).
 
 Tests: `tests/Twin.Scenarios.Tests/Squad/BreakContactTests.cs` (BC1–BC5), kit `tests/Twin.Testing/SpecBreakContact.cs`
 (`OutOfContactSeconds`, `InSightOfAnEnemy`, `ShotAtSince`); BC6 in AB1, AB2 (`CaterpillarAdvanceDecisionTests.cs`) and
@@ -698,6 +715,11 @@ API the A2e tests need:
   battlefield. Today any order straight to a member detaches it from its squad (0004 S1), even a posture change, and
   BC9 leaves a detached member out of the squad's contact. To revisit: whether a single member may be detached at all
   (pairs), and attaching a member to another squad.
+- **Q17 Forgetting a broken contact. Open (implementation review, 2026-12-04).** The leader remembers what it knew of
+  the enemy of the last contact it broke (BC4b) until the squad breaks another. Meanwhile any enemy within
+  `SameEnemyDegrees` of the bearing to its old positions counts as that enemy, on every later mission: a weak enemy
+  that way is not struck, and a strike there ends as `EnemyStrong` (AW7). To decide: whether the memory goes after a
+  time, on a new mission order from the platoon leader, or once the squad has moved far from where it broke contact.
 
 ## Values
 | Name | Value | Meaning |
