@@ -16,12 +16,23 @@ internal sealed class OrderSystem : ISimSystem
     /// <summary>Queues a validated order for the next tick.</summary>
     internal void Enqueue(string unitId, Order order) => _pendingOrders.Add((unitId, order));
 
+    /// <summary>
+    /// True if <paramref name="unitId"/> has a <see cref="DefendPosition"/> order queued that has not taken effect yet: it is
+    /// about to choose its position (backlog 0008: its teammates do not count it where it stands).
+    /// </summary>
+    internal bool IsAboutToDefend(string unitId) =>
+        _pendingOrders.Skip(_applying + 1).Any(p => p.Order is DefendPosition && string.Equals(p.UnitId, unitId, StringComparison.Ordinal));
+
+    /// <summary>The index of the queued order being applied now; -1 between ticks. Orders after it are still to come.</summary>
+    private int _applying = -1;
+
     /// <inheritdoc />
     public void Update(Simulation simulation, double dtSeconds)
     {
         ArgumentNullException.ThrowIfNull(simulation);
-        foreach (var (unitId, order) in _pendingOrders)
+        for (_applying = 0; _applying < _pendingOrders.Count; _applying++)
         {
+            var (unitId, order) = _pendingOrders[_applying];
             var unit = simulation.GetUnit(unitId);
             if (order is not (SetPosture or SetSquadPosture or DirectSquadFire or SquadCeaseFire) &&
                 !(order is Rejoin && simulation.SquadOf(unitId)?.IsFollowing(unitId) == true))
@@ -115,6 +126,7 @@ internal sealed class OrderSystem : ISimSystem
         }
 
         _pendingOrders.Clear();
+        _applying = -1;
     }
 
     /// <summary>

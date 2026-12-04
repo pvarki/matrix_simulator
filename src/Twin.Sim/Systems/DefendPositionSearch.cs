@@ -72,7 +72,7 @@ internal static class DefendPositionSearch
     /// <summary>
     /// The penalty for being off the best distance to the nearest teammate (0008, decided 2026-12-04, <b>[PROPOSAL]</b>).
     /// </summary>
-    private const double SpacingWeight = 0.15;
+    private const double SpacingWeight = 0.4;
 
     /// <summary>
     /// The best distance to the nearest teammate follows the squad doctrine's interval between neighbours (0004,
@@ -218,22 +218,44 @@ internal static class DefendPositionSearch
 
     /// <summary>
     /// Where the fighter's teammates are (backlog 0008): live fighters of the same side with the same unit id, other than
-    /// the fighter itself. A teammate walking to a defensive position counts where it is going; one without a unit id has
-    /// no teammates.
+    /// the fighter itself, and among them its chain neighbours. The group's members are numbered in the order they were
+    /// placed (<see cref="Unit.PlacedOrder"/>); member k's chain neighbours are the live members just before and after it,
+    /// so the chain closes over a member out of action. A teammate walking to a defensive position counts where it is
+    /// going; one about to choose its position in this same tick does not count yet. A fighter without a unit id has no
+    /// teammates.
     /// </summary>
-    private static List<Vec2> Teammates(Simulation simulation, Unit agent)
+    private static Team Teammates(Simulation simulation, Unit agent)
     {
         if (agent.Combatant is not { UnitId: { } group } own)
         {
-            return [];
+            return new Team([], []);
         }
 
-        return simulation.Units
-            .Where(u => u.Id != agent.Id && u.Health != Combat.Health.OutOfAction &&
+        // A teammate about to choose its own position in this tick is left out: where it stands says nothing about where
+        // it will be. The chain closes over it, as over one out of action.
+        var members = simulation.Units
+            .Where(u => (u.Id == agent.Id || (u.Health != Combat.Health.OutOfAction && !simulation.IsAboutToDefend(u.Id))) &&
                         u.Combatant is { } c && c.Side == own.Side && c.UnitId == group)
-            .Select(u => u.Defence is { Occupied: false, Route.Count: > 0 } walking ? walking.Route[^1] : u.Position.Xy)
+            .OrderBy(u => u.PlacedOrder)
             .ToList();
+        static Vec2 PointOf(Unit u) => u.Defence is { Occupied: false, Route.Count: > 0 } walking ? walking.Route[^1] : u.Position.Xy;
+        var index = members.FindIndex(u => u.Id == agent.Id);
+        var neighbours = new List<Vec2>(2);
+        if (index > 0)
+        {
+            neighbours.Add(PointOf(members[index - 1]));
+        }
+
+        if (index >= 0 && index < members.Count - 1)
+        {
+            neighbours.Add(PointOf(members[index + 1]));
+        }
+
+        return new Team(neighbours, members.Where(u => u.Id != agent.Id).Select(PointOf).ToList());
     }
+
+    /// <summary>A fighter's teammates: its chain neighbours (one or two) and all of them.</summary>
+    private sealed record Team(IReadOnlyList<Vec2> Neighbours, IReadOnlyList<Vec2> All);
 
     private static Choice Search(
         Looker looker, CoverSearch.Grid grid, SortedDictionary<(int I, int J), (int Node, int Index)> cells, List<(int I, int J)> order,
@@ -425,7 +447,7 @@ internal static class DefendPositionSearch
     /// <summary>Scores spots for one threat and counts the sight lines it casts.</summary>
     private sealed class Looker(
         IWorldQuery world, CombatRules rules, double range, ObservationSector threat, Orders.DefenceArea area, bool calm,
-        IReadOnlyList<Vec2> teammates, double interval)
+        Team team, double interval)
     {
         private readonly Vec2 _ahead = threat.Centre.Normalized();
 
@@ -561,21 +583,33 @@ internal static class DefendPositionSearch
         }
 
         /// <summary>
-        /// How far the distance to the nearest teammate is from the best one (the doctrine interval in forest, twice it in
-        /// the open): ((d − best) / best)² when too close, ((d − best) / <see cref="FarSpacingSpanMeters"/>)² when too far,
-        /// at most 1; 0 without a teammate.
+        /// How far the spot is from the best distance to its teammates (the doctrine interval in forest, twice it in the
+        /// open): the larger of the mean over its chain neighbours of the curve and the too-close part alone against the
+        /// nearest of all teammates. The curve is ((d − best) / best)² when too close and
+        /// ((d − best) / <see cref="FarSpacingSpanMeters"/>)² when too far, at most 1. 0 without a teammate.
         /// </summary>
         private double Spacing(Vec2 point, bool inForest)
         {
-            if (teammates.Count == 0)
+            if (team.All.Count == 0)
             {
                 return 0;
             }
 
-            var nearest = teammates.Min(t => t.DistanceTo(point));
             var best = inForest ? interval : OpenSpacingFactor * interval;
-            var off = (nearest - best) / (nearest < best ? best : FarSpacingSpanMeters);
-            return Math.Min(1, off * off);
+            double Curve(double d, bool tooCloseOnly)
+            {
+                if (d >= best && tooCloseOnly)
+                {
+                    return 0;
+                }
+
+                var off = (d - best) / (d < best ? best : FarSpacingSpanMeters);
+                return Math.Min(1, off * off);
+            }
+
+            var chain = team.Neighbours.Count == 0 ? 0 : team.Neighbours.Average(n => Curve(n.DistanceTo(point), tooCloseOnly: false));
+            var crowding = Curve(team.All.Min(t => t.DistanceTo(point)), tooCloseOnly: true);
+            return Math.Max(chain, crowding);
         }
     }
 

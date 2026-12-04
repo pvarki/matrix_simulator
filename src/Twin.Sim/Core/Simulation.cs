@@ -21,6 +21,9 @@ public sealed class Simulation
 {
     private readonly SortedDictionary<string, Unit> _units = new(StringComparer.Ordinal);
     private readonly OrderSystem _orders = new();
+
+    /// <summary>True if the unit has a defensive position order queued that has not taken effect yet (backlog 0008).</summary>
+    internal bool IsAboutToDefend(string unitId) => _orders.IsAboutToDefend(unitId);
     private readonly IReadOnlyList<ISimSystem> _systems;
     private readonly List<SimEvent> _events = [];
     private readonly SortedDictionary<string, AgentSnapshot> _logged = new(StringComparer.Ordinal);
@@ -284,6 +287,7 @@ public sealed class Simulation
 
     private Unit Place(Unit unit)
     {
+        unit.PlacedOrder = _units.Count; // the order units were added: a member's number in its group (backlog 0008)
         _units.Add(unit.Id, unit);
         _logged[unit.Id] = new AgentSnapshot(unit.Id, unit.Position, unit.Activity);
         _loggedWatch[unit.Id] = new WatchSnapshot(unit.Id, Unit.InitialWatchDirection, [], false); // as replay starts it
