@@ -42,6 +42,10 @@ only among points inside the ordered area (that fighter's was a 20 m circle on t
   specifying: with one shared area, the fighters choosing one after another already end as a chain; the per-fighter
   areas 60 m apart caused the pairs in `st3-contact`.) A teammate about to choose its own position in the same tick
   does not count yet: otherwise each member settled halfway toward the start of the next.
+- **No teammate in the line of fire** (decided 2026-12-04): a spot with a teammate in front of it, toward the threat,
+  within 30° of the threat's centre direction is penalized: 1 straight ahead, 0 at 30°, the largest over the teammates,
+  × 0.4 **[PROPOSAL]**. Only the fighter behind pays. With the chain the group stands in a line or a shallow "(" across
+  the threat rather than in depth.
 - **Several looks before settling** (implementation, 2026-12-03): a look that finds nothing better is repeated 10 s
   later at spots shifted half a lattice step; the fighter settles after four such looks in a row.
 - **Forest counts in its own right.** Forest at the spot gives points; a forest edge facing the threat more; such an
