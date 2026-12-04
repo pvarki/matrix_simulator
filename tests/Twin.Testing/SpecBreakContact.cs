@@ -16,6 +16,12 @@ public static class SpecBreakContact
     public const double OutOfContactSeconds = 60;
 
     /// <summary>
+    /// With the intent *entirely*, the squad leader's next point lies at most this far past a rally point still in the
+    /// enemy's sight, along the axis (BC3b; 2 × <see cref="SpecAdvance.BoundMaxMeters"/>), in meters.
+    /// </summary>
+    public const double NextPointMaxMeters = 2 * SpecAdvance.BoundMaxMeters;
+
+    /// <summary>
     /// True if a member of squad <paramref name="squadId"/> in action has a line of sight to an enemy in action this tick
     /// (<see cref="Twin.Sim.Simulation.CanSee"/>: terrain and forest, wherever the member looks). Out of sight of every
     /// enemy, a squad can break contact (BC3).

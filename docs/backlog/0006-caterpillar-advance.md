@@ -466,10 +466,19 @@ most progress (farthest back from the enemy).
     Today's code breaks contact again whatever the enemy (implementation review, finding 2).
   - **BC9 Only members following the squad count** (decided for now). The squad's contact (BC3) is judged, and dropped
     (BC4), only for members that follow the squad. A member detached by an order of its own (0004 S1: any order straight
-    to a member, such as `FireAt` or `DefendPosition`) keeps its own enemies and does not keep the squad in contact. The
+    to a member, such as `FireAt` or `DefendPosition`) keeps its own enemies and does not keep the squad in contact; nor does it
+    bound with its team: the bound commands go only to following members (today they reach every team member). For
+    review: this follows 0004 S1 (an order straight to a member takes it out of the squad's movement). The
     product owner's principle: a soldier should never be intentionally alone on the battlefield (Q16).
   - API the A2e2 tests need: `BreakContact(Vec2 RallyPoint, BreakContactIntent Intent = BreakContactIntent.ToPoint)`
     and `enum BreakContactIntent { ToPoint, Entirely }` (`Twin.Sim.Orders`); the intent goes into the state hash.
+  - Tests (spec, 2026-12-04): `BreakContactRefinedTests.cs` (to the point: BC3b strong and weak, BC4b weak and strong,
+    BC9 twice, and BC2's "no bound goes past the rally point", which the A2e tests left uncovered) and
+    `BreakContactEntirelyTests.cs` (BC3b twice, BC4b); kit `SpecBreakContact.NextPointMaxMeters`. With them, 0004's
+    `SquadTurnBackTests.cs` for the `SquadSlots.Append` fix found with BC4. On the A2e code, BC3b strong, BC2 and the
+    turn-back test pass and pin the decisions; BC3b weak and BC4b weak fail on no strike, BC4b strong on no fire at the
+    new contact, BC9 on t1 bounding with its team and forgetting its enemies; the entirely tests until
+    `BreakContactIntent` exists.
 - As implemented (A2e, 2026-12-03):
   - `BreakContact` starts an advance of the new kind `BreakContact` to the rally point: A1's bound search along the
     axis back, with no bound kept outside assault distance. It stands as a hold (AW8) until the platoon leader's next
