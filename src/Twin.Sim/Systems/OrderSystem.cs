@@ -147,6 +147,12 @@ internal sealed class OrderSystem : ISimSystem
                     break;
                 case Rejoin:
                     break; // already following
+                case DefendPosition defend:
+                    CombatQueries.EndOrder(unit);
+                    StandDown(unit);
+                    unit.CurrentOrder = order;
+                    DefendPositionMovement.Begin(simulation, unit, defend); // chooses the position (backlog 0007)
+                    break;
                 case Watch watch:
                     CombatQueries.EndOrder(unit); // stops, as with Stop
                     StandDown(unit);
@@ -189,5 +195,6 @@ internal sealed class OrderSystem : ISimSystem
         unit.WatchTarget = null;
         unit.HoldsWatch = false;
         unit.AssignedWatch = null;
+        unit.Defence = null; // and from holding a defensive position it chose (backlog 0007)
     }
 }

@@ -155,3 +155,9 @@ tested); the line shape of the team position (FP7 checks only that every member 
 - Does the drill (0003) take the improved score too? Proposed: not now; 0003's tests stay as they are.
 - Leaving the forest to reach a better position needs a permit (ADR 0009). Proposed: candidates outside the forest are
   allowed only on the squad's forest-edge permit (0004), never asked for here.
+- **A member in the drill that cannot see its attacker stays there.** Found with the `st1-contact` demo (2026-12-03):
+  when red on the wooded rise opens fire at once, the point team is fired on first, goes into 0003's drill and stays in
+  `ReturningFire` to the end of the run (four minutes) without ever spotting red. 0005 leaves members in the drill alone
+  (FP2), and the drill does not look for a firing position from which the attacker can be seen. Proposed: when the
+  drill has returned fire for a while without a target, hand the member to 0005. The demo holds red's fire for 90 s so
+  that firing positions can be seen; with red firing at once (the `st1-hill` layout) the gap shows.
