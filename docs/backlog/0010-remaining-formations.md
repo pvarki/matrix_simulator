@@ -6,9 +6,6 @@
 phase starts when the ones marked **[needed to start]** are answered. Everything marked **[PROPOSAL]** is a starting
 value to confirm.
 
-*Numbering: open PRs #61 and #65 both add a backlog 0008, so 0009 may be taken when one of them is renumbered; this item
-uses 0010 to stay clear of both.*
-
 ## What exists (on `main`, 2026-12-04)
 Built and tested in 0004 S2a–S2c:
 - **Two formations:** `SquadFormation.File` (jono) and `SquadFormation.Wedge` (kiila). `SetSquadFormation(formation)`
@@ -58,7 +55,8 @@ Built and tested in 0004 S2a–S2c:
 
 ### A. Scope
 - **Q1 Which formations are needed now?** All of open file, double file, line, open line and echelon, or only those
-  Smoke test II uses (which?). **[needed to start]**
+  [Smoke test II](0004-squad-movement-and-leadership.md) uses (which?). Depends on Q3: if "open" is a spacing (Q3 b),
+  open file and open line drop out of this list, so answer Q3 first. **[needed to start]**
 - **Q2 Echelon left and right:** two formations, or one mirrored?
 
 ### B. Spacing
@@ -82,7 +80,9 @@ Built and tested in 0004 S2a–S2c:
 - **Q11 Fallback per formation.** Today a wedge is squeezed, then becomes a file. 0004's FO4 says "a corridor too narrow
   for a line gives an open file". What does each new formation become? **[PROPOSAL]** squeeze first, then file;
   exceptions to name (double file → file? line → open file?). **[needed to start]**
-- **Q12 Minimum gap:** is 1 m still right when spacings can be 2 m?
+- **Q12 Minimum gap and slot tolerance:** both are 1 m, set for 10 m spacing: the gap below which a squeezed
+  formation becomes a file, and FO1's tolerance for a member's distance from its slot. Are they still right when
+  spacings can be 2 m?
 
 ### E. Watch directions
 - **Q13 Who watches where in each new formation?** If there is no doctrine to follow, **[PROPOSAL]** a general rule:
@@ -91,11 +91,8 @@ Built and tested in 0004 S2a–S2c:
 ### F. Who chooses the formation
 - **Q14 Order only, or also the squad leader's own choice** (by terrain, near the enemy, when advancing or breaking
   contact)? **[PROPOSAL]** order only: a formation changes only on `SetSquadFormation`. The decision between hand-written
-  rules, a hybrid and a planner is still open (proposed ADR 0017, Context, in PR #66), and an order-only formation fits all three: a
+  rules, a hybrid and a planner is still open (ADR 0017, proposed: Context), and an order-only formation fits all three: a
   planner would issue the same order.
-
-### G. Acceptance
-- **Q15 Slot tolerance:** FO1's 1 m was set for 10 m spacing. Is it still right at 2 m?
 
 ### For the team (no product-owner input needed)
 - **T1** Slots from a table per squad size (0004's draft) or worked out from roles and teams (as built); what happens
@@ -103,11 +100,12 @@ Built and tested in 0004 S2a–S2c:
 - **T2** New `SquadFormation` members appear in `FormationChanged`, `SquadSnapshot` and scenario files. Read
   literally, ADR 0014 asks for a version bump: rule 2 does not list a new enum member, and rule 3 covers "anything
   else". Old logs would stay readable without one, and rule 1 promises no forward compatibility, so an amendment adding
-  new enum members to rule 2 is worth proposing. Decide before the golden log gets its new lines.
+  new enum members to rule 2 is worth proposing. Decide before the first implementation PR, so the golden log gets its
+  new lines under the agreed rule.
 
 ## Acceptance criteria
 To be written from the answers, in the style of 0004's FO1–FO5, which apply to every formation:
-- FO1 each formation's members are within the slot tolerance (Q15) of their slots after settling on flat open ground;
+- FO1 each formation's members are within the slot tolerance (Q12) of their slots after settling on flat open ground;
 - FO2 in a file-like formation, members walk the leader's path;
 - FO3 `SetSquadFormation` changes the members' slots after their command delays, not at once;
 - FO4 a formation wider than the corridor is squeezed or falls back (Q11);

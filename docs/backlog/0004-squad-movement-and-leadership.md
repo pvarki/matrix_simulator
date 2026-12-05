@@ -161,7 +161,8 @@ the `squad` section of scenario.json.
 
 ### Formations (S3)
 *Taken over by [0010](0010-remaining-formations.md) (2026-12-04), which lists what is built and the open questions.
-The draft below is kept as written; 0010 repeats its table.*
+The draft below is kept as written; 0010 repeats its table. The order was built as `SetSquadFormation(formation)`,
+with no spacing (S2a); `SetFormation` below is the draft name.*
 
 `SetFormation(formation, interval?)` is issued to the RJ. The RJ commands it, and each member changes slot after its
 command delay. Formations are data: a table of `(along, across)` slots in units of the interval, per squad size.
@@ -726,7 +727,8 @@ Kit: `TestScenarioFolder` writes and loads a scenario directory with a flat open
 the scenario's `world` key. SM10 passes before the implementation (it measures what S2a–S2c already do).
 
 ### S3: formations
-*Taken over by [0010](0010-remaining-formations.md) (2026-12-04). FO1–FO5 are tested for file and wedge (S2a tests).*
+*Taken over by [0010](0010-remaining-formations.md) (2026-12-04). FO1–FO5 are tested for file and wedge (S2a tests).
+The order was built as `SetSquadFormation(formation)`; FO3's `SetFormation` is the draft name.*
 
 - FO1 On flat open ground each formation's members are within `1 m` **[PROPOSAL]** of their slots after settling.
 - FO2 In a file, members walk the leader's path: each member's track stays within `1 m` of the leader's track.
