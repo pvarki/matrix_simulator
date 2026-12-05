@@ -284,14 +284,14 @@ internal sealed class SpotReportSystem : ISimSystem
     {
         var here = leader.Position.Xy;
         var toBroken = broken.Middle - here;
-        if (toBroken.Length < 1e-9)
+        if (toBroken.Length < Tolerance.Epsilon)
         {
             return estimate;
         }
 
         var limit = Math.Cos(simulation.Config.SquadDoctrine.Advance.SameEnemyDegrees * Math.PI / 180);
         var same = leader.KnownEnemies.Values.Count(known =>
-            (known - here).Length > 1e-9 && (known - here).Normalized().Dot(toBroken.Normalized()) >= limit - 1e-12);
+            (known - here).Length > Tolerance.Epsilon && (known - here).Normalized().Dot(toBroken.Normalized()) >= limit - 1e-12);
         if (same == 0)
         {
             return estimate;

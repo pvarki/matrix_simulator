@@ -123,7 +123,7 @@ internal static class OrderValidator
         }
 
         if (order.Threat is not { } threat || !double.IsFinite(threat.Centre.X) || !double.IsFinite(threat.Centre.Y) ||
-            threat.Centre.Length <= 1e-9)
+            threat.Centre.Length <= Tolerance.Epsilon)
         {
             throw new OrderRejectedException("The threat sector needs a finite direction.");
         }

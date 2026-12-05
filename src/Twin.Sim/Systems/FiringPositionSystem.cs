@@ -29,7 +29,7 @@ namespace Twin.Sim.Systems;
 /// bounds place the teams; the members' moves to their bound spots are made here.
 /// </para>
 /// </summary>
-public sealed class FiringPositionSystem : ISimSystem
+internal sealed class FiringPositionSystem : ISimSystem
 {
     /// <inheritdoc />
     public void Update(Simulation simulation, double dtSeconds)
