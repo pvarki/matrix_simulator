@@ -59,6 +59,21 @@ its spot.
   - `SquadDefenceReady(Time, AgentId, SquadId, Coverage)`
 - **The end of the order:** another mission order or `Stop` to the leader ends the defence, as it ends an advance.
 
+## Spec decisions, D1 (2026-12-05, to confirm in the test review)
+- **Which team gets which slice:** the command team takes the middle; the other teams take the side they already stand
+  on, seen facing the threat. (The model above said both "keep their order" and "command in the middle"; where they
+  disagree, the command team moves.)
+- **The event:** `SquadDefenceAssigned(Time, AgentId, SquadId, Centre, Threat, Slices)`; a slice is
+  `DefenceSlice(Team, FromMeters, ToMeters, Sector)`, measured across the threat direction from the area's centre,
+  positive to the left. The fallback direction joins the event in D2 as an optional field (ADR 0014).
+- **The command** is logged as `DefendArea`. The leader chooses its own position on the tick it commands the squad.
+- **Shares of the threat sector:** divided evenly between the teams, left slice to left share, each widened by
+  `TeamShareWidening` as in fire distribution.
+- **"No team between another"** is checked on the first choices, which lie inside the slices. 0008's calm improvement
+  may then move a fighter up to its free margin outside its slice; the end state is checked for the area, for the
+  line lying across the threat and for members not bunching (at least half the doctrine's interval apart).
+- **"At the area"** means the leader stands inside it.
+
 ## Stages (each a small pull request, tests first)
 | Stage | Content |
 |---|---|
