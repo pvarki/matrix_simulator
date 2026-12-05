@@ -15,6 +15,11 @@ namespace Twin.Acceptance.Tests.SmokeTest3;
 /// position on the tick the command reaches it (0007's bounded search, 0.1 to 0.2 s each on a developer laptop), so
 /// every tick of the first 20 simulated seconds is timed, after one warm-up run (JIT, caches). See the output with
 /// <c>./dev smoke</c>. Wall-clock time is fine here: this is a measurement in a test, not simulation logic.
+/// <para>
+/// The squad stands in deep forest there, so several members find no field of fire in their slices and log
+/// <see cref="PositionNotFound"/> instead of <see cref="PositionChosen"/> (backlog 0007's rule; they then hold and keep
+/// looking). Either way the member has searched, which is what costs time: the test checks that all nine did.
+/// </para>
 /// </summary>
 public class SquadDefendAreaPerformanceTests(ITestOutputHelper output)
 {
@@ -25,17 +30,17 @@ public class SquadDefendAreaPerformanceTests(ITestOutputHelper output)
     public void C9_no_tick_takes_longer_than_the_limit_while_a_squad_of_nine_is_placed_on_st1()
     {
         Place(out _); // warm-up
-        var slowest = Place(out var chosen);
+        var slowest = Place(out var searched);
 
         output.WriteLine(string.Create(CultureInfo.InvariantCulture,
-            $"C9 st1 squad of nine: slowest tick {slowest.TotalMilliseconds:0.0} ms; {chosen} members chose a position"));
-        Assert.Equal(SpecSquad.Reference().Members.Count, chosen);
+            $"C9 st1 squad of nine: slowest tick {slowest.TotalMilliseconds:0.0} ms; {searched} members searched for a position"));
+        Assert.Equal(SpecSquad.Reference().Members.Count, searched);
         Assert.True(slowest.TotalSeconds < LimitSeconds,
             string.Create(CultureInfo.InvariantCulture, $"the slowest tick took {slowest.TotalSeconds:0.00} s, limit {LimitSeconds} s"));
     }
 
     /// <summary>Orders the squad to defend and times every tick of the first 20 simulated seconds; returns the slowest.</summary>
-    private static TimeSpan Place(out int chosen)
+    private static TimeSpan Place(out int searched)
     {
         var st1 = ScenarioOnDisk.Load("st1").Definition;
         var start = st1.Corridor.Centerline[0];
@@ -55,7 +60,7 @@ public class SquadDefendAreaPerformanceTests(ITestOutputHelper output)
             slowest = elapsed > slowest ? elapsed : slowest;
         }
 
-        chosen = sim.Events.OfType<PositionChosen>().Select(e => e.AgentId).Distinct(StringComparer.Ordinal).Count();
+        searched = sim.Events.Where(e => e is PositionChosen or PositionNotFound).Select(e => e.AgentId).Distinct(StringComparer.Ordinal).Count();
         return slowest;
     }
 }

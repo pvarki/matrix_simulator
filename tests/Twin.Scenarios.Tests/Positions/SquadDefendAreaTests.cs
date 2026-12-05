@@ -82,6 +82,18 @@ public class SquadDefendAreaTests
         return (across.Max() - across.Min(), along.Max() - along.Min());
     }
 
+    /// <summary>
+    /// Every member observes one sector whose centre lies in the threat sector around <paramref name="threat"/>. (Only the
+    /// middle team's share holds the threat's centre direction itself: the flank teams' shares lie to its sides.)
+    /// </summary>
+    private static void AssertEveryMemberObservesInto(ScenarioRun sim, Vec2 threat) =>
+        Assert.All(Members, id =>
+        {
+            var observed = Assert.Single(sim.Unit(id).ObservationSectors);
+            var off = Math.Abs(SpecDefence.TurnDegrees(threat, observed.Centre));
+            Assert.True(off <= (ThreatWidthDegrees / 2) + Tolerance, $"{id} observes {off:0.#} degrees off the threat's centre, outside the threat sector");
+        });
+
     // Criterion 1: every member ends in the area, occupying a position, observing its team's share.
 
     [Fact]
@@ -220,7 +232,7 @@ public class SquadDefendAreaTests
 
         // Facing south, east is left: the support team stands left of the point team.
         Assert.Equal([SpecSquad.SupportTeam, SpecSquad.CommandTeam, SpecSquad.PointTeam], LeftToRight(sim).Select(s => s.Team));
-        Assert.All(Members, id => Assert.True(sim.Unit(id).Observes(South), $"{id} does not observe south"));
+        AssertEveryMemberObservesInto(sim, South);
     }
 
     [Fact]
@@ -231,7 +243,7 @@ public class SquadDefendAreaTests
         var (across, along) = Extent(sim, East);
 
         Assert.True(across > along, $"the squad is {across:0.#} m wide north to south and {along:0.#} m deep east to west");
-        Assert.All(Members, id => Assert.True(sim.Unit(id).Observes(East), $"{id} does not observe east"));
+        AssertEveryMemberObservesInto(sim, East);
     }
 
     // Criterion 4: a member chooses its position only when the command reaches it.
@@ -296,11 +308,11 @@ public class SquadDefendAreaTests
         var before = sim.Unit("rj").Position.Xy.DistanceTo(far.Centre);
 
         sim.Order("rj", new DefendArea(far, Threat(North)));
-        sim.RunFor(TimeSpan.FromSeconds(30));
+        sim.RunFor(TimeSpan.FromSeconds(60)); // the leader first waits for the squad to form up behind it (0004 S2a)
 
         var after = sim.Unit("rj").Position.Xy.DistanceTo(far.Centre);
         Assert.DoesNotContain(sim.Events, e => e is SquadDefenceAssigned or PositionChosen);
-        Assert.True(after < before - 5, $"the leader was {before:0.#} m from the area's centre and is {after:0.#} m from it after 30 s");
+        Assert.True(after < before - 5, $"the leader was {before:0.#} m from the area's centre and is {after:0.#} m from it after 60 s");
     }
 
     [Fact]
