@@ -23,8 +23,13 @@ namespace Twin.Sim.Systems;
 /// </list>
 /// The command team's leader is the squad leader, who decides for its own team without asking. Runs after the squad's
 /// commands are delivered, so a member acts on its fire area as soon as it has it.
+/// <para>
+/// While a squad advances by bounds, or holds after it (backlog 0006, <see cref="SquadAdvanceSystem"/>, which runs just
+/// before), the steps above stand aside for its members (but a member already on its way finishes the move), and the
+/// bounds place the teams; the members' moves to their bound spots are made here.
+/// </para>
 /// </summary>
-public sealed class FiringPositionSystem : ISimSystem
+internal sealed class FiringPositionSystem : ISimSystem
 {
     /// <inheritdoc />
     public void Update(Simulation simulation, double dtSeconds)
@@ -58,14 +63,32 @@ public sealed class FiringPositionSystem : ISimSystem
             return;
         }
 
+        if (SquadNotFighting(squad) && !SquadAdvancing.Advancing(squad) && !squad.Quiet)
+        {
+            // However the fight ended (moving on, or a cease fire on the move), the member follows its squad again: it drops
+            // its way to a firing position and the hold (PR 24 second review). Not a bound or a move alongside: the advance
+            // and the watch by direction place the members then (backlog 0006 AD10, A2d RC3).
+            unit.FiringRoute = null;
+            unit.HoldsFiringPosition = false;
+            unit.CannotFireSince = null;
+            unit.ReportedCannotFire = null;
+            return;
+        }
+
         if (unit.FiringRoute is not null)
         {
             Move(simulation, unit, dt);
             return;
         }
 
+        if (SquadAdvancing.Advancing(squad) || squad.Quiet)
+        {
+            unit.CannotFireSince = null; // the bounds place the teams (backlog 0006, AD10); a reconnoitring squad stays put (RC2)
+            return;
+        }
+
         var targets = ShouldFireAt(simulation, unit);
-        if (unit.Combatant.Rules == RulesOfEngagement.HoldFire || unit.CeasedFire || SquadNotFighting(squad) ||
+        if (CombatQueries.RulesOf(simulation, unit) == RulesOfEngagement.HoldFire || unit.CeasedFire ||
             targets.Count == 0 || targets.Any(t => CanFireAt(simulation, unit, t.Enemy)) || TeamMoving(simulation, squad, unit.Id))
         {
             unit.CannotFireSince = null;
@@ -220,6 +243,17 @@ public sealed class FiringPositionSystem : ISimSystem
 
     private static void Teams(Simulation simulation, Squad squad)
     {
+        if (SquadNotFighting(squad))
+        {
+            squad.TeamFiring.Clear(); // no team decision, answer, move or search is left pending once the fight ends
+            return;
+        }
+
+        if (SquadAdvancing.Advancing(squad) || squad.Quiet)
+        {
+            return; // the bounds place the teams (backlog 0006, AD10); a reconnoitring squad stays put (RC2)
+        }
+
         var now = simulation.TimeSeconds;
         foreach (var (team, state) in squad.TeamFiring)
         {

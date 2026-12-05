@@ -3,7 +3,6 @@ using Twin.Sim.Geometry;
 using Twin.Sim.Orders;
 using Twin.Sim.Systems;
 using Twin.Sim.Units;
-using Twin.Sim.World;
 using Twin.Testing;
 
 namespace Twin.Sim.Tests.Orders;

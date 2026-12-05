@@ -47,7 +47,7 @@ public abstract record DefenceArea
         internal override (Vec2 SouthWest, Vec2 NorthEast) Bounds =>
             (new Vec2(Middle.X - RadiusMeters, Middle.Y - RadiusMeters), new Vec2(Middle.X + RadiusMeters, Middle.Y + RadiusMeters));
 
-        public override bool Contains(Vec2 point) => point.DistanceTo(Middle) <= RadiusMeters + 1e-9;
+        public override bool Contains(Vec2 point) => point.DistanceTo(Middle) <= RadiusMeters + Tolerance.Epsilon;
 
         internal override double DistanceOutside(Vec2 point) => Math.Max(0, point.DistanceTo(Middle) - RadiusMeters);
 
@@ -69,8 +69,8 @@ public abstract record DefenceArea
         internal override (Vec2 SouthWest, Vec2 NorthEast) Bounds => (SouthWest, NorthEast);
 
         public override bool Contains(Vec2 point) =>
-            point.X >= SouthWest.X - 1e-9 && point.X <= NorthEast.X + 1e-9 &&
-            point.Y >= SouthWest.Y - 1e-9 && point.Y <= NorthEast.Y + 1e-9;
+            point.X >= SouthWest.X - Tolerance.Epsilon && point.X <= NorthEast.X + Tolerance.Epsilon &&
+            point.Y >= SouthWest.Y - Tolerance.Epsilon && point.Y <= NorthEast.Y + Tolerance.Epsilon;
 
         internal override double DistanceOutside(Vec2 point)
         {

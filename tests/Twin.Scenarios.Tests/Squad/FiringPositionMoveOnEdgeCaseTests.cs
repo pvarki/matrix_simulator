@@ -22,6 +22,7 @@ public class FiringPositionMoveOnEdgeCaseTests
     private static readonly Vec2 Leader = new(100, 61);
     private static readonly Vec2 Destination = new(100, 20);
     private static readonly string[] PointTeam = ["pj", "k1", "k2"];
+    private static readonly string[] BothRed = ["red-left", "red-right"];
 
     private static WeaponProfile Weapons(SquadMemberSpec member)
     {
@@ -37,15 +38,18 @@ public class FiringPositionMoveOnEdgeCaseTests
             .WithSquad(SpecSquad.Reference(), Leader, rules: RulesOfEngagement.ReturnFire, weapons: Weapons)
             .WithFighter("red-left", new Vec2(60, 161), Side.Red, RulesOfEngagement.HoldFire)
             .WithFighter("red-right", new Vec2(140, 161), Side.Red, RulesOfEngagement.HoldFire)
-            .Build();
-        sim.RunUntil(s => new[] { "red-left", "red-right" }.All(r => s.Simulation.KnowsOf("rj", r)), TwoMinutes,
+            .Build()
+            .Order("rj", new Defend(Leader)); // the squad holds, as in FP7, instead of striking (0006 AW9)
+        sim.RunUntil(s => BothRed.All(r => s.Simulation.KnowsOf("rj", r)), TwoMinutes,
             "rj knows of both red fighters");
         sim.RunUntil(s => s.Events.OfType<CommandIssued>().Any(e => e.AgentId == "pj" &&
             e.Command.StartsWith(SpecFiringPositions.TeamMoveCommand, StringComparison.Ordinal)), TwoMinutes, "pj moves its team");
 
         sim.Order("rj", new MoveTo(Destination)); // the team move has not reached every member yet
 
-        sim.RunUntil(s => s.Unit("rj").Position.Xy.DistanceTo(Destination) < 0.5, TimeSpan.FromMinutes(5), "rj at its destination");
-        sim.RunUntilSquadSettled("r1", TimeSpan.FromMinutes(2)); // and every member with it, in its slot
+        // In contact the move goes by bounds and ends holding at the destination (backlog 0006 AW15b, AW16b): the squad gets
+        // there, and does not wait for good for the team move it called off.
+        sim.RunUntil(s => s.Events.OfType<AdvanceEnded>().Any(e => e.SquadId == "r1" && e.Reason == AdvanceEndReason.ObjectiveHeld),
+            TimeSpan.FromMinutes(10), "the move by bounds ends at the destination");
     }
 }

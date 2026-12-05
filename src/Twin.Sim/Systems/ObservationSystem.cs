@@ -18,7 +18,7 @@ namespace Twin.Sim.Systems;
 /// </list>
 /// Runs last, after everyone has moved.
 /// </summary>
-public sealed class ObservationSystem : ISimSystem
+internal sealed class ObservationSystem : ISimSystem
 {
     /// <inheritdoc />
     public void Update(Simulation simulation, double dtSeconds)
@@ -26,7 +26,7 @@ public sealed class ObservationSystem : ISimSystem
         ArgumentNullException.ThrowIfNull(simulation);
         foreach (var unit in simulation.Units)
         {
-            if (unit.Velocity.Xy.Length > 1e-9)
+            if (unit.Velocity.Xy.Length > Tolerance.Epsilon)
             {
                 unit.Heading = unit.Velocity.Xy.Normalized();
             }
@@ -64,6 +64,13 @@ public sealed class ObservationSystem : ISimSystem
 
         foreach (var unit in simulation.Units)
         {
+            // A watch the squad leader gave by direction stands over the formation's sectors (backlog 0006 A2d, RC3).
+            if (unit.AssignedWatch is { } assigned && unit.Health != Combat.Health.OutOfAction)
+            {
+                unit.ObservationSectors = assigned.Sectors;
+                unit.WatchesAir = assigned.Air;
+            }
+
             // A fighter that has occupied the position it chose (backlog 0007) observes the threat sector.
             if (unit is { Defence.Occupied: true, CurrentOrder: Orders.DefendPosition } && unit.Health != Combat.Health.OutOfAction)
             {

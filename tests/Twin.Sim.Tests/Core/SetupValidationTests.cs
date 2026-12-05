@@ -66,7 +66,7 @@ public class SetupValidationTests
     [InlineData(double.NaN)]
     [InlineData(double.PositiveInfinity)]
     public void A_maximum_speed_that_is_not_finite_is_rejected(double maxSpeedMps) =>
-        Rejected("maxSpeedMps", () => Flat().AddUnit("a", At, maxSpeedMps));
+        Rejected(nameof(maxSpeedMps), () => Flat().AddUnit("a", At, maxSpeedMps));
 
     [Theory]
     [InlineData("OpenMps")]

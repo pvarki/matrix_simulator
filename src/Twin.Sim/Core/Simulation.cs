@@ -8,7 +8,6 @@ using Twin.Sim.Squads;
 using Twin.Sim.Systems;
 using Twin.Sim.Terrain;
 using Twin.Sim.Units;
-using Twin.Sim.World;
 
 namespace Twin.Sim;
 
@@ -51,7 +50,7 @@ public sealed class Simulation
         [
             _orders, new CombatStatusSystem(), new SquadFollowSystem(), new SquadCohesionSystem(), new MovementSystem(),
             new CorridorMovementSystem(), new ContactDrillSystem(), new SpottingSystem(), new SpotReportSystem(),
-            new FireSystem(), new SquadSystem(), new FiringPositionSystem(), new ObservationSystem(),
+            new FireSystem(), new SquadSystem(), new SquadAdvanceSystem(), new FiringPositionSystem(), new ObservationSystem(),
         ];
     }
 

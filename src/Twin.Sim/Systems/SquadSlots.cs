@@ -20,6 +20,9 @@ internal static class SquadSlots
     /// <summary>Step when searching along the line from an unusable slot toward the path, in metres.</summary>
     private const double SearchStepMeters = 0.25;
 
+    /// <summary>Lateral distances closer than this, in metres, are equal up to rounding.</summary>
+    private const double EqualDistanceMeters = 1e-6;
+
     /// <summary>
     /// Every following member's slot and the leader's own position, or null while the members have nothing to follow:
     /// before the squad's first movement order, while it has no leader, while the leader is in the drill under fire, and
@@ -176,7 +179,7 @@ internal static class SquadSlots
         for (var i = 1; i < distances.Count; i++)
         {
             var difference = distances[i] - distances[i - 1];
-            if (difference > 1e-6) // equal distances, up to rounding, are side by side on the two arms
+            if (difference > EqualDistanceMeters) // equal distances, up to rounding, are side by side on the two arms
             {
                 gap = Math.Min(gap, difference);
             }
@@ -212,7 +215,7 @@ internal static class SquadSlots
             }
 
             reach += path[^1].DistanceTo(point);
-            Append(path, point);
+            Append(path, point, maxDropMeters: JogMeters); // a leader turning back keeps its trail (A2e)
         }
 
         return path;
@@ -248,22 +251,26 @@ internal static class SquadSlots
     /// <summary>
     /// Adds a point to the path. A route through cell centers can jog back a little (past the last cell center to the
     /// exact destination, or from the start to its cell center); such a short step back would turn the path round, so
-    /// the point it steps back from is dropped.
+    /// the point it steps back from is dropped. At most <paramref name="maxDropMeters"/> of the path is dropped: when the
+    /// leader turns back, its trail of short steps would otherwise be unwound one jog at a time, and the leader's place on
+    /// the path lost.
     /// </summary>
-    private static void Append(List<Vec2> path, Vec2 point)
+    private static void Append(List<Vec2> path, Vec2 point, double maxDropMeters = double.PositiveInfinity)
     {
-        if (path.Count > 0 && path[^1].DistanceTo(point) <= 1e-9)
+        if (path.Count > 0 && path[^1].DistanceTo(point) <= Tolerance.Epsilon)
         {
             return;
         }
 
+        var dropped = 0.0;
         while (path.Count >= 2 && path[^1].DistanceTo(path[^2]) <= JogMeters &&
-            Dot(point - path[^1], path[^1] - path[^2]) < 0)
+            dropped + path[^1].DistanceTo(path[^2]) <= maxDropMeters && Dot(point - path[^1], path[^1] - path[^2]) < 0)
         {
+            dropped += path[^1].DistanceTo(path[^2]);
             path.RemoveAt(path.Count - 1);
         }
 
-        if (path.Count == 0 || path[^1].DistanceTo(point) > 1e-9)
+        if (path.Count == 0 || path[^1].DistanceTo(point) > Tolerance.Epsilon)
         {
             path.Add(point);
         }

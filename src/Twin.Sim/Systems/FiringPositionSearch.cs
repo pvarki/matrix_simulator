@@ -52,7 +52,7 @@ internal static class FiringPositionSearch
 
             var route = grid.RouteTo(node);
             var score = Score(simulation, world, route, target, targets);
-            if (score > bestScore + 1e-9)
+            if (score > bestScore + Tolerance.Epsilon)
             {
                 bestScore = score;
                 best = route;
@@ -88,7 +88,7 @@ internal static class FiringPositionSearch
         {
             for (var i = -half; i <= half; i++)
             {
-                if (Math.Sqrt((i * i) + (j * j)) * spacing > radius + 1e-9)
+                if (Math.Sqrt((i * i) + (j * j)) * spacing > radius + Tolerance.Epsilon)
                 {
                     continue;
                 }
@@ -107,7 +107,7 @@ internal static class FiringPositionSearch
                     spots[members[k].Id] = middle + (across * ((k - ((members.Count - 1) / 2.0)) * interval));
                 }
 
-                if (!members.All(m => Reachable(simulation, world, squad, m, spots[m.Id])))
+                if (!members.All(m => Reachable(simulation, world, squad, m, spots[m.Id], squad.Corridor, forestEdgeFree: false)))
                 {
                     continue;
                 }
@@ -129,7 +129,7 @@ internal static class FiringPositionSearch
                 }
 
                 var score = members.Sum(m => Score(simulation, world, [m.Position.Xy, spots[m.Id]], target, targets));
-                if (count > bestCount || score > bestScore + 1e-9)
+                if (count > bestCount || score > bestScore + Tolerance.Epsilon)
                 {
                     bestCount = count;
                     bestScore = score;
@@ -140,6 +140,136 @@ internal static class FiringPositionSearch
 
         return best;
     }
+
+    /// <summary>
+    /// A bound's intermediate point (backlog 0006, AD3): the best line of <paramref name="members"/>' spots (in squad
+    /// order, across the direction to the nearest target, at the squad interval) whose middle lies on the grid within
+    /// <paramref name="radius"/> of <paramref name="centre"/> and which <paramref name="accept"/> takes. Every spot must be
+    /// reachable (inside <paramref name="corridor"/> and across none of its hard boundaries, when there is one; the forest
+    /// edge does not stop a bound, backlog 0006 AB3) and at least the squad interval from every member of another team. With <paramref name="requireFire"/>
+    /// at least one member must be able to fire from its spot; the most members able to fire win, then the highest
+    /// <see cref="BoundScore"/>, then the middle nearest <paramref name="from"/>, then grid order. Null if there is none.
+    /// </summary>
+    public static (Vec2 Middle, SortedDictionary<string, Vec2> Spots)? BoundSpots(
+        Simulation simulation, Squad squad, IReadOnlyList<Unit> members, IReadOnlyList<Target> targets, Vec2 centre, double radius,
+        Vec2 from, bool requireFire, Corridor? corridor, Func<Vec2, IReadOnlyDictionary<string, Vec2>, bool> accept)
+    {
+        if (members.Count == 0 || targets.Count == 0 || simulation.Terrain is not IWorldQuery world)
+        {
+            return null;
+        }
+
+        var spacing = simulation.Config.SquadDoctrine.Advance.SearchGridMeters;
+        var interval = simulation.Config.SquadDoctrine.IntervalMeters;
+        var half = (int)Math.Floor(radius / spacing);
+        var team = new SortedSet<string>(members.Select(m => m.Id), StringComparer.Ordinal);
+        var others = squad.Members
+            .Where(m => !team.Contains(m.UnitId))
+            .Select(m => simulation.GetUnit(m.UnitId))
+            .Where(u => u.Health != Health.OutOfAction)
+            .Select(u => u.Position.Xy)
+            .ToList();
+        (Vec2 Middle, SortedDictionary<string, Vec2> Spots)? best = null;
+        var bestCount = 0;
+        var bestScore = double.NegativeInfinity;
+        var bestDistance = double.PositiveInfinity;
+        for (var j = -half; j <= half; j++)
+        {
+            for (var i = -half; i <= half; i++)
+            {
+                if (Math.Sqrt((i * i) + (j * j)) * spacing > radius + Tolerance.Epsilon)
+                {
+                    continue;
+                }
+
+                var middle = centre + new Vec2(i * spacing, j * spacing);
+                var target = targets.OrderBy(t => t.Known.DistanceTo(middle)).ThenBy(t => t.Enemy.Id, StringComparer.Ordinal).First();
+                var toEnemy = (target.Known - middle).Normalized();
+                if (toEnemy == Vec2.Zero)
+                {
+                    continue;
+                }
+
+                var across = new Vec2(-toEnemy.Y, toEnemy.X);
+                var spots = new SortedDictionary<string, Vec2>(StringComparer.Ordinal);
+                for (var k = 0; k < members.Count; k++)
+                {
+                    spots[members[k].Id] = middle + (across * ((k - ((members.Count - 1) / 2.0)) * interval));
+                }
+
+                if (!accept(middle, spots) ||
+                    spots.Values.Any(spot => others.Any(o => o.DistanceTo(spot) < interval - Tolerance.Epsilon)) ||
+                    !members.All(m => Reachable(simulation, world, squad, m, spots[m.Id], corridor, forestEdgeFree: true)))
+                {
+                    continue;
+                }
+
+                var count = 0;
+                if (requireFire)
+                {
+                    foreach (var member in members)
+                    {
+                        var spot = spots[member.Id];
+                        var mates = spots.Where(s => s.Key != member.Id).Select(s => s.Value).ToList();
+                        if (FirstTargetFrom(simulation, world, member, spot, targets, team, mates) is not null)
+                        {
+                            count++;
+                        }
+                    }
+
+                    if (count == 0 || count < bestCount)
+                    {
+                        continue;
+                    }
+                }
+
+                var score = members.Sum(m => BoundScore(simulation, world, m.Position.Xy, spots[m.Id], targets));
+                var distance = middle.DistanceTo(from);
+                if (count > bestCount || score > bestScore + Tolerance.Epsilon || (Math.Abs(score - bestScore) <= Tolerance.Epsilon && distance < bestDistance - Tolerance.Epsilon))
+                {
+                    bestCount = count;
+                    bestScore = score;
+                    bestDistance = distance;
+                    best = (middle, spots);
+                }
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// A member's score at a bound's spot (backlog 0006, AD3): 0005's cover, concealment and height above the targets'
+    /// ground, less the open-ground weight per metre of the straight way there that runs over open ground. The length of
+    /// the way itself costs nothing: the terrain decides.
+    /// </summary>
+    private static double BoundScore(Simulation simulation, IWorldQuery world, Vec2 from, Vec2 spot, IReadOnlyList<Target> targets)
+    {
+        var weights = simulation.Config.SquadDoctrine.FiringPositions;
+        var rules = simulation.Config.Combat;
+        var prone = spot.WithZ(world.GroundHeight(spot.X, spot.Y) + rules.Prone.AimHeight);
+        var cover = targets.All(t => !LineOfSight.Between(world, EyeAt(world, t), prone, rules).IsVisible(rules)) ? 1 : 0;
+        var concealment = world.ClassAt(spot.X, spot.Y) == TerrainClass.Forest ? 1 : 0;
+        var enemyGround = targets.Min(t => world.GroundHeight(t.Known.X, t.Known.Y));
+        var height = Math.Max(0, world.GroundHeight(spot.X, spot.Y) - enemyGround);
+        var length = from.DistanceTo(spot);
+        var steps = Math.Max(1, (int)Math.Ceiling(length / WaySampleMeters));
+        var open = 0.0;
+        for (var s = 0; s < steps; s++)
+        {
+            var middle = from + ((spot - from) * ((s + 0.5) / steps));
+            if (world.ClassAt(middle.X, middle.Y) != TerrainClass.Forest)
+            {
+                open += length / steps;
+            }
+        }
+
+        return (weights.CoverWeight * cover) + (weights.ConcealmentWeight * concealment) + (weights.HeightWeightPerMeter * height) -
+            (weights.OpenGroundWeightPerMeter * open);
+    }
+
+    /// <summary>How finely a bound's straight way is sampled for open ground, in metres (the raster cell).</summary>
+    private const double WaySampleMeters = 2;
 
     /// <summary>
     /// The first target the agent may fire at from <paramref name="point"/> when crouching: in range, in sight of its known
@@ -201,7 +331,7 @@ internal static class FiringPositionSearch
     }
 
     /// <summary>The score of the position at the end of <paramref name="route"/> for firing at <paramref name="target"/>.</summary>
-    private static double Score(Simulation simulation, IWorldQuery world, IReadOnlyList<Vec2> route, Target target, IReadOnlyList<Target> targets)
+    private static double Score(Simulation simulation, IWorldQuery world, List<Vec2> route, Target target, IReadOnlyList<Target> targets)
     {
         var weights = simulation.Config.SquadDoctrine.FiringPositions;
         var rules = simulation.Config.Combat;
@@ -227,13 +357,15 @@ internal static class FiringPositionSearch
     }
 
     /// <summary>
-    /// True if the member can walk straight to the spot: passable, inside the corridor, no slope too steep, no cliff it cannot
-    /// rappel down, no unpermitted crossing.
+    /// True if the member can walk straight to the spot: passable, inside <paramref name="corridor"/> (if any), no slope too
+    /// steep, no cliff it cannot rappel down, no unpermitted crossing of the corridor's hard boundaries, nor of the forest
+    /// edge unless <paramref name="forestEdgeFree"/>.
     /// </summary>
-    private static bool Reachable(Simulation simulation, IWorldQuery world, Squad squad, Unit member, Vec2 spot)
+    private static bool Reachable(
+        Simulation simulation, IWorldQuery world, Squad squad, Unit member, Vec2 spot, Corridor? corridor, bool forestEdgeFree)
     {
         if (member.Profile is not { } profile || !world.IsInside(spot.X, spot.Y) ||
-            !SquadSlots.CanStand(simulation, member, squad.Corridor, spot))
+            !SquadSlots.CanStand(simulation, member, corridor, spot))
         {
             return false;
         }
@@ -250,8 +382,8 @@ internal static class FiringPositionSearch
                 return false;
             }
 
-            if (world.ClassAt(previous.X, previous.Y) == TerrainClass.Forest && world.ClassAt(point.X, point.Y) != TerrainClass.Forest &&
-                !squad.Permits.Any(p => p.Covers(HardBoundary.ForestEdgeId, point)))
+            if (!forestEdgeFree && world.ClassAt(previous.X, previous.Y) == TerrainClass.Forest &&
+                world.ClassAt(point.X, point.Y) != TerrainClass.Forest && !squad.Permits.Any(p => p.Covers(HardBoundary.ForestEdgeId, point)))
             {
                 return false;
             }
@@ -264,10 +396,12 @@ internal static class FiringPositionSearch
             return false;
         }
 
-        return squad.Corridor?.HardBoundaries.All(b => Segments.FirstIntersection(from, spot, b.Line) is null) ?? true;
+        // A drawn boundary may be crossed where a squad permit covers the crossing (0004 S2b; backlog 0006, AC2).
+        return corridor?.HardBoundaries.All(b => Segments.FirstIntersection(from, spot, b.Line) is not { } crossing ||
+            squad.Permits.Any(p => p.Covers(b.Id, crossing))) ?? true;
     }
 
-    private static IReadOnlyList<IReadOnlyList<Vec2>> BoundariesOf(Unit agent, Squad? squad) =>
+    private static List<IReadOnlyList<Vec2>> BoundariesOf(Unit agent, Squad? squad) =>
         ((agent.CurrentOrder as MoveThroughCorridor)?.Corridor ?? squad?.Corridor)?.HardBoundaries
             .Select(b => (IReadOnlyList<Vec2>)b.Line).ToList() ?? [];
 

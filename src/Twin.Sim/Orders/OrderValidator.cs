@@ -42,10 +42,15 @@ internal static class OrderValidator
             throw new OrderRejectedException($"Unit '{unitId}' is not a fighter.");
         }
 
-        if (order is SetSquadPosture or SetSquadFormation or ResumeMovement or DirectSquadFire or SquadCeaseFire &&
+        if (order is SetSquadPosture or SetSquadFormation or ResumeMovement or DirectSquadFire or SquadCeaseFire or TakeObjective or Defend or Attack or Reconnoitre or BreakContact &&
             simulation.SquadOf(unitId)?.LeaderId != unitId)
         {
             throw new OrderRejectedException($"Unit '{unitId}' does not lead a squad.");
+        }
+
+        if (order is BreakContact { Intent: var intent } && !Enum.IsDefined(intent))
+        {
+            throw new OrderRejectedException($"Unknown break-contact intent {intent}.");
         }
 
         if (order is SetSquadFormation { Formation: var formation } && !Enum.IsDefined(formation))
@@ -70,7 +75,7 @@ internal static class OrderValidator
         }
 
         if (order is Watch { Direction: var direction } &&
-            (!double.IsFinite(direction.X) || !double.IsFinite(direction.Y) || direction.Length <= 1e-9))
+            (!double.IsFinite(direction.X) || !double.IsFinite(direction.Y) || direction.Length <= Tolerance.Epsilon))
         {
             throw new OrderRejectedException($"A watch order needs a finite direction, not {direction}.");
         }
@@ -78,6 +83,20 @@ internal static class OrderValidator
         if (order is MoveTo move && !simulation.Terrain.Contains(move.Destination))
         {
             throw new OrderRejectedException($"Destination {move.Destination} is outside the map.");
+        }
+
+        var point = order switch
+        {
+            TakeObjective take => take.Objective,
+            Defend held => held.Position,
+            Attack attack => attack.Objective,
+            Reconnoitre recon => recon.Point,
+            BreakContact breakContact => breakContact.RallyPoint,
+            _ => (Vec2?)null,
+        };
+        if (point is { } objective && !simulation.Terrain.Contains(objective))
+        {
+            throw new OrderRejectedException($"{order.GetType().Name}'s point {objective} is outside the map.");
         }
 
         if (order is MoveThroughCorridor corridorOrder)
@@ -104,7 +123,7 @@ internal static class OrderValidator
         }
 
         if (order.Threat is not { } threat || !double.IsFinite(threat.Centre.X) || !double.IsFinite(threat.Centre.Y) ||
-            threat.Centre.Length <= 1e-9)
+            threat.Centre.Length <= Tolerance.Epsilon)
         {
             throw new OrderRejectedException("The threat sector needs a finite direction.");
         }

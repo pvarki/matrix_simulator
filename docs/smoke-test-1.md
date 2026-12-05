@@ -82,7 +82,10 @@ for orders. Squads (backlog 0004) add `SquadFormed` (with the teams and their fi
 `CommandReceived`, `LeaderChanged`, `TeamLeaderChanged`, `FormationChanged`, `OrderRequested`, `OrderRepeated` and
 `EdgeDeployed` (the squad's open line at the forest edge has formed; the deployment itself is a `CommandIssued`);
 replay rebuilds each squad's leader, team leaders and formation. A
-leader's place is empty from its `HealthChanged` to `OutOfAction` until its successor's change event.
+leader's place is empty from its `HealthChanged` to `OutOfAction` until its successor's change event. Firing positions
+(backlog 0005) add `CannotFireReported`, `TeamMoveRequested` and `TeamMoveAnswered`; the caterpillar advance (backlog
+0006) adds `AdvanceEnded` (each bound is a `CommandIssued`, `Bound <team> (<x>, <y>)`), and a completed `MoveTo` now logs
+`Arrived` too, as a corridor move does.
 
 To look at a run, `./dev replay st1` runs the scenario until the agent is idle or blocked (at most 2 h of simulated
 time), writes the log to `replays/st1-Grant.jsonl` (ignored by Git), reads it back and prints every agent's state
@@ -107,8 +110,8 @@ reference squad of nine, in a wedge, starts in the forest on the corridor's seco
 fighters with a machine gun lie prone in the copse across the field, watching it. Both sides fire freely at enemies they
 have spotted. It shows what the simulation does today: spotting, spot reports, the squad halting, each fighter's drill
 under fire, the squad leader distributing fire (backlog 0004 S5b), and members that cannot fire moving to firing
-positions, on their own or by team (backlog 0005); the squad does not yet manoeuvre (0004 S6), so it fights from about
-where it halted. A squad scenario runs until its leader arrives or is blocked, one side has nobody in action, or nobody
+positions, on their own or by team (backlog 0005). Three fighters are a weak enemy, so the squad leader strikes on its
+own (backlog 0006 A2): the teams bound past each other into the copse, caterpillar style. A squad scenario runs until its leader arrives or is blocked, one side has nobody in action, or nobody
 has fired for 120 s after the first shot; the log goes to `replays/st1-ambush-Grant.jsonl`.
 
 `./dev replay st1-patrol` (add `--godot` to watch it) runs a built-in patrol (`src/Twin.Headless/PatrolDemo.cs`): the

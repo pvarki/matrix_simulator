@@ -25,6 +25,7 @@ public class FireControlEdgeCaseTests
     private static readonly Vec2 RedRight = new(140, 161);
     private static readonly string[] PointTeam = ["pj", "k1", "k2"];
     private static readonly string[] CommandTeam = ["rj", "j1", "j2"];
+    private static readonly string[] AllThreeRed = ["red-left", "red-right", "red-attacker"];
 
     private static ScenarioRun Squad(
         bool redRight = true, RulesOfEngagement rules = RulesOfEngagement.ReturnFire, bool redAttacker = true,
@@ -80,7 +81,7 @@ public class FireControlEdgeCaseTests
         // t1 watches east, so rj learns of red-attacker before the cease fire: no new enemy afterwards brings a new
         // distribution, and t1 stays under the cease fire while it is attacked.
         var sim = Squad().Order("t1", new Watch(new Vec2(1, 0)));
-        sim.RunUntil(s => new[] { "red-left", "red-right", "red-attacker" }.All(e => s.Simulation.KnowsOf("rj", e)),
+        sim.RunUntil(s => AllThreeRed.All(e => s.Simulation.KnowsOf("rj", e)),
             TwoMinutes, "rj knows of all three");
         sim.RunFor(TimeSpan.FromSeconds(20)); // rj's fire distribution reaches everyone
         var ceaseFire = sim.Command("rj", new SquadCeaseFire());

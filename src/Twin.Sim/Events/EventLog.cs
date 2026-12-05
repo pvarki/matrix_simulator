@@ -222,6 +222,10 @@ public static class EventLog
                 w.WriteString("enemy", spotted.EnemyId);
                 WritePoint(w, "enemyPosition", spotted.EnemyPosition);
                 break;
+            case EnemyTracked tracked:
+                w.WriteString("enemy", tracked.EnemyId);
+                WritePoint(w, "enemyPosition", tracked.EnemyPosition);
+                break;
             case SpotReported spot:
                 w.WriteString("enemy", spot.EnemyId);
                 WritePoint(w, "enemyPosition", spot.EnemyPosition);
@@ -248,6 +252,10 @@ public static class EventLog
             case TeamMoveAnswered answer:
                 w.WriteString("team", answer.Team);
                 w.WriteBoolean("granted", answer.Granted);
+                break;
+            case AdvanceEnded ended:
+                w.WriteString("squad", ended.SquadId);
+                w.WriteString("reason", ended.Reason.ToString());
                 break;
             case PositionChosen chosen:
                 WritePoint(w, "position", chosen.Position);
@@ -343,6 +351,7 @@ public static class EventLog
             Tags.ContactDrillStageChanged => new ContactDrillStageChanged(time, agent, Enum.Parse<ContactDrillStage>(Text(j, "stage"))),
             Tags.ContactReported => new ContactReported(time, agent, Text(j, "attacker"), Point2(j.GetProperty("attackerPosition"))),
             Tags.EnemySpotted => new EnemySpotted(time, agent, Text(j, "enemy"), Point2(j.GetProperty("enemyPosition"))),
+            Tags.EnemyTracked => new EnemyTracked(time, agent, Text(j, "enemy"), Point2(j.GetProperty("enemyPosition"))),
             Tags.SpotReported => new SpotReported(time, agent, Text(j, "enemy"), Point2(j.GetProperty("enemyPosition")),
                 Enum.Parse<ReportMethod>(Text(j, "method"))),
             Tags.SpotReceived => new SpotReceived(time, agent, Text(j, "reporter"), Text(j, "enemy"), Point2(j.GetProperty("enemyPosition"))),
@@ -351,6 +360,7 @@ public static class EventLog
             Tags.CannotFireReported => new CannotFireReported(time, agent, Text(j, "leader")),
             Tags.TeamMoveRequested => new TeamMoveRequested(time, agent, Text(j, "team")),
             Tags.TeamMoveAnswered => new TeamMoveAnswered(time, agent, Text(j, "team"), j.GetProperty("granted").GetBoolean()),
+            Tags.AdvanceEnded => new AdvanceEnded(time, agent, Text(j, "squad"), Enum.Parse<AdvanceEndReason>(Text(j, "reason"))),
             Tags.PositionChosen => new PositionChosen(time, agent, Point2(j.GetProperty("position")), ReadScore(j.GetProperty("score")),
                 j.GetProperty("alternatives").EnumerateArray()
                     .Select(a => new ScoredPosition(Point2(a.GetProperty("position")), ReadScore(a.GetProperty("score")))).ToList(),
@@ -396,6 +406,7 @@ public static class EventLog
         ContactDrillStageChanged => Tags.ContactDrillStageChanged,
         ContactReported => Tags.ContactReported,
         EnemySpotted => Tags.EnemySpotted,
+        EnemyTracked => Tags.EnemyTracked,
         SpotReported => Tags.SpotReported,
         SpotReceived => Tags.SpotReceived,
         SquadHalted => Tags.SquadHalted,
@@ -403,6 +414,7 @@ public static class EventLog
         CannotFireReported => Tags.CannotFireReported,
         TeamMoveRequested => Tags.TeamMoveRequested,
         TeamMoveAnswered => Tags.TeamMoveAnswered,
+        AdvanceEnded => Tags.AdvanceEnded,
         PositionChosen => Tags.PositionChosen,
         PositionNotFound => Tags.PositionNotFound,
         PositionImproved => Tags.PositionImproved,
@@ -556,6 +568,8 @@ public static class EventLog
 
         public const string EnemySpotted = "EnemySpotted";
 
+        public const string EnemyTracked = "EnemyTracked";
+
         public const string SpotReported = "SpotReported";
 
         public const string SpotReceived = "SpotReceived";
@@ -570,6 +584,7 @@ public static class EventLog
 
         public const string TeamMoveAnswered = "TeamMoveAnswered";
 
+        public const string AdvanceEnded = "AdvanceEnded";
         public const string PositionChosen = "PositionChosen";
         public const string PositionNotFound = "PositionNotFound";
         public const string PositionImproved = "PositionImproved";
@@ -580,7 +595,7 @@ public static class EventLog
 public static class EventReplay
 {
     /// <summary>Events this close after the requested time still count, so 0.15 s at 20 Hz includes tick 3 (0.15000000000000002 s).</summary>
-    public const double TimeTolerance = 1e-9;
+    public const double TimeTolerance = Tolerance.Epsilon;
 
     /// <summary>
     /// Every agent's position, activity, health, posture, suppression and drill stage, and every squad's leaders,
@@ -607,6 +622,9 @@ public static class EventReplay
             {
                 case EnemySpotted spotted:
                     Know(known, e.AgentId, spotted.EnemyId, spotted.EnemyPosition);
+                    break;
+                case EnemyTracked tracked:
+                    Know(known, e.AgentId, tracked.EnemyId, tracked.EnemyPosition);
                     break;
                 case SpotReceived received:
                     Know(known, e.AgentId, received.EnemyId, received.EnemyPosition);

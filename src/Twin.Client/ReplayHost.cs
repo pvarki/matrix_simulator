@@ -3,7 +3,6 @@ using System.Text;
 using Godot;
 using Twin.Sim.Corridors;
 using Twin.Sim.Events;
-using Twin.Sim.Geometry;
 using Twin.Sim.Scenarios;
 using Twin.Sim.Squads;
 using Twin.Sim.World;
@@ -273,6 +272,7 @@ public partial class ReplayHost : Node2D
         ContactReported c => $"contact: {c.AttackerId}",
         EnemyEstimateChanged x => $"squad {x.SquadId} estimate: {x.Fighters} enemies{(x.HeavyMachineGun ? ", heavy machine gun" : string.Empty)}",
         CannotFireReported c => $"cannot fire: tells {c.LeaderId}",
+        AdvanceEnded a => $"squad {a.SquadId} advance ended: {a.Reason}",
         TeamMoveRequested r => $"asks to move team {r.Team}",
         TeamMoveAnswered a => $"team {a.Team} may move: {(a.Granted ? "yes" : "no")}",
         _ => e.GetType().Name,

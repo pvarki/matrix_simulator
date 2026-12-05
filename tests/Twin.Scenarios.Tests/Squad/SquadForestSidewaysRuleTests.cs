@@ -1,6 +1,5 @@
 using Twin.Sim.Command;
 using Twin.Sim.Corridors;
-using Twin.Sim.Events;
 using Twin.Sim.Geometry;
 using Twin.Sim.Orders;
 using Twin.Sim.Squads;

@@ -1,6 +1,6 @@
 using Twin.Sim.Combat;
 using Twin.Sim.Geometry;
-using Twin.Sim.Squads;
+using Twin.Sim.Orders;
 using Twin.Sim.Units;
 using Twin.Testing;
 
@@ -32,7 +32,8 @@ public class FiringPositionDrillTests
             .WithFighter("red-left", new Vec2(60, 161), Side.Red, RulesOfEngagement.FreeFire,
                 weapon: SpecSuppression.NeverHits(SpecShooting.Rifle))
             .WithFighter("red-right", new Vec2(140, 161), Side.Red, RulesOfEngagement.HoldFire)
-            .Build();
+            .Build()
+            .Order("rj", new Defend(new Vec2(100, 61))); // the squad holds, as in FP1, instead of striking (0006 AW9)
 
         var inDrill = new SortedSet<string>(StringComparer.Ordinal);
         var violations = new List<string>();

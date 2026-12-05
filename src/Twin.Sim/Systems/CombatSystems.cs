@@ -13,7 +13,7 @@ namespace Twin.Sim.Systems;
 /// below a quarter of the threshold, keeps pinned and suppressed agents prone, and carries out posture changes, which
 /// take the rules' change time. Runs before movement, so an agent that may move again does so in the same step.
 /// </summary>
-public sealed class CombatStatusSystem : ISimSystem
+internal sealed class CombatStatusSystem : ISimSystem
 {
     /// <inheritdoc />
     public void Update(Simulation simulation, double dtSeconds)
@@ -101,7 +101,7 @@ public sealed class CombatStatusSystem : ISimSystem
 /// not from the tick, so the lateness does not build up; fire that starts or resumes counts from now, with no catch-up
 /// burst. A shooter that paused for less than one tick keeps its schedule.
 /// </summary>
-public sealed class FireSystem : ISimSystem
+internal sealed class FireSystem : ISimSystem
 {
     /// <summary>Rounds passing farther than this many crack radii add less than 1e-4 of their pressure, so they are ignored.</summary>
     private const double PressureCutoffRadii = 10;
@@ -143,12 +143,15 @@ public sealed class FireSystem : ISimSystem
             }
 
             // Doctrine: the duty to return fire may beat an order whose target cannot be engaged now.
-            return combatant.Rules != RulesOfEngagement.HoldFire && simulation.Config.Combat.Doctrine.ReturnFireOverridesFireAt
+            return CombatQueries.RulesOf(simulation, shooter) != RulesOfEngagement.HoldFire && simulation.Config.Combat.Doctrine.ReturnFireOverridesFireAt
                 ? WithMode(simulation, shooter, Nearest(simulation, shooter, CombatQueries.Attackers(simulation, shooter)), FireMode.Aimed)
                 : null;
         }
 
-        if (combatant.Rules == RulesOfEngagement.HoldFire || InReserve(simulation, shooter, combatant))
+        // A squad reconnoitring gives itself away to nobody, but fired on it always returns fire, at the least to break
+        // contact, whatever its rules of engagement (backlog 0006 A2d, RC2, Q12).
+        var quiet = simulation.SquadOf(shooter.Id) is { Quiet: true };
+        if ((CombatQueries.RulesOf(simulation, shooter) == RulesOfEngagement.HoldFire && !quiet) || InReserve(simulation, shooter, combatant))
         {
             return null;
         }
@@ -164,7 +167,7 @@ public sealed class FireSystem : ISimSystem
             return WithMode(simulation, shooter, attacker, FireMode.Aimed); // the duty to return fire, in any fire area
         }
 
-        return FreeTarget(simulation, shooter, combatant);
+        return quiet ? null : FreeTarget(simulation, shooter, combatant);
     }
 
     /// <summary>
@@ -197,7 +200,7 @@ public sealed class FireSystem : ISimSystem
                 : null;
         }
 
-        return combatant.Rules == RulesOfEngagement.FreeFire || InContact(simulation, shooter)
+        return CombatQueries.RulesOf(simulation, shooter) == RulesOfEngagement.FreeFire || InContact(simulation, shooter)
             ? WithMode(simulation, shooter, Nearest(simulation, shooter, simulation.Units), FireMode.Aimed)
             : null;
     }
@@ -255,7 +258,7 @@ public sealed class FireSystem : ISimSystem
 
     /// <summary>Rounds kept in reserve: the doctrine's share of the rounds carried, rounded up.</summary>
     private static int Reserve(Simulation simulation, Combatant combatant) =>
-        (int)Math.Ceiling((simulation.Config.Combat.Doctrine.Drill.ReserveFraction * combatant.Weapon.Rounds) - 1e-9);
+        (int)Math.Ceiling((simulation.Config.Combat.Doctrine.Drill.ReserveFraction * combatant.Weapon.Rounds) - Tolerance.Epsilon);
 
     private static Unit? Nearest(Simulation simulation, Unit shooter, IEnumerable<Unit> candidates) =>
         candidates
@@ -373,6 +376,7 @@ public sealed class FireSystem : ISimSystem
     /// </summary>
     private static void UnderFire(Simulation simulation, Unit agent, Unit shooter, double now)
     {
+        agent.UnderFireAt = now;
         if (!agent.Attackers.Contains(shooter.Id))
         {
             agent.Attackers.Add(shooter.Id);
@@ -418,7 +422,16 @@ public sealed class FireSystem : ISimSystem
 internal static class CombatQueries
 {
     /// <summary>Tolerance when comparing simulated times computed in different ways.</summary>
-    public const double TimeEpsilon = 1e-9;
+    public const double TimeEpsilon = Tolerance.Epsilon;
+
+    /// <summary>
+    /// The rules of engagement <paramref name="unit"/> fights by: its own, except that a member of a squad fired on while
+    /// reconnoitring returns fire even if told to hold it (backlog 0006 A2d, RC2b, Q12). Null for a non-combatant.
+    /// </summary>
+    public static RulesOfEngagement? RulesOf(Simulation simulation, Unit unit) =>
+        unit.Combatant?.Rules is RulesOfEngagement.HoldFire && simulation.SquadOf(unit.Id) is { FiredOn: true }
+            ? RulesOfEngagement.ReturnFire
+            : unit.Combatant?.Rules;
 
     private static readonly UnitActivity[] CombatActivities =
         [UnitActivity.Suppressed, UnitActivity.Pinned, UnitActivity.OutOfAction, UnitActivity.ChangingPosture];
@@ -589,6 +602,7 @@ internal static class CombatQueries
             Health.Pinned => UnitActivity.Pinned,
             _ when unit.IsSuppressed => UnitActivity.Suppressed,
             _ when unit.PostureChangeUntil is not null => UnitActivity.ChangingPosture,
+            Health.Unhurt or Health.Wounded => null,
             _ => null,
         };
 

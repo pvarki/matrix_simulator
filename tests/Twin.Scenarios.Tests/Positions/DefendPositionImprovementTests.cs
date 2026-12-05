@@ -53,7 +53,7 @@ public class DefendPositionImprovementTests
         return sim;
     }
 
-    private static IReadOnlyList<PositionImproved> Improvements(ScenarioRun sim) =>
+    private static List<PositionImproved> Improvements(ScenarioRun sim) =>
         sim.Events.OfType<PositionImproved>().Where(e => e.AgentId == "blue").ToList();
 
     [Fact]
