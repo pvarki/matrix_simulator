@@ -57,7 +57,7 @@ internal sealed class SquadAdvance(
     public Vec2 AxisStart { get; } = axisStart;
 
     /// <summary>The axis's direction, from <see cref="AxisStart"/> toward <see cref="Objective"/>, a unit vector (north if they coincide).</summary>
-    public Vec2 AxisDirection { get; } = (objective - axisStart).Length > 1e-9 ? (objective - axisStart).Normalized() : new Vec2(0, 1);
+    public Vec2 AxisDirection { get; } = (objective - axisStart).Length > Tolerance.Epsilon ? (objective - axisStart).Normalized() : new Vec2(0, 1);
 
     /// <summary>The teams in the order they take turns: point, command, support (AD4).</summary>
     public IReadOnlyList<string> Turns { get; } = turns;

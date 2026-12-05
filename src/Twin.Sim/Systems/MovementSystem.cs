@@ -12,7 +12,7 @@ namespace Twin.Sim.Systems;
 /// <see cref="Events.Arrived"/>, as a corridor move does (backlog 0006).
 /// Slope effects, terrain cost and pathfinding are in <see cref="CorridorMovementSystem"/>.
 /// </summary>
-public sealed class MovementSystem : ISimSystem
+internal sealed class MovementSystem : ISimSystem
 {
     /// <inheritdoc />
     public void Update(Simulation simulation, double dtSeconds)

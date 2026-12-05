@@ -119,7 +119,7 @@ internal static class SquadWatch
     /// stand on is not taken (it stays).
     /// </summary>
     private static void Alongside(
-        Simulation simulation, Squad squad, IReadOnlyList<Unit> first, IReadOnlyList<Unit> next, Vec2 main, Vec2 enemy, double interval,
+        Simulation simulation, Squad squad, IReadOnlyList<Unit> first, List<Unit> next, Vec2 main, Vec2 enemy, double interval,
         SortedDictionary<string, Vec2> moves)
     {
         var place = Mean(first);
@@ -149,7 +149,7 @@ internal static class SquadWatch
             MoveThroughCorridor corridor => corridor.Corridor.Centerline[^1] - here,
             _ => leader.Heading,
         };
-        return to.Length > 1e-9 ? to.Normalized() : new Vec2(0, 1);
+        return to.Length > Tolerance.Epsilon ? to.Normalized() : new Vec2(0, 1);
     }
 
     private static Vec2 Mean(IReadOnlyList<Unit> units) =>

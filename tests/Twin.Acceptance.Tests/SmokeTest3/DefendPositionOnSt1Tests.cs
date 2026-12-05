@@ -34,7 +34,7 @@ public class DefendPositionOnSt1Tests(ITestOutputHelper output)
 
     private static Vec2 Etrs(double easting, double northing) => World.Origin.ToLocal(new EtrsPoint(easting, northing));
 
-    private static IWorldQuery Query => (IWorldQuery)World.World;
+    private static RasterWorld Query => World.World;
 
     private static Vec3 Ground(Vec2 p, double above) => p.WithZ(Query.GroundHeight(p.X, p.Y) + above);
 

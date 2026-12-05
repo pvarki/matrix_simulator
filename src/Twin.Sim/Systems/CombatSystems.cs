@@ -13,7 +13,7 @@ namespace Twin.Sim.Systems;
 /// below a quarter of the threshold, keeps pinned and suppressed agents prone, and carries out posture changes, which
 /// take the rules' change time. Runs before movement, so an agent that may move again does so in the same step.
 /// </summary>
-public sealed class CombatStatusSystem : ISimSystem
+internal sealed class CombatStatusSystem : ISimSystem
 {
     /// <inheritdoc />
     public void Update(Simulation simulation, double dtSeconds)
@@ -101,7 +101,7 @@ public sealed class CombatStatusSystem : ISimSystem
 /// not from the tick, so the lateness does not build up; fire that starts or resumes counts from now, with no catch-up
 /// burst. A shooter that paused for less than one tick keeps its schedule.
 /// </summary>
-public sealed class FireSystem : ISimSystem
+internal sealed class FireSystem : ISimSystem
 {
     /// <summary>Rounds passing farther than this many crack radii add less than 1e-4 of their pressure, so they are ignored.</summary>
     private const double PressureCutoffRadii = 10;
@@ -258,7 +258,7 @@ public sealed class FireSystem : ISimSystem
 
     /// <summary>Rounds kept in reserve: the doctrine's share of the rounds carried, rounded up.</summary>
     private static int Reserve(Simulation simulation, Combatant combatant) =>
-        (int)Math.Ceiling((simulation.Config.Combat.Doctrine.Drill.ReserveFraction * combatant.Weapon.Rounds) - 1e-9);
+        (int)Math.Ceiling((simulation.Config.Combat.Doctrine.Drill.ReserveFraction * combatant.Weapon.Rounds) - Tolerance.Epsilon);
 
     private static Unit? Nearest(Simulation simulation, Unit shooter, IEnumerable<Unit> candidates) =>
         candidates
@@ -422,7 +422,7 @@ public sealed class FireSystem : ISimSystem
 internal static class CombatQueries
 {
     /// <summary>Tolerance when comparing simulated times computed in different ways.</summary>
-    public const double TimeEpsilon = 1e-9;
+    public const double TimeEpsilon = Tolerance.Epsilon;
 
     /// <summary>
     /// The rules of engagement <paramref name="unit"/> fights by: its own, except that a member of a squad fired on while
@@ -602,6 +602,7 @@ internal static class CombatQueries
             Health.Pinned => UnitActivity.Pinned,
             _ when unit.IsSuppressed => UnitActivity.Suppressed,
             _ when unit.PostureChangeUntil is not null => UnitActivity.ChangingPosture,
+            Health.Unhurt or Health.Wounded => null,
             _ => null,
         };
 

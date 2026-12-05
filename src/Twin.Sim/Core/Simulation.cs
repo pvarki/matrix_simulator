@@ -8,7 +8,6 @@ using Twin.Sim.Squads;
 using Twin.Sim.Systems;
 using Twin.Sim.Terrain;
 using Twin.Sim.Units;
-using Twin.Sim.World;
 
 namespace Twin.Sim;
 

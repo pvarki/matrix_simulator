@@ -30,7 +30,7 @@ namespace Twin.Sim.Systems;
 /// of a new enemy, or when ordered (<see cref="DirectSquadFire"/>); each member takes its fire area when the command
 /// reaches it.
 /// </summary>
-public sealed class SquadSystem : ISimSystem
+internal sealed class SquadSystem : ISimSystem
 {
     /// <inheritdoc />
     public void Update(Simulation simulation, double dtSeconds)
@@ -139,7 +139,7 @@ public sealed class SquadSystem : ISimSystem
     {
         var doctrine = simulation.Config.SquadDoctrine;
         var here = leader.Position.Xy;
-        var bearings = leader.KnownEnemies.Values.Select(p => p - here).Where(d => d.Length > 1e-9).Select(d => d.Normalized()).ToList();
+        var bearings = leader.KnownEnemies.Values.Select(p => p - here).Where(d => d.Length > Tolerance.Epsilon).Select(d => d.Normalized()).ToList();
         if (bearings.Count == 0)
         {
             return;
@@ -147,7 +147,7 @@ public sealed class SquadSystem : ISimSystem
 
         // Signed angles (positive to the left) from the mean direction, so the front never wraps round.
         var mean = bearings.Aggregate(new Vec2(0, 0), (sum, d) => sum + d);
-        var reference = mean.Length > 1e-9 ? mean.Normalized() : bearings[0];
+        var reference = mean.Length > Tolerance.Epsilon ? mean.Normalized() : bearings[0];
         var angles = bearings.Select(d => SignedDegrees(reference, d)).ToList();
         var left = angles.Max() + doctrine.FrontMarginDegrees;
         var right = angles.Min() - doctrine.FrontMarginDegrees;
