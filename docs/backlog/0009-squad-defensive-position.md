@@ -74,6 +74,41 @@ its spot.
   line lying across the threat and for members not bunching (at least half the doctrine's interval apart).
 - **"At the area"** means the leader stands inside it.
 
+## Decided (2026-12-05, developer): a member with no position keeps looking
+- A squad member that finds no position in its slice (no field of fire, or no reachable point) logs
+  `PositionNotFound`, as a lone fighter does (0007), but **keeps its order**: it holds where it stands, crouching,
+  observing its team's share, and while calm it looks around every 10 s for a spot it can fire from, as 0008's
+  improvement does (PR #61). The slice is a score term for those looks, not a wall, and 0008's spacing terms push it
+  away from the others. After four looks in a row that find nothing it stays where it is, still holding.
+- A lone fighter's `DefendPosition` is unchanged: its order ends (0007).
+- Tests: `SquadDefendAreaKeepLookingTests` (KL1, KL2).
+
+## Findings while implementing D1 (2026-12-05)
+- **In deep forest most of a squad finds no position.** On `st1`, at the start of the corridor, six of nine members
+  found no field of fire in their slices (0007's rule: a position must see into the sector at 50 m or more). They now
+  hold and keep looking, but in deep forest the looks find nothing either. Whether a forest position with a short
+  field of fire should count is a question for 0007's score, not for this ticket.
+- **The way to the area does not use 0006's arrival.** On `Defend(point)` a squad that arrives in file never reports
+  that it holds the point when its tail is farther than the objective's radius (seen with the reference squad on open
+  ground: the leader stays in "moving to firing position"). `DefendArea` therefore places the squad as soon as the
+  leader has ended its move and stands in the area; the members go from where they are to their slices. The 0006
+  behaviour is left as it is: worth its own issue.
+- **Stepping back from an obstacle gives a field of fire.** Behind a deep block of buildings the members moved 30 to
+  40 m back, to where they see the ground in front of the block. Thin walls do not stop the looks either: spots just
+  beyond a 2 m wall were taken. Both come from 0008's search as it is.
+- **Review of D1 (2026-12-05), handled:** the squad is placed only when its leader stands in the area and knows of no
+  enemy in action (a squad stopped short of the area by a contact fights where it is); placing replaces a movement
+  order suspended by a halt, as `Defend` does; only another mission order or `Stop` ends the defence (not an order for
+  the leader alone, such as `FireAt`); ADR 0013 names the new reads and writes; `SquadDefendAreaOrdersTests` covers a
+  second order, the end of the defence and a squad of two teams.
+- **Left for D4 (contact and succession), untested so far:** a squad that meets the enemy on the way is never placed
+  until its next order; a leader or member in the contact drill when the command comes takes no position; a team
+  wholly out of action gets no slice; a successor's team becomes the middle team.
+- **Known limits:** a keep-looking member more than about 50 m outside its slice finds the slice a wall after all
+  (0008's search drops spots whose area penalty is 1); members keep their crouch when the defence ends.
+- **A leader that places the squad must be released from 0004's cohesion,** or it waits for members that will never
+  come back to their formation slots.
+
 ## Stages (each a small pull request, tests first)
 | Stage | Content |
 |---|---|
