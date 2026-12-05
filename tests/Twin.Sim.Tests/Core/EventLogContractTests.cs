@@ -33,6 +33,8 @@ namespace Twin.Sim.Tests.Core;
 /// fire in a third area (53). Backlog 0006 appends: blue2's squad holds its objective and its advance ends (54), and
 /// blue1 follows red1 to (62, 80) (55). Backlog 0008 appends: blue2
 /// improves its position into a forest edge 25 m outside its area, at the threshold 0.75 (56).
+/// Backlog 0009 appends: blue2 divides a defence area around (10, 20) between its squad's two teams, team a on the left,
+/// against a threat to the east (57).
 /// </para>
 /// </summary>
 public class EventLogContractTests
