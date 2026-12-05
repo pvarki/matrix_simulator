@@ -67,7 +67,7 @@ public class FireControlTests
     private static bool IsFireCommand(CommandIssued e) =>
         e.AgentId == "rj" && e.Command.StartsWith(SpecSquad.DirectSquadFireCommand, StringComparison.Ordinal);
 
-    private static IReadOnlyList<CommandIssued> FireCommands(ScenarioRun sim) => sim.Events.OfType<CommandIssued>().Where(IsFireCommand).ToList();
+    private static List<CommandIssued> FireCommands(ScenarioRun sim) => sim.Events.OfType<CommandIssued>().Where(IsFireCommand).ToList();
 
     /// <summary>Runs until the leader knows of both red fighters and has distributed fire, then until everyone acted on it.</summary>
     private static CommandIssued Distributed(ScenarioRun sim)
@@ -80,7 +80,7 @@ public class FireControlTests
     }
 
     private static double LearnedBoth(ScenarioRun sim) =>
-        new[] { "red-left", "red-right" }.Max(enemy => sim.Events.First(e => e.AgentId == "rj" && Names(e, enemy)).Time);
+        BothRed.Max(enemy => sim.Events.First(e => e.AgentId == "rj" && Names(e, enemy)).Time);
 
     private static bool Names(SimEvent e, string enemy) =>
         e is EnemySpotted spotted && spotted.EnemyId == enemy || e is SpotReceived received && received.EnemyId == enemy;
@@ -91,6 +91,7 @@ public class FireControlTests
     private static readonly double HalfSpread = Degrees(new Vec2(0, 1), RedRight - Leader);
     private static readonly double FrontWidth = (2 * HalfSpread) + (2 * SpecSquad.FrontMarginDegrees);
     private static readonly double ShareWidth = FrontWidth / 3 * (1 + SpecSquad.TeamShareWidening);
+    private static readonly string[] BothRed = ["red-left", "red-right"];
 
     private static Vec2 TeamCentre(string[] team) =>
         team == SupportRiflemen ? SpecSpotting.Turned(new Vec2(0, 1), -FrontWidth / 3)
