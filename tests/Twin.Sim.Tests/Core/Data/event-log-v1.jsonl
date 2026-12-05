@@ -53,3 +53,4 @@
 {"v":1,"type":"PositionNotFound","time":106,"agent":"blue2","reason":"NoFieldOfFire"}
 {"v":1,"type":"AdvanceEnded","time":107,"agent":"blue2","squad":"s1","reason":"ObjectiveHeld"}
 {"v":1,"type":"EnemyTracked","time":108,"agent":"blue1","enemy":"red1","enemyPosition":[62,80]}
+{"v":1,"type":"PositionImproved","time":109,"agent":"blue2","from":[14,22],"to":[16,30],"before":{"cover":0,"fieldOfFire":0.75,"elevation":0,"cost":0.1,"total":0.29},"after":{"cover":0.5,"fieldOfFire":1,"elevation":0.25,"cost":0.2,"total":0.84,"concealment":1,"forestEdge":1,"outsideArea":0.25},"threshold":0.75}

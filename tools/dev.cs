@@ -20,7 +20,8 @@
 //                     members that cannot see it take firing positions (backlog 0005);
 //                     ./dev replay st3-defend a single fighter chooses a defensive position on st1, backlog 0007;
 //                     ./dev replay st3-contact four blue fighters take defensive positions; six red appear unseen in the
-//                     forest 300 m off and advance until the two sides see each other and the fire fight starts)
+//                     forest 300 m off and advance until the two sides see each other and the fire fight starts;
+//                     ./dev replay st3-attack eight red defend the forest edge; eight blue attack across the field from 250 m)
 //   ./dev smoke       run only the acceptance tests on real map data (Smoke test I), with test output
 //   ./dev test-edits [base] [head]  fail if a commit that is not "test: ..." edits existing tests without a
 //                     Test-change-approved-by: line (the CI check; tools/check-test-edits.cs). base defaults to
