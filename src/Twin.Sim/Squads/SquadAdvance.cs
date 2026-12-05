@@ -1,0 +1,249 @@
+using System.Globalization;
+using Twin.Sim.Corridors;
+using Twin.Sim.Geometry;
+using Twin.Sim.Orders;
+
+namespace Twin.Sim.Squads;
+
+/// <summary>
+/// A squad's advance by bounds toward an objective (backlog 0006): the objective, the axis, whose turn it is, and the
+/// bound under way.
+/// </summary>
+internal sealed class SquadAdvance(
+    Vec2 objective, Vec2 axisStart, IReadOnlyList<string> turns, Corridor? corridor, AdvanceMode mode = AdvanceMode.Take,
+    Vec2? final = null)
+{
+    /// <summary>What the advance is for (backlog 0006 A2).</summary>
+    public AdvanceMode Mode { get; } = mode;
+
+    /// <summary>True for the squad leader's own strike at a weak enemy (A2, AW1).</summary>
+    public bool Strike => Mode == AdvanceMode.Strike;
+
+    /// <summary>
+    /// True when the bounds go to the end, into the enemy's positions, with no bound kept outside assault distance: a
+    /// strike, an attack, or an objective's leg against an enemy near its route (AW3, AW11, AW17).
+    /// </summary>
+    public bool ToTheEnd => Mode is AdvanceMode.Strike or AdvanceMode.Attack || Striking;
+
+    /// <summary>
+    /// The objective an attack or a taking of an objective goes on to, beyond any enemy it strikes on the way (AW11,
+    /// AW17); otherwise <see cref="Objective"/>.
+    /// </summary>
+    public Vec2 Final { get; private set; } = final ?? objective;
+
+    /// <summary>
+    /// True on a leg against an enemy met on the way (AW11, AW17): the squad goes to the enemy's positions and stays in
+    /// them until no enemy it strikes is in action (AW13), then goes on to <see cref="Final"/>.
+    /// </summary>
+    public bool Striking => Objective.DistanceTo(Final) > 1e-6;
+
+    /// <summary>The enemies a strike leg goes for (AW2, AW13): the objective is the middle of their positions.</summary>
+    public SortedSet<string> TargetIds { get; init; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The squad's corridor when the order came, if the objective lies inside it: it still limits the bounds, even after a
+    /// formation move has dropped it from the squad (AB2). Null when there was none, or the objective lies outside it and
+    /// overrides it (backlog 0006, AB1). The forest edge on the way never limits the bounds (AB3).
+    /// </summary>
+    public Corridor? Corridor { get; } = corridor;
+
+    /// <summary>
+    /// The point to take. Breaking contact entirely, the next point past a rally point still in contact replaces the rally
+    /// point (A2e2, BC3b; see <see cref="RallyAt"/>).
+    /// </summary>
+    public Vec2 Objective { get; private set; } = objective;
+
+    /// <summary>Where the squad leader was when the order arrived: the start of the axis.</summary>
+    public Vec2 AxisStart { get; } = axisStart;
+
+    /// <summary>The axis's direction, from <see cref="AxisStart"/> toward <see cref="Objective"/>, a unit vector (north if they coincide).</summary>
+    public Vec2 AxisDirection { get; } = (objective - axisStart).Length > 1e-9 ? (objective - axisStart).Normalized() : new Vec2(0, 1);
+
+    /// <summary>The teams in the order they take turns: point, command, support (AD4).</summary>
+    public IReadOnlyList<string> Turns { get; } = turns;
+
+    /// <summary>Index into <see cref="Turns"/> of the team whose turn it is.</summary>
+    public int NextTurn { get; set; }
+
+    /// <summary>The bound under way, until its team is ready to fire; null between bounds.</summary>
+    public BoundToPosition? Bound { get; set; }
+
+    /// <summary>
+    /// True once the front team is at assault distance: within <see cref="AdvanceRules.AssaultDistanceMeters"/> plus
+    /// <see cref="AdvanceRules.BoundMinAheadMeters"/> of a known enemy, so no bound past it could stay outside assault
+    /// distance (AB5). No team bounds beyond it; the others come level.
+    /// </summary>
+    public bool AtAssaultDistance { get; set; }
+
+    /// <summary>
+    /// True once the advance has ended (AD7, AW4, AW7: at the objective, at assault distance, the enemy defeated or turned
+    /// strong): the squad holds where it is and keeps firing, and 0005's own moves still stand aside, until the leader's next
+    /// order or until it learns of a new enemy (AB4).
+    /// </summary>
+    public bool Holding { get; set; }
+
+    /// <summary>
+    /// True once the leader, at the objective with no enemy known, has had its teams close up on it (the formation it came
+    /// in may be longer than the objective's radius).
+    /// </summary>
+    public bool ClosedUp { get; set; }
+
+    /// <summary>
+    /// When the squad leader looks for an intermediate point again, having found none for any team; null if it looks now.
+    /// </summary>
+    public double? SearchAfter { get; set; }
+
+    /// <summary>
+    /// The squad leader's request to its platoon leader to bound across a drawn hard boundary of the kept corridor (AC2),
+    /// while it waits for the answer; null otherwise.
+    /// </summary>
+    public CrossingRequest? Request { get; set; }
+
+    /// <summary>
+    /// Breaking contact (A2e, BC3): the last time a member in action was in sight of an enemy in action or under fire, while
+    /// the leader knew of an enemy; null before any contact. Once it lies <see cref="AdvanceRules.OutOfContactSeconds"/>
+    /// back, the squad has broken contact.
+    /// </summary>
+    public double? LastContactAt { get; set; }
+
+    /// <summary>
+    /// Breaking contact without a rally point (a reconnoitring squad's own decision, BC5): out of contact the squad holds
+    /// where it is instead of moving on to <see cref="Objective"/>.
+    /// </summary>
+    public bool HoldWhenOutOfContact { get; init; }
+
+    /// <summary>
+    /// A move back ordered in contact: its way lay 90° or more off the bearing to the middle of the enemies the leader knew
+    /// of (A2e, BC7; see <see cref="Systems.SquadAdvancing.GoesBack"/>): no bound ends nearer the enemy than the bounding
+    /// team's place.
+    /// </summary>
+    public bool Back { get; init; }
+
+    /// <summary>
+    /// True once the squad has broken contact (BC3) and its end has been logged (<c>ContactBroken</c>): it goes on to the
+    /// rally point, or holds, and that end is not logged again. A new contact clears it.
+    /// </summary>
+    public bool ContactBroken { get; set; }
+
+    /// <summary>
+    /// Breaking contact: the platoon leader's intent (A2e2, BC8), which decides what the squad does at a rally point still
+    /// in contact (BC3b) and on a new contact after the contact was broken (BC4b).
+    /// </summary>
+    public BreakContactIntent Intent { get; init; }
+
+    /// <summary>
+    /// Breaking contact entirely: true once the leader has picked the next point past a rally point still in contact (BC3b).
+    /// Out of contact the teams then close up on it, as at an objective, instead of moving to it in formation: a formation
+    /// laid along the trail back toward the enemy would bring members into its sight again.
+    /// </summary>
+    public bool BeyondRallyPoint { get; private set; }
+
+    /// <summary>
+    /// Breaking contact entirely, at a rally point still in contact (BC3b): <paramref name="next"/>, the next point past
+    /// it, is the squad's objective and rally point from then on.
+    /// </summary>
+    public void RallyAt(Vec2 next)
+    {
+        Objective = next;
+        Final = next; // not a strike leg (AW11): the squad holds once there
+        BeyondRallyPoint = true;
+    }
+
+    /// <summary>How far along the axis a point lies: its progress toward the objective.</summary>
+    public double Progress(Vec2 point) => (point - AxisStart).Dot(AxisDirection);
+
+    /// <summary>Adds every field to the state hash.</summary>
+    public void AddTo(StateHasher hash)
+    {
+        hash.Add(Objective);
+        hash.Add(AxisStart);
+        hash.Add((long)Mode);
+        hash.Add(Final);
+        hash.AddAll(TargetIds, hash.Add);
+        hash.Add(Corridor is not null);
+        Corridor?.AddTo(hash);
+        hash.AddAll(Turns, hash.Add);
+        hash.Add(NextTurn);
+        hash.Add(Bound);
+        hash.Add(AtAssaultDistance);
+        hash.Add(Holding);
+        hash.Add(ClosedUp);
+        hash.Add(SearchAfter);
+        hash.Add(LastContactAt);
+        hash.Add(HoldWhenOutOfContact);
+        hash.Add(Back);
+        hash.Add(ContactBroken);
+        hash.Add((long)Intent);
+        hash.Add(BeyondRallyPoint);
+        hash.Add(Request is not null);
+        if (Request is { } request)
+        {
+            hash.Add(request.BoundaryId);
+            hash.Add(request.At);
+            hash.Add(request.AskedAt);
+            hash.Add(request.HalfWidth);
+        }
+    }
+}
+
+/// <summary>What an advance is for (backlog 0006).</summary>
+internal enum AdvanceMode
+{
+    /// <summary>Take an objective (<see cref="TakeObjective"/>).</summary>
+    Take,
+
+    /// <summary>The leader's own strike at a weak enemy (A2, AW1).</summary>
+    Strike,
+
+    /// <summary>Go to a point to defend it (<see cref="Defend"/>, AW10): once there, the squad holds and 0005 applies.</summary>
+    Defend,
+
+    /// <summary>Attack toward a point, striking every enemy met (<see cref="Attack"/>, AW11).</summary>
+    Attack,
+
+    /// <summary>
+    /// A movement order goes on in contact, past an enemy off the route or a strong one, by bounds to its destination,
+    /// firing at the enemy; at the destination the squad holds (backlog 0006 A2d, AW15b, AW16b).
+    /// </summary>
+    Pass,
+
+    /// <summary>
+    /// Break contact (<see cref="Orders.BreakContact"/>, A2e): by bounds back toward the rally point, the others firing,
+    /// until out of contact; then on to the rally point in formation, and hold.
+    /// </summary>
+    BreakContact,
+}
+
+/// <summary>A request to cross <paramref name="BoundaryId"/> at <paramref name="At"/>, asked at <paramref name="AskedAt"/> (AC2).</summary>
+/// <param name="BoundaryId">The boundary.</param>
+/// <param name="At">Where the bound would cross it.</param>
+/// <param name="AskedAt">When the squad leader asked.</param>
+/// <param name="HalfWidth">Half the width of the team line, added to the permit's radius as for a squad (0004 S2b).</param>
+internal sealed record CrossingRequest(string BoundaryId, Vec2 At, double AskedAt, double HalfWidth);
+
+/// <summary>
+/// The squad leader's bound command (backlog 0006, AD6): the members of <paramref name="Team"/> go to their spots in
+/// <paramref name="Spots"/>, a line across the direction to the enemy whose middle is <paramref name="Point"/>, the
+/// intermediate point. A squad command, delivered with the squad's delays; logged as <see cref="Events.CommandIssued"/>
+/// with the text <c>Bound &lt;team&gt; (&lt;x&gt;, &lt;y&gt;)</c>.
+/// </summary>
+internal sealed record BoundToPosition(string Team, Vec2 Point, SortedDictionary<string, Vec2> Spots, bool CloseUp = false) : Order
+{
+    /// <inheritdoc />
+    public override string ToString() => CloseUp
+        ? string.Create(CultureInfo.InvariantCulture, $"CloseUp {Team} ({Point.X:0.###}, {Point.Y:0.###})")
+        : string.Create(CultureInfo.InvariantCulture, $"Bound {Team} ({Point.X:0.###}, {Point.Y:0.###})");
+
+    internal override void AddTo(StateHasher hash)
+    {
+        hash.Add(nameof(BoundToPosition));
+        hash.Add(CloseUp);
+        hash.Add(Team);
+        hash.Add(Point);
+        hash.AddAll(Spots, spot =>
+        {
+            hash.Add(spot.Key);
+            hash.Add(spot.Value);
+        });
+    }
+}

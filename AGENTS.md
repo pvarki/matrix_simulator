@@ -25,6 +25,8 @@ The world model is 2.5D: one ground height per map position (ADR 0004).
 | Watch that replay on the map in Godot | `./dev replay st1 --godot` |
 | Watch a fire fight (built-in demo) | `./dev replay st1-combat --godot` |
 | Watch a squad run into an ambush (scenario file) | `./dev replay st1-ambush --godot` |
+| Watch a squad patrol: file, then wedge, then an ambush (built-in demo) | `./dev replay st1-patrol --godot` |
+| The same patrol ambushed from a rise 125 m off (built-in demo) | `./dev replay st1-hill --godot` |
 | Core tests in Docker, timed | `./dev docker-test` |
 | Map preprocessing toolbox (GDAL) | `./dev prep <command>` (see `prep/README.md`) |
 
@@ -66,6 +68,8 @@ The TDD phase is set by a human with `./dev phase spec|implement`. Hooks enforce
 - Never loop on real time. Use `RunUntil(condition, timeout)`, which fails with a diagnostic instead of hanging.
 - Missing vocabulary (a new assertion, terrain shape, builder option)? Add it to `tests/Twin.Testing`
   in the spec phase, with a doc comment, instead of writing ad-hoc helpers inside a test.
+
+AGENTS.md and the paths in `.claude/human-only` are human-only: agents propose edits in the PR description.
 
 ## Code conventions
 

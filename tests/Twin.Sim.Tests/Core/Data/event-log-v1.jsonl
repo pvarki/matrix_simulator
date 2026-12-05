@@ -45,3 +45,11 @@
 {"v":1,"type":"WatchChanged","time":60,"agent":"blue2","direction":[1,0],"sectors":[[1,0,120]],"air":false}
 {"v":1,"type":"PostureChanged","time":100,"agent":"red1","posture":"Crouching"}
 {"v":1,"type":"AgentMoved","time":100.5,"agent":"red1","position":[0,0,0]}
+{"v":1,"type":"CannotFireReported","time":101,"agent":"blue2","leader":"blue1"}
+{"v":1,"type":"TeamMoveRequested","time":102,"agent":"blue2","team":"b"}
+{"v":1,"type":"TeamMoveAnswered","time":103,"agent":"blue2","team":"b","granted":true}
+{"v":1,"type":"PositionChosen","time":104,"agent":"blue2","position":[10,20],"score":{"cover":1,"fieldOfFire":0.5,"elevation":0.25,"cost":0.125,"total":0.725},"alternatives":[{"position":[12,20],"score":{"cover":0.5,"fieldOfFire":0.5,"elevation":0,"cost":0.25,"total":0.375}}],"noCover":false}
+{"v":1,"type":"PositionChosen","time":105,"agent":"blue2","position":[14,22],"score":{"cover":0,"fieldOfFire":0.75,"elevation":0,"cost":0.1,"total":0.29},"alternatives":[],"noCover":true,"spotsLooked":40,"sightLines":1180}
+{"v":1,"type":"PositionNotFound","time":106,"agent":"blue2","reason":"NoFieldOfFire"}
+{"v":1,"type":"AdvanceEnded","time":107,"agent":"blue2","squad":"s1","reason":"ObjectiveHeld"}
+{"v":1,"type":"EnemyTracked","time":108,"agent":"blue1","enemy":"red1","enemyPosition":[62,80]}

@@ -42,9 +42,15 @@ internal static class OrderValidator
             throw new OrderRejectedException($"Unit '{unitId}' is not a fighter.");
         }
 
-        if (order is SetSquadPosture or SetSquadFormation or ResumeMovement && simulation.SquadOf(unitId)?.LeaderId != unitId)
+        if (order is SetSquadPosture or SetSquadFormation or ResumeMovement or DirectSquadFire or SquadCeaseFire or TakeObjective or Defend or Attack or Reconnoitre or BreakContact &&
+            simulation.SquadOf(unitId)?.LeaderId != unitId)
         {
             throw new OrderRejectedException($"Unit '{unitId}' does not lead a squad.");
+        }
+
+        if (order is BreakContact { Intent: var intent } && !Enum.IsDefined(intent))
+        {
+            throw new OrderRejectedException($"Unknown break-contact intent {intent}.");
         }
 
         if (order is SetSquadFormation { Formation: var formation } && !Enum.IsDefined(formation))
@@ -79,9 +85,80 @@ internal static class OrderValidator
             throw new OrderRejectedException($"Destination {move.Destination} is outside the map.");
         }
 
+        var point = order switch
+        {
+            TakeObjective take => take.Objective,
+            Defend held => held.Position,
+            Attack attack => attack.Objective,
+            Reconnoitre recon => recon.Point,
+            BreakContact breakContact => breakContact.RallyPoint,
+            _ => (Vec2?)null,
+        };
+        if (point is { } objective && !simulation.Terrain.Contains(objective))
+        {
+            throw new OrderRejectedException($"{order.GetType().Name}'s point {objective} is outside the map.");
+        }
+
         if (order is MoveThroughCorridor corridorOrder)
         {
             ValidateCorridorOrder(simulation, unit, corridorOrder);
+        }
+
+        if (order is DefendPosition defend)
+        {
+            ValidateDefendPosition(simulation, unit, defend);
+        }
+    }
+
+    private static void ValidateDefendPosition(Simulation simulation, Unit unit, DefendPosition order)
+    {
+        if (unit.Combatant is null || unit.Profile is null)
+        {
+            throw new OrderRejectedException($"Unit '{unit.Id}' is not a fighter.");
+        }
+
+        if (order.Area is not { IsValid: true } area)
+        {
+            throw new OrderRejectedException("A defence area needs finite values and a positive size.");
+        }
+
+        if (order.Threat is not { } threat || !double.IsFinite(threat.Centre.X) || !double.IsFinite(threat.Centre.Y) ||
+            threat.Centre.Length <= 1e-9)
+        {
+            throw new OrderRejectedException("The threat sector needs a finite direction.");
+        }
+
+        if (!double.IsFinite(threat.WidthDegrees) || threat.WidthDegrees <= 0 || threat.WidthDegrees > 360)
+        {
+            throw new OrderRejectedException($"The threat sector's width must be in (0, 360] degrees, not {threat.WidthDegrees}.");
+        }
+
+        if (simulation.Terrain is not IWorldQuery world)
+        {
+            throw new OrderRejectedException("A defence position needs a raster world with terrain classes.");
+        }
+
+        var (southWest, northEast) = area.Bounds;
+        if (northEast.X < world.Bounds.MinX || southWest.X > world.Bounds.MaxX ||
+            northEast.Y < world.Bounds.MinY || southWest.Y > world.Bounds.MaxY)
+        {
+            throw new OrderRejectedException("The defence area is outside the map.");
+        }
+
+        // The search walks a grid over everything between the fighter and the area, and scores every point of the area.
+        if (Math.Max(northEast.X - southWest.X, northEast.Y - southWest.Y) > Systems.DefendPositionSearch.MaxAreaSideMeters)
+        {
+            throw new OrderRejectedException(
+                $"The defence area is larger than {Systems.DefendPositionSearch.MaxAreaSideMeters} m across.");
+        }
+
+        var from = unit.Position.Xy;
+        var farthest = new[] { southWest, northEast, new Vec2(southWest.X, northEast.Y), new Vec2(northEast.X, southWest.Y) }
+            .Max(corner => corner.DistanceTo(from));
+        if (farthest > Systems.DefendPositionSearch.MaxDistanceMeters)
+        {
+            throw new OrderRejectedException(
+                $"The defence area reaches {farthest:0} m from the unit, more than {Systems.DefendPositionSearch.MaxDistanceMeters} m.");
         }
     }
 

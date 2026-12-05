@@ -61,6 +61,23 @@ internal sealed class ObservationSystem : ISimSystem
                 unit.Heading = sectors[0];
             }
         }
+
+        foreach (var unit in simulation.Units)
+        {
+            // A watch the squad leader gave by direction stands over the formation's sectors (backlog 0006 A2d, RC3).
+            if (unit.AssignedWatch is { } assigned && unit.Health != Combat.Health.OutOfAction)
+            {
+                unit.ObservationSectors = assigned.Sectors;
+                unit.WatchesAir = assigned.Air;
+            }
+
+            // A fighter that has occupied the position it chose (backlog 0007) observes the threat sector.
+            if (unit is { Defence.Occupied: true, CurrentOrder: Orders.DefendPosition } && unit.Health != Combat.Health.OutOfAction)
+            {
+                unit.ObservationSectors = [unit.Defence.Threat];
+                unit.Heading = unit.Defence.Threat.Centre.Normalized();
+            }
+        }
     }
 
     private static Vec2 Left(Vec2 direction) => new(-direction.Y, direction.X);

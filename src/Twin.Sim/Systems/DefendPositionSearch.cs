@@ -1,0 +1,399 @@
+using Twin.Sim.Combat;
+using Twin.Sim.Events;
+using Twin.Sim.Geometry;
+using Twin.Sim.Units;
+using Twin.Sim.World;
+
+namespace Twin.Sim.Systems;
+
+/// <summary>
+/// Finds a firing / defensive position in an area for an expected threat (backlog 0007), where
+/// <see cref="FiringPositionSearch"/> (0005) finds one against a known enemy. The threat is a sector, so a spot is
+/// judged against sample points spread across the sector at <see cref="Distances"/> from it:
+/// <list type="bullet">
+/// <item>Cover: the share of the samples from which a standing attacker cannot see the fighter lying prone there.</item>
+/// <item>Field of fire: the share of the samples the fighter sees crouching, in weapon range. A spot with none is
+/// rejected, however well hidden.</item>
+/// <item>Elevation: the spot's ground above the mean ground at the samples, capped (a small bonus).</item>
+/// <item>Cost: the way there, as a share of a cap (a small penalty).</item>
+/// </list>
+/// <para>
+/// The search works within a fixed effort, like a soldier looking around (decided 2026-12-03): scoring every reachable
+/// point took seconds on real terrain. It looks at spots on a lattice over the area, coarse enough that there are at
+/// most <see cref="MaxSpots"/>, and takes a quick look at each (the sector's centre and both edges, at one distance).
+/// Spots in quick-look order get the full score until enough with a field of fire are found; then the lattice is halved
+/// around the best spot down to the search grid, with the effort for that set aside first. The best spot found wins,
+/// which need not be the best point of the whole area. The effort is counted in sight lines, at most
+/// <see cref="MaxSightLines"/>, never in time, so the choice is deterministic (ADR 0005); ties go to the earlier spot in
+/// grid order (nearest the fighter first). Spots are the points of 0003's grid that the fighter can walk to (slope,
+/// cliffs, hard boundaries, forest edges: ADR 0009, ADR 0010) and stand on. The walk stays in a box around the fighter
+/// and the area, 60 m wider on each side, and only if that reaches no point of the area does it walk the whole radius
+/// (a long way round an obstacle). The distances, weights, caps and effort are starting values <b>[PROPOSAL]</b> to
+/// calibrate; they are not configuration yet.
+/// </para>
+/// </summary>
+internal static class DefendPositionSearch
+{
+    /// <summary>How far from a spot the sample points of the threat sector lie.</summary>
+    private static readonly double[] Distances = [50, 100, 150, 200, 250, 300];
+
+    /// <summary>The quick look: along the sector's centre at a near and a far distance, and along both edges between.</summary>
+    private const double QuickNear = 100, QuickFar = 200, QuickEdge = 150;
+
+    /// <summary>Directions sampled across the threat sector (its edges and the points between).</summary>
+    private const int Directions = 5;
+
+    /// <summary>Sight lines a full score casts at most: each sample is looked at both ways.</summary>
+    private static readonly int FullScoreSightLines = 2 * Directions * Distances.Length;
+
+    /// <summary>Sight lines a quick look casts at most.</summary>
+    private const int QuickLookSightLines = 2 * 4;
+
+    private const double CoverWeight = 0.4;
+    private const double FieldOfFireWeight = 0.4;
+    private const double ElevationWeight = 0.1;
+    private const double CostWeight = 0.1;
+
+    /// <summary>An elevation of this many metres above the threat's ground scores 1.</summary>
+    private const double ElevationCapMeters = 10;
+
+    /// <summary>A way of this many metres scores a cost of 1.</summary>
+    private const double CostCapMeters = 200;
+
+    /// <summary>How far outside the area's bounds the search reaches, so a way round an obstacle is found.</summary>
+    private const double DetourMeters = 60;
+
+    private const int MaxAlternatives = 5;
+
+    /// <summary>At most this many spots on the first lattice get a quick look (<b>[PROPOSAL]</b>).</summary>
+    internal const int MaxSpots = 60;
+
+    /// <summary>Spots with a field of fire the first pass looks for before it stops (<b>[PROPOSAL]</b>).</summary>
+    private const int FullyScored = 10;
+
+    /// <summary>Around the best spot, this many of the best neighbours at each finer lattice get the full score.</summary>
+    private const int RefinedPerStep = 1;
+
+    /// <summary>One refinement step at most: a quick look at four neighbours and the full score for the best.</summary>
+    private static readonly int RefineStepSightLines = (4 * QuickLookSightLines) + (RefinedPerStep * FullScoreSightLines);
+
+    /// <summary>The most sight lines one choice casts (<b>[PROPOSAL]</b>, about 50 ms on st1).</summary>
+    internal const int MaxSightLines = 1500;
+
+    /// <summary>The longest side of the bounds of an area a fighter may be ordered to search (<b>[PROPOSAL]</b>).</summary>
+    internal const double MaxAreaSideMeters = 300;
+
+    /// <summary>The farthest corner of the area's bounds may lie this far from the fighter (<b>[PROPOSAL]</b>).</summary>
+    internal const double MaxDistanceMeters = 500;
+
+    /// <summary>What the search found: a position (<see cref="Route"/> not null) or why there is none.</summary>
+    internal sealed record Choice(
+        List<Vec2>? Route,
+        PositionScore? Score,
+        IReadOnlyList<ScoredPosition> Alternatives,
+        bool NoCoverAvailable,
+        int SpotsLooked,
+        int SightLines,
+        PositionNotFoundReason? NotFound);
+
+    /// <summary>The best position found in <paramref name="area"/> for <paramref name="threat"/>, or why there is none.</summary>
+    public static Choice? Choose(Simulation simulation, Unit agent, Orders.DefenceArea area, ObservationSector threat)
+    {
+        if (simulation.Terrain is not IWorldQuery world || agent.Profile is null || agent.Combatant is null)
+        {
+            return null;
+        }
+
+        var rules = simulation.Config.Combat;
+        var spacing = rules.Doctrine.Drill.SearchGridMeters;
+        var (southWest, northEast) = area.Bounds;
+        var start = agent.Position.Xy;
+        var farthest = new[] { southWest, northEast, new Vec2(southWest.X, northEast.Y), new Vec2(northEast.X, southWest.Y) }
+            .Max(corner => corner.DistanceTo(start));
+        // The walk stays near the way from the fighter to the area: within the radius and a box around both.
+        var detour = new Vec2(DetourMeters, DetourMeters);
+        var box = (new Vec2(Math.Min(start.X, southWest.X), Math.Min(start.Y, southWest.Y)) - detour,
+            new Vec2(Math.Max(start.X, northEast.X), Math.Max(start.Y, northEast.Y)) + detour);
+        var (grid, cells, order) = Walk(simulation, agent, area, world, spacing, farthest + DetourMeters, box);
+        if (order.Count == 0)
+        {
+            // The only way may run round an obstacle outside the box: walk the whole radius, as without the box.
+            (grid, cells, order) = Walk(simulation, agent, area, world, spacing, farthest + DetourMeters, null);
+        }
+
+        if (order.Count == 0)
+        {
+            return new Choice(null, null, [], false, 0, 0, PositionNotFoundReason.NoReachablePoint);
+        }
+
+        var looker = new Looker(world, rules, agent.Combatant.Weapon.MaxRangeMeters, threat);
+        var step = LatticeStep(order);
+        var looked = order.Where(c => OnLattice(c, step)).ToList();
+        if (looked.Count == 0)
+        {
+            looked = [order[0]];
+        }
+
+        // Quick look at every spot of the first lattice. Spots that saw into the sector come first: a hidden but blind
+        // spot can total as much as an open one that sees, and it is rejected in the end. Then the full score, down the
+        // list, until enough spots with a field of fire are found or the effort runs out.
+        // The refinement's share of the effort is set aside first, so the lattice can be halved down to the search grid.
+        var refineSteps = 0;
+        for (var s = step; s > 1; s /= 2)
+        {
+            refineSteps++;
+        }
+
+        var reserve = refineSteps * RefineStepSightLines;
+        var seen = new SortedSet<(int I, int J)>(looked);
+        var quick = QuickLooks(looker, grid, cells, looked);
+        var scored = new List<(Vec2 Point, PositionScore Score, int Node, (int I, int J) Cell)>();
+        foreach (var (cell, _) in quick)
+        {
+            if (scored.Count(s => s.Score.FieldOfFire > 0) >= FullyScored || !looker.CanAfford(FullScoreSightLines + reserve))
+            {
+                break;
+            }
+
+            scored.Add(Full(looker, grid, cells, cell));
+        }
+
+        // Halve the lattice around the best spot so far until it reaches the search grid.
+        var spots = looked.Count;
+        for (step /= 2; step >= 1 && scored.Count > 0; step /= 2)
+        {
+            var best = Best(scored, cells);
+            var neighbours = Neighbours(best.Cell, step).Where(c => cells.ContainsKey(c) && !seen.Contains(c)).ToList();
+            if (!looker.CanAfford((neighbours.Count * QuickLookSightLines) + FullScoreSightLines))
+            {
+                break;
+            }
+
+            spots += neighbours.Count;
+            seen.UnionWith(neighbours);
+            var nearby = QuickLooks(looker, grid, cells, neighbours);
+            foreach (var (cell, _) in nearby.Take(RefinedPerStep))
+            {
+                if (!looker.CanAfford(FullScoreSightLines))
+                {
+                    break;
+                }
+
+                scored.Add(Full(looker, grid, cells, cell));
+            }
+        }
+
+        var usable = scored.Where(s => s.Score.FieldOfFire > 0).ToList();
+        if (usable.Count == 0)
+        {
+            return new Choice(null, null, [], false, spots, looker.SightLines, PositionNotFoundReason.NoFieldOfFire);
+        }
+
+        // Highest total first; ties go to the spot earlier in grid order (nearest the fighter first).
+        var ranked = usable.OrderByDescending(s => s.Score.Total).ThenBy(s => cells[s.Cell].Index).ToList();
+        var chosen = ranked[0];
+        return new Choice(
+            grid.RouteTo(chosen.Node),
+            chosen.Score,
+            ranked.Skip(1).Take(MaxAlternatives).Select(s => new ScoredPosition(s.Point, s.Score)).ToList(),
+            usable.All(s => s.Score.Cover <= 0),
+            spots,
+            looker.SightLines,
+            null);
+    }
+
+    /// <summary>
+    /// Walks the grid from the fighter (inside <paramref name="box"/> if given) and collects the reachable points of the
+    /// area it can stand on, by their integer grid coordinates, in grid order (nearest the fighter first).
+    /// </summary>
+    private static (CoverSearch.Grid Grid, SortedDictionary<(int I, int J), (int Node, int Index)> Cells, List<(int I, int J)> Order) Walk(
+        Simulation simulation, Unit agent, Orders.DefenceArea area, IWorldQuery world, double spacing, double radius,
+        (Vec2 Min, Vec2 Max)? box)
+    {
+        var grid = new CoverSearch.Grid(world, agent, spacing, radius, [], box: box);
+        grid.Explore();
+        var cells = new SortedDictionary<(int I, int J), (int Node, int Index)>();
+        var order = new List<(int I, int J)>();
+        foreach (var node in grid.Reached())
+        {
+            var point = grid.Point(node);
+            if (!area.Contains(point) || !SquadSlots.CanStand(simulation, agent, null, point))
+            {
+                continue;
+            }
+
+            var key = ((int)Math.Round((point.X - grid.Start.X) / spacing), (int)Math.Round((point.Y - grid.Start.Y) / spacing));
+            cells[key] = (node, order.Count);
+            order.Add(key);
+        }
+
+        return (grid, cells, order);
+    }
+
+    /// <summary>
+    /// Quick looks at <paramref name="spots"/> while the effort lasts, best first: spots that saw into the sector come
+    /// first, as a hidden but blind spot can total as much as an open one that sees, and it is rejected in the end.
+    /// </summary>
+    private static List<((int I, int J) Cell, PositionScore Score)> QuickLooks(
+        Looker looker, CoverSearch.Grid grid, SortedDictionary<(int I, int J), (int Node, int Index)> cells, List<(int I, int J)> spots)
+    {
+        var looks = new List<((int I, int J) Cell, PositionScore Score)>();
+        foreach (var cell in spots)
+        {
+            if (!looker.CanAfford(QuickLookSightLines))
+            {
+                break;
+            }
+
+            var node = cells[cell].Node;
+            looks.Add((cell, looker.Score(grid.Point(node), quick: true, grid.RouteTo(node))));
+        }
+
+        return looks.OrderByDescending(s => s.Score.FieldOfFire > 0).ThenByDescending(s => s.Score.Total).ToList();
+    }
+
+    private static (Vec2 Point, PositionScore Score, int Node, (int I, int J) Cell) Full(
+        Looker looker, CoverSearch.Grid grid, SortedDictionary<(int I, int J), (int Node, int Index)> cells, (int I, int J) cell)
+    {
+        var node = cells[cell].Node;
+        var point = grid.Point(node);
+        return (point, looker.Score(point, quick: false, grid.RouteTo(node)), node, cell);
+    }
+
+    private static (Vec2 Point, PositionScore Score, int Node, (int I, int J) Cell) Best(
+        List<(Vec2 Point, PositionScore Score, int Node, (int I, int J) Cell)> scored,
+        SortedDictionary<(int I, int J), (int Node, int Index)> cells)
+    {
+        // The best spot with a field of fire; only if there is none, the best of the blind ones. Ties go to grid order.
+        var best = scored[0];
+        foreach (var s in scored)
+        {
+            if ((s.Score.FieldOfFire > 0, s.Score.Total, -cells[s.Cell].Index)
+                .CompareTo((best.Score.FieldOfFire > 0, best.Score.Total, -cells[best.Cell].Index)) > 0)
+            {
+                best = s;
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>The smallest lattice step, in grid cells, that leaves at most <see cref="MaxSpots"/> spots.</summary>
+    private static int LatticeStep(List<(int I, int J)> cells)
+    {
+        var step = 1;
+        while (cells.Count(c => OnLattice(c, step)) > MaxSpots)
+        {
+            step++;
+        }
+
+        return step;
+    }
+
+    private static bool OnLattice((int I, int J) cell, int step) =>
+        (((cell.I % step) + step) % step) == 0 && (((cell.J % step) + step) % step) == 0;
+
+    /// <summary>The four lattice neighbours <paramref name="step"/> cells away (south, west, east, north).</summary>
+    private static IEnumerable<(int I, int J)> Neighbours((int I, int J) cell, int step)
+    {
+        yield return (cell.I, cell.J - step);
+        yield return (cell.I - step, cell.J);
+        yield return (cell.I + step, cell.J);
+        yield return (cell.I, cell.J + step);
+    }
+
+    /// <summary>Scores spots for one threat and counts the sight lines it casts.</summary>
+    private sealed class Looker(IWorldQuery world, CombatRules rules, double range, ObservationSector threat)
+    {
+        // Offsets from a spot to its threat samples: every direction at every distance for the full score; for the quick
+        // look the centre near and far and both edges between.
+        private readonly List<Vec2> _full = [.. SampleDirections(threat).SelectMany(d => Distances.Select(r => d * r))];
+        private readonly List<Vec2> _quick = QuickOffsets(SampleDirections(threat));
+
+        public int SightLines { get; private set; }
+
+        public bool CanAfford(int sightLines) => SightLines + sightLines <= MaxSightLines;
+
+        public PositionScore Score(Vec2 point, bool quick, IReadOnlyList<Vec2> route)
+        {
+            var offsets = quick ? _quick : _full;
+            var ground = world.GroundHeight(point.X, point.Y);
+            var crouchEye = point.WithZ(ground + rules.Crouching.EyeHeight);
+            var proneAim = point.WithZ(ground + rules.Prone.AimHeight);
+            int samples = 0, seen = 0, exposed = 0;
+            double groundAtSamples = 0;
+            foreach (var offset in offsets)
+            {
+                var sample = point + offset;
+                if (!world.IsInside(sample.X, sample.Y))
+                {
+                    continue; // nothing to see or be seen from beyond the map
+                }
+
+                var sampleGround = world.GroundHeight(sample.X, sample.Y);
+                samples++;
+                groundAtSamples += sampleGround;
+                var target = sample.WithZ(sampleGround + rules.Standing.AimHeight);
+                if (crouchEye.DistanceTo(target) <= range)
+                {
+                    SightLines++;
+                    if (LineOfSight.Between(world, crouchEye, target, rules).IsVisible(rules))
+                    {
+                        seen++;
+                    }
+                }
+
+                var attackerEye = sample.WithZ(sampleGround + rules.Standing.EyeHeight);
+                SightLines++;
+                if (LineOfSight.Between(world, attackerEye, proneAim, rules).IsVisible(rules))
+                {
+                    exposed++;
+                }
+            }
+
+            if (samples == 0)
+            {
+                return new PositionScore(0, 0, 0, 0, 0);
+            }
+
+            var cover = 1 - ((double)exposed / samples);
+            var field = (double)seen / samples;
+            var elevation = Math.Clamp((ground - (groundAtSamples / samples)) / ElevationCapMeters, 0, 1);
+            var cost = Math.Clamp(Length(route) / CostCapMeters, 0, 1);
+            var total = (CoverWeight * cover) + (FieldOfFireWeight * field) + (ElevationWeight * elevation) - (CostWeight * cost);
+            return new PositionScore(cover, field, elevation, cost, total);
+        }
+    }
+
+    private static List<Vec2> QuickOffsets(List<Vec2> directions)
+    {
+        var centre = directions[Directions / 2];
+        return [centre * QuickNear, centre * QuickFar, directions[0] * QuickEdge, directions[^1] * QuickEdge];
+    }
+
+    /// <summary>Unit vectors across the sector, from one edge to the other, the middle one at its centre.</summary>
+    private static List<Vec2> SampleDirections(ObservationSector threat)
+    {
+        var centre = threat.Centre.Normalized();
+        var directions = new List<Vec2>(Directions);
+        for (var k = 0; k < Directions; k++)
+        {
+            var angle = ((((double)k / (Directions - 1)) - 0.5) * threat.WidthDegrees) * Math.PI / 180;
+            var (sin, cos) = Math.SinCos(angle);
+            directions.Add(new Vec2((centre.X * cos) - (centre.Y * sin), (centre.X * sin) + (centre.Y * cos)));
+        }
+
+        return directions;
+    }
+
+    private static double Length(IReadOnlyList<Vec2> route)
+    {
+        double length = 0;
+        for (var i = 1; i < route.Count; i++)
+        {
+            length += route[i - 1].DistanceTo(route[i]);
+        }
+
+        return length;
+    }
+}

@@ -98,8 +98,11 @@ internal static class CoverSearch
         }
     }
 
-    /// <summary>The square grid around the agent and a breadth-first walk over it.</summary>
-    private sealed class Grid
+    /// <summary>
+    /// The square grid around the agent and a breadth-first walk over it. Leaving forest needs one of
+    /// <c>permits</c> (the drill has none; a squad member in contact carries its squad's, backlog 0005).
+    /// </summary>
+    internal sealed class Grid
     {
         private readonly IWorldQuery _world;
         private readonly Unit _agent;
@@ -109,9 +112,14 @@ internal static class CoverSearch
         private readonly int _half;
         private readonly int _width;
         private readonly int[] _parent;
+        private readonly IReadOnlyList<Corridors.CrossingPermit> _permits;
 
-        public Grid(IWorldQuery world, Unit agent, double spacing, double radius, IReadOnlyList<IReadOnlyList<Vec2>> boundaries)
+        public Grid(
+            IWorldQuery world, Unit agent, double spacing, double radius, IReadOnlyList<IReadOnlyList<Vec2>> boundaries,
+            IReadOnlyList<Corridors.CrossingPermit>? permits = null, (Vec2 Min, Vec2 Max)? box = null)
         {
+            _permits = permits ?? [];
+            _box = box;
             _world = world;
             _agent = agent;
             _spacing = spacing;
@@ -121,7 +129,13 @@ internal static class CoverSearch
             _width = (2 * _half) + 1;
             _parent = Enumerable.Repeat(Unvisited, _width * _width).ToArray();
             Start = agent.Position.Xy;
+            _cliffs = agent.Profile is { CanRappel: false } ? new CliffIndex(world.Cliffs, Start, (_half + 1) * spacing) : null;
         }
+
+        private readonly CliffIndex? _cliffs;
+
+        /// <summary>If set, the walk stays inside this box as well as the radius.</summary>
+        private readonly (Vec2 Min, Vec2 Max)? _box;
 
         private const int Unvisited = -2;
         private const int Root = -1;
@@ -148,6 +162,11 @@ internal static class CoverSearch
                     }
 
                     var to = Node(i, j);
+                    if (_box is { } box && !Inside(box, Point(to)))
+                    {
+                        continue;
+                    }
+
                     if (_parent[to] != Unvisited || !CanStep(from, to, di, dj))
                     {
                         continue;
@@ -179,6 +198,9 @@ internal static class CoverSearch
             return points;
         }
 
+        private static bool Inside((Vec2 Min, Vec2 Max) box, Vec2 p) =>
+            p.X >= box.Min.X && p.Y >= box.Min.Y && p.X <= box.Max.X && p.Y <= box.Max.Y;
+
         private int I(int node) => (node % _width) - _half;
 
         private int J(int node) => (node / _width) - _half;
@@ -204,7 +226,8 @@ internal static class CoverSearch
             }
 
             // ADR 0009: leaving forest crosses a hard boundary, and the drill has no permit for it.
-            if (_world.ClassAt(a.X, a.Y) == TerrainClass.Forest && _world.ClassAt(b.X, b.Y) != TerrainClass.Forest)
+            if (_world.ClassAt(a.X, a.Y) == TerrainClass.Forest && _world.ClassAt(b.X, b.Y) != TerrainClass.Forest &&
+                !_permits.Any(p => p.Covers(Corridors.HardBoundary.ForestEdgeId, b)))
             {
                 return false;
             }
@@ -216,12 +239,106 @@ internal static class CoverSearch
                 return false;
             }
 
-            if (!profile.CanRappel && _world.Cliffs.Any(cliff => Segments.FirstIntersection(a, b, cliff) is not null))
+            if (_cliffs is not null && _cliffs.Crosses(a, b))
             {
                 return false;
             }
 
             return _boundaries.All(line => Segments.FirstIntersection(a, b, line) is null);
         }
+    }
+
+    /// <summary>
+    /// The cliff segments near the grid, binned into squares, so a step is tested only against the cliffs around it
+    /// instead of every cliff of the map. Same answer as testing every cliff: a crossing point lies inside both
+    /// segments' bounds, so a segment outside the step's bins cannot cross it.
+    /// </summary>
+    private sealed class CliffIndex
+    {
+        private const double BinMeters = 16;
+        private const double Margin = 1e-6;
+
+        private readonly List<(Vec2 A, Vec2 B)> _segments = [];
+        private readonly List<int>[] _bins;
+        private readonly Vec2 _origin;
+        private readonly int _count;
+
+        public CliffIndex(IReadOnlyList<IReadOnlyList<Vec2>> cliffs, Vec2 centre, double halfSide)
+        {
+            _origin = centre - new Vec2(halfSide, halfSide);
+            _count = (int)Math.Ceiling(2 * halfSide / BinMeters) + 1;
+            _bins = new List<int>[_count * _count];
+            foreach (var cliff in cliffs)
+            {
+                for (var i = 0; i + 1 < cliff.Count; i++)
+                {
+                    var (a, b) = (cliff[i], cliff[i + 1]);
+                    if (!TryBins(a, b, out var x0, out var y0, out var x1, out var y1))
+                    {
+                        continue; // wholly outside the grid
+                    }
+
+                    var index = _segments.Count;
+                    _segments.Add((a, b));
+                    for (var y = y0; y <= y1; y++)
+                    {
+                        for (var x = x0; x <= x1; x++)
+                        {
+                            (_bins[x + (y * _count)] ??= []).Add(index);
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>True if the step from <paramref name="a"/> to <paramref name="b"/> crosses a cliff.</summary>
+        public bool Crosses(Vec2 a, Vec2 b)
+        {
+            if (_segments.Count == 0 || !TryBins(a, b, out var x0, out var y0, out var x1, out var y1))
+            {
+                return false;
+            }
+
+            for (var y = y0; y <= y1; y++)
+            {
+                for (var x = x0; x <= x1; x++)
+                {
+                    if (_bins[x + (y * _count)] is not { } bin)
+                    {
+                        continue;
+                    }
+
+                    foreach (var index in bin)
+                    {
+                        var (p, q) = _segments[index];
+                        if (Segments.Intersection(a, b, p, q) is not null)
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>The bins the bounds of a segment overlap, clamped to the index; false if it lies wholly outside.</summary>
+        private bool TryBins(Vec2 a, Vec2 b, out int x0, out int y0, out int x1, out int y1)
+        {
+            x0 = Bin(Math.Min(a.X, b.X) - Margin - _origin.X);
+            y0 = Bin(Math.Min(a.Y, b.Y) - Margin - _origin.Y);
+            x1 = Bin(Math.Max(a.X, b.X) + Margin - _origin.X);
+            y1 = Bin(Math.Max(a.Y, b.Y) + Margin - _origin.Y);
+            if (x1 < 0 || y1 < 0 || x0 >= _count || y0 >= _count)
+            {
+                return false;
+            }
+
+            (x0, y0) = (Math.Max(x0, 0), Math.Max(y0, 0));
+            (x1, y1) = (Math.Min(x1, _count - 1), Math.Min(y1, _count - 1));
+            return true;
+        }
+
+        private static int Bin(double offset) => (int)Math.Floor(offset / BinMeters);
     }
 }

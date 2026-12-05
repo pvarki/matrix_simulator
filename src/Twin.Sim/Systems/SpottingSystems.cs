@@ -9,7 +9,7 @@ namespace Twin.Sim.Systems;
 
 /// <summary>
 /// Watching and spotting (backlog 0004 S5a1). First every agent's watch direction is set: toward its nearest attacker in
-/// the drill under fire; while it stands still, toward the last known position of the enemy it learned of last (moving
+/// the drill under fire; the centre of the fire area its squad leader gave it (S5b); while it stands still, toward the last known position of the enemy it learned of last (moving
 /// on ends that); the direction of its last <see cref="Orders.Watch"/> order until its next order; while it follows a
 /// squad, its S2c observation sectors (<see cref="Unit.ObservationSectors"/>, backlog 0004 decision 20): it watches the
 /// centre of each, the first one being its <see cref="Unit.WatchDirection"/>; otherwise its direction of movement, or
@@ -53,6 +53,10 @@ internal sealed class SpottingSystem : ISimSystem
                 if (!observer.Spotted.Contains(target.Id))
                 {
                     Observe(simulation, rules, observer, combatant, target, dtSeconds);
+                }
+                else
+                {
+                    Track(simulation, rules, observer, target);
                 }
             }
         }
@@ -101,6 +105,34 @@ internal sealed class SpottingSystem : ISimSystem
         }
     }
 
+    /// <summary>
+    /// An enemy the observer has spotted, while it sees it (in its field of view and line of sight, as for spotting): its
+    /// known position follows the enemy, and a squad member reports a move (backlog 0006 A2c, ET1, ET2).
+    /// </summary>
+    private static void Track(Simulation simulation, ObservationRules rules, Unit observer, Unit target)
+    {
+        if (!observer.KnownEnemies.TryGetValue(target.Id, out var known))
+        {
+            return;
+        }
+
+        var toTarget = target.Position.Xy - observer.Position.Xy;
+        var angle = observer.WatchesSectors
+            ? observer.ObservationSectors.Min(s => AngleDegrees(s.Centre, toTarget))
+            : AngleDegrees(observer.WatchDirection, toTarget);
+        var position = target.Position.Xy;
+        if (angle >= rules.FieldOfViewHalfAngleDegrees || position.DistanceTo(known) <= rules.TrackStepMeters ||
+            !CombatQueries.Sight(simulation, observer, target).IsVisible(simulation.Config.Combat))
+        {
+            return;
+        }
+
+        observer.KnownEnemies[target.Id] = position;
+        simulation.Log(new EnemyTracked(simulation.TimeSeconds, observer.Id, target.Id, position));
+        SquadAlerts.Moved(simulation, observer, position);
+        SquadAlerts.ReportMove(simulation, observer, target.Id, position);
+    }
+
     private static void Spot(Simulation simulation, Unit observer, Unit target)
     {
         observer.SpotProgress.Remove(target.Id);
@@ -141,6 +173,23 @@ internal sealed class SpottingSystem : ISimSystem
                 .FirstOrDefault() is { } attacker)
         {
             return attacker.Position.Xy - here;
+        }
+
+        if (unit.AssignedWatch is { } assigned && !unit.HoldsWatch)
+        {
+            unit.WatchesSectors = unit.ObservationSectors.Count > 0; // ObservationSystem applies its sectors
+            return assigned.Sectors[0].Centre; // the watch its leader gave it by direction (backlog 0006 A2d, RC3)
+        }
+
+        if (!unit.HoldsWatch && simulation.SquadOf(unit.Id) is { } advancing &&
+            SquadAdvancing.ForwardWatch(simulation, advancing, unit) is { } forward)
+        {
+            return forward; // the forward watch while the squad bounds in contact (backlog 0006 A2d, WD1)
+        }
+
+        if (unit.FireArea is { } area && !unit.HoldsWatch)
+        {
+            return area.Centre; // it watches the fire area its leader gave it (backlog 0004 S5b)
         }
 
         var moving = unit.Velocity.Xy.Length > Tolerance.Epsilon;
@@ -212,6 +261,11 @@ internal sealed class SpotReportSystem : ISimSystem
         // While the leader's place is empty there is no estimate; a successor's estimate is what it knows.
         var leader = squad.LeaderId is { } leaderId && simulation.GetUnit(leaderId) is { Health: not Health.OutOfAction } unit ? unit : null;
         var estimate = leader is null ? EnemyEstimate.None : new EnemyEstimate(leader.KnownEnemies.Count, leader.KnowsHeavyMachineGun);
+        if (leader is not null && squad.LastBrokenContact is { } broken)
+        {
+            estimate = WithBrokenContact(simulation, leader, broken, estimate);
+        }
+
         if (estimate != squad.EnemyEstimate)
         {
             squad.EnemyEstimate = estimate;
@@ -220,18 +274,45 @@ internal sealed class SpotReportSystem : ISimSystem
         }
     }
 
+    /// <summary>
+    /// The leader's estimate once the squad has broken contact (backlog 0006 A2e2, BC4b): a known enemy seen within
+    /// <see cref="AdvanceRules.SameEnemyDegrees"/> of the bearing to the broken contact's enemy is taken for that enemy, and
+    /// those enemies are judged by what the leader knew of it (at least its fighters, and its heavy machine gun). Enemies
+    /// elsewhere are counted as they are known. Unchanged when no known enemy comes from that direction.
+    /// </summary>
+    private static EnemyEstimate WithBrokenContact(Simulation simulation, Unit leader, Squad.BrokenContact broken, EnemyEstimate estimate)
+    {
+        var here = leader.Position.Xy;
+        var toBroken = broken.Middle - here;
+        if (toBroken.Length < 1e-9)
+        {
+            return estimate;
+        }
+
+        var limit = Math.Cos(simulation.Config.SquadDoctrine.Advance.SameEnemyDegrees * Math.PI / 180);
+        var same = leader.KnownEnemies.Values.Count(known =>
+            (known - here).Length > 1e-9 && (known - here).Normalized().Dot(toBroken.Normalized()) >= limit - 1e-12);
+        if (same == 0)
+        {
+            return estimate;
+        }
+
+        var elsewhere = leader.KnownEnemies.Count - same;
+        return new EnemyEstimate(elsewhere + Math.Max(same, broken.Fighters), estimate.HeavyMachineGun || broken.HeavyMachineGun);
+    }
+
     private static void Speak(Simulation simulation, Squad squad, Squad.SpotReport report)
     {
         var now = simulation.TimeSeconds;
-        if (report.IsRelay && Leader(simulation, squad) is { } knowing && knowing.KnownEnemies.ContainsKey(report.EnemyId))
+        if (report.IsRelay && Leader(simulation, squad) is { } knowing && KnowsNear(simulation, knowing, report))
         {
-            return; // the leader knows: nothing left to pass on
+            return; // the leader knows (where it is, A2c): nothing left to pass on
         }
 
         var speaker = simulation.GetUnit(report.ReporterId);
         if (speaker.Health == Health.OutOfAction)
         {
-            if (!report.IsRelay || NearestKnower(simulation, squad, report.EnemyId, speaker.Position.Xy) is not { } instead)
+            if (!report.IsRelay || NearestKnower(simulation, squad, report, speaker.Position.Xy) is not { } instead)
             {
                 return; // a spotter out of action says nothing, and nobody else knows yet
             }
@@ -250,23 +331,35 @@ internal sealed class SpotReportSystem : ISimSystem
                 hearer.KnowsHeavyMachineGun = true; // the report names the weapon (backlog 0004 S5a2)
             }
 
-            if (hearer != speaker && hearer.Health != Health.OutOfAction && !hearer.KnownEnemies.ContainsKey(report.EnemyId) &&
-                hearer.Position.Xy.DistanceTo(speaker.Position.Xy) <= range)
+            if (hearer == speaker || hearer.Health == Health.OutOfAction || hearer.Position.Xy.DistanceTo(speaker.Position.Xy) > range)
+            {
+                continue;
+            }
+
+            if (!hearer.KnownEnemies.TryGetValue(report.EnemyId, out var known))
             {
                 simulation.Log(new SpotReceived(now, hearer.Id, speaker.Id, report.EnemyId, report.EnemyPosition));
                 SquadAlerts.Learn(simulation, hearer, report.EnemyId, report.EnemyPosition, spotted: false);
             }
+            else if (known.DistanceTo(report.EnemyPosition) > 1e-6)
+            {
+                // A known enemy's new position (A2c, ET2): the hearer takes it; not a new contact (ET3).
+                simulation.Log(new SpotReceived(now, hearer.Id, speaker.Id, report.EnemyId, report.EnemyPosition));
+                hearer.KnownEnemies[report.EnemyId] = report.EnemyPosition;
+                hearer.ReportedAt[report.EnemyId] = report.EnemyPosition;
+                SquadAlerts.Moved(simulation, hearer, report.EnemyPosition);
+            }
         }
 
         var leader = Leader(simulation, squad);
-        if (leader is not null && leader.KnownEnemies.ContainsKey(report.EnemyId) ||
+        if (leader is not null && KnowsNear(simulation, leader, report) ||
             squad.PendingReports.Any(r => r.EnemyId == report.EnemyId))
         {
             return;
         }
 
         // While the leader's place is empty the speaker keeps repeating it where it is.
-        if (NearestKnower(simulation, squad, report.EnemyId, leader?.Position.Xy ?? speaker.Position.Xy) is { } next)
+        if (NearestKnower(simulation, squad, report, leader?.Position.Xy ?? speaker.Position.Xy) is { } next)
         {
             squad.PendingReports.Add(new Squad.SpotReport(
                 next.Id, report.EnemyId, report.EnemyPosition, report.Due + simulation.Config.SquadDoctrine.RelaySeconds, IsRelay: true,
@@ -278,11 +371,22 @@ internal sealed class SpotReportSystem : ISimSystem
     private static Unit? Leader(Simulation simulation, Squad squad) =>
         squad.LeaderId is { } id && simulation.GetUnit(id) is { Health: not Health.OutOfAction } leader ? leader : null;
 
-    /// <summary>Of the members in action who know of the enemy, the one nearest <paramref name="point"/>; null if none.</summary>
-    private static Unit? NearestKnower(Simulation simulation, Squad squad, string enemyId, Vec2 point) =>
+    /// <summary>
+    /// True if <paramref name="unit"/> knows of the reported enemy within <see cref="SquadDoctrine.TrackReportMeters"/> of
+    /// the reported position (backlog 0006 A2c): a report of a move is passed on until the leader knows it.
+    /// </summary>
+    private static bool KnowsNear(Simulation simulation, Unit unit, Squad.SpotReport report) =>
+        unit.KnownEnemies.TryGetValue(report.EnemyId, out var known) &&
+        known.DistanceTo(report.EnemyPosition) <= simulation.Config.SquadDoctrine.TrackReportMeters;
+
+    /// <summary>
+    /// Of the members in action who know of the reported enemy near where it was reported, the one nearest
+    /// <paramref name="point"/>; null if none.
+    /// </summary>
+    private static Unit? NearestKnower(Simulation simulation, Squad squad, Squad.SpotReport report, Vec2 point) =>
         squad.Members
             .Select(m => simulation.GetUnit(m.UnitId))
-            .Where(u => u.Health != Health.OutOfAction && u.KnownEnemies.ContainsKey(enemyId))
+            .Where(u => u.Health != Health.OutOfAction && KnowsNear(simulation, u, report))
             .OrderBy(u => u.Position.Xy.DistanceTo(point)).ThenBy(u => u.Id, StringComparer.Ordinal)
             .FirstOrDefault();
 }
@@ -297,7 +401,7 @@ internal static class SquadAlerts
     /// <summary>
     /// <paramref name="unit"/> knows of <paramref name="enemyId"/> at <paramref name="position"/> now. If it did not know
     /// of it before, it watches there, and in a squad it stops and crouches, reports it if it spotted it, and halts the
-    /// squad if it leads it.
+    /// squad if it leads it; a leader whose squad holds after an advance ends the hold (backlog 0006, AB4).
     /// </summary>
     public static void Learn(Simulation simulation, Unit unit, string enemyId, Vec2 position, bool spotted)
     {
@@ -305,8 +409,11 @@ internal static class SquadAlerts
         unit.KnownEnemies[enemyId] = position;
         if (!isNew)
         {
+            Moved(simulation, unit, position); // a known enemy's new position (A2c, ET5)
             return;
         }
+
+        unit.ReportedAt[enemyId] = position;
 
         unit.WatchTarget = position;
         if (simulation.SquadOf(unit.Id) is not { } squad)
@@ -323,8 +430,90 @@ internal static class SquadAlerts
 
         if (squad.LeaderId == unit.Id)
         {
+            // A new enemy after the squad broke contact (backlog 0006 A2e2, BC4b): entirely, it breaks contact again; to the
+            // point, the break-contact order has done its work and the leader decides below as in any contact.
+            SquadAdvancing.ContactAgain(simulation, squad, unit);
+            if (squad.Advance is { Holding: true })
+            {
+                squad.Advance = null; // a new enemy ends the hold after an advance: 0005 applies again (backlog 0006, AB4)
+            }
+
+            var reaction = simulation.Config.SquadDoctrine.ReactionSeconds(unit.Combatant!.Experience);
+            if (squad.Quiet)
+            {
+                // A reconnaissance contact (backlog 0006 A2d, RC2): the squad halts and stays quiet; no strike, no fire
+                // distribution. The leader gives its teams their watch by direction its reaction time later (RC3).
+                Halt(simulation, squad, unit, enemyId);
+                squad.WatchAssignmentDue ??= simulation.TimeSeconds + reaction;
+                return;
+            }
+
+            if (squad.Advance is null && !squad.HoldsOnOrder)
+            {
+                // The leader decides whether to strike its reaction time after the last new enemy it learns of (A2, AW1).
+                squad.StrikeDecisionAt = simulation.TimeSeconds + reaction;
+            }
+
             Halt(simulation, squad, unit, enemyId);
+            // The leader distributes fire its reaction time after it learns of a new enemy (backlog 0004 S5b); a leader holding
+            // fire does not (its squad may not fire, and fire areas would turn its members' watch).
+            if (CombatQueries.RulesOf(simulation, unit) != RulesOfEngagement.HoldFire)
+            {
+                squad.FireCommandDue ??= simulation.TimeSeconds + simulation.Config.SquadDoctrine.ReactionSeconds(unit.Combatant.Experience);
+            }
         }
+    }
+
+    /// <summary>
+    /// A unit has learned a known enemy's new position (seen, heard reported, or fired on by it; backlog 0006 A2c). If it
+    /// leads a squad whose fire it has distributed, and the bearing to the enemy from where the leader is now lies outside
+    /// the squad's front (as last distributed, from wherever the leader then stood), it distributes fire again its reaction
+    /// time later, as on a new enemy, so its members' fire areas and watch turn to it (ET5). A leader holding fire gives
+    /// no fire distribution (backlog 0004 S5b).
+    /// </summary>
+    public static void Moved(Simulation simulation, Unit unit, Vec2 position)
+    {
+        if (simulation.SquadOf(unit.Id) is not { } squad || squad.LeaderId != unit.Id || squad.Quiet || squad.Front is not { } front ||
+            unit.Combatant is null || CombatQueries.RulesOf(simulation, unit) == RulesOfEngagement.HoldFire ||
+            front.Covers(position - unit.Position.Xy))
+        {
+            return;
+        }
+
+        squad.FireCommandDue ??= simulation.TimeSeconds + simulation.Config.SquadDoctrine.ReactionSeconds(unit.Combatant!.Experience);
+    }
+
+    /// <summary>
+    /// Takes back the watch the leader gave its members by direction (backlog 0006 A2d, RC3): each looks as before.
+    /// </summary>
+    public static void TakeBackWatch(Simulation simulation, Squad squad)
+    {
+        foreach (var member in squad.Members)
+        {
+            simulation.GetUnit(member.UnitId).AssignedWatch = null;
+        }
+
+        squad.Deliveries.RemoveAll(d => d.Command is SquadWatchAssignment);
+    }
+
+    /// <summary>
+    /// A squad member sees a known enemy at <paramref name="position"/>: farther than
+    /// <see cref="SquadDoctrine.TrackReportMeters"/> from where it last reported or learned it, it reports the move as it
+    /// would a spotting, its reaction time later (backlog 0006 A2c, ET2). Not a new contact: nobody stops or halts (ET3).
+    /// </summary>
+    public static void ReportMove(Simulation simulation, Unit unit, string enemyId, Vec2 position)
+    {
+        if (simulation.SquadOf(unit.Id) is not { } squad ||
+            unit.ReportedAt.TryGetValue(enemyId, out var reported) &&
+            reported.DistanceTo(position) <= simulation.Config.SquadDoctrine.TrackReportMeters ||
+            squad.PendingReports.Any(r => r.ReporterId == unit.Id && r.EnemyId == enemyId && !r.IsRelay))
+        {
+            return;
+        }
+
+        unit.ReportedAt[enemyId] = position;
+        var due = simulation.TimeSeconds + simulation.Config.SquadDoctrine.ReactionSeconds(unit.Combatant!.Experience);
+        squad.PendingReports.Add(new Squad.SpotReport(unit.Id, enemyId, position, due, IsRelay: false));
     }
 
     /// <summary>
@@ -374,6 +563,7 @@ internal static class SquadAlerts
     /// </summary>
     public static void Resume(Simulation simulation, Squad squad, Unit leader, Order? newOrder = null)
     {
+        EndFireDistribution(simulation, squad); // moving on drops the fire areas (backlog 0004 S5b)
         if (!squad.IsHalted)
         {
             return;
@@ -422,8 +612,95 @@ internal static class SquadAlerts
         }
     }
 
+    /// <summary>
+    /// The squad has broken contact (backlog 0006 A2e, BC4): the enemies of that contact are dropped. Every member forgets
+    /// the enemies it knew of (their positions, its spotting of them, its reports, the fire it took from them), so they are
+    /// no longer a contact: a movement order is a normal one, the leader does not strike them, and seeing one again is a new
+    /// enemy that halts the squad (S5a1). The squad's fire distribution, its reports on their way and its halt for them go too.
+    /// </summary>
+    public static void DropContact(Simulation simulation, Squad squad)
+    {
+        // Only the members following the squad (A2e2, BC9): a detached member fights on its own order and keeps its enemies.
+        var following = squad.Members.Where(m => squad.IsFollowing(m.UnitId)).ToList();
+        var dropped = new SortedSet<string>(StringComparer.Ordinal);
+        var positions = new SortedDictionary<string, Vec2>(StringComparer.Ordinal);
+        var heavyMachineGun = squad.EnemyEstimate.HeavyMachineGun;
+        foreach (var member in following)
+        {
+            var unit = simulation.GetUnit(member.UnitId);
+            dropped.UnionWith(unit.KnownEnemies.Keys);
+            dropped.UnionWith(unit.Attackers);
+            heavyMachineGun |= unit.KnowsHeavyMachineGun;
+        }
+
+        // The squad's picture of where that enemy was: the leader's, then what its members knew besides.
+        foreach (var member in following.OrderBy(m => m.UnitId == squad.LeaderId ? 0 : 1))
+        {
+            foreach (var (enemyId, position) in simulation.GetUnit(member.UnitId).KnownEnemies)
+            {
+                positions.TryAdd(enemyId, position);
+            }
+        }
+
+        // The leader remembers what it knew of the enemy it broke contact with (A2e2, BC4b): where it was, how strong. A
+        // contact by fire alone, with no position known, leaves nothing to judge a new enemy by: an older memory goes too.
+        squad.LastBrokenContact = positions.Count > 0
+            ? new Squad.BrokenContact([.. positions.Values], Math.Max(squad.EnemyEstimate.Fighters, positions.Count), heavyMachineGun)
+            : null;
+
+        foreach (var member in following)
+        {
+            var unit = simulation.GetUnit(member.UnitId);
+            foreach (var enemyId in dropped)
+            {
+                unit.KnownEnemies.Remove(enemyId);
+                unit.Spotted.Remove(enemyId);
+                unit.SpotProgress.Remove(enemyId);
+                unit.ReportedAt.Remove(enemyId);
+                unit.Reported.Remove(enemyId);
+            }
+
+            unit.Attackers.RemoveAll(dropped.Contains);
+            unit.KnownAttackers.RemoveAll(dropped.Contains);
+            unit.KnowsHeavyMachineGun = false;
+            unit.WatchTarget = null;
+        }
+
+        squad.HaltedFor.ExceptWith(dropped);
+        squad.PendingReports.RemoveAll(r => dropped.Contains(r.EnemyId));
+        squad.StrikeDecisionAt = null;
+        squad.FiredOn = false;
+        EndFireDistribution(simulation, squad);
+    }
+
+    /// <summary>
+    /// The squad moves on (backlog 0004 S5b): its fire distribution ends at once, without a cease fire: members drop their
+    /// fire areas and watch their observation sectors again, and in contact fire at the first enemy they spot. A fire
+    /// distribution or cease fire still on its way is called off, so every member is left alike (PR review, 2026-12-01).
+    /// So is a team move to a firing position (backlog 0005; PR 24 review): one delivered later would leave its members
+    /// holding a firing position the squad is no longer fighting from, and the squad would wait for them for good.
+    /// </summary>
+    private static void EndFireDistribution(Simulation simulation, Squad squad)
+    {
+        squad.Front = null;
+        squad.FireCommandDue = null;
+        squad.Deliveries.RemoveAll(d => d.Command is SquadFireDistribution or SquadCeaseFire or MoveTeamToFiringPosition);
+        foreach (var member in squad.Members)
+        {
+            var unit = simulation.GetUnit(member.UnitId);
+            unit.FireArea = null;
+            unit.CeasedFire = false;
+            unit.FiringRoute = null; // and nobody holds a firing position any more (backlog 0005)
+            unit.HoldsFiringPosition = false;
+            unit.CannotFireSince = null;
+            unit.ReportedCannotFire = null;
+        }
+
+        squad.TeamFiring.Clear();
+    }
+
     /// <summary>The member stops where it is and crouches (unless the drill under fire decides its posture).</summary>
-    private static void Alert(Unit unit)
+    internal static void Alert(Unit unit)
     {
         if (unit.IsAlerted)
         {
