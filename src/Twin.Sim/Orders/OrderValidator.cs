@@ -42,7 +42,7 @@ internal static class OrderValidator
             throw new OrderRejectedException($"Unit '{unitId}' is not a fighter.");
         }
 
-        if (order is SetSquadPosture or SetSquadFormation or ResumeMovement or DirectSquadFire or SquadCeaseFire or TakeObjective or Defend or Attack or Reconnoitre or BreakContact &&
+        if (order is SetSquadPosture or SetSquadFormation or ResumeMovement or DirectSquadFire or SquadCeaseFire or TakeObjective or Defend or Attack or Reconnoitre or BreakContact or DefendArea &&
             simulation.SquadOf(unitId)?.LeaderId != unitId)
         {
             throw new OrderRejectedException($"Unit '{unitId}' does not lead a squad.");
@@ -107,6 +107,12 @@ internal static class OrderValidator
         if (order is DefendPosition defend)
         {
             ValidateDefendPosition(simulation, unit, defend);
+        }
+
+        if (order is DefendArea squadDefence)
+        {
+            // The same limits on the area and the threat sector as for one fighter (backlog 0009), from where the leader is.
+            ValidateDefendPosition(simulation, unit, new DefendPosition(squadDefence.Area, squadDefence.Threat));
         }
     }
 

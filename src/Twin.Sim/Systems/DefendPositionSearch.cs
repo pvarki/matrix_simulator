@@ -231,22 +231,28 @@ internal static class DefendPositionSearch
     /// placed (<see cref="Unit.PlacedOrder"/>); member k's chain neighbours are the live members just before and after it,
     /// so the chain closes over a member out of action. A teammate walking to a defensive position counts where it is
     /// going; one about to choose its position in this same tick does not count yet. A fighter without a unit id has no
-    /// teammates.
+    /// teammates. A member of a squad placed in a defence area (backlog 0009) spaces itself against its squad instead: the
+    /// members that have taken their positions, slice by slice from left to right (<see cref="SquadDefending.Chain"/>).
     /// </summary>
     private static Team Teammates(Simulation simulation, Unit agent)
     {
-        if (agent.Combatant is not { UnitId: { } group } own)
+        var members = SquadDefending.Chain(simulation, agent);
+        if (members is null)
         {
-            return new Team([], []);
+            if (agent.Combatant is not { UnitId: { } group } own)
+            {
+                return new Team([], []);
+            }
+
+            // A teammate about to choose its own position in this tick is left out: where it stands says nothing about
+            // where it will be. The chain closes over it, as over one out of action.
+            members = simulation.Units
+                .Where(u => (u.Id == agent.Id || (u.Health != Combat.Health.OutOfAction && !simulation.IsAboutToDefend(u.Id))) &&
+                            u.Combatant is { } c && c.Side == own.Side && c.UnitId == group)
+                .OrderBy(u => u.PlacedOrder)
+                .ToList();
         }
 
-        // A teammate about to choose its own position in this tick is left out: where it stands says nothing about where
-        // it will be. The chain closes over it, as over one out of action.
-        var members = simulation.Units
-            .Where(u => (u.Id == agent.Id || (u.Health != Combat.Health.OutOfAction && !simulation.IsAboutToDefend(u.Id))) &&
-                        u.Combatant is { } c && c.Side == own.Side && c.UnitId == group)
-            .OrderBy(u => u.PlacedOrder)
-            .ToList();
         static Vec2 PointOf(Unit u) => u.Defence is { Occupied: false, Route.Count: > 0 } walking ? walking.Route[^1] : u.Position.Xy;
         var index = members.FindIndex(u => u.Id == agent.Id);
         var neighbours = new List<Vec2>(2);

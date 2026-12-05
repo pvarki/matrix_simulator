@@ -69,6 +69,12 @@ public sealed class Squad
     /// <summary>When the leader distributes fire on its own, having learned of a new enemy (S5b); null if not due.</summary>
     internal double? FireCommandDue { get; set; }
 
+    /// <summary>
+    /// The squad's defence of an area (backlog 0009): the platoon leader's <see cref="Orders.DefendArea"/> and, once the
+    /// leader has placed the squad, the teams' slices. Null when the squad has no such order.
+    /// </summary>
+    internal SquadDefence? Defence { get; set; }
+
     /// <summary>The formation the squad's leader has commanded last (members change to it as the command reaches them).</summary>
     public SquadFormation Formation { get; internal set; }
 
@@ -399,6 +405,8 @@ public sealed class Squad
         hash.Add(FiredOn);
         hash.Add(MovingBack);
         hash.Add(WatchAssignmentDue);
+        hash.Add(Defence is not null);
+        Defence?.AddTo(hash);
         hash.Add(Advance is not null);
         Advance?.AddTo(hash);
         hash.AddAll(TeamTakeovers, takeover => AddTakeover(hash, takeover));

@@ -42,6 +42,7 @@ internal sealed class SquadSystem : ISimSystem
             FillTeamLeaders(simulation, squad);
             FillLeader(simulation, squad);
             RepeatOrder(simulation, squad);
+            SquadDefending.Update(simulation, squad); // a squad that has come to the area it defends is placed (backlog 0009)
             FiredOn(simulation, squad);
             if (squad.FireCommandDue is { } due && simulation.TimeSeconds >= due - CombatQueries.TimeEpsilon && squad.LeaderId is { } leaderId)
             {
@@ -187,7 +188,7 @@ internal sealed class SquadSystem : ISimSystem
         Math.Atan2((from.X * to.Y) - (from.Y * to.X), from.Dot(to)) * 180 / Math.PI;
 
     /// <summary><paramref name="direction"/> turned counter-clockwise (left) by <paramref name="degrees"/>.</summary>
-    private static Vec2 Rotated(Vec2 direction, double degrees)
+    internal static Vec2 Rotated(Vec2 direction, double degrees)
     {
         var a = degrees * Math.PI / 180;
         return new Vec2((direction.X * Math.Cos(a)) - (direction.Y * Math.Sin(a)), (direction.X * Math.Sin(a)) + (direction.Y * Math.Cos(a)));
@@ -276,6 +277,9 @@ internal sealed class SquadSystem : ISimSystem
                     FiringPositionSystem.Head(simulation, unit, [unit.Position.Xy, alongside]);
                 }
 
+                break;
+            case SquadDefenceAssignment assignment:
+                SquadDefending.TakePosition(simulation, squad, unit, assignment); // its position in its team's slice (backlog 0009)
                 break;
             case SquadFireDistribution distribution:
                 unit.FireArea = distribution.Areas.GetValueOrDefault(unit.Id); // its fire area (S5b)

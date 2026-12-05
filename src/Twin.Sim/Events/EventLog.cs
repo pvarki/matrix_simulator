@@ -292,6 +292,23 @@ public static class EventLog
                 WriteScore(w, "after", improved.After);
                 w.WriteNumber("threshold", Finite(improved.Threshold, "threshold"));
                 break;
+            case SquadDefenceAssigned assigned:
+                w.WriteString("squad", assigned.SquadId);
+                WritePoint(w, "centre", assigned.Centre);
+                WriteSector(w, "threat", assigned.Threat);
+                w.WriteStartArray("slices");
+                foreach (var slice in assigned.Slices)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("team", slice.Team);
+                    w.WriteNumber("from", Finite(slice.FromMeters, "from"));
+                    w.WriteNumber("to", Finite(slice.ToMeters, "to"));
+                    WriteSector(w, "sector", slice.Sector);
+                    w.WriteEndObject();
+                }
+
+                w.WriteEndArray();
+                break;
             default:
                 throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e));
         }
@@ -370,6 +387,11 @@ public static class EventLog
             Tags.PositionNotFound => new PositionNotFound(time, agent, Enum.Parse<PositionNotFoundReason>(Text(j, "reason"))),
             Tags.PositionImproved => new PositionImproved(time, agent, Point2(j.GetProperty("from")), Point2(j.GetProperty("to")),
                 ReadScore(j.GetProperty("before")), ReadScore(j.GetProperty("after")), j.GetProperty("threshold").GetDouble()),
+            Tags.SquadDefenceAssigned => new SquadDefenceAssigned(time, agent, Text(j, "squad"), Point2(j.GetProperty("centre")),
+                Sector(j.GetProperty("threat")),
+                j.GetProperty("slices").EnumerateArray()
+                    .Select(s => new DefenceSlice(Text(s, "team"), s.GetProperty("from").GetDouble(), s.GetProperty("to").GetDouble(),
+                        Sector(s.GetProperty("sector")))).ToList()),
             _ => throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"Unknown event type '{type}'.")),
         };
     }
@@ -418,6 +440,7 @@ public static class EventLog
         PositionChosen => Tags.PositionChosen,
         PositionNotFound => Tags.PositionNotFound,
         PositionImproved => Tags.PositionImproved,
+        SquadDefenceAssigned => Tags.SquadDefenceAssigned,
         _ => throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e)),
     };
 
@@ -499,6 +522,18 @@ public static class EventLog
             $"Field '{field}' is {value}, not finite; the event log holds only finite numbers."));
 
     private static Vec2 Point2(JsonElement a) => new(a[0].GetDouble(), a[1].GetDouble());
+
+    /// <summary>A sector as written by <see cref="WriteSector"/>: its centre's x and y, then its width in degrees.</summary>
+    private static ObservationSector Sector(JsonElement a) => new(new Vec2(a[0].GetDouble(), a[1].GetDouble()), a[2].GetDouble());
+
+    private static void WriteSector(Utf8JsonWriter w, string name, ObservationSector sector)
+    {
+        w.WriteStartArray(name);
+        w.WriteNumberValue(Finite(sector.Centre.X, name));
+        w.WriteNumberValue(Finite(sector.Centre.Y, name));
+        w.WriteNumberValue(Finite(sector.WidthDegrees, name));
+        w.WriteEndArray();
+    }
 
     private static Vec3 Point3(JsonElement a) => new(a[0].GetDouble(), a[1].GetDouble(), a[2].GetDouble());
 
@@ -588,6 +623,7 @@ public static class EventLog
         public const string PositionChosen = "PositionChosen";
         public const string PositionNotFound = "PositionNotFound";
         public const string PositionImproved = "PositionImproved";
+        public const string SquadDefenceAssigned = "SquadDefenceAssigned";
     }
 }
 

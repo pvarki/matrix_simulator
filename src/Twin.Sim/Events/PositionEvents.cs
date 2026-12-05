@@ -1,4 +1,5 @@
 using Twin.Sim.Geometry;
+using Twin.Sim.Units;
 
 namespace Twin.Sim.Events;
 
@@ -88,4 +89,30 @@ public sealed record PositionNotFound(double Time, string AgentId, PositionNotFo
 /// <param name="Threshold">The good-enough threshold in force when it decided to move; it drops after each move.</param>
 public sealed record PositionImproved(
     double Time, string AgentId, Vec2 From, Vec2 To, PositionScore Before, PositionScore After, double Threshold)
+    : SimEvent(Time, AgentId);
+
+/// <summary>
+/// A team's part of a squad's defence area (backlog 0009): the part of the area between <paramref name="FromMeters"/> and
+/// <paramref name="ToMeters"/> across the threat direction, measured from the area's centre, positive to the left as seen
+/// facing the threat; and the team's share of the threat sector.
+/// </summary>
+/// <param name="Team">The team.</param>
+/// <param name="FromMeters">The slice's right edge.</param>
+/// <param name="ToMeters">The slice's left edge.</param>
+/// <param name="Sector">The share of the threat sector the team's members observe.</param>
+public sealed record DefenceSlice(string Team, double FromMeters, double ToMeters, ObservationSector Sector);
+
+/// <summary>
+/// A squad leader divided a defence area between its teams for a <see cref="Orders.DefendArea"/> order (backlog 0009) and
+/// commanded the squad to take positions in it.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The squad leader.</param>
+/// <param name="SquadId">The squad.</param>
+/// <param name="Centre">The area's centre, from which the slices are measured.</param>
+/// <param name="Threat">The threat sector the leader was given.</param>
+/// <param name="Slices">One slice per team with a member in action, from left to right as seen facing the threat.</param>
+/// <remarks>Record equality compares <paramref name="Slices"/> by reference; compare them with <c>SequenceEqual</c>.</remarks>
+public sealed record SquadDefenceAssigned(
+    double Time, string AgentId, string SquadId, Vec2 Centre, ObservationSector Threat, IReadOnlyList<DefenceSlice> Slices)
     : SimEvent(Time, AgentId);
