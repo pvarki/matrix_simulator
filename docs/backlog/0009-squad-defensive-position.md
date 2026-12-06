@@ -159,6 +159,19 @@ better one. The points below are the assistant's reading of that, to confirm bef
 - **Not in this stage:** the machine gunner's place (moved to D6), a place chosen for depth or for a reverse slope on
   purpose, an estimate from what the leader has seen rather than from the map.
 
+### Findings while implementing D3 (2026-12-06)
+- **The leader estimates one place each tick,** not all nine on the tick it places the squad: with nine places the
+  squad is placed 0.4 s after the leader looks at the area. Where the area holds one place, it is placed at once (D1).
+- **A member's search now walks its slice only.** A slice's bounds were the whole area's; in a 300 m area every
+  member walked the whole of it (0.5 s a tick on `st1`). The bounds are now the part of the area in the slice.
+- **A member walks to its position upright.** A member that crouched in an earlier position (or held without one)
+  crept to the new one at about 0.6 m/s, three minutes for 100 m. The leader places the squad only when it knows of
+  no enemy, so the member stands up for the walk and crouches again on arrival.
+- **On flat open ground a squad that sees the whole sector scores 0.7** (combined 0.2, sight 1). The threshold of 0.6
+  therefore asks for a mean sight of 0.8 there: a place where the squad sees less than four fifths of the sector is
+  not good enough, unless cover, forest or height make up for it. Worth a look with real terrain.
+- **The estimate and the achieved score use the full look** (30 sample points both ways), so they can be compared.
+
 ## Stages (each a small pull request, tests first)
 | Stage | Content |
 |---|---|
