@@ -86,18 +86,27 @@ internal static class SquadDefending
     }
 
     /// <summary>
-    /// The leader looks at the area (stage D3): it estimates one more candidate place, so that no tick carries the cost
-    /// of them all. True once every place is estimated.
+    /// The leader looks at the area (stage D3): one candidate place each tick, every member's share of it, so that no tick
+    /// carries the cost of them all. An area of one place is placed at once, as in D1. True once every place is estimated.
     /// </summary>
     private static bool Estimated(Simulation simulation, Squad squad, Unit leader, SquadDefence defence)
     {
         var (inAction, lineUp) = LineUp(simulation, squad, leader, defence.Order);
-        defence.Places ??= Candidates(defence.Order, inAction.Count, simulation.Config.SquadDoctrine.IntervalMeters);
+        defence.Places ??= Candidates(defence.Order, inAction.Count);
         if (defence.Candidates.Count < defence.Places.Count)
         {
             var candidate = defence.Places[defence.Candidates.Count];
             var standing = lineUp.SelectMany(team => inAction.Where(m => m.Team == team)).ToList();
-            defence.Candidates.Add(new ScoredPlace(candidate, Estimate(simulation, defence.Order, standing, candidate)));
+            for (var n = 0; n < standing.Count && defence.Looks.Count < standing.Count; n++)
+            {
+                defence.Looks.Add(LookAt(simulation, defence.Order, standing, candidate, defence.Looks.Count));
+            }
+
+            if (defence.Looks.Count >= standing.Count)
+            {
+                defence.Candidates.Add(new ScoredPlace(candidate, Squad(simulation, defence.Order, defence.Looks)));
+                defence.Looks.Clear();
+            }
         }
 
         return defence.Candidates.Count >= defence.Places.Count;
@@ -167,7 +176,7 @@ internal static class SquadDefending
         // Its team's slice of the place the leader chose: the slice across the threat direction, the place's depth along it.
         var area = assignment.Order.Area.Between(Left(assignment.Order.Threat), slice.FromMeters, slice.ToMeters)
             .Between(assignment.Order.Threat.Centre.Normalized(), assignment.Place.BackMeters, assignment.Place.FrontMeters);
-        var order = new DefendPosition(area, slice.Sector);
+        var order = new DefendPosition(area, slice.Sector, assignment.SpacingMeters);
         if (squad.Defence is { } defence && !defence.Taken.Contains(unit.Id))
         {
             defence.Taken.Add(unit.Id);
@@ -180,13 +189,23 @@ internal static class SquadDefending
         if (unit.CurrentOrder is null)
         {
             // No position in its slice (PositionNotFound is logged). A lone fighter's order ends there (0007); a squad
-            // member keeps looking (decided 2026-12-05): it holds where it stands, crouching, observing its share, and
-            // 0008's calm looks search around it for a spot it can fire from, with the slice as a score term.
+            // member keeps looking (decided 2026-12-05): it goes into its slice, to the reachable point nearest the slice's
+            // centre (stage D3b, decided 2026-12-06), holds there, crouching, observing its share, and 0008's calm looks
+            // search around it for a spot it can fire from. With no reachable point it holds where it stands.
             unit.CurrentOrder = order;
-            unit.Defence = new DefenceState(order.Threat, [unit.Position.Xy], DefendPositionImprovement.StartThreshold) { Occupied = true };
-            CombatQueries.WantPosture(unit, Posture.Crouching);
+            var route = DefendPositionSearch.RouteInto(simulation, unit, area);
+            if (route is { Count: > 1 })
+            {
+                unit.Defence = new DefenceState(order.Threat, route, DefendPositionImprovement.StartThreshold);
+            }
+            else
+            {
+                unit.Defence = new DefenceState(order.Threat, [unit.Position.Xy], DefendPositionImprovement.StartThreshold) { Occupied = true };
+                CombatQueries.WantPosture(unit, Posture.Crouching);
+            }
         }
-        else if (unit.Defence is { Occupied: false } && !KnowsOfAnEnemy(simulation, unit))
+
+        if (unit.Defence is { Occupied: false } && !KnowsOfAnEnemy(simulation, unit))
         {
             // Knowing of no enemy, it walks to its position upright: a member that crouched in an earlier position would
             // otherwise creep the whole way to the new one.
@@ -266,17 +285,26 @@ internal static class SquadDefending
         defence.Reconsidered = false;
         simulation.Log(new SquadDefenceAssigned(simulation.TimeSeconds, leader.Id, squad.Id, centre, order.Threat, slices, chosen,
             defence.Candidates.First(c => c.Place == chosen).Score, [.. defence.Candidates.Where(c => c.Place != chosen)]));
-        SquadSystem.Command(simulation, squad, leader, new SquadDefenceAssignment(order, slices, chosen));
+        SquadSystem.Command(simulation, squad, leader, new SquadDefenceAssignment(order, slices, chosen, (chosen.ToMeters - chosen.FromMeters) / inAction.Count));
     }
 
-    /// <summary>A place is this wide for each member in action, in multiples of the doctrine's interval (0008's best distance in the open).</summary>
-    private const double PlaceIntervals = 2;
+    /// <summary>A place is at most this wide for each member in action (stage D3b, decided 2026-12-06).</summary>
+    private const double MaxSpacingMeters = 30;
 
-    /// <summary>A place is at least this wide, and this deep (<b>[PROPOSAL]</b>).</summary>
+    /// <summary>A place is at least this wide for each member in action (stage D3b, decided 2026-12-06).</summary>
+    private const double MinSpacingMeters = 5;
+
+    /// <summary>A place is this deep, or the area's depth if that is less (<b>[PROPOSAL]</b>).</summary>
     private const double PlaceMeters = 100;
 
-    /// <summary>How much the squad's sight of the threat sector counts beside its combined position score (<b>[PROPOSAL]</b>).</summary>
-    private const double SightWeight = 0.5;
+    /// <summary>How much the members' combined position score counts beside the squad's sight (stage D3b).</summary>
+    private const double CombinedWeight = 0.5;
+
+    /// <summary>A member stands in the place if it is no farther outside it than this (0008's free margin in the open).</summary>
+    private const double InPlaceMarginMeters = 30;
+
+    /// <summary>The leader's lattice of spots in a member's share of a place: across, and in depth (stage D3b).</summary>
+    private const int LatticeAcross = 3, LatticeDeep = 2;
 
     /// <summary>The machine gunner counts this many times in the squad's score (decided 2026-12-06).</summary>
     private const double MachineGunnerWeight = 3;
@@ -311,14 +339,17 @@ internal static class SquadDefending
         }
 
         var order = defence.Order;
-        var members = inAction.Select(m =>
-        {
-            var score = DefendPositionSearch.ScoreForSquad(simulation, m.Unit, m.Unit.Position.Xy, order.Area, order.Threat);
-            return new MemberPlaceScore(m.Unit.Id, score?.Total ?? 0, score?.FieldOfFire ?? 0, Weight(m.Member));
-        }).ToList();
-        var achieved = Mean(members);
-        var blind = members.Count(m => m.Sight <= 0);
-        var goodEnough = achieved.Total >= GoodEnoughTotal && blind * 3 <= members.Count;
+        var left = Left(order.Threat);
+        var looks = inAction.Select(m =>
+            InPlace(order, place, m.Unit.Position.Xy) && DefendPositionSearch.LookForSquad(simulation, m.Unit, m.Unit.Position.Xy, order.Area, order.Threat) is { } look
+                ? new SpotLook(m.Unit.Id, Weight(m.Member), look.Score.Total, look.Score.FieldOfFire, m.Unit.Position.Xy, look.Seen)
+                : new SpotLook(m.Unit.Id, Weight(m.Member), 0, 0, null, [])).ToList();
+        var members = inAction.Select((m, i) => new MemberPlaceScore(m.Unit.Id, looks[i].Score, looks[i].FieldOfFire, looks[i].Weight)).ToList();
+        // Neighbours along the line: from left to right as the members stand.
+        var lineOrder = looks.OrderByDescending(l => l.Spot is { } spot ? (spot - order.Area.Centre).Dot(left) : double.MinValue).ToList();
+        var achieved = Squad(simulation, order, lineOrder);
+        // Good enough: the total, and every member in the place with a field of fire (stage D3b).
+        var goodEnough = achieved.Total >= GoodEnoughTotal && looks.All(l => l.FieldOfFire > 0);
         defence.Reconsidered = true;
         simulation.Log(new SquadDefenceReady(simulation.TimeSeconds, leader.Id, squad.Id, place, achieved, members, goodEnough));
         if (goodEnough || defence.Tried.Count > MaxMoves)
@@ -335,11 +366,14 @@ internal static class SquadDefending
     }
 
     /// <summary>
-    /// The candidate places in the area of <paramref name="order"/> for a squad of <paramref name="members"/> in action:
-    /// across the threat against the left edge, in the middle and against the right edge; in depth at the front, in the
-    /// middle and at the back. Where the area is no wider (or deeper) than a place, the place takes all of it.
+    /// The candidate places in the area of <paramref name="order"/> for a squad of <paramref name="members"/> in action
+    /// (stage D3b): 30 m wide per member, no wider than the area across the threat and no narrower than 5 m per member;
+    /// 100 m deep, or the area's depth. Across the threat against the left edge, in the middle and against the right
+    /// edge; in depth at the front, in the middle and at the back. A place counts only if its middle line, from the middle
+    /// of its leftmost member's share to that of its rightmost, at its middle depth, lies in the area. If none does, the
+    /// place in the middle of the area.
     /// </summary>
-    private static List<DefencePlace> Candidates(DefendArea order, int members, double interval)
+    private static List<DefencePlace> Candidates(DefendArea order, int members)
     {
         static List<(double From, double To)> Bands((double From, double To) extent, double size)
         {
@@ -353,35 +387,80 @@ internal static class SquadDefending
         }
 
         var forward = order.Threat.Centre.Normalized();
-        var width = Math.Max(PlaceMeters, members * PlaceIntervals * interval);
-        var across = Bands(order.Area.Extent(Left(order.Threat)), width);
+        var left = Left(order.Threat);
+        var extentAcross = order.Area.Extent(left);
+        var width = Math.Max(members * MinSpacingMeters, Math.Min(members * MaxSpacingMeters, extentAcross.To - extentAcross.From));
+        var across = Bands(extentAcross, width);
         var along = Bands(order.Area.Extent(forward), PlaceMeters);
-        return [.. along.SelectMany(depth => across.Select(band => new DefencePlace(band.From, band.To, depth.From, depth.To)))];
+        var all = along.SelectMany(depth => across.Select(band => new DefencePlace(band.From, band.To, depth.From, depth.To))).ToList();
+        var inside = all.Where(place =>
+        {
+            var share = (place.ToMeters - place.FromMeters) / members;
+            var line = order.Area.Centre + (forward * ((place.BackMeters + place.FrontMeters) / 2));
+            return order.Area.Contains(line + (left * (place.FromMeters + (share / 2)))) &&
+                   order.Area.Contains(line + (left * (place.ToMeters - (share / 2))));
+        }).ToList();
+        if (inside.Count > 0)
+        {
+            return inside;
+        }
+
+        var middleAcross = Bands(extentAcross, width)[Bands(extentAcross, width).Count / 2];
+        var middleAlong = along[along.Count / 2];
+        return [new DefencePlace(middleAcross.From, middleAcross.To, middleAlong.From, middleAlong.To)];
     }
 
     /// <summary>
-    /// The leader's estimate of <paramref name="place"/> from the map: one sample spot for each of
-    /// <paramref name="standing"/> (the members in action in the order they will stand, from left to right) along the
-    /// place's middle line. A spot outside the area, or one the member cannot stand on, scores nothing.
+    /// The leader's look at member <paramref name="k"/>'s share of <paramref name="place"/> (stage D3b): a small lattice of
+    /// spots in its share, and the best of them it can stand on (one with a field of fire first). It judges whether the
+    /// ground offers the member a good spot; it does not tell the member where to stand. A share with no spot in the area
+    /// that the member can stand on brings nothing.
     /// </summary>
-    private static SquadPlaceScore Estimate(Simulation simulation, DefendArea order, List<SquadMember> standing, DefencePlace place)
+    private static SpotLook LookAt(Simulation simulation, DefendArea order, List<SquadMember> standing, DefencePlace place, int k)
     {
         var forward = order.Threat.Centre.Normalized();
         var left = Left(order.Threat);
-        var line = order.Area.Centre + (forward * ((place.BackMeters + place.FrontMeters) / 2));
-        var step = (place.ToMeters - place.FromMeters) / standing.Count;
-        var spots = new List<MemberPlaceScore>(standing.Count);
-        for (var k = 0; k < standing.Count; k++)
+        var share = (place.ToMeters - place.FromMeters) / standing.Count;
+        var depth = place.FrontMeters - place.BackMeters;
+        var member = standing[k];
+        var unit = simulation.GetUnit(member.UnitId);
+        SpotLook? best = null;
+        for (var j = 0; j < LatticeDeep; j++)
         {
-            var unit = simulation.GetUnit(standing[k].UnitId);
-            var point = line + (left * (place.ToMeters - ((k + 0.5) * step)));
-            var score = order.Area.Contains(point) && SquadSlots.CanStand(simulation, unit, null, point)
-                ? DefendPositionSearch.ScoreForSquad(simulation, unit, point, order.Area, order.Threat)
-                : null;
-            spots.Add(new MemberPlaceScore(unit.Id, score?.Total ?? 0, score?.FieldOfFire ?? 0, Weight(standing[k])));
+            for (var i = 0; i < LatticeAcross; i++)
+            {
+                var across = place.ToMeters - (share * (k + ((i + 0.5) / LatticeAcross)));
+                var along = place.BackMeters + (depth * ((j + 0.5) / LatticeDeep));
+                var point = order.Area.Centre + (left * across) + (forward * along);
+                if (!order.Area.Contains(point) || !SquadSlots.CanStand(simulation, unit, null, point) ||
+                    DefendPositionSearch.LookForSquad(simulation, unit, point, order.Area, order.Threat) is not { } look)
+                {
+                    continue;
+                }
+
+                var spot = new SpotLook(unit.Id, Weight(member), look.Score.Total, look.Score.FieldOfFire, point, look.Seen);
+                if (best is null || Promise(spot) > Promise(best))
+                {
+                    best = spot;
+                }
+            }
         }
 
-        return Mean(spots);
+        return best ?? new SpotLook(unit.Id, Weight(member), 0, 0, null, []);
+    }
+
+    /// <summary>How much a spot promises the squad, as the total weighs it: its field of fire first, then its score.</summary>
+    private static double Promise(SpotLook look) => look.FieldOfFire + (CombinedWeight * look.Score);
+
+    /// <summary>True if <paramref name="point"/> lies in <paramref name="place"/>, or no farther outside it than the free margin.</summary>
+    private static bool InPlace(DefendArea order, DefencePlace place, Vec2 point)
+    {
+        var offset = point - order.Area.Centre;
+        var across = offset.Dot(Left(order.Threat));
+        var along = offset.Dot(order.Threat.Centre.Normalized());
+        var outsideAcross = Math.Max(0, Math.Max(place.FromMeters - across, across - place.ToMeters));
+        var outsideAlong = Math.Max(0, Math.Max(place.BackMeters - along, along - place.FrontMeters));
+        return Math.Sqrt((outsideAcross * outsideAcross) + (outsideAlong * outsideAlong)) <= InPlaceMarginMeters;
     }
 
     /// <summary>
@@ -411,12 +490,79 @@ internal static class SquadDefending
 
     private static double Weight(SquadMember member) => member.Role == SquadRole.MachineGunner ? MachineGunnerWeight : 1;
 
-    private static SquadPlaceScore Mean(List<MemberPlaceScore> members)
+    /// <summary>
+    /// The squad's score from what each member brings (stage D3b), the members given from left to right as they stand.
+    /// <i>Combined</i> is the weighted mean of their position scores. <i>Sight</i> asks, for each member, how well the
+    /// ground in front of it is covered: the sample points of the threat sector in front of its spot, each seen by the
+    /// member itself or its neighbours on either side (<see cref="Coverage"/>); a member with no spot in the place leaves
+    /// its ground uncovered. Sight is the weighted mean over the members, the machine gunner counting three times.
+    /// <c>total = 0.5 x combined + sight</c>.
+    /// </summary>
+    private static SquadPlaceScore Squad(Simulation simulation, DefendArea order, List<SpotLook> looks)
     {
-        var weights = members.Sum(m => m.Weight);
-        var combined = members.Sum(m => m.Weight * m.Score) / weights;
-        var sight = members.Sum(m => m.Weight * m.Sight) / weights;
-        return new SquadPlaceScore(combined, sight, combined + (SightWeight * sight));
+        var weights = looks.Sum(l => l.Weight);
+        if (weights <= 0)
+        {
+            return new SquadPlaceScore(0, 0, 0);
+        }
+
+        var combined = looks.Sum(l => l.Weight * l.Score) / weights;
+        double sight = 0;
+        for (var k = 0; k < looks.Count; k++)
+        {
+            if (looks[k].Spot is not { } spot)
+            {
+                continue; // its ground is not covered
+            }
+
+            var points = DefendPositionSearch.SamplePoints(order.Threat, spot);
+            var onMap = Enumerable.Range(0, points.Count).Where(i => i < looks[k].Seen.Count && looks[k].Seen[i] is not null).ToList();
+            if (onMap.Count == 0)
+            {
+                continue;
+            }
+
+            var viewers = new List<(double Weight, IReadOnlyList<bool> Sees)>
+            {
+                (looks[k].Weight, [.. onMap.Select(i => looks[k].Seen[i] == true)]),
+            };
+            var ground = onMap.Select(i => points[i]).ToList();
+            foreach (var n in new[] { k - 1, k + 1 })
+            {
+                if (n >= 0 && n < looks.Count && looks[n].Spot is { } beside)
+                {
+                    viewers.Add((looks[n].Weight, DefendPositionSearch.Sees(simulation, simulation.GetUnit(looks[n].Unit), beside, ground)));
+                }
+            }
+
+            sight += looks[k].Weight * Coverage(viewers);
+        }
+
+        sight /= weights;
+        return new SquadPlaceScore(combined, sight, (CombinedWeight * combined) + sight);
+    }
+
+    /// <summary>
+    /// How well a squad covers the sample points of a threat sector (stage D3b): each point counts
+    /// <c>min(1, weight of the members who see it / 2)</c>, a rifleman weighing 1 and the machine gunner 3; the coverage is
+    /// the mean over the points, 0 with none.
+    /// </summary>
+    internal static double Coverage(IReadOnlyList<(double Weight, IReadOnlyList<bool> Sees)> members)
+    {
+        var points = members.Count == 0 ? 0 : members.Max(m => m.Sees.Count);
+        if (points == 0)
+        {
+            return 0;
+        }
+
+        double total = 0;
+        for (var i = 0; i < points; i++)
+        {
+            var weight = members.Where(m => i < m.Sees.Count && m.Sees[i]).Sum(m => m.Weight);
+            total += Math.Min(1, weight / 2);
+        }
+
+        return total / points;
     }
 
     /// <summary>The unit vector to the left of the threat's centre direction, seen facing it.</summary>

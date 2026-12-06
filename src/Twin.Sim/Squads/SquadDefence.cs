@@ -1,4 +1,5 @@
 using Twin.Sim.Events;
+using Twin.Sim.Geometry;
 using Twin.Sim.Orders;
 
 namespace Twin.Sim.Squads;
@@ -18,8 +19,14 @@ internal sealed class SquadDefence(DefendArea order)
     /// <summary>The candidate places in the area (stage D3); null until the leader, standing in the area, looks at it.</summary>
     public IReadOnlyList<DefencePlace>? Places { get; set; }
 
-    /// <summary>The places the leader has estimated so far, in the order of <see cref="Places"/>: one more each tick.</summary>
+    /// <summary>The places the leader has estimated so far, in the order of <see cref="Places"/>.</summary>
     public List<ScoredPlace> Candidates { get; } = [];
+
+    /// <summary>
+    /// The leader's looks at the place it is estimating now (stage D3b): the best spot it found for each member so far,
+    /// a few members each tick.
+    /// </summary>
+    public List<SpotLook> Looks { get; } = [];
 
     /// <summary>The place the squad stands in; null until the leader has placed the squad.</summary>
     public DefencePlace? Place { get; set; }
@@ -52,6 +59,15 @@ internal sealed class SquadDefence(DefendArea order)
             hash.AddAll(places, candidate => SquadDefenceAssignment.AddTo(hash, candidate));
         }
 
+        hash.AddAll(Looks, look =>
+        {
+            hash.Add(look.Unit);
+            hash.Add(look.Spot);
+            hash.Add(look.Weight);
+            hash.Add(look.Score);
+            hash.Add(look.FieldOfFire);
+            hash.AddAll(look.Seen, seen => hash.Add(seen is null ? -1L : seen.Value ? 1L : 0L));
+        });
         hash.AddAll(Candidates, candidate =>
         {
             SquadDefenceAssignment.AddTo(hash, candidate.Place);
@@ -79,7 +95,8 @@ internal sealed class SquadDefence(DefendArea order)
 /// <param name="Order">The order the squad defends on.</param>
 /// <param name="Slices">The slices, from left to right as seen facing the threat.</param>
 /// <param name="Place">The place in the area the slices are cut from (stage D3).</param>
-internal sealed record SquadDefenceAssignment(DefendArea Order, IReadOnlyList<DefenceSlice> Slices, DefencePlace Place) : Order
+/// <param name="SpacingMeters">The best distance between neighbours: the place's width over the members (stage D3b).</param>
+internal sealed record SquadDefenceAssignment(DefendArea Order, IReadOnlyList<DefenceSlice> Slices, DefencePlace Place, double SpacingMeters) : Order
 {
     /// <inheritdoc />
     public override string ToString() => nameof(DefendArea);
@@ -90,6 +107,7 @@ internal sealed record SquadDefenceAssignment(DefendArea Order, IReadOnlyList<De
         hash.Add(Order);
         AddTo(hash, Slices);
         AddTo(hash, Place);
+        hash.Add(SpacingMeters);
     }
 
     internal static void AddTo(StateHasher hash, DefencePlace place)
@@ -110,3 +128,15 @@ internal sealed record SquadDefenceAssignment(DefendArea Order, IReadOnlyList<De
             hash.Add(slice.Sector.WidthDegrees);
         });
 }
+
+/// <summary>
+/// What one member brings to a place, as the squad leader judges it (backlog 0009, stage D3b): from the best spot the
+/// leader found for it, or from where it stands.
+/// </summary>
+/// <param name="Weight">How many times it counts: 3 for the machine gunner, otherwise 1.</param>
+/// <param name="Score">The spot's calm score for the whole threat sector; 0 if it is not in the place.</param>
+/// <param name="FieldOfFire">The share of the threat sector's sample points it sees; 0 if it is not in the place.</param>
+/// <param name="Unit">The member.</param>
+/// <param name="Spot">The spot; null if it brings nothing (no spot in the place).</param>
+/// <param name="Seen">Which sample points in front of the spot it sees; null for a point off the map.</param>
+internal sealed record SpotLook(string Unit, double Weight, double Score, double FieldOfFire, Vec2? Spot, IReadOnlyList<bool?> Seen);

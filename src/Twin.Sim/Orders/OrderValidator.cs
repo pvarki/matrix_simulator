@@ -118,6 +118,11 @@ internal static class OrderValidator
 
     private static void ValidateDefendPosition(Simulation simulation, Unit unit, DefendPosition order)
     {
+        if (order.SpacingMeters is { } spacing && (!double.IsFinite(spacing) || spacing <= 0))
+        {
+            throw new OrderRejectedException($"The spacing must be a positive distance, not {spacing}.");
+        }
+
         if (unit.Combatant is null || unit.Profile is null)
         {
             throw new OrderRejectedException($"Unit '{unit.Id}' is not a fighter.");
