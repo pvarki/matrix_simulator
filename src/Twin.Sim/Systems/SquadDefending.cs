@@ -64,8 +64,10 @@ internal static class SquadDefending
             return;
         }
 
+        // A leader that began to look at the area on the order itself (it stood in the area) goes on, as it would have
+        // placed the squad at once in an area of one place; a squad on its way is placed only out of contact.
         var arrived = leader.CurrentOrder is not (MoveTo or MoveThroughCorridor) && defence.Order.Area.Contains(leader.Position.Xy) &&
-            !leader.KnownEnemies.Keys.Any(id => simulation.GetUnit(id).Health != Health.OutOfAction);
+            (defence.Places is not null || !KnowsOfAnEnemy(simulation, leader));
         if (!arrived)
         {
             return;
@@ -166,6 +168,11 @@ internal static class SquadDefending
         var area = assignment.Order.Area.Between(Left(assignment.Order.Threat), slice.FromMeters, slice.ToMeters)
             .Between(assignment.Order.Threat.Centre.Normalized(), assignment.Place.BackMeters, assignment.Place.FrontMeters);
         var order = new DefendPosition(area, slice.Sector);
+        if (squad.Defence is { } defence && !defence.Taken.Contains(unit.Id))
+        {
+            defence.Taken.Add(unit.Id);
+        }
+
         CombatQueries.EndOrder(unit);
         OrderSystem.StandDown(unit);
         unit.CurrentOrder = order;
@@ -179,10 +186,10 @@ internal static class SquadDefending
             unit.Defence = new DefenceState(order.Threat, [unit.Position.Xy], DefendPositionImprovement.StartThreshold) { Occupied = true };
             CombatQueries.WantPosture(unit, Posture.Crouching);
         }
-        else if (unit.Defence is { Occupied: false })
+        else if (unit.Defence is { Occupied: false } && !KnowsOfAnEnemy(simulation, unit))
         {
-            // It walks to its position upright: the leader places the squad only when it knows of no enemy, and a member
-            // that crouched in an earlier position would otherwise creep the whole way to the new one.
+            // Knowing of no enemy, it walks to its position upright: a member that crouched in an earlier position would
+            // otherwise creep the whole way to the new one.
             CombatQueries.WantPosture(unit, Posture.Standing);
         }
     }
@@ -221,7 +228,8 @@ internal static class SquadDefending
         // The place (stage D3): the best of those the leader estimated. The slices are cut from it. Each team's slice is
         // as wide as its share of the members in action. The teams share the threat sector equally, left slice to left
         // share, each share widened so that neighbours overlap (as in fire distribution, 0004 S5b).
-        var chosen = place ?? Best(defence.Candidates, defence.Tried, centre, left, forward, leader.Position.Xy)!.Place;
+        var chosen = place ?? Best(defence.Candidates, defence.Tried, centre, left, forward, leader.Position.Xy)?.Place
+            ?? throw new InvalidOperationException("The leader places the squad before it has estimated a place.");
         var (rightEdge, leftEdge) = (chosen.FromMeters, chosen.ToMeters);
         var share = order.Threat.WidthDegrees / lineUp.Count;
         var width = lineUp.Count == 1
@@ -254,6 +262,7 @@ internal static class SquadDefending
         defence.Slices = slices;
         defence.Place = chosen;
         defence.Tried.Add(chosen);
+        defence.Taken.Clear();
         defence.Reconsidered = false;
         simulation.Log(new SquadDefenceAssigned(simulation.TimeSeconds, leader.Id, squad.Id, centre, order.Threat, slices, chosen,
             defence.Candidates.First(c => c.Place == chosen).Score, [.. defence.Candidates.Where(c => c.Place != chosen)]));
@@ -286,14 +295,17 @@ internal static class SquadDefending
     /// </summary>
     private static void Reconsider(Simulation simulation, Squad squad, Unit leader, SquadDefence defence)
     {
-        if (defence.Reconsidered || defence.Place is not { } place || squad.Deliveries.Any(d => d.Command is SquadDefenceAssignment))
+        if (defence.Reconsidered || defence.Place is not { } place || squad.Deliveries.Any(d => d.Command is SquadDefenceAssignment) ||
+            KnowsOfAnEnemy(simulation, leader))
         {
-            return;
+            return; // not in contact: a move would take the squad across open ground in view of the enemy
         }
 
         var inAction = squad.Members.Select(m => (Member: m, Unit: simulation.GetUnit(m.UnitId)))
             .Where(m => m.Unit.Health != Health.OutOfAction).ToList();
-        if (inAction.Any(m => m.Unit is not { CurrentOrder: DefendPosition, Defence.Occupied: true }))
+        // Every member in action has acted on the assignment to this place and holds. A member the command never
+        // reached (in the contact drill, or with no team leader to pass it on) keeps the leader waiting: stage D4.
+        if (inAction.Any(m => !defence.Taken.Contains(m.Unit.Id) || m.Unit is not { CurrentOrder: DefendPosition, Defence.Occupied: true }))
         {
             return;
         }
@@ -374,16 +386,28 @@ internal static class SquadDefending
 
     /// <summary>
     /// The untried place with the highest estimate; of equals, the one whose middle is nearest
-    /// <paramref name="from"/>, then the one looked at first. Null if every place has been tried.
+    /// <paramref name="from"/>, then the one looked at first. A place that shares more than half its ground with a tried
+    /// one counts as tried: in an area little larger than a place the candidates overlap, and a move a few metres
+    /// sideways would only repeat the failure. Null if no place is left.
     /// </summary>
     private static ScoredPlace? Best(
         IReadOnlyList<ScoredPlace> candidates, List<DefencePlace> tried, Vec2 centre, Vec2 left, Vec2 forward, Vec2 from)
     {
         double Distance(DefencePlace p) =>
             (centre + (left * ((p.FromMeters + p.ToMeters) / 2)) + (forward * ((p.BackMeters + p.FrontMeters) / 2))).DistanceTo(from);
-        return candidates.Where(c => !tried.Contains(c.Place))
+        static double Shared(DefencePlace a, DefencePlace b)
+        {
+            var across = Math.Min(a.ToMeters, b.ToMeters) - Math.Max(a.FromMeters, b.FromMeters);
+            var along = Math.Min(a.FrontMeters, b.FrontMeters) - Math.Max(a.BackMeters, b.BackMeters);
+            return across <= 0 || along <= 0 ? 0 : across * along / ((a.ToMeters - a.FromMeters) * (a.FrontMeters - a.BackMeters));
+        }
+
+        return candidates.Where(c => !tried.Any(t => Shared(c.Place, t) > 0.5))
             .OrderByDescending(c => c.Score.Total).ThenBy(c => Distance(c.Place)).FirstOrDefault();
     }
+
+    private static bool KnowsOfAnEnemy(Simulation simulation, Unit unit) =>
+        unit.KnownEnemies.Keys.Any(id => simulation.GetUnit(id).Health != Health.OutOfAction);
 
     private static double Weight(SquadMember member) => member.Role == SquadRole.MachineGunner ? MachineGunnerWeight : 1;
 

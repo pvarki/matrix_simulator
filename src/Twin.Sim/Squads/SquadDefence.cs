@@ -27,6 +27,12 @@ internal sealed class SquadDefence(DefendArea order)
     /// <summary>The places the leader has put the squad in so far, the present one last.</summary>
     public List<DefencePlace> Tried { get; } = [];
 
+    /// <summary>
+    /// The members that have acted on the assignment to the present place, in the order they did: the leader reconsiders
+    /// the place when all in action have.
+    /// </summary>
+    public List<string> Taken { get; } = [];
+
     /// <summary>True once the leader has reconsidered the present place (it does so once for each placement).</summary>
     public bool Reconsidered { get; set; }
 
@@ -61,6 +67,7 @@ internal sealed class SquadDefence(DefendArea order)
         }
 
         hash.AddAll(Tried, tried => SquadDefenceAssignment.AddTo(hash, tried));
+        hash.AddAll(Taken, hash.Add);
         hash.Add(Reconsidered);
     }
 }
