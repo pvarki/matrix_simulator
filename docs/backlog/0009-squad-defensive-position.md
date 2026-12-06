@@ -226,8 +226,11 @@ with 29 % of the sector seen). The spacing ignored the size of the area.
 - **A candidate counts if its middle line lies in the area:** the middle of the leftmost and of the rightmost member's
   share, at the place's middle depth. Standing room is judged by the lattice: a member with no spot it can stand on
   brings nothing to the estimate.
-- **The leader estimates one place a tick,** every member's lattice at once (about 54 looks). Splitting it further
-  made the squad wait several seconds at 2 Hz before anyone chose (PE1, SD4).
+- **The leader estimates one place a tick,** every member's lattice at once. Splitting it further made the squad wait
+  several seconds at 2 Hz before anyone chose (PE1, SD4). A full look at all six lattice spots of every member (54
+  full looks) took up to 0.5 s a tick on `st1` and over 1 s with the test suite running beside it; the leader now
+  takes a quick look at each spot and a full look only at the most promising one per member, as a fighter's own
+  search does (up to 0.22 s). The slowest tick in C17 is now three members choosing their positions at once (0.44 s).
 - **A squad member takes only spots seeing at least half as much as its best-seeing spot.** A fighter's own score
   (0008) weighs cover as much as field of fire; behind a wall it took a spot seeing a fifth of its sector over one
   seeing all of it, and the squad stood mostly blind in a good place. Lone fighters keep 0008's choice.

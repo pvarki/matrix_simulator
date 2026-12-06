@@ -294,6 +294,21 @@ internal static class DefendPositionSearch
     }
 
     /// <summary>
+    /// The quick look of <see cref="LookForSquad"/> (four sample points, as a fighter's own search looks at a spot first):
+    /// for the leader to pick, among a few spots, the one worth a full look (stage D3b). Null without a terrain or weapon.
+    /// </summary>
+    public static PositionScore? QuickLookForSquad(Simulation simulation, Unit agent, Vec2 point, Orders.DefenceArea area, ObservationSector threat)
+    {
+        if (simulation.Terrain is not IWorldQuery world || agent.Combatant is null)
+        {
+            return null;
+        }
+
+        return new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, new Team([], []), simulation.Config.SquadDoctrine.IntervalMeters, null)
+            .Score(point, quick: true, [point]);
+    }
+
+    /// <summary>
     /// The sample points of <paramref name="threat"/> in front of <paramref name="at"/>, in the order of a full score:
     /// every direction across the sector at every distance (stage D3b).
     /// </summary>

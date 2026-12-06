@@ -412,7 +412,8 @@ internal static class SquadDefending
 
     /// <summary>
     /// The leader's look at member <paramref name="k"/>'s share of <paramref name="place"/> (stage D3b): a small lattice of
-    /// spots in its share, and the best of them it can stand on (one with a field of fire first). It judges whether the
+    /// spots in its share, a quick look at each it can stand on, and a full look at the most promising (as a fighter's
+    /// own search does), so that a place costs about a third of full looks at every spot. It judges whether the
     /// ground offers the member a good spot; it does not tell the member where to stand. A share with no spot in the area
     /// that the member can stand on brings nothing.
     /// </summary>
@@ -424,7 +425,7 @@ internal static class SquadDefending
         var depth = place.FrontMeters - place.BackMeters;
         var member = standing[k];
         var unit = simulation.GetUnit(member.UnitId);
-        SpotLook? best = null;
+        (Vec2 Point, double Promise)? best = null;
         for (var j = 0; j < LatticeDeep; j++)
         {
             for (var i = 0; i < LatticeAcross; i++)
@@ -433,24 +434,25 @@ internal static class SquadDefending
                 var along = place.BackMeters + (depth * ((j + 0.5) / LatticeDeep));
                 var point = order.Area.Centre + (left * across) + (forward * along);
                 if (!order.Area.Contains(point) || !SquadSlots.CanStand(simulation, unit, null, point) ||
-                    DefendPositionSearch.LookForSquad(simulation, unit, point, order.Area, order.Threat) is not { } look)
+                    DefendPositionSearch.QuickLookForSquad(simulation, unit, point, order.Area, order.Threat) is not { } quick)
                 {
                     continue;
                 }
 
-                var spot = new SpotLook(unit.Id, Weight(member), look.Score.Total, look.Score.FieldOfFire, point, look.Seen);
-                if (best is null || Promise(spot) > Promise(best))
+                if (best is null || Promise(quick) > best.Value.Promise)
                 {
-                    best = spot;
+                    best = (point, Promise(quick));
                 }
             }
         }
 
-        return best ?? new SpotLook(unit.Id, Weight(member), 0, 0, null, []);
+        return best is { Point: var spot } && DefendPositionSearch.LookForSquad(simulation, unit, spot, order.Area, order.Threat) is { } look
+            ? new SpotLook(unit.Id, Weight(member), look.Score.Total, look.Score.FieldOfFire, spot, look.Seen)
+            : new SpotLook(unit.Id, Weight(member), 0, 0, null, []);
     }
 
     /// <summary>How much a spot promises the squad, as the total weighs it: its field of fire first, then its score.</summary>
-    private static double Promise(SpotLook look) => look.FieldOfFire + (CombinedWeight * look.Score);
+    private static double Promise(PositionScore score) => score.FieldOfFire + (CombinedWeight * score.Total);
 
     /// <summary>True if <paramref name="point"/> lies in <paramref name="place"/>, or no farther outside it than the free margin.</summary>
     private static bool InPlace(DefendArea order, DefencePlace place, Vec2 point)
