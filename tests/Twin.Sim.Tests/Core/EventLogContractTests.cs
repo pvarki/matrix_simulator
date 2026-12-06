@@ -35,6 +35,9 @@ namespace Twin.Sim.Tests.Core;
 /// improves its position into a forest edge 25 m outside its area, at the threshold 0.75 (56).
 /// Backlog 0009 appends: blue2 divides a defence area around (10, 20) between its squad's two teams, team a on the left,
 /// against a threat to the east (57).
+/// Stage D3 of 0009 appends: blue2 finds the place its squad stands in not good enough, the machine gunner counting
+/// three times (58), and places the squad again in the place in front of it, naming its estimate and the other place's
+/// (59; the place, the estimate and the alternatives are optional: line 57 has none).
 /// </para>
 /// </summary>
 public class EventLogContractTests
