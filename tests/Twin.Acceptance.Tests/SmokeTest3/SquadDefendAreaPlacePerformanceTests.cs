@@ -40,7 +40,10 @@ public class SquadDefendAreaPlacePerformanceTests(ITestOutputHelper output)
     {
         var st1 = ScenarioOnDisk.Load("st1").Definition;
         var start = st1.Corridor.Centerline[0];
-        var ahead = (st1.Corridor.Centerline[1] - start).Normalized();
+        // The threat along the map axis nearest the corridor's direction, so that the square lies square to it and all nine
+        // candidate places lie in it (stage D3b drops a place that reaches outside the area): the costliest case.
+        var corridor = st1.Corridor.Centerline[1] - start;
+        var ahead = Math.Abs(corridor.X) >= Math.Abs(corridor.Y) ? new Vec2(Math.Sign(corridor.X), 0) : new Vec2(0, Math.Sign(corridor.Y));
         var sim = Scenario.ForSquad()
             .WithTerrain(st1.World.World)
             .WithSquad(SpecSquad.Reference(), start)

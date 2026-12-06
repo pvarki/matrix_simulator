@@ -11,11 +11,11 @@ namespace Twin.Scenarios.Tests.Positions;
 /// <summary>
 /// The squad leader chooses where in the ordered area the squad stands, and reconsiders it (backlog 0009, stage D3).
 /// <para>
-/// A <i>place</i> is a band of the area across the threat direction: 20 m wide for each member in action, at least
-/// 100 m, and 100 m deep; no larger than the area. The leader estimates up to nine places (left, middle, right; front,
+/// A <i>place</i> is a band of the area across the threat direction: 30 m wide for each member in action (stage D3b), and
+/// 100 m deep; no larger than the area. The leader estimates up to nine places (left, middle, right; front,
 /// middle, back) from the map: one sample spot per member along the place's middle line, the mean of the spots'
-/// position scores (combined) plus half the mean share of the threat sector they see (sight), the machine gunner
-/// counting three times. It places the squad in the best: the slices are cut from the place.
+/// position scores (combined, the machine gunner counting three times) and the share of the threat sector they cover
+/// (sight, stage D3b): <c>total = 0.5 x combined + sight</c>. It places the squad in the best: the slices are cut from the place.
 /// </para>
 /// <para>
 /// When every member holds its position the leader works out the same score from where the members really are and logs
@@ -40,7 +40,7 @@ public class SquadDefendAreaPlaceTests
     private static readonly DefenceArea Strip = DefenceArea.Rectangle(new Vec2(150, 200), new Vec2(450, 300));
     private static readonly Vec2 StripCentre = new(300, 250);
 
-    /// <summary>A squad of four: a command team and a support team with the machine gunner. Its place is 100 m wide.</summary>
+    /// <summary>A squad of four: a command team and a support team with the machine gunner. Its place is 120 m wide.</summary>
     private static SquadSpec Four() => new("r4", [SpecSquad.CommandTeam, SpecSquad.SupportTeam],
     [
         SpecSquad.Member("rj", SquadRole.SquadLeader, SpecSquad.CommandTeam, SpecSquad.Experienced),
@@ -73,8 +73,8 @@ public class SquadDefendAreaPlaceTests
 
     /// <summary>
     /// An open field with a wall of buildings just north of the strip's western part (x 100 to 270, y 305 to 310). The
-    /// reference squad (nine members) needs a place 180 m wide: against the west edge (x 150 to 330), in the middle
-    /// (210 to 390) or against the east edge (270 to 450). Behind the wall the threat sector cannot be seen; the east
+    /// reference squad (nine members) needs a place 270 m wide: against the west edge (x 150 to 420), in the middle
+    /// (165 to 435) or against the east edge (180 to 450). Behind the wall the threat sector cannot be seen; the east
     /// place has the fewest sample spots behind it.
     /// </summary>
     private static ScenarioRun WallBeforeTheWest()
@@ -90,10 +90,10 @@ public class SquadDefendAreaPlaceTests
         var sim = WallBeforeTheWest().RunFor(TimeSpan.FromSeconds(15));
 
         var assigned = Assignments(sim)[0];
-        // Against the east (right) edge: from 150 m right of the centre to 30 m left of it; the strip's whole depth.
+        // Against the east (right) edge: from 150 m right of the centre to 120 m left of it; the strip's whole depth.
         Assert.NotNull(assigned.Place);
         Assert.Equal(-150, assigned.Place.FromMeters, precision: 6);
-        Assert.Equal(30, assigned.Place.ToMeters, precision: 6);
+        Assert.Equal(120, assigned.Place.ToMeters, precision: 6);
         Assert.Equal(-50, assigned.Place.BackMeters, precision: 6);
         Assert.Equal(50, assigned.Place.FrontMeters, precision: 6);
     }
@@ -113,7 +113,7 @@ public class SquadDefendAreaPlaceTests
             Assert.True(other.Score.Total < assigned.Estimate.Total, $"{other.Place} is estimated {other.Score.Total}, the chosen place {assigned.Estimate.Total}");
             Assert.True(other.Score.Sight < assigned.Estimate.Sight, $"{other.Place} sees {other.Score.Sight}, the chosen place {assigned.Estimate.Sight}");
         });
-        Assert.Equal(assigned.Estimate.Combined + (0.5 * assigned.Estimate.Sight), assigned.Estimate.Total, precision: 9);
+        Assert.Equal((0.5 * assigned.Estimate.Combined) + assigned.Estimate.Sight, assigned.Estimate.Total, precision: 9);
     }
 
     [Fact]
@@ -165,7 +165,7 @@ public class SquadDefendAreaPlaceTests
         // Not before the last member chose its position; and every member in action is in the report.
         Assert.True(ready.Time >= sim.Events.OfType<PositionChosen>().Where(e => e.Time <= ready.Time).Max(e => e.Time));
         Assert.Equal(Reference.Members.Select(m => m.UnitId).Order(), ready.Members.Select(m => m.AgentId).Order());
-        Assert.Equal(ready.Score.Combined + (0.5 * ready.Score.Sight), ready.Score.Total, precision: 9);
+        Assert.Equal((0.5 * ready.Score.Combined) + ready.Score.Sight, ready.Score.Total, precision: 9);
     }
 
     [Fact]
@@ -186,31 +186,31 @@ public class SquadDefendAreaPlaceTests
         Assert.All(ready.Members, m => Assert.Equal(m.AgentId == "kk" ? 3 : 1, m.Weight));
         var weights = ready.Members.Sum(m => m.Weight);
         Assert.Equal(ready.Members.Sum(m => m.Weight * m.Score) / weights, ready.Score.Combined, precision: 9);
-        Assert.Equal(ready.Members.Sum(m => m.Weight * m.Sight) / weights, ready.Score.Sight, precision: 9);
+        // Its weight in the squad's sight: SquadCoverageTests (stage D3b).
     }
 
     // ---------------------------------------------------------------- PL4: not good enough: the leader places the squad again
 
     /// <summary>
-    /// The squad of four in the strip; its place is 100 m wide: west (x 150 to 250), middle (250 to 350) or east (350 to
-    /// 450). The east place is open and is estimated best, but a river right across the map (x 346 to 350) cuts it off:
+    /// The squad of four in the strip; its place is 120 m wide: west (x 150 to 270), middle (240 to 360) or east (330 to
+    /// 450). The east place is open and is estimated best, but a river right across the map (x 326 to 330) cuts it off:
     /// nobody can get there, though everybody sees across. The squad stands in the west place behind a wall 35 m to the
-    /// north (x 140 to 235, y 285 to 290), where it sees nothing of the threat sector. The middle place can be reached.
-    /// From the map it looks poorer than it is: a short wall (x 255 to 290, y 255 to 258) stands just in front of half
-    /// of its middle line, where the leader's sample spots lie; the members can stand beside it or beyond it.
+    /// north (x 140 to 235, y 285 to 290), where it sees nothing of the threat sector. Most of the middle place can be
+    /// reached. From the map it looks poorer than it is: a short wall (x 255 to 290, y 255 to 258) stands just in front
+    /// of part of its middle line, where the leader's sample spots lie; the members can stand beside it or beyond it.
     /// </summary>
     private static ScenarioRun TheBestPlaceCannotBeReached()
     {
         var world = TestMap.Create(widthMeters: 600, heightMeters: 600)
-            .Fill(TerrainClass.Water, fromX: 346, fromY: 0, toX: 350, toY: 600)
+            .Fill(TerrainClass.Water, fromX: 326, fromY: 0, toX: 330, toY: 600)
             .Fill(TerrainClass.Building, fromX: 140, fromY: 285, toX: 235, toY: 290)
             .Fill(TerrainClass.Building, fromX: 255, fromY: 255, toX: 290, toY: 258)
             .Build();
         return Ordered(world, Four(), new Vec2(170, 250), Strip);
     }
 
-    private static readonly DefencePlace East = new(FromMeters: -150, ToMeters: -50, BackMeters: -50, FrontMeters: 50);
-    private static readonly DefencePlace Middle = new(FromMeters: -50, ToMeters: 50, BackMeters: -50, FrontMeters: 50);
+    private static readonly DefencePlace East = new(FromMeters: -150, ToMeters: -30, BackMeters: -50, FrontMeters: 50);
+    private static readonly DefencePlace Middle = new(FromMeters: -60, ToMeters: 60, BackMeters: -50, FrontMeters: 50);
 
     [Fact]
     public void PL4_a_place_the_members_cannot_take_is_found_not_good_enough()

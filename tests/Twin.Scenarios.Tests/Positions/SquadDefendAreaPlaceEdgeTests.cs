@@ -10,7 +10,7 @@ namespace Twin.Scenarios.Tests.Positions;
 /// The squad leader's choice of a place (backlog 0009, stage D3) for threat directions other than north and for a round
 /// area (added after the review of D3). The places are bands across the threat direction, whatever it is; every member
 /// chooses its position in the chosen place, inside the ordered area. The ground is an open field; the reference squad
-/// (nine members) needs a place 180 m wide and 100 m deep.
+/// (nine members) needs a place 270 m wide (30 m per member, stage D3b) and 100 m deep.
 /// </summary>
 public class SquadDefendAreaPlaceEdgeTests
 {
@@ -55,7 +55,7 @@ public class SquadDefendAreaPlaceEdgeTests
         var assigned = Assert.Single(sim.Events.OfType<SquadDefenceAssigned>());
         Assert.NotNull(assigned.Place);
         Assert.Equal(8, assigned.Alternatives?.Count);
-        Assert.Equal(180, assigned.Place.ToMeters - assigned.Place.FromMeters, precision: 6);
+        Assert.Equal(270, assigned.Place.ToMeters - assigned.Place.FromMeters, precision: 6);
         Assert.Equal(100, assigned.Place.FrontMeters - assigned.Place.BackMeters, precision: 6);
         AssertEveryMemberChoseInThePlace(sim, area, east);
     }
@@ -68,7 +68,22 @@ public class SquadDefendAreaPlaceEdgeTests
 
         var sim = Ordered(area, northEast);
 
-        Assert.Equal(8, Assert.Single(sim.Events.OfType<SquadDefenceAssigned>()).Alternatives?.Count);
+        // Every candidate lies in the circle (stage D3b): its middle line at its middle depth, from the middle of the
+        // leftmost member's share to that of the rightmost.
+        var assigned = Assert.Single(sim.Events.OfType<SquadDefenceAssigned>());
+        Assert.NotNull(assigned.Place);
+        var forward = northEast.Normalized();
+        var left = SpecDefence.Left(northEast);
+        Assert.All((assigned.Alternatives ?? []).Select(a => a.Place).Append(assigned.Place), place =>
+        {
+            var share = (place.ToMeters - place.FromMeters) / Reference.Members.Count;
+            var depth = (place.BackMeters + place.FrontMeters) / 2;
+            foreach (var across in new[] { place.FromMeters + (share / 2), place.ToMeters - (share / 2) })
+            {
+                var point = Centre + (left * across) + (forward * depth);
+                Assert.True(area.Contains(point), $"the place {place} reaches outside the circle at {point}");
+            }
+        });
         AssertEveryMemberChoseInThePlace(sim, area, northEast);
     }
 
@@ -85,6 +100,6 @@ public class SquadDefendAreaPlaceEdgeTests
         Assert.NotNull(assigned.Estimate);
         Assert.NotNull(assigned.Alternatives);
         Assert.All(assigned.Alternatives, other => Assert.True(other.Score.Total <= assigned.Estimate.Total));
-        Assert.Equal(new DefencePlace(FromMeters: -90, ToMeters: 90, BackMeters: -50, FrontMeters: 50), assigned.Place);
+        Assert.Equal(new DefencePlace(FromMeters: -135, ToMeters: 135, BackMeters: -50, FrontMeters: 50), assigned.Place);
     }
 }

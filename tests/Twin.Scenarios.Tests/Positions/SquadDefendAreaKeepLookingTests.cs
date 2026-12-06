@@ -13,7 +13,8 @@ namespace Twin.Scenarios.Tests.Positions;
 /// <see cref="PositionNotFound"/>, as a lone fighter does (backlog 0007), but it keeps its order: it holds where it
 /// stands, crouching, observing its team's share of the threat sector, and while calm it looks around every few seconds
 /// for a spot it can fire from, as a fighter improving its position does (backlog 0008, PR #61). Its slice is a score
-/// term for those looks, not a wall. Finding nothing after several looks, it stays where it is.
+/// term for those looks, not a wall. Finding nothing after several looks, it stays where it is. Since stage D3b it first
+/// walks into its slice (decided 2026-12-06).
 /// <para>
 /// The ground: an open field with a wall of buildings. The reference squad stands in a row along x from (150, 150); the
 /// area is the strip x 150 to 250, y 140 to 160; the threat is to the north. Facing north, the slices from left (west)
@@ -98,18 +99,22 @@ public class SquadDefendAreaKeepLookingTests
     }
 
     [Fact]
-    public void KL2_with_no_field_of_fire_anywhere_it_can_go_every_member_stays_where_it_stood_and_holds()
+    public void KL2_with_no_field_of_fire_anywhere_it_can_go_every_member_goes_to_its_slice_and_holds()
     {
+        // Stage D3b (decided 2026-12-06): a member with no field of fire in its slice walks into its slice, then holds.
         var sim = Placed(Yard());
 
         Assert.DoesNotContain(sim.Events, e => e is PositionChosen or PositionImproved);
-        for (var i = 0; i < Reference.Members.Count; i++)
+        var slices = sim.Events.OfType<SquadDefenceAssigned>().Single().Slices;
+        foreach (var member in Reference.Members)
         {
-            var id = Reference.Members[i].UnitId;
+            var id = member.UnitId;
+            var slice = slices.Single(s => s.Team == member.Team);
             Assert.Single(sim.Events.OfType<PositionNotFound>(), e => e.AgentId == id);
-            sim.Unit(id).Should().BeAt(new Vec2(150 + (i * Scenario.SquadSpacingMeters), 150));
+            Assert.InRange(SpecDefence.Across(sim.Unit(id).Position.Xy, Area.Centre, North), slice.FromMeters - 0.01, slice.ToMeters + 0.01);
             Assert.IsType<DefendPosition>(sim.Unit(id).CurrentOrder);
             Assert.Equal(Posture.Crouching, sim.Unit(id).Posture);
+            Assert.True(sim.Unit(id).IsIdle, $"{id} is still moving");
         }
     }
 }
