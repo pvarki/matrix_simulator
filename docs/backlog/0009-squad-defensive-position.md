@@ -218,6 +218,28 @@ with 29 % of the sector seen). The spacing ignored the size of the area.
    - A fighter's score has a small *overlap* term: a sample point of its team's share that a teammate in position
      already sees counts half.
 
+### Findings while implementing D3b (2026-12-06)
+- **Coverage is counted per member's ground,** not pooled over the whole sector. With one pool, a single member well
+  placed made up for blind ones and every place in the demo's square scored the maximum (1.1), so the leader could not
+  tell places apart. Now each member's ground (the sample points in front of its spot) counts as seen by the member
+  itself and its neighbours on either side along the line; sight is the weighted mean of those coverages.
+- **A candidate counts if its middle line lies in the area:** the middle of the leftmost and of the rightmost member's
+  share, at the place's middle depth. Standing room is judged by the lattice: a member with no spot it can stand on
+  brings nothing to the estimate.
+- **The leader estimates one place a tick,** every member's lattice at once (about 54 looks). Splitting it further
+  made the squad wait several seconds at 2 Hz before anyone chose (PE1, SD4).
+- **A squad member takes only spots seeing at least half as much as its best-seeing spot.** A fighter's own score
+  (0008) weighs cover as much as field of fire; behind a wall it took a spot seeing a fifth of its sector over one
+  seeing all of it, and the squad stood mostly blind in a good place. Lone fighters keep 0008's choice.
+- **A holder with no field of fire takes any spot it can fire from** in 0008's improvement loop, without the minimum
+  gain: a cover-only blind spot scored as high as a seeing one and the member never moved (KL1). Only a squad member
+  is ever held without a field of fire, but the rule sits in the shared loop.
+- **Test corrections (approved in the `test:` commit):** PE3's nearest equal place is the left one (the leader stands
+  10 m left of the centre); PL4/SB3's middle place is made to look poor with two walls in front of most of the
+  leader's lattice, as one short wall no longer misleads a leader that looks at several spots.
+- **Not tested:** the overlap term (its weight of 0.1 barely moves a choice; the fighters spread mostly through the
+  spacing); that members' fields of fire overlap less; the speed of a later move (C17 times the first order only).
+
 ## Stages (each a small pull request, tests first)
 | Stage | Content |
 |---|---|
