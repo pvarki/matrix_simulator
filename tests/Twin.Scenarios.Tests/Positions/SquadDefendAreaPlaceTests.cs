@@ -196,15 +196,17 @@ public class SquadDefendAreaPlaceTests
     /// 450). The east place is open and is estimated best, but a river right across the map (x 326 to 330) cuts it off:
     /// nobody can get there, though everybody sees across. The squad stands in the west place behind a wall 35 m to the
     /// north (x 140 to 235, y 285 to 290), where it sees nothing of the threat sector. Most of the middle place can be
-    /// reached. From the map it looks poorer than it is: a short wall (x 255 to 290, y 255 to 258) stands just in front
-    /// of part of its middle line, where the leader's sample spots lie; the members can stand beside it or beyond it.
+    /// reached. From the map it looks poorer than it is: two walls (x 240 to 322, y 230 to 233 and y 278 to 281) stand in
+    /// front of most of the spots the leader looks at; north of the second wall, in the place, the members can stand and
+    /// see.
     /// </summary>
     private static ScenarioRun TheBestPlaceCannotBeReached()
     {
         var world = TestMap.Create(widthMeters: 600, heightMeters: 600)
             .Fill(TerrainClass.Water, fromX: 326, fromY: 0, toX: 330, toY: 600)
             .Fill(TerrainClass.Building, fromX: 140, fromY: 285, toX: 235, toY: 290)
-            .Fill(TerrainClass.Building, fromX: 255, fromY: 255, toX: 290, toY: 258)
+            .Fill(TerrainClass.Building, fromX: 240, fromY: 230, toX: 322, toY: 233)
+            .Fill(TerrainClass.Building, fromX: 240, fromY: 278, toX: 322, toY: 281)
             .Build();
         return Ordered(world, Four(), new Vec2(170, 250), Strip);
     }

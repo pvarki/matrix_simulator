@@ -143,7 +143,7 @@ public class SquadDefendAreaSquadScoreTests
     public void SB3_a_member_outside_the_place_scores_nothing_and_sees_nothing()
     {
         // The squad of four of SquadDefendAreaPlaceTests PL4 in the strip x 150 to 450: places of 120 m. The east one
-        // (x 330 to 450) is cut off by a river and estimated best; nobody gets there.
+        // (x 330 to 450) is cut off by a river and estimated best; nobody gets there. The same ground as PL4.
         var squad = new SquadSpec("r4", [SpecSquad.CommandTeam, SpecSquad.SupportTeam],
         [
             SpecSquad.Member("rj", SquadRole.SquadLeader, SpecSquad.CommandTeam, SpecSquad.Experienced),
@@ -154,6 +154,8 @@ public class SquadDefendAreaSquadScoreTests
         var world = TestMap.Create(widthMeters: 600, heightMeters: 600)
             .Fill(TerrainClass.Water, fromX: 326, fromY: 0, toX: 330, toY: 600)
             .Fill(TerrainClass.Building, fromX: 140, fromY: 285, toX: 235, toY: 290)
+            .Fill(TerrainClass.Building, fromX: 240, fromY: 230, toX: 322, toY: 233)
+            .Fill(TerrainClass.Building, fromX: 240, fromY: 278, toX: 322, toY: 281)
             .Build();
         var sim = Scenario.ForSquad().WithTerrain(world).WithSquad(squad, new Vec2(170, 250)).Build();
         sim.Order("rj", new DefendArea(DefenceArea.Rectangle(new Vec2(150, 200), new Vec2(450, 300)), new ObservationSector(North, 60)));

@@ -90,8 +90,9 @@ public class SquadDefendAreaPlaceEdgeTests
     [Fact]
     public void PE3_on_an_open_field_the_leader_takes_the_place_nearest_to_where_it_stands_among_equals()
     {
-        // The leader stands at (290, 300), next to the centre: of nine places on flat open ground, all estimated alike
-        // except where the map's edge cuts the view, the middle one is the nearest of the best.
+        // The leader stands at (290, 300), 10 m left (west) of the centre: of nine places on flat open ground, the three
+        // across the middle band are estimated alike and best; the one nearest the leader is the left one (its centre
+        // 15 m left of the area's centre).
         var area = DefenceArea.Rectangle(new Vec2(150, 150), new Vec2(450, 450));
         var sim = Ordered(area, new Vec2(0, 1));
 
@@ -100,6 +101,6 @@ public class SquadDefendAreaPlaceEdgeTests
         Assert.NotNull(assigned.Estimate);
         Assert.NotNull(assigned.Alternatives);
         Assert.All(assigned.Alternatives, other => Assert.True(other.Score.Total <= assigned.Estimate.Total));
-        Assert.Equal(new DefencePlace(FromMeters: -135, ToMeters: 135, BackMeters: -50, FrontMeters: 50), assigned.Place);
+        Assert.Equal(new DefencePlace(FromMeters: -120, ToMeters: 150, BackMeters: -50, FrontMeters: 50), assigned.Place);
     }
 }
