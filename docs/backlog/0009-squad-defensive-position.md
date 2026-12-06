@@ -109,14 +109,65 @@ its spot.
 - **A leader that places the squad must be released from 0004's cohesion,** or it waits for members that will never
   come back to their formation slots.
 
+## The leader chooses the place and reconsiders it (stage D3)
+**Decided (2026-12-06, developer):** the required ground is the threat sector; the machine gunner counts three times
+in the leader's score of a place; the rest is the assistant's choice, to confirm in the test review.
+
+Asked by the developer on 2026-12-06: the leader ordered to defend area x against direction y also decides where in
+the area the squad stands. It scores a place by the squad's combined score and by how well each fighter sees the
+required ground. When everyone is placed it reconsiders, and if the place is not good enough it puts the squad in a
+better one. The points below are the assistant's reading of that, to confirm before the tests are written.
+
+- **What the leader chooses.** A *place*: a band of the ordered area laid across the threat direction. It is as wide
+  as the squad needs, 20 m for each member in action (twice the doctrine's interval: 0008's best distance in the
+  open) and at least 100 m, and 100 m deep. The slices of D1 are then cut from the place, not from the whole area, and
+  a member searches the part of its slice that lies in the place. The leader never chooses ground outside the ordered
+  area. Where the area is no wider than a place, the place takes its whole width; the same for the depth. An area no
+  larger than one place has one candidate, the whole area: D1's behaviour is unchanged there (a 50 m circle, for
+  example).
+- **Candidates.** Across the threat: against the left edge, in the middle, against the right edge. In depth: at the
+  front, in the middle, at the back. At most nine. A place is given as four distances from the area's centre:
+  right and left edge across the threat (positive to the left, as a slice), back and front edge along it (positive
+  toward the threat).
+- **The required ground** is the threat sector: the ground in front of the place, inside the sector's width, out to
+  the weapon's range. Nothing new is given with the order.
+- **The leader's estimate of a place,** made on the tick it places the squad, from where it stands (it knows the map,
+  as a fighter's own search does):
+  - it lays one sample spot per member in action along the place's middle line, evenly from left to right, in the
+    order the members will stand (slice by slice, squad order within a team). A spot outside the area, or one nobody
+    can stand on, scores nothing. The leader does not check that the place can be reached;
+  - *combined score:* the mean of the sample spots' position scores (0008's calm score for the whole threat sector,
+    without the walk, the spacing and the line of fire, which do not exist yet);
+  - *sight:* the mean share of the whole threat sector's sample points each sample spot sees (not only its team's
+    share);
+  - **the machine gunner counts three times** in both means;
+  - `total = combined score + 0.5 x sight`.
+  - Cost: nine places times nine spots times one full look, about the cost of one member's own search.
+- **The choice.** The place with the highest estimate; ties go to the place nearest the leader. The event
+  `SquadDefenceAssigned` says which place, its estimate and the other candidates' estimates (new optional fields,
+  ADR 0014).
+- **Reconsidering.** When every member in action holds a position (or holds without one, D1), the leader works out
+  the *achieved* score the same way from where the members really are and logs
+  `SquadDefenceReady(Time, AgentId, SquadId, Place, Score, Members, GoodEnough)`, with each member's score, sight and
+  weight.
+  - *Good enough:* the achieved total is at least 0.6, and no more than one member in three sees nothing of the
+    threat sector.
+  - *Not good enough:* the leader places the squad again in the untried place with the highest estimate, if that
+    estimate is higher than the achieved score. Otherwise the squad stays.
+  - At most two moves per order. After the last one the squad stays where it is, whatever it scores.
+  - The leader reconsiders once per placement, not all the time: 0008's calm improvement goes on for each member.
+- **Not in this stage:** the machine gunner's place (moved to D6), a place chosen for depth or for a reverse slope on
+  purpose, an estimate from what the leader has seen rather than from the map.
+
 ## Stages (each a small pull request, tests first)
 | Stage | Content |
 |---|---|
 | **D1** | The order, the slices, the delivery; members choose and occupy; `SquadDefenceAssigned` |
 | **D2** | The fallback direction: stored, defaulted, reported |
-| **D3** | Roles and the ready check: the machine gunner's place, `SquadDefenceReady` |
+| **D3** | The leader chooses the place in the area, reconsiders it when the squad is placed and moves the squad if it is not good enough (`SquadDefenceReady`) |
 | **D4** | Contact and succession: a successor delivers or carries on the assignment; the squad re-occupies after a contact |
 | **D5** | A demo and an acceptance test on `st1` against a real enemy at a stated distance |
+| **D6** | Roles: the machine gunner's place |
 
 ## Acceptance criteria (draft)
 D1:
@@ -136,16 +187,26 @@ D2:
 10. With no fallback direction assigned, the squad's fallback direction is the opposite of the threat's centre.
 11. An assigned fallback direction is kept when the threat direction is given, and is in the event.
 
-D3:
-12. The machine gunner's position has the widest field of fire of its team's slice **[PROPOSAL]**.
-13. `SquadDefenceReady` is logged once, after the last member in action occupies its position, with the coverage.
+D3 **[PROPOSAL]**:
+12. In an area with good ground in one part and blind ground in the rest, the leader places the squad in the good
+    part: every member's first position lies in the chosen place, and the event names it with its estimate.
+13. An area no larger than one place: the squad is placed as in D1.
+14. `SquadDefenceReady` is logged once per placement, after the last member in action holds its position, with the
+    achieved score and sight.
+15. A place that turns out not good enough (the members find no field of fire where the estimate promised one): the
+    leader places the squad again in the next best place, and every member chooses a new position there.
+16. A place that is good enough, or no better place left: the squad stays; at most two moves per order.
+17. Performance: the leader's choice never holds one tick longer than 1 s on `st1`.
+
+D6:
+18. The machine gunner's position has the widest field of fire of its team's slice **[PROPOSAL]**.
 
 D4:
-14. A leader out of action before the assignment is delivered: its successor delivers it after the takeover time.
-15. After a contact ends, the members that the contact drill moved are sent back to their slices.
+19. A leader out of action before the assignment is delivered: its successor delivers it after the takeover time.
+20. After a contact ends, the members that the contact drill moved are sent back to their slices.
 
 D5:
-16. On `st1`, with a red squad coming from the threat direction at a stated distance: most of the blue squad sees red
+21. On `st1`, with a red squad coming from the threat direction at a stated distance: most of the blue squad sees red
     while hidden from it lying prone (0007's lesson: a real enemy, not the search's own convention).
 
 ## Risks and known limits
