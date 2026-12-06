@@ -39,6 +39,20 @@ internal static class SquadDefending
         }
 
         SquadAdvancing.Start(simulation, squad, leader, order.Area.Centre, new Defend(order.Area.Centre), AdvanceMode.Defend);
+        SetOff(simulation, squad, leader);
+    }
+
+    /// <summary>
+    /// A member of a squad on its way to the area it is to defend, setting off (the leader as it gives the order, a member
+    /// as it hears it): knowing of no enemy, and not in 0003's drill, it stands up for the walk, as a member walks to its
+    /// position upright (stage D3). One that crouched in an earlier position would otherwise creep all the way.
+    /// </summary>
+    internal static void SetOff(Simulation simulation, Squad squad, Unit unit)
+    {
+        if (squad.Defence is { Slices: null } && unit.Drill is null && !KnowsOfAnEnemy(simulation, unit))
+        {
+            CombatQueries.WantPosture(unit, Posture.Standing);
+        }
     }
 
     /// <summary>

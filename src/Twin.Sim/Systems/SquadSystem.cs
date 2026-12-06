@@ -263,6 +263,7 @@ internal sealed class SquadSystem : ISimSystem
                 break;
             case MoveTo or MoveThroughCorridor:
                 squad.Heard(unit.Id, command); // the movement order brief: the member now knows the squad's order
+                SquadDefending.SetOff(simulation, squad, unit); // on its way to an area to defend, upright (backlog 0009)
                 break;
             case SquadWatchAssignment assignment:
                 // Its watch by direction (backlog 0006 A2d, RC3); a team that comes up alongside another goes to its spot.
