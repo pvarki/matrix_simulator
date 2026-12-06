@@ -23,8 +23,8 @@ internal sealed class SquadDefence(DefendArea order)
     public List<ScoredPlace> Candidates { get; } = [];
 
     /// <summary>
-    /// The leader's looks at the place it is estimating now (stage D3b): the best spot it found for each member so far,
-    /// a few members each tick.
+    /// The leader's looks at the place it is estimating now (stage D3b): the best spot it found for each member. Every
+    /// member's share is looked at in the same tick, so this is empty between ticks.
     /// </summary>
     public List<SpotLook> Looks { get; } = [];
 

@@ -416,7 +416,8 @@ internal static class SquadDefending
         }
 
         var fallback = Math.Max(members * MinSpacingMeters, Math.Min(members * MaxSpacingMeters, extentAcross.To - extentAcross.From));
-        var middleAcross = Bands(extentAcross, fallback)[Bands(extentAcross, fallback).Count / 2];
+        var fallbackBands = Bands(extentAcross, fallback);
+        var middleAcross = fallbackBands[fallbackBands.Count / 2];
         var middleAlong = along[along.Count / 2];
         return [new DefencePlace(middleAcross.From, middleAcross.To, middleAlong.From, middleAlong.To)];
     }
@@ -430,6 +431,7 @@ internal static class SquadDefending
         var line = order.Area.Centre + (forward * depth);
         (double From, double To)? best = null;
         double? start = null;
+        double last = extent.From;
         var steps = (int)Math.Ceiling(extent.To - extent.From);
         for (var i = 0; i <= steps; i++)
         {
@@ -442,7 +444,7 @@ internal static class SquadDefending
 
             if (start is { } from && (!inArea || i == steps))
             {
-                var to = inArea ? t : t - 1;
+                var to = inArea ? t : last;
                 if (best is null || to - from > best.Value.To - best.Value.From)
                 {
                     best = (from, to);
@@ -450,6 +452,8 @@ internal static class SquadDefending
 
                 start = null;
             }
+
+            last = t;
         }
 
         return best;

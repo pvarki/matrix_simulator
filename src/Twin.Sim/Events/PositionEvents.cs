@@ -146,8 +146,12 @@ public sealed record DefencePlace(double FromMeters, double ToMeters, double Bac
 /// The machine gunner counts three times in both means.
 /// </summary>
 /// <param name="Combined">The weighted mean of the members' position scores.</param>
-/// <param name="Sight">The weighted mean share of the threat sector's sample points the members see.</param>
-/// <param name="Total"><paramref name="Combined"/> plus half of <paramref name="Sight"/>.</param>
+/// <param name="Sight">
+/// How well the ground in front of the members is covered (stage D3b): for each member, the sample points of the threat
+/// sector in front of its spot, each counting <c>min(1, weight of those who see it / 2)</c> among the member and its
+/// neighbours on either side along the line; the weighted mean over the members. A member not in the place covers nothing.
+/// </param>
+/// <param name="Total">Half of <paramref name="Combined"/> plus <paramref name="Sight"/> (stage D3b).</param>
 public sealed record SquadPlaceScore(double Combined, double Sight, double Total);
 
 /// <summary>A candidate place and the leader's estimate of it.</summary>
