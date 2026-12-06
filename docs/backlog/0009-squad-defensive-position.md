@@ -190,6 +190,34 @@ better one. The points below are the assistant's reading of that, to confirm bef
   member in three seeing nothing with a total of 0.6 or more; ties going to the nearest place; the machine gunner's
   weight in the estimate (it is tested in the achieved score); the two contact rules above.
 
+## Stage D3b: the squad takes a good position as a squad
+Seen in the `st3-squad` replay (2026-12-06): on the second order five of nine members never moved toward the new
+place. Their slices lay mostly outside the area, so they found no reachable point and held 150 m away. The leader had
+rated that place best, because a sample spot outside the area scores 0. It then found the result good enough (0.70,
+with 29 % of the sector seen). The spacing ignored the size of the area.
+
+**Decided (2026-12-06, developer):** the leader still only chooses the place and the slices, never a fighter's spot
+("no real leader in a realistic situation would choose the exact spot of the soldier"). Accepted:
+1. **Candidate places lie in the area:** every slice's centre line at the place's middle depth is in the area and can
+   be stood on.
+2. **A member with no field of fire in its slice walks into its slice** (to the reachable point nearest the slice's
+   centre), then holds and keeps looking. With no reachable point it holds where it stands and counts as not in the
+   place.
+3. **The squad's score is led by sight.**
+   - *Coverage:* each sample point of the threat sector counts `min(1, weight of the members who see it / 2)`, the
+     machine gunner weighing 3.
+   - `total = 0.5 x combined + sight`.
+   - A member outside the place (beyond 0008's free margin) scores 0.
+   - *Good enough:* total of at least 0.6 and every member in action in the place with a field of fire.
+4. **Spacing follows the area.**
+   - Place width: members x 30 m, no wider than the area and no narrower than members x 5 m.
+   - Best distance between neighbours: place width / members, in forest and in the open. Only for a placed squad.
+5. **The leader looks harder, the fighters choose with the squad in mind.**
+   - The leader estimates a place from a 3 x 2 lattice of spots per member in each slice: the best spaced spots, not
+     ordered to anyone.
+   - A fighter's score has a small *overlap* term: a sample point of its team's share that a teammate in position
+     already sees counts half.
+
 ## Stages (each a small pull request, tests first)
 | Stage | Content |
 |---|---|
