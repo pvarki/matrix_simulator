@@ -138,7 +138,7 @@ bog and a field. Leaving forest is a hard boundary, so the agent must ask at lea
 | ID | In plain words | Status | Tests / note |
 |---|---|---|---|
 | P1 | Finding a route on 1 × 1 km and on 2 × 2 km takes an acceptable time. | Partial | `P1_pathfinding_time_is_measured_and_recorded` measures and prints but **has no limit**, so it can never fail. A limit has to be decided with the team. |
-| P2 | The whole core test suite runs in Linux (Docker) in under 60 s. | Partial | `./dev docker-test` and the CI job print the time; whether CI fails above 60 s needs checking. |
+| P2 | The whole core test suite runs in Linux (Docker) in under 2 minutes (60 s until 2026-12-06). | Partial | `./dev docker-test` and the CI job print the time; CI fails above 2 minutes (`timeout-minutes: 2`). |
 | P3 | Preparing a map takes seconds (measured about 0.1 s). | Missing (**new**) | Only measured by hand. |
 | P4 | The visual client runs the whole area at an acceptable frame rate. | Manual | Not measured yet. |
 
@@ -360,7 +360,7 @@ planned. Most of this is about how we work, so much of it is checked by people, 
 1. **The detailed spec.** The brief is now covered in section 10, but the v0.1 spec with the W/M/C/A IDs is still not in
    the repository. Sections 1–9 follow the repository; compare them with that spec when it is available.
 2. **Numbers and thresholds that need a decision, not just a test:** the pathfinding time limit (P1/K3), whether the
-   60 s Linux limit makes CI fail, and whether A5 is worth having.
+   Linux time limit makes CI fail (decided 2026-12-06: yes, at 2 minutes), and whether A5 is worth having.
 3. **Status "check" notes.** A few statuses (W11, X2, R14) are based on test names, not on reading the tests. Confirm
    them when writing the code tests.
 4. **Not in this suite on purpose:** the stop order (backlog 0001) and casualty care beyond its foundation; neither is

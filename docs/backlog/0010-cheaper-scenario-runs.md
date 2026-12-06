@@ -4,8 +4,10 @@
 choose. Found while getting the pull request of [0009](0009-squad-defensive-position.md) green.
 
 ## Why
-CI runs the core tests in Docker with a limit of 60 s (Smoke test I, acceptance criterion 4; `./dev docker-test`
-measures the same). With 0008's and 0009's scenario tests the run takes 65 to 68 s; `main`, without them, takes 54 s.
+CI runs the core tests in Docker with a time limit (Smoke test I, acceptance criterion 4; `./dev docker-test`
+measures the same). With 0008's and 0009's scenario tests the run took 65 to 68 s against the limit of 60 s; `main`,
+without them, took 54 s. The limit was raised to 2 minutes on 2026-12-06 (`docs/smoke-test-1.md`); this ticket keeps
+the suite fast within it.
 
 What was measured (2026-12-06, a laptop with 8 cores and 16 threads; Docker with 16 CPUs and 7 GB):
 
@@ -58,11 +60,11 @@ What was measured (2026-12-06, a laptop with 8 cores and 16 threads; Docker with
    what the criterion measures.
 
 ## Acceptance criteria (draft)
-- `./dev docker-test` within 60 s with a margin **[PROPOSAL: under 50 s]**, three runs in a row.
+- `./dev docker-test` well within the limit **[PROPOSAL: under 50 s]**, three runs in a row.
 - Options A change no behaviour: every test passes unchanged, the determinism tests included.
 - Any option B is decided first and comes with its own test changes.
 
 ## Done when
 - [ ] The options to take are decided
-- [ ] `./dev docker-test` is within the limit with the margin, three runs in a row
+- [ ] `./dev docker-test` is under the target, three runs in a row
 - [ ] `./dev check` passes

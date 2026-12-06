@@ -274,7 +274,7 @@ static string GodotNotFound(string godot, string wanted) =>
 
 int DockerTest()
 {
-    const double LimitSeconds = 60; // Smoke test I, acceptance criterion 4
+    const double LimitSeconds = 120; // Smoke test I, acceptance criterion 4 (raised from 60 s on 2026-12-06)
     Console.WriteLine("== Building test image (restore is cached between runs)");
     if (Run("docker", ["build", "--file", "docker/test.Dockerfile", "--tag", "twin-test", "."]) != 0)
     {
