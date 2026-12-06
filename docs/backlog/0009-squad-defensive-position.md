@@ -131,8 +131,8 @@ better one. The points below are the assistant's reading of that, to confirm bef
   toward the threat).
 - **The required ground** is the threat sector: the ground in front of the place, inside the sector's width, out to
   the weapon's range. Nothing new is given with the order.
-- **The leader's estimate of a place,** made on the tick it places the squad, from where it stands (it knows the map,
-  as a fighter's own search does):
+- **The leader's estimate of a place,** one place each tick, from where it stands (it knows the map, as a fighter's
+  own search does):
   - it lays one sample spot per member in action along the place's middle line, evenly from left to right, in the
     order the members will stand (slice by slice, squad order within a team). A spot outside the area, or one nobody
     can stand on, scores nothing. The leader does not check that the place can be reached;
@@ -142,7 +142,7 @@ better one. The points below are the assistant's reading of that, to confirm bef
     share);
   - **the machine gunner counts three times** in both means;
   - `total = combined score + 0.5 x sight`.
-  - Cost: nine places times nine spots times one full look, about the cost of one member's own search.
+  - Cost: nine spots times one full look each tick (540 sight lines), about a third of one member's own search.
 - **The choice.** The place with the highest estimate; ties go to the place nearest the leader. The event
   `SquadDefenceAssigned` says which place, its estimate and the other candidates' estimates (new optional fields,
   ADR 0014).
@@ -171,6 +171,24 @@ better one. The points below are the assistant's reading of that, to confirm bef
   therefore asks for a mean sight of 0.8 there: a place where the squad sees less than four fifths of the sector is
   not good enough, unless cover, forest or height make up for it. Worth a look with real terrain.
 - **The estimate and the achieved score use the full look** (30 sample points both ways), so they can be compared.
+- **Review of D3 (2026-12-06), handled:**
+  - the leader does not reconsider (or move the squad) while it knows of an enemy in action, and a member stands up
+    for the walk only if it knows of none;
+  - a leader that stood in the area when the order came finishes looking at it whatever it knows of, as it places the
+    squad at once in an area of one place; a squad that walked there is placed only out of contact (D1);
+  - a place that shares more than half its ground with a tried one is not tried: in an area little larger than a
+    place the candidates overlap;
+  - the leader reconsiders only when every member in action has acted on the assignment to the present place, not
+    while one still holds its position in the old one;
+  - `SquadDefendAreaPlaceEdgeTests` (a threat to the east, a large circle with a threat to the north-east) and
+    `EventLogSquadDefenceTests` (an older `SquadDefenceAssigned` line reads without the new fields, ADR 0014 rule 5).
+- **Known limits of D3, for D4:** a member the command never reaches (in the contact drill, or with no team leader to
+  pass it on) keeps the leader from reconsidering at all; the achieved score is taken the moment the last member
+  holds, before any calm improvement; a sample spot outside the area or one nobody can stand on scores 0, though a
+  real spot can score a little under 0; the speed test times the first 20 s only, not a later move.
+- **Not tested:** a place not good enough with a better estimate nowhere but in a second place; the rule of one
+  member in three seeing nothing with a total of 0.6 or more; ties going to the nearest place; the machine gunner's
+  weight in the estimate (it is tested in the achieved score); the two contact rules above.
 
 ## Stages (each a small pull request, tests first)
 | Stage | Content |

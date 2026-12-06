@@ -15,12 +15,14 @@ namespace Twin.Headless;
 /// <summary>
 /// A built-in demo of a squad taking a defensive position, then turning it (<c>./dev replay st3-squad</c>, backlog 0009,
 /// smoke test III). A blue squad of nine (three teams of three) starts in a row behind the K2 field of
-/// <c>scenarios/st1</c>. Its leader is ordered to defend a circle of 50 m radius on the field against a threat from the
-/// forest to the south-east (<see cref="DefendArea"/>): the squad goes there, the leader divides the area into one slice
-/// per team across the threat direction, and every member chooses its own position in its team's slice. When the squad
-/// has stood in its positions for a while, the leader is ordered to defend the same area against a threat from the
-/// left of the first one, a quarter turn: it divides the area again and the squad takes up a new line. No enemy appears:
-/// the demo shows the placement only.
+/// <c>scenarios/st1</c>. Its leader is ordered to defend a square of 300 m around the field against a threat from the
+/// forest to the south-east (<see cref="DefendArea"/>). The area is larger than the squad needs, so the leader chooses
+/// a place in it (stage D3): it estimates nine candidate places from the map and takes the best, divides the place into
+/// one slice per team across the threat direction, and every member chooses its own position in its team's slice. When
+/// all hold their positions the leader reconsiders the place (<see cref="SquadDefenceReady"/>); if it is not good
+/// enough it places the squad again in the next best. When the squad has stood for a while, the leader is ordered to
+/// defend the same area against a threat from the left of the first one, a quarter turn: it chooses a place again and
+/// the squad takes up a new line. No enemy appears: the demo shows the placement only.
 /// </summary>
 internal static class St3SquadDemo
 {
@@ -46,13 +48,13 @@ internal static class St3SquadDemo
     /// <summary>Distance between neighbours in the row the squad starts in.</summary>
     private const double StartSpacingMeters = 3;
 
-    private const double AreaRadiusMeters = 50;
+    private const double AreaHalfSideMeters = 150;
     private const double ThreatWidthDegrees = 90;
 
-    /// <summary>The second order comes this long after every member has taken up its first position.</summary>
+    /// <summary>The second order comes this long after the leader has settled on a place for the first.</summary>
     private const double TurnAfterSeconds = 90;
 
-    /// <summary>The demo ends this long after every member has taken up its position on the second order.</summary>
+    /// <summary>The demo ends this long after the leader has settled on a place for the second order.</summary>
     private const double EndAfterSeconds = 90;
 
     // The FDF's traditional squad: a command, a point and a support team of three, experience mixed so that the command
@@ -85,7 +87,8 @@ internal static class St3SquadDemo
     }
 
     private static DefendArea Order(Layout layout, Vec2 threat) =>
-        new(DefenceArea.Circle(layout.Centre, AreaRadiusMeters), new ObservationSector(threat, ThreatWidthDegrees));
+        new(DefenceArea.Rectangle(layout.Centre - new Vec2(AreaHalfSideMeters, AreaHalfSideMeters), layout.Centre + new Vec2(AreaHalfSideMeters, AreaHalfSideMeters)),
+            new ObservationSector(threat, ThreatWidthDegrees));
 
     /// <summary>Creates the simulation with the squad placed and its leader ordered to defend the area against the first threat.</summary>
     public static Simulation Create(string scenariosRoot)
@@ -110,16 +113,16 @@ internal static class St3SquadDemo
     }
 
     /// <summary>
-    /// The script, run before every step: once the squad has stood in its first positions for
-    /// <see cref="TurnAfterSeconds"/>, the leader is ordered to defend the same area against a threat from the left.
+    /// The script, run before every step: once the leader has settled on a place for the first order and
+    /// <see cref="TurnAfterSeconds"/> have passed, it is ordered to defend the same area against a threat from the left.
     /// </summary>
     public static Action Script(Simulation simulation, string scenariosRoot)
     {
         var layout = LayoutOf(ScenarioDefinition.Load(MapDirectory(scenariosRoot)));
-        var turned = false;
+        var turned = false; // the leader takes a few ticks to look at the area: the order is given once
         return () =>
         {
-            if (turned || InPositionsSince(simulation, order: 1) is not { } since || simulation.TimeSeconds < since + TurnAfterSeconds)
+            if (turned || SettledSince(simulation, after: 0) is not { } since || simulation.TimeSeconds < since + TurnAfterSeconds)
             {
                 return;
             }
@@ -129,41 +132,36 @@ internal static class St3SquadDemo
         };
     }
 
-    /// <summary>True once the squad has stood in its positions on the second order for <see cref="EndAfterSeconds"/>.</summary>
+    /// <summary>True once the leader has settled on a place for the second order and <see cref="EndAfterSeconds"/> have passed.</summary>
     public static bool IsOver(Simulation simulation) =>
-        InPositionsSince(simulation, order: 2) is { } since && simulation.TimeSeconds >= since + EndAfterSeconds;
+        TurnedAt(simulation) is { } turned && SettledSince(simulation, turned) is { } since && simulation.TimeSeconds >= since + EndAfterSeconds;
+
+    /// <summary>When the leader first placed the squad against the second threat; null before that.</summary>
+    private static double? TurnedAt(Simulation simulation)
+    {
+        var assignments = simulation.EventLog.OfType<SquadDefenceAssigned>().ToList();
+        return assignments.FirstOrDefault(a => a.Threat != assignments[0].Threat)?.Time;
+    }
 
     /// <summary>
-    /// When the last member searched for its position on the leader's <paramref name="order"/>th assignment, if every
-    /// member has searched (chosen a position or found none) and, unless a later assignment has replaced it, every member
-    /// now stands still, crouching. Null otherwise.
+    /// When the leader last reconsidered its place, if it has done so at or after <paramref name="after"/> and has not
+    /// placed the squad again since: it is content, or no other place promises more. Null otherwise.
     /// </summary>
-    private static double? InPositionsSince(Simulation simulation, int order)
+    private static double? SettledSince(Simulation simulation, double after)
     {
         var log = simulation.EventLog;
-        var assignments = log.OfType<SquadDefenceAssigned>().ToList();
-        if (assignments.Count < order)
+        for (var i = log.Count - 1; i >= 0; i--)
         {
-            return null;
-        }
-
-        var from = assignments[order - 1].Time;
-        var replaced = assignments.Count > order;
-        var until = replaced ? assignments[order].Time : double.PositiveInfinity;
-        var latest = from;
-        foreach (var member in Members)
-        {
-            var searched = log.FirstOrDefault(e => e is PositionChosen or PositionNotFound && e.AgentId == member.Id && e.Time >= from && e.Time < until);
-            if (searched is null)
+            switch (log[i])
             {
-                return null;
+                case SquadDefenceAssigned:
+                    return null;
+                case SquadDefenceReady ready:
+                    return ready.Time >= after && ready.Time < simulation.TimeSeconds ? ready.Time : null;
             }
-
-            latest = Math.Max(latest, searched.Time);
         }
 
-        var still = Members.Select(m => simulation.GetUnit(m.Id)).All(u => u.IsIdle && u.Posture == Posture.Crouching);
-        return replaced || still ? latest : null;
+        return null;
     }
 
     /// <summary>What happened, in words.</summary>
@@ -176,10 +174,15 @@ internal static class St3SquadDemo
             var until = i + 1 < assignments.Count ? assignments[i + 1].Time : double.PositiveInfinity;
             var chosen = log.OfType<PositionChosen>().Count(e => e.Time >= a.Time && e.Time < until);
             var none = log.OfType<PositionNotFound>().Count(e => e.Time >= a.Time && e.Time < until);
-            var improved = log.OfType<PositionImproved>().Count(e => e.Time >= a.Time && e.Time < until);
+            var ready = log.OfType<SquadDefenceReady>().FirstOrDefault(e => e.Time >= a.Time && e.Time <= until && e.Place == a.Place);
+            var verdict = ready is null
+                ? "not reconsidered"
+                : string.Create(CultureInfo.InvariantCulture, $"achieved {ready.Score.Total:0.00} at t={ready.Time:0.0} s, {(ready.GoodEnough ? "good enough" : "not good enough")}");
             return string.Create(CultureInfo.InvariantCulture,
-                $"order {i + 1} at t={a.Time:0.0} s: slices left to right {string.Join(", ", a.Slices.Select(s => s.Team))}; " +
-                $"{chosen} chose a position, {none} found none, {improved} moves to a better one");
+                $"placement {i + 1} at t={a.Time:0.0} s: place across {a.Place?.FromMeters:0}..{a.Place?.ToMeters:0} m, " +
+                $"depth {a.Place?.BackMeters:0}..{a.Place?.FrontMeters:0} m, estimate {a.Estimate?.Total:0.00} " +
+                $"(best of {1 + (a.Alternatives?.Count ?? 0)}); slices left to right {string.Join(", ", a.Slices.Select(s => s.Team))}; " +
+                $"{chosen} chose a position, {none} found none; {verdict}");
         });
         return assignments.Count == 0 ? "the squad was never placed" : string.Join("; ", parts);
     }
