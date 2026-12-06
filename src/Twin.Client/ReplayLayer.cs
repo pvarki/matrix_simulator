@@ -76,6 +76,7 @@ public partial class ReplayLayer : Node2D
         var routes = new SortedDictionary<string, IReadOnlyList<Vec2>>(StringComparer.Ordinal);
         var trails = new SortedDictionary<string, List<Vector2>>(StringComparer.Ordinal);
         var requests = new List<(string AgentId, string BoundaryId, Vec2 At, string State)>();
+        var defences = new SortedDictionary<string, (SquadDefenceAssigned Assigned, SquadDefenceReady? Ready)>(StringComparer.Ordinal);
         var positions = Snapshot.Agents.ToDictionary(a => a.Id, a => a.Position.Xy, StringComparer.Ordinal);
         var sides = Snapshot.Agents.ToDictionary(a => a.Id, a => a.Side, StringComparer.Ordinal);
         DrawSectors(sides);
@@ -118,6 +119,12 @@ public partial class ReplayLayer : Node2D
                     DrawArc(_mapper.ToScreen(speaker), _mapper.ToScreenLength(_voiceMeters), 0, Mathf.Tau, 48,
                         SideColor(sides.GetValueOrDefault(e.AgentId)) with { A = 0.6f }, 1.5f);
                     break;
+                case SquadDefenceAssigned assigned:
+                    defences[assigned.SquadId] = (assigned, null);
+                    break;
+                case SquadDefenceReady ready when defences.TryGetValue(ready.SquadId, out var defence):
+                    defences[ready.SquadId] = (defence.Assigned, ready);
+                    break;
                 case CasualtyOccurred casualty:
                     var c = _mapper.ToScreen(casualty.Position);
                     DrawLine(c - new Vector2(6, 6), c + new Vector2(6, 6), Colors.DarkRed, 2.5f);
@@ -126,6 +133,11 @@ public partial class ReplayLayer : Node2D
                 default:
                     break;
             }
+        }
+
+        foreach (var (_, defence) in defences)
+        {
+            DrawDefence(defence.Assigned, defence.Ready, SideColor(sides.GetValueOrDefault(defence.Assigned.AgentId)), font);
         }
 
         foreach (var request in requests)
@@ -159,6 +171,82 @@ public partial class ReplayLayer : Node2D
         }
 
         DrawSquadLeaders(font);
+    }
+
+    /// <summary>
+    /// A squad's defence of an area (backlog 0009), from its leader's latest assignment: the ground the leader looked at
+    /// as a dashed box (the extent of the ordered area across and along the threat direction, known from the places it
+    /// estimated), the place it chose as a tinted box with the team slices and their names, a shield at the area's centre,
+    /// and an arrow from the place's front toward the threat. Under the shield: the leader's estimate and, once it has
+    /// reconsidered, what the squad achieved. A log from before the place was recorded shows the shield, the arrow and
+    /// the slices' line only.
+    /// </summary>
+    private void DrawDefence(SquadDefenceAssigned assigned, SquadDefenceReady? ready, Color color, Font font)
+    {
+        var forward = assigned.Threat.Centre.Normalized();
+        var left = new Vec2(-forward.Y, forward.X);
+        Vector2 At(double across, double along) => _mapper.ToScreen(assigned.Centre + (left * across) + (forward * along));
+        Vector2[] Box(double from, double to, double back, double front) =>
+            [At(to, front), At(from, front), At(from, back), At(to, back), At(to, front)];
+
+        var centre = _mapper.ToScreen(assigned.Centre);
+        double arrowFrom = 0;
+        if (assigned.Place is { } place)
+        {
+            // The ordered area's extent: every candidate place lies in it, and the outermost touch its edges.
+            var all = (assigned.Alternatives ?? []).Select(a => a.Place).Append(place).ToList();
+            var area = Box(all.Min(p => p.FromMeters), all.Max(p => p.ToMeters), all.Min(p => p.BackMeters), all.Max(p => p.FrontMeters));
+            for (var i = 1; i < area.Length; i++)
+            {
+                DrawDashedLine(area[i - 1], area[i], color with { A = 0.9f }, 2f, 10f);
+            }
+
+            DrawString(font, area[0] + new Vector2(4, 14), "defence area", fontSize: 12, modulate: color);
+            var chosen = Box(place.FromMeters, place.ToMeters, place.BackMeters, place.FrontMeters);
+            DrawColoredPolygon(chosen[..4], color with { A = 0.12f });
+            DrawPolyline(chosen, color, 2.5f);
+            foreach (var slice in assigned.Slices)
+            {
+                DrawLine(At(slice.FromMeters, place.BackMeters), At(slice.FromMeters, place.FrontMeters), color with { A = 0.7f }, 1.5f);
+                DrawString(font, At((slice.FromMeters + slice.ToMeters) / 2, place.BackMeters) + new Vector2(-14, 14), slice.Team, fontSize: 11, modulate: color);
+            }
+
+            arrowFrom = place.FrontMeters;
+        }
+        else if (assigned.Slices.Count > 0)
+        {
+            DrawLine(At(assigned.Slices.Min(s => s.FromMeters), 0), At(assigned.Slices.Max(s => s.ToMeters), 0), color, 2.5f);
+        }
+
+        // The threat: an arrow from the front of the place.
+        var tail = At(assigned.Place is null ? 0 : (assigned.Place.FromMeters + assigned.Place.ToMeters) / 2, arrowFrom);
+        var ahead = (_mapper.ToScreen(assigned.Centre + forward) - centre).Normalized();
+        var tip = tail + (ahead * 46);
+        var side = new Vector2(-ahead.Y, ahead.X);
+        DrawLine(tail, tip, color, 3f);
+        DrawColoredPolygon([tip + (ahead * 10), tip + (side * 6), tip - (side * 6)], color);
+        DrawString(font, tip + (ahead * 14) + new Vector2(-18, 4), "threat", fontSize: 12, modulate: color);
+
+        // The icon: a shield at the area's centre.
+        Vector2[] shield =
+        [
+            centre + new Vector2(-9, -11), centre + new Vector2(9, -11), centre + new Vector2(9, 1), centre + new Vector2(0, 12),
+            centre + new Vector2(-9, 1),
+        ];
+        DrawColoredPolygon(shield, Colors.White with { A = 0.85f });
+        DrawPolyline([.. shield, shield[0]], color, 2.5f);
+        DrawLine(centre + new Vector2(0, -11), centre + new Vector2(0, 12), color, 1.5f);
+        DrawLine(centre + new Vector2(-9, -3), centre + new Vector2(9, -3), color, 1.5f);
+        var label = assigned.Estimate is { } estimate
+            ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"defend: estimate {estimate.Total:0.00}")
+            : "defend";
+        if (ready is not null && ready.Place == assigned.Place)
+        {
+            label += string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $", achieved {ready.Score.Total:0.00} ({(ready.GoodEnough ? "good enough" : "not good enough")})");
+        }
+
+        DrawString(font, centre + new Vector2(13, 5), label, fontSize: 12, modulate: Colors.Black);
     }
 
     /// <summary>
