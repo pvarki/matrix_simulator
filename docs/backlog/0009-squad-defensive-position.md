@@ -247,6 +247,11 @@ with 29 % of the sector seen). The spacing ignored the size of the area.
   - The leader held its first position 6 m outside the square (0008's free margin). The second order, for the same
     area, sent the whole squad bounding to the centre (650 s) before it was placed. A leader no farther outside the
     area than the free margin (30 m) is at the area.
+- **The forest demo (`./dev replay st3-forest`, 2026-12-06):** the squad defends a forest block east of the K2 field,
+  is ordered to a second block north-west of it, and a red squad of nine attacks it there across the field north of
+  K2 (`Attack`, 0006). It showed one more fault, fixed with `SquadDefendAreaMoveOnTests`: a squad leaving its
+  positions for a new area crept there crouching, as its members had settled (13 minutes for 150 m of forest). Knowing
+  of no enemy, the leader and each member as it hears the move now stand up for the walk, as on the way to a position.
 - **Seen in the demo, not fixed (for the developer):**
   - A squad holding at a forest edge cannot reach a place in the open: leaving forest needs a crossing permit (ADR
     0009). Every member reported `NoReachablePoint`; the leader found the place not good enough (0) and moved the

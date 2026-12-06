@@ -25,6 +25,7 @@ internal static class ScenarioReplay
         "  st1-hill the same patrol ambushed from the south edge of a wooded rise about 125 m off the route.\n" +
         "  st3-defend a single fighter chooses a defensive position on st1 against a threat sector (backlog 0007).\n" +
         "  st3-squad a squad takes a defensive position on st1, then turns it a quarter turn on a new order (backlog 0009).\n" +
+        "  st3-forest a squad defends a forest block on st1, moves to a second one, and a red squad attacks it there (backlog 0009).\n" +
         "  A squad scenario (e.g. st1-ambush) runs until its leader arrives or is blocked, one side has nobody in action, or nobody\n" +
         "  has fired for 120 s after the first shot.\n" +
         "  Exit code 2: the run was not over (agent idle or blocked, fight decided) when --max-seconds ran out.";
@@ -129,6 +130,21 @@ internal static class ScenarioReplay
                 squad, () => St3SquadDemo.IsOver(squad), St3SquadDemo.Name,
                 options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{St3SquadDemo.Name}.jsonl"),
                 () => St3SquadDemo.Outcome(squad), every, maxSeconds, St3SquadDemo.Script(squad, "scenarios"));
+        }
+
+        if (target == St3ForestDemo.Name)
+        {
+            if (options.ContainsKey("--answer"))
+            {
+                Console.WriteLine("--answer does not apply to the forest demo: its platoon leader always grants.");
+                return 1;
+            }
+
+            var forest = St3ForestDemo.Create("scenarios");
+            return RunAndReplay(
+                forest, () => St3ForestDemo.IsOver(forest), St3ForestDemo.Name,
+                options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{St3ForestDemo.Name}.jsonl"),
+                () => St3ForestDemo.Outcome(forest), every, maxSeconds, St3ForestDemo.Script(forest));
         }
 
         if (target == St3ContactDemo.Name)
