@@ -63,6 +63,12 @@ public class SquadDefendAreaTests
         return sim.RunFor(Calm);
     }
 
+    /// <summary>
+    /// <see cref="Placed"/> against a northern threat, run once for every fact that only reads it (they must not order,
+    /// step or run it on).
+    /// </summary>
+    private static readonly Lazy<ScenarioRun> PlacedNorth = new(() => Placed(North));
+
     private static string TeamOf(string unitId) => Reference.Members.Single(m => m.UnitId == unitId).Team;
 
     private static SquadDefenceAssigned Assigned(ScenarioRun sim) => sim.Events.OfType<SquadDefenceAssigned>().Single();
@@ -99,7 +105,7 @@ public class SquadDefendAreaTests
     [Fact]
     public void SD1_every_member_ends_in_or_just_outside_the_area_crouching_in_its_position()
     {
-        var sim = Placed(North);
+        var sim = PlacedNorth.Value;
 
         Assert.All(Members, id =>
         {
@@ -114,7 +120,7 @@ public class SquadDefendAreaTests
     [Fact]
     public void SD1_every_member_chooses_its_first_position_inside_its_teams_slice()
     {
-        var sim = Placed(North);
+        var sim = PlacedNorth.Value;
 
         Assert.All(Members, id =>
         {
@@ -130,7 +136,7 @@ public class SquadDefendAreaTests
     [Fact]
     public void SD1_every_member_observes_its_teams_share_of_the_threat_sector()
     {
-        var sim = Placed(North);
+        var sim = PlacedNorth.Value;
 
         Assert.All(Members, id =>
         {
@@ -145,7 +151,7 @@ public class SquadDefendAreaTests
     [Fact]
     public void SD1_the_members_stay_under_the_squads_command()
     {
-        var sim = Placed(North);
+        var sim = PlacedNorth.Value;
 
         Assert.All(Members, id => Assert.True(sim.Squad(Reference.Id).IsFollowing(id), $"{id} was detached from the squad"));
     }
@@ -155,7 +161,7 @@ public class SquadDefendAreaTests
     [Fact]
     public void SD2_the_leader_logs_one_assignment_with_the_threat_it_was_given()
     {
-        var sim = Placed(North);
+        var sim = PlacedNorth.Value;
 
         var assigned = Assigned(sim);
 
@@ -168,7 +174,7 @@ public class SquadDefendAreaTests
     [Fact]
     public void SD2_the_area_is_cut_into_one_slice_per_team_side_by_side_with_the_command_team_in_the_middle()
     {
-        var sim = Placed(North);
+        var sim = PlacedNorth.Value;
 
         var slices = LeftToRight(sim);
 
@@ -185,7 +191,7 @@ public class SquadDefendAreaTests
     [Fact]
     public void SD2_the_teams_shares_of_the_threat_sector_fan_out_left_to_right_and_overlap()
     {
-        var sim = Placed(North);
+        var sim = PlacedNorth.Value;
 
         var slices = LeftToRight(sim);
 
@@ -200,7 +206,7 @@ public class SquadDefendAreaTests
     [Fact]
     public void SD2_the_squad_stands_across_the_threat_direction_not_in_depth()
     {
-        var sim = Placed(North);
+        var sim = PlacedNorth.Value;
 
         var (across, along) = Extent(sim, North);
 
@@ -210,7 +216,7 @@ public class SquadDefendAreaTests
     [Fact]
     public void SD2_the_members_do_not_bunch_up()
     {
-        var sim = Placed(North);
+        var sim = PlacedNorth.Value;
 
         var half = SpecSquad.IntervalMeters / 2;
         foreach (var a in Members)
@@ -416,8 +422,8 @@ public class SquadDefendAreaTests
     [Fact]
     public void SD7_the_same_scenario_gives_byte_identical_logs()
     {
-        var first = EventLog.ToJsonLines(Placed(North).Events);
-        var second = EventLog.ToJsonLines(Placed(North).Events);
+        var first = EventLog.ToJsonLines(PlacedNorth.Value.Events);
+        var second = EventLog.ToJsonLines(Placed(North).Events); // a run of its own
 
         Assert.Contains(nameof(SquadDefenceAssigned), first, StringComparison.Ordinal);
         Assert.Equal(System.Text.Encoding.UTF8.GetBytes(first), System.Text.Encoding.UTF8.GetBytes(second));
@@ -426,18 +432,18 @@ public class SquadDefendAreaTests
     [Fact]
     public void SD7_the_same_scenario_gives_the_same_state_hash()
     {
-        Assert.Equal(Placed(North).Simulation.ComputeStateHash(), Placed(North).Simulation.ComputeStateHash());
+        Assert.Equal(PlacedNorth.Value.Simulation.ComputeStateHash(), Placed(North).Simulation.ComputeStateHash());
     }
 
     [Fact]
     public void SD8_the_assignment_survives_a_round_trip_through_the_log()
     {
-        var text = EventLog.ToJsonLines(Placed(North).Events);
+        var text = EventLog.ToJsonLines(PlacedNorth.Value.Events);
 
         var read = EventLog.FromJsonLines(text);
 
         Assert.Equal(text, EventLog.ToJsonLines(read));
-        var before = Assigned(Placed(North));
+        var before = Assigned(PlacedNorth.Value);
         var after = read.OfType<SquadDefenceAssigned>().Single();
         Assert.Equal(before.Threat, after.Threat);
         Assert.Equal(before.Centre, after.Centre);

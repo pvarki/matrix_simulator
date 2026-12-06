@@ -34,6 +34,31 @@ public class SquadDefendAreaSquadScoreTests
 
     private static RasterWorld Open() => TestMap.Create(widthMeters: 600, heightMeters: 600).Build();
 
+    // Each scenario below is run once for every fact that only reads it (they must not order, step or run it on).
+
+    /// <summary>The squad in a 300 m square with the threat to the north-east, after 15 s.</summary>
+    private static readonly Lazy<ScenarioRun> AtAnAngle = new(() =>
+        Ordered(Open(), new Vec2(290, 300), Square(new Vec2(300, 300), 150), new Vec2(1, 1)).RunFor(TimeSpan.FromSeconds(15)));
+
+    /// <summary>The squad in a circle of 50 m on an open field, the threat to the north, after three calm minutes.</summary>
+    private static readonly Lazy<ScenarioRun> OpenCircle = new(() =>
+        Ordered(Open(), new Vec2(150, 150), DefenceArea.Circle(new Vec2(162, 150), 50), North).RunFor(Calm));
+
+    private static readonly Lazy<ScenarioRun> InWideSquare = new(() => InNewSquare(150));
+    private static readonly Lazy<ScenarioRun> InNarrowSquare = new(() => InNewSquare(50));
+
+    /// <summary>The squad in a square of <paramref name="half"/> metres either side of (300, 300), the threat to the north, after three calm minutes.</summary>
+    private static ScenarioRun InNewSquare(double half) =>
+        Ordered(Open(), new Vec2(290, 300), Square(new Vec2(300, 300), half), North).RunFor(Calm);
+
+    /// <summary>The shared run of <see cref="InNewSquare"/> for the 300 m (half 150) or the 100 m (half 50) square.</summary>
+    private static ScenarioRun InSquare(double half) => half switch
+    {
+        150 => InWideSquare.Value,
+        50 => InNarrowSquare.Value,
+        _ => throw new ArgumentOutOfRangeException(nameof(half), half, "only the 300 m and the 100 m square are shared"),
+    };
+
     private static DefenceArea Square(Vec2 centre, double half) =>
         DefenceArea.Rectangle(centre - new Vec2(half, half), centre + new Vec2(half, half));
 
@@ -45,7 +70,7 @@ public class SquadDefendAreaSquadScoreTests
         var centre = new Vec2(300, 300);
         var area = Square(centre, 150);
         var threat = new Vec2(1, 1);
-        var sim = Ordered(Open(), new Vec2(290, 300), area, threat).RunFor(TimeSpan.FromSeconds(15));
+        var sim = AtAnAngle.Value;
 
         var assigned = sim.Events.OfType<SquadDefenceAssigned>().First();
         Assert.NotNull(assigned.Place);
@@ -71,7 +96,7 @@ public class SquadDefendAreaSquadScoreTests
         var centre = new Vec2(300, 300);
         var area = Square(centre, 150);
         var threat = new Vec2(1, 1);
-        var sim = Ordered(Open(), new Vec2(290, 300), area, threat).RunFor(TimeSpan.FromSeconds(15));
+        var sim = AtAnAngle.Value;
 
         Assert.DoesNotContain(sim.Events, e => e is PositionNotFound);
         var place = sim.Events.OfType<SquadDefenceAssigned>().First().Place;
@@ -120,7 +145,7 @@ public class SquadDefendAreaSquadScoreTests
     [Fact]
     public void SB3_the_total_is_half_the_combined_score_plus_the_squads_sight()
     {
-        var sim = Ordered(Open(), new Vec2(150, 150), DefenceArea.Circle(new Vec2(162, 150), 50), North).RunFor(Calm);
+        var sim = OpenCircle.Value;
 
         var assigned = sim.Events.OfType<SquadDefenceAssigned>().Single();
         var ready = Assert.Single(sim.Events.OfType<SquadDefenceReady>());
@@ -132,7 +157,7 @@ public class SquadDefendAreaSquadScoreTests
     [Fact]
     public void SB3_on_an_open_field_every_point_of_the_threat_sector_is_covered()
     {
-        var sim = Ordered(Open(), new Vec2(150, 150), DefenceArea.Circle(new Vec2(162, 150), 50), North).RunFor(Calm);
+        var sim = OpenCircle.Value;
 
         var ready = Assert.Single(sim.Events.OfType<SquadDefenceReady>());
         Assert.Equal(1, ready.Score.Sight, precision: 9);
@@ -180,7 +205,7 @@ public class SquadDefendAreaSquadScoreTests
     public void SB4_a_place_is_thirty_metres_wide_per_member_but_no_wider_than_the_area(double half, double width)
     {
         var centre = new Vec2(300, 300);
-        var sim = Ordered(Open(), new Vec2(290, 300), Square(centre, half), North).RunFor(TimeSpan.FromSeconds(15));
+        var sim = InSquare(half);
 
         var place = sim.Events.OfType<SquadDefenceAssigned>().First().Place;
         Assert.NotNull(place);
@@ -193,7 +218,7 @@ public class SquadDefendAreaSquadScoreTests
         double MeanGap(double half)
         {
             var centre = new Vec2(300, 300);
-            var sim = Ordered(Open(), new Vec2(290, 300), Square(centre, half), North).RunFor(Calm);
+            var sim = InSquare(half);
             var across = Reference.Members.Select(m => SpecDefence.Across(sim.Unit(m.UnitId).Position.Xy, centre, North)).Order().ToList();
             return across.Zip(across.Skip(1), (a, b) => b - a).Average();
         }

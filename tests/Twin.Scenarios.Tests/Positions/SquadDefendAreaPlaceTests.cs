@@ -77,6 +77,11 @@ public class SquadDefendAreaPlaceTests
     /// (165 to 435) or against the east edge (180 to 450). Behind the wall the threat sector cannot be seen; the east
     /// place has the fewest sample spots behind it.
     /// </summary>
+    // Each scenario below is run once for every fact that only reads it (they must not order, step or run it on).
+    private static readonly Lazy<ScenarioRun> WallBeforeTheWestRun = new(() => WallBeforeTheWest().RunFor(TimeSpan.FromSeconds(15)));
+    private static readonly Lazy<ScenarioRun> OpenFieldRun = new(() => OpenField().RunFor(Calm));
+    private static readonly Lazy<ScenarioRun> TheBestPlaceCannotBeReachedRun = new(() => TheBestPlaceCannotBeReached().RunFor(Calm));
+
     private static ScenarioRun WallBeforeTheWest()
     {
         var world = TestMap.Create(widthMeters: 600, heightMeters: 600)
@@ -87,7 +92,7 @@ public class SquadDefendAreaPlaceTests
     [Fact]
     public void PL1_the_leader_places_the_squad_in_the_part_of_the_area_that_sees_the_threat_sector()
     {
-        var sim = WallBeforeTheWest().RunFor(TimeSpan.FromSeconds(15));
+        var sim = WallBeforeTheWestRun.Value;
 
         var assigned = Assignments(sim)[0];
         // Against the east (right) edge: from 150 m right of the centre to 120 m left of it; the strip's whole depth.
@@ -101,7 +106,7 @@ public class SquadDefendAreaPlaceTests
     [Fact]
     public void PL1_the_event_gives_the_estimate_of_the_chosen_place_and_of_the_others()
     {
-        var sim = WallBeforeTheWest().RunFor(TimeSpan.FromSeconds(15));
+        var sim = WallBeforeTheWestRun.Value;
 
         var assigned = Assignments(sim)[0];
         Assert.NotNull(assigned.Estimate);
@@ -119,7 +124,7 @@ public class SquadDefendAreaPlaceTests
     [Fact]
     public void PL1_the_slices_are_cut_from_the_place_and_every_member_chooses_its_position_in_it()
     {
-        var sim = WallBeforeTheWest().RunFor(TimeSpan.FromSeconds(15));
+        var sim = WallBeforeTheWestRun.Value;
 
         var assigned = Assignments(sim)[0];
         Assert.NotNull(assigned.Place);
@@ -157,7 +162,7 @@ public class SquadDefendAreaPlaceTests
     [Fact]
     public void PL3_the_leader_reports_the_achieved_score_once_when_the_last_member_holds_its_position()
     {
-        var sim = OpenField().RunFor(Calm);
+        var sim = OpenFieldRun.Value;
 
         var ready = Assert.Single(Readies(sim));
         Assert.Equal("rj", ready.AgentId);
@@ -171,7 +176,7 @@ public class SquadDefendAreaPlaceTests
     [Fact]
     public void PL3_on_an_open_field_the_place_is_good_enough_and_the_squad_stays()
     {
-        var sim = OpenField().RunFor(Calm);
+        var sim = OpenFieldRun.Value;
 
         Assert.True(Assert.Single(Readies(sim)).GoodEnough);
         Assert.Single(Assignments(sim));
@@ -180,7 +185,7 @@ public class SquadDefendAreaPlaceTests
     [Fact]
     public void PL3_the_machine_gunner_counts_three_times_in_the_squads_score()
     {
-        var sim = OpenField().RunFor(Calm);
+        var sim = OpenFieldRun.Value;
 
         var ready = Assert.Single(Readies(sim));
         Assert.All(ready.Members, m => Assert.Equal(m.AgentId == "kk" ? 3 : 1, m.Weight));
@@ -217,7 +222,7 @@ public class SquadDefendAreaPlaceTests
     [Fact]
     public void PL4_a_place_the_members_cannot_take_is_found_not_good_enough()
     {
-        var sim = TheBestPlaceCannotBeReached().RunFor(Calm);
+        var sim = TheBestPlaceCannotBeReachedRun.Value;
 
         Assert.Equal(East, Assignments(sim)[0].Place);
         var first = Readies(sim)[0];
@@ -230,7 +235,7 @@ public class SquadDefendAreaPlaceTests
     [Fact]
     public void PL4_the_leader_then_places_the_squad_in_the_next_best_place()
     {
-        var sim = TheBestPlaceCannotBeReached().RunFor(Calm);
+        var sim = TheBestPlaceCannotBeReachedRun.Value;
 
         var assignments = Assignments(sim);
         Assert.Equal(2, assignments.Count);
@@ -247,7 +252,7 @@ public class SquadDefendAreaPlaceTests
     [Fact]
     public void PL4_there_the_place_is_good_enough_and_the_squad_stays()
     {
-        var sim = TheBestPlaceCannotBeReached().RunFor(Calm);
+        var sim = TheBestPlaceCannotBeReachedRun.Value;
 
         var readies = Readies(sim);
         Assert.Equal(2, readies.Count);
@@ -298,8 +303,8 @@ public class SquadDefendAreaPlaceTests
     [Fact]
     public void PL6_the_same_scenario_gives_byte_identical_logs_and_the_same_state_hash()
     {
-        var first = TheBestPlaceCannotBeReached().RunFor(Calm);
-        var second = TheBestPlaceCannotBeReached().RunFor(Calm);
+        var first = TheBestPlaceCannotBeReachedRun.Value;
+        var second = TheBestPlaceCannotBeReached().RunFor(Calm); // a run of its own
 
         var text = EventLog.ToJsonLines(first.Events);
         Assert.Contains(nameof(SquadDefenceReady), text, StringComparison.Ordinal);
@@ -310,7 +315,7 @@ public class SquadDefendAreaPlaceTests
     [Fact]
     public void PL6_the_place_the_estimates_and_the_report_survive_a_round_trip_through_the_log()
     {
-        var sim = TheBestPlaceCannotBeReached().RunFor(Calm);
+        var sim = TheBestPlaceCannotBeReachedRun.Value;
         var text = EventLog.ToJsonLines(sim.Events);
 
         var read = EventLog.FromJsonLines(text);

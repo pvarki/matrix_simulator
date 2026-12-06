@@ -44,6 +44,9 @@ public class SquadDefendAreaKeepLookingTests
     /// A wall just north of the support team's slice and well past it to the east (x 205 to 290, y 165 to 167): from every
     /// spot of the slice the team's share is blocked. West of the wall's end, and beyond the wall, the share is open.
     /// </summary>
+    /// <summary>The squad placed behind <see cref="WallBeforeTheSupportTeam"/>, run once for the facts that only read it.</summary>
+    private static readonly Lazy<ScenarioRun> WallBeforeTheSupportTeamRun = new(() => Placed(WallBeforeTheSupportTeam()));
+
     private static RasterWorld WallBeforeTheSupportTeam() => TestMap.Create(widthMeters: 400, heightMeters: 400)
         .Fill(TerrainClass.Building, fromX: 205, fromY: 165, toX: 290, toY: 167).Build();
 
@@ -57,7 +60,7 @@ public class SquadDefendAreaKeepLookingTests
     [Fact]
     public void KL1_a_member_with_no_field_of_fire_in_its_slice_says_so_once()
     {
-        var sim = Placed(WallBeforeTheSupportTeam());
+        var sim = WallBeforeTheSupportTeamRun.Value;
 
         Assert.All(Support, id =>
         {
@@ -70,7 +73,7 @@ public class SquadDefendAreaKeepLookingTests
     [Fact]
     public void KL1_it_keeps_looking_and_moves_to_a_spot_it_can_fire_from()
     {
-        var sim = Placed(WallBeforeTheSupportTeam());
+        var sim = WallBeforeTheSupportTeamRun.Value;
 
         Assert.All(Support, id =>
         {
@@ -86,7 +89,7 @@ public class SquadDefendAreaKeepLookingTests
     [Fact]
     public void KL1_it_keeps_its_order_and_observes_its_teams_share_all_along()
     {
-        var sim = Placed(WallBeforeTheSupportTeam());
+        var sim = WallBeforeTheSupportTeamRun.Value;
 
         var share = sim.Events.OfType<SquadDefenceAssigned>().Single().Slices.Single(s => s.Team == SpecSquad.SupportTeam).Sector;
         Assert.All(Support, id =>
