@@ -240,6 +240,24 @@ with 29 % of the sector seen). The spacing ignored the size of the area.
 - **Test corrections (approved in the `test:` commit):** PE3's nearest equal place is the left one (the leader stands
   10 m left of the centre); PL4/SB3's middle place is made to look poor with two walls in front of most of the
   leader's lattice, as one short wall no longer misleads a leader that looks at several spots.
+- **The demo (`st3-squad`) showed two more faults, fixed with `SquadDefendAreaFitTests`:**
+  - With the threat at an angle to the square, every place 270 m wide reached outside it near the corners and the
+    leader had one place only. At each depth a place is now as wide as the area is there (at its middle depth), up to
+    30 m a member; where that leaves room for one place only, there is one.
+  - The leader held its first position 6 m outside the square (0008's free margin). The second order, for the same
+    area, sent the whole squad bounding to the centre (650 s) before it was placed. A leader no farther outside the
+    area than the free margin (30 m) is at the area.
+- **Seen in the demo, not fixed (for the developer):**
+  - A squad holding at a forest edge cannot reach a place in the open: leaving forest needs a crossing permit (ADR
+    0009). Every member reported `NoReachablePoint`; the leader found the place not good enough (0) and moved the
+    squad to the next best place, which it reached (0.69, good enough). The estimate does not ask whether a place can
+    be reached.
+  - A member's improvement (0008) may take it up to 30 m outside its slice before the area counts against it, the
+    same distance at which the leader counts it out of the place. One member ended 32 m outside and scored 0, so the
+    place was not good enough at 0.78.
+  - C17 times wall clock on `st1`. Its slowest tick, three members choosing their positions at once (0.45 s, each
+    search capped at 1,500 sight lines by 0007), went over 1 s twice in five runs of `./dev test`, with the scenario
+    tests running on every core beside it.
 - **Not tested:** the overlap term (its weight of 0.1 barely moves a choice; the fighters spread mostly through the
   spacing); that members' fields of fire overlap less; the speed of a later move (C17 times the first order only).
 

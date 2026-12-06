@@ -19,15 +19,15 @@ namespace Twin.Sim.Systems;
 internal static class SquadDefending
 {
     /// <summary>
-    /// The leader takes the order: if it stands in the area it looks at the area and places the squad (at once where the
-    /// area holds one place only, otherwise when it has estimated the places, one each tick); otherwise it leads the
-    /// squad there first.
+    /// The leader takes the order: if it stands in the area (or no farther outside it than a fighter may hold, as after an
+    /// earlier order for the same area) it looks at the area and places the squad (at once where the area holds one place
+    /// only, otherwise when it has estimated the places, one each tick); otherwise it leads the squad there first.
     /// </summary>
     public static void Start(Simulation simulation, Squad squad, Unit leader, DefendArea order)
     {
         var defence = new SquadDefence(order);
         squad.Defence = defence;
-        if (order.Area.Contains(leader.Position.Xy))
+        if (AtTheArea(order, leader.Position.Xy))
         {
             CombatQueries.EndOrder(leader);
             if (Estimated(simulation, squad, leader, defence))
@@ -66,7 +66,7 @@ internal static class SquadDefending
 
         // A leader that began to look at the area on the order itself (it stood in the area) goes on, as it would have
         // placed the squad at once in an area of one place; a squad on its way is placed only out of contact.
-        var arrived = leader.CurrentOrder is not (MoveTo or MoveThroughCorridor) && defence.Order.Area.Contains(leader.Position.Xy) &&
+        var arrived = leader.CurrentOrder is not (MoveTo or MoveThroughCorridor) && AtTheArea(defence.Order, leader.Position.Xy) &&
             (defence.Places is not null || !KnowsOfAnEnemy(simulation, leader));
         if (!arrived)
         {
@@ -367,9 +367,10 @@ internal static class SquadDefending
 
     /// <summary>
     /// The candidate places in the area of <paramref name="order"/> for a squad of <paramref name="members"/> in action
-    /// (stage D3b): 30 m wide per member, no wider than the area across the threat and no narrower than 5 m per member;
-    /// 100 m deep, or the area's depth. Across the threat against the left edge, in the middle and against the right
-    /// edge; in depth at the front, in the middle and at the back. A place counts only if its middle line, from the middle
+    /// (stage D3b): 30 m wide per member, no wider than the area is across the threat at the place's middle depth and no
+    /// narrower than 5 m per member; 100 m deep, or the area's depth. In depth at the front, in the middle and at the
+    /// back; at each depth across the threat against the left edge of the area there, in the middle and against its right
+    /// edge. A place counts only if its middle line, from the middle
     /// of its leftmost member's share to that of its rightmost, at its middle depth, lies in the area. If none does, the
     /// place in the middle of the area.
     /// </summary>
@@ -389,10 +390,19 @@ internal static class SquadDefending
         var forward = order.Threat.Centre.Normalized();
         var left = Left(order.Threat);
         var extentAcross = order.Area.Extent(left);
-        var width = Math.Max(members * MinSpacingMeters, Math.Min(members * MaxSpacingMeters, extentAcross.To - extentAcross.From));
-        var across = Bands(extentAcross, width);
         var along = Bands(order.Area.Extent(forward), PlaceMeters);
-        var all = along.SelectMany(depth => across.Select(band => new DefencePlace(band.From, band.To, depth.From, depth.To))).ToList();
+        // At each depth the places are as wide as the area is there (at the band's middle), up to 30 m a member.
+        var all = new List<DefencePlace>();
+        foreach (var depth in along)
+        {
+            var chord = Chord(order, forward, left, (depth.From + depth.To) / 2, extentAcross);
+            var width = chord is { } c ? Math.Min(members * MaxSpacingMeters, c.To - c.From) : 0;
+            if (chord is { } within && width >= members * MinSpacingMeters)
+            {
+                all.AddRange(Bands(within, width).Select(band => new DefencePlace(band.From, band.To, depth.From, depth.To)));
+            }
+        }
+
         var inside = all.Where(place =>
         {
             var share = (place.ToMeters - place.FromMeters) / members;
@@ -405,9 +415,44 @@ internal static class SquadDefending
             return inside;
         }
 
-        var middleAcross = Bands(extentAcross, width)[Bands(extentAcross, width).Count / 2];
+        var fallback = Math.Max(members * MinSpacingMeters, Math.Min(members * MaxSpacingMeters, extentAcross.To - extentAcross.From));
+        var middleAcross = Bands(extentAcross, fallback)[Bands(extentAcross, fallback).Count / 2];
         var middleAlong = along[along.Count / 2];
         return [new DefencePlace(middleAcross.From, middleAcross.To, middleAlong.From, middleAlong.To)];
+    }
+
+    /// <summary>
+    /// The longest stretch across the threat direction, at <paramref name="depth"/> metres along it from the area's centre,
+    /// that lies in the area: sampled every metre over the area's extent across. Null if none does.
+    /// </summary>
+    private static (double From, double To)? Chord(DefendArea order, Vec2 forward, Vec2 left, double depth, (double From, double To) extent)
+    {
+        var line = order.Area.Centre + (forward * depth);
+        (double From, double To)? best = null;
+        double? start = null;
+        var steps = (int)Math.Ceiling(extent.To - extent.From);
+        for (var i = 0; i <= steps; i++)
+        {
+            var t = Math.Min(extent.From + i, extent.To);
+            var inArea = order.Area.Contains(line + (left * t));
+            if (inArea)
+            {
+                start ??= t;
+            }
+
+            if (start is { } from && (!inArea || i == steps))
+            {
+                var to = inArea ? t : t - 1;
+                if (best is null || to - from > best.Value.To - best.Value.From)
+                {
+                    best = (from, to);
+                }
+
+                start = null;
+            }
+        }
+
+        return best;
     }
 
     /// <summary>
@@ -453,6 +498,12 @@ internal static class SquadDefending
 
     /// <summary>How much a spot promises the squad, as the total weighs it: its field of fire first, then its score.</summary>
     private static double Promise(PositionScore score) => score.FieldOfFire + (CombinedWeight * score.Total);
+
+    /// <summary>
+    /// True if <paramref name="point"/> lies in the ordered area or no farther outside it than the free margin a fighter's
+    /// position may take (0008): a leader holding its position there is at the area already.
+    /// </summary>
+    private static bool AtTheArea(DefendArea order, Vec2 point) => order.Area.DistanceOutside(point) <= InPlaceMarginMeters;
 
     /// <summary>True if <paramref name="point"/> lies in <paramref name="place"/>, or no farther outside it than the free margin.</summary>
     private static bool InPlace(DefendArea order, DefencePlace place, Vec2 point)
