@@ -18,7 +18,11 @@ namespace Twin.Sim.Systems;
 /// </summary>
 internal static class SquadDefending
 {
-    /// <summary>The leader takes the order: places the squad if it stands in the area, otherwise leads it there first.</summary>
+    /// <summary>
+    /// The leader takes the order: if it stands in the area it looks at the area and places the squad (at once where the
+    /// area holds one place only, otherwise when it has estimated the places, one each tick); otherwise it leads the
+    /// squad there first.
+    /// </summary>
     public static void Start(Simulation simulation, Squad squad, Unit leader, DefendArea order)
     {
         var defence = new SquadDefence(order);
@@ -26,7 +30,11 @@ internal static class SquadDefending
         if (order.Area.Contains(leader.Position.Xy))
         {
             CombatQueries.EndOrder(leader);
-            Place(simulation, squad, leader, defence);
+            if (Estimated(simulation, squad, leader, defence))
+            {
+                Place(simulation, squad, leader, defence);
+            }
+
             return;
         }
 
@@ -44,9 +52,15 @@ internal static class SquadDefending
     /// </summary>
     public static void Update(Simulation simulation, Squad squad)
     {
-        if (squad.Defence is not { Slices: null } defence || squad.LeaderId is not { } leaderId ||
+        if (squad.Defence is not { } defence || squad.LeaderId is not { } leaderId ||
             simulation.GetUnit(leaderId) is not { Health: not Health.OutOfAction } leader)
         {
+            return;
+        }
+
+        if (defence.Slices is not null)
+        {
+            Reconsider(simulation, squad, leader, defence);
             return;
         }
 
@@ -63,7 +77,52 @@ internal static class SquadDefending
             squad.Advance = null;
         }
 
-        Place(simulation, squad, leader, defence);
+        if (Estimated(simulation, squad, leader, defence))
+        {
+            Place(simulation, squad, leader, defence);
+        }
+    }
+
+    /// <summary>
+    /// The leader looks at the area (stage D3): it estimates one more candidate place, so that no tick carries the cost
+    /// of them all. True once every place is estimated.
+    /// </summary>
+    private static bool Estimated(Simulation simulation, Squad squad, Unit leader, SquadDefence defence)
+    {
+        var (inAction, lineUp) = LineUp(simulation, squad, leader, defence.Order);
+        defence.Places ??= Candidates(defence.Order, inAction.Count, simulation.Config.SquadDoctrine.IntervalMeters);
+        if (defence.Candidates.Count < defence.Places.Count)
+        {
+            var candidate = defence.Places[defence.Candidates.Count];
+            var standing = lineUp.SelectMany(team => inAction.Where(m => m.Team == team)).ToList();
+            defence.Candidates.Add(new ScoredPlace(candidate, Estimate(simulation, defence.Order, standing, candidate)));
+        }
+
+        return defence.Candidates.Count >= defence.Places.Count;
+    }
+
+    /// <summary>
+    /// The members in action and their teams from left to right as seen facing the threat: the command team in the middle
+    /// when there are three or more; the other teams on the side they stand on now. Teams level with each other keep the
+    /// squad's team order (the sort is stable).
+    /// </summary>
+    private static (List<SquadMember> InAction, List<string> LineUp) LineUp(Simulation simulation, Squad squad, Unit leader, DefendArea order)
+    {
+        var centre = order.Area.Centre;
+        var left = Left(order.Threat);
+        var inAction = squad.Members.Where(m => simulation.GetUnit(m.UnitId).Health != Health.OutOfAction).ToList();
+        double Across(string team) =>
+            inAction.Where(m => m.Team == team).Average(m => (simulation.GetUnit(m.UnitId).Position.Xy - centre).Dot(left));
+        var teams = squad.Teams.Where(team => inAction.Any(m => m.Team == team)).ToList();
+        var command = squad.Member(leader.Id).Team;
+        var inTheMiddle = teams.Count >= 3;
+        var lineUp = teams.Where(team => !inTheMiddle || team != command).OrderByDescending(Across).ToList();
+        if (inTheMiddle)
+        {
+            lineUp.Insert(lineUp.Count / 2, command);
+        }
+
+        return (inAction, lineUp);
     }
 
     /// <summary>
@@ -103,7 +162,9 @@ internal static class SquadDefending
             return;
         }
 
-        var area = assignment.Order.Area.Between(Left(assignment.Order.Threat), slice.FromMeters, slice.ToMeters);
+        // Its team's slice of the place the leader chose: the slice across the threat direction, the place's depth along it.
+        var area = assignment.Order.Area.Between(Left(assignment.Order.Threat), slice.FromMeters, slice.ToMeters)
+            .Between(assignment.Order.Threat.Centre.Normalized(), assignment.Place.BackMeters, assignment.Place.FrontMeters);
         var order = new DefendPosition(area, slice.Sector);
         CombatQueries.EndOrder(unit);
         OrderSystem.StandDown(unit);
@@ -117,6 +178,12 @@ internal static class SquadDefending
             unit.CurrentOrder = order;
             unit.Defence = new DefenceState(order.Threat, [unit.Position.Xy], DefendPositionImprovement.StartThreshold) { Occupied = true };
             CombatQueries.WantPosture(unit, Posture.Crouching);
+        }
+        else if (unit.Defence is { Occupied: false })
+        {
+            // It walks to its position upright: the leader places the squad only when it knows of no enemy, and a member
+            // that crouched in an earlier position would otherwise creep the whole way to the new one.
+            CombatQueries.WantPosture(unit, Posture.Standing);
         }
     }
 
@@ -139,30 +206,23 @@ internal static class SquadDefending
                 (u.Health != Health.OutOfAction && squad.IsFollowing(u.Id) && u is { CurrentOrder: DefendPosition, Defence: not null }))];
     }
 
-    private static void Place(Simulation simulation, Squad squad, Unit leader, SquadDefence defence)
+    /// <summary>
+    /// The leader places the squad: in <paramref name="place"/> if given (a move, stage D3), otherwise in the place it
+    /// estimates best. It has estimated every place by now.
+    /// </summary>
+    private static void Place(Simulation simulation, Squad squad, Unit leader, SquadDefence defence, DefencePlace? place = null)
     {
         var order = defence.Order;
         var centre = order.Area.Centre;
         var forward = order.Threat.Centre.Normalized();
         var left = Left(order.Threat);
-        var inAction = squad.Members.Where(m => simulation.GetUnit(m.UnitId).Health != Health.OutOfAction).ToList();
+        var (inAction, lineUp) = LineUp(simulation, squad, leader, order);
 
-        // The command team in the middle; the other teams on the side they stand on now, seen facing the threat. Teams
-        // level with each other keep the squad's team order (the sort is stable).
-        double Across(string team) =>
-            inAction.Where(m => m.Team == team).Average(m => (simulation.GetUnit(m.UnitId).Position.Xy - centre).Dot(left));
-        var teams = squad.Teams.Where(team => inAction.Any(m => m.Team == team)).ToList();
-        var command = squad.Member(leader.Id).Team;
-        var inTheMiddle = teams.Count >= 3;
-        var lineUp = teams.Where(team => !inTheMiddle || team != command).OrderByDescending(Across).ToList();
-        if (inTheMiddle)
-        {
-            lineUp.Insert(lineUp.Count / 2, command);
-        }
-
-        // Each team's slice is as wide as its share of the members in action. The teams share the threat sector equally,
-        // left slice to left share, each share widened so that neighbours overlap (as in fire distribution, 0004 S5b).
-        var (rightEdge, leftEdge) = order.Area.Extent(left);
+        // The place (stage D3): the best of those the leader estimated. The slices are cut from it. Each team's slice is
+        // as wide as its share of the members in action. The teams share the threat sector equally, left slice to left
+        // share, each share widened so that neighbours overlap (as in fire distribution, 0004 S5b).
+        var chosen = place ?? Best(defence.Candidates, defence.Tried, centre, left, forward, leader.Position.Xy)!.Place;
+        var (rightEdge, leftEdge) = (chosen.FromMeters, chosen.ToMeters);
         var share = order.Threat.WidthDegrees / lineUp.Count;
         var width = lineUp.Count == 1
             ? order.Threat.WidthDegrees
@@ -192,8 +252,147 @@ internal static class SquadDefending
         leader.HeldBySquad = false;
         leader.SquadSpeedFactor = 1;
         defence.Slices = slices;
-        simulation.Log(new SquadDefenceAssigned(simulation.TimeSeconds, leader.Id, squad.Id, centre, order.Threat, slices));
-        SquadSystem.Command(simulation, squad, leader, new SquadDefenceAssignment(order, slices));
+        defence.Place = chosen;
+        defence.Tried.Add(chosen);
+        defence.Reconsidered = false;
+        simulation.Log(new SquadDefenceAssigned(simulation.TimeSeconds, leader.Id, squad.Id, centre, order.Threat, slices, chosen,
+            defence.Candidates.First(c => c.Place == chosen).Score, [.. defence.Candidates.Where(c => c.Place != chosen)]));
+        SquadSystem.Command(simulation, squad, leader, new SquadDefenceAssignment(order, slices, chosen));
+    }
+
+    /// <summary>A place is this wide for each member in action, in multiples of the doctrine's interval (0008's best distance in the open).</summary>
+    private const double PlaceIntervals = 2;
+
+    /// <summary>A place is at least this wide, and this deep (<b>[PROPOSAL]</b>).</summary>
+    private const double PlaceMeters = 100;
+
+    /// <summary>How much the squad's sight of the threat sector counts beside its combined position score (<b>[PROPOSAL]</b>).</summary>
+    private const double SightWeight = 0.5;
+
+    /// <summary>The machine gunner counts this many times in the squad's score (decided 2026-12-06).</summary>
+    private const double MachineGunnerWeight = 3;
+
+    /// <summary>A place the squad achieves at least this total in is good enough (<b>[PROPOSAL]</b>).</summary>
+    private const double GoodEnoughTotal = 0.6;
+
+    /// <summary>The leader moves the squad to another place at most this many times for one order (<b>[PROPOSAL]</b>).</summary>
+    private const int MaxMoves = 2;
+
+    /// <summary>
+    /// Once for each placement, when every member in action holds its position (or holds without one) and no assignment
+    /// is on its way: the leader works out what the squad achieved, from where the members stand, and logs
+    /// <see cref="SquadDefenceReady"/>. If that is not good enough and an untried place promises more, it places the squad
+    /// there. A member in the contact drill holds no position, so a squad in contact is not reconsidered (stage D4).
+    /// </summary>
+    private static void Reconsider(Simulation simulation, Squad squad, Unit leader, SquadDefence defence)
+    {
+        if (defence.Reconsidered || defence.Place is not { } place || squad.Deliveries.Any(d => d.Command is SquadDefenceAssignment))
+        {
+            return;
+        }
+
+        var inAction = squad.Members.Select(m => (Member: m, Unit: simulation.GetUnit(m.UnitId)))
+            .Where(m => m.Unit.Health != Health.OutOfAction).ToList();
+        if (inAction.Any(m => m.Unit is not { CurrentOrder: DefendPosition, Defence.Occupied: true }))
+        {
+            return;
+        }
+
+        var order = defence.Order;
+        var members = inAction.Select(m =>
+        {
+            var score = DefendPositionSearch.ScoreForSquad(simulation, m.Unit, m.Unit.Position.Xy, order.Area, order.Threat);
+            return new MemberPlaceScore(m.Unit.Id, score?.Total ?? 0, score?.FieldOfFire ?? 0, Weight(m.Member));
+        }).ToList();
+        var achieved = Mean(members);
+        var blind = members.Count(m => m.Sight <= 0);
+        var goodEnough = achieved.Total >= GoodEnoughTotal && blind * 3 <= members.Count;
+        defence.Reconsidered = true;
+        simulation.Log(new SquadDefenceReady(simulation.TimeSeconds, leader.Id, squad.Id, place, achieved, members, goodEnough));
+        if (goodEnough || defence.Tried.Count > MaxMoves)
+        {
+            return;
+        }
+
+        var forward = order.Threat.Centre.Normalized();
+        if (Best(defence.Candidates, defence.Tried, order.Area.Centre, Left(order.Threat), forward, leader.Position.Xy) is { } next &&
+            next.Score.Total > achieved.Total)
+        {
+            Place(simulation, squad, leader, defence, next.Place);
+        }
+    }
+
+    /// <summary>
+    /// The candidate places in the area of <paramref name="order"/> for a squad of <paramref name="members"/> in action:
+    /// across the threat against the left edge, in the middle and against the right edge; in depth at the front, in the
+    /// middle and at the back. Where the area is no wider (or deeper) than a place, the place takes all of it.
+    /// </summary>
+    private static List<DefencePlace> Candidates(DefendArea order, int members, double interval)
+    {
+        static List<(double From, double To)> Bands((double From, double To) extent, double size)
+        {
+            if (extent.To - extent.From <= size + Tolerance.Epsilon)
+            {
+                return [extent];
+            }
+
+            var middle = (extent.From + extent.To) / 2;
+            return [(extent.To - size, extent.To), (middle - (size / 2), middle + (size / 2)), (extent.From, extent.From + size)];
+        }
+
+        var forward = order.Threat.Centre.Normalized();
+        var width = Math.Max(PlaceMeters, members * PlaceIntervals * interval);
+        var across = Bands(order.Area.Extent(Left(order.Threat)), width);
+        var along = Bands(order.Area.Extent(forward), PlaceMeters);
+        return [.. along.SelectMany(depth => across.Select(band => new DefencePlace(band.From, band.To, depth.From, depth.To)))];
+    }
+
+    /// <summary>
+    /// The leader's estimate of <paramref name="place"/> from the map: one sample spot for each of
+    /// <paramref name="standing"/> (the members in action in the order they will stand, from left to right) along the
+    /// place's middle line. A spot outside the area, or one the member cannot stand on, scores nothing.
+    /// </summary>
+    private static SquadPlaceScore Estimate(Simulation simulation, DefendArea order, List<SquadMember> standing, DefencePlace place)
+    {
+        var forward = order.Threat.Centre.Normalized();
+        var left = Left(order.Threat);
+        var line = order.Area.Centre + (forward * ((place.BackMeters + place.FrontMeters) / 2));
+        var step = (place.ToMeters - place.FromMeters) / standing.Count;
+        var spots = new List<MemberPlaceScore>(standing.Count);
+        for (var k = 0; k < standing.Count; k++)
+        {
+            var unit = simulation.GetUnit(standing[k].UnitId);
+            var point = line + (left * (place.ToMeters - ((k + 0.5) * step)));
+            var score = order.Area.Contains(point) && SquadSlots.CanStand(simulation, unit, null, point)
+                ? DefendPositionSearch.ScoreForSquad(simulation, unit, point, order.Area, order.Threat)
+                : null;
+            spots.Add(new MemberPlaceScore(unit.Id, score?.Total ?? 0, score?.FieldOfFire ?? 0, Weight(standing[k])));
+        }
+
+        return Mean(spots);
+    }
+
+    /// <summary>
+    /// The untried place with the highest estimate; of equals, the one whose middle is nearest
+    /// <paramref name="from"/>, then the one looked at first. Null if every place has been tried.
+    /// </summary>
+    private static ScoredPlace? Best(
+        IReadOnlyList<ScoredPlace> candidates, List<DefencePlace> tried, Vec2 centre, Vec2 left, Vec2 forward, Vec2 from)
+    {
+        double Distance(DefencePlace p) =>
+            (centre + (left * ((p.FromMeters + p.ToMeters) / 2)) + (forward * ((p.BackMeters + p.FrontMeters) / 2))).DistanceTo(from);
+        return candidates.Where(c => !tried.Contains(c.Place))
+            .OrderByDescending(c => c.Score.Total).ThenBy(c => Distance(c.Place)).FirstOrDefault();
+    }
+
+    private static double Weight(SquadMember member) => member.Role == SquadRole.MachineGunner ? MachineGunnerWeight : 1;
+
+    private static SquadPlaceScore Mean(List<MemberPlaceScore> members)
+    {
+        var weights = members.Sum(m => m.Weight);
+        var combined = members.Sum(m => m.Weight * m.Score) / weights;
+        var sight = members.Sum(m => m.Weight * m.Sight) / weights;
+        return new SquadPlaceScore(combined, sight, combined + (SightWeight * sight));
     }
 
     /// <summary>The unit vector to the left of the threat's centre direction, seen facing it.</summary>

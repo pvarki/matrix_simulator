@@ -226,6 +226,22 @@ internal static class DefendPositionSearch
     }
 
     /// <summary>
+    /// How <paramref name="point"/> scores for <paramref name="agent"/> as a squad leader sees it (backlog 0009, stage D3):
+    /// the calm score for the whole of <paramref name="threat"/>, without the walk there and without teammates (no spacing,
+    /// no line of fire). Null if the spot cannot be scored.
+    /// </summary>
+    public static PositionScore? ScoreForSquad(Simulation simulation, Unit agent, Vec2 point, Orders.DefenceArea area, ObservationSector threat)
+    {
+        if (simulation.Terrain is not IWorldQuery world || agent.Combatant is null)
+        {
+            return null;
+        }
+
+        return new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, new Team([], []), simulation.Config.SquadDoctrine.IntervalMeters)
+            .Score(point, quick: false, [point]);
+    }
+
+    /// <summary>
     /// Where the fighter's teammates are (backlog 0008): live fighters of the same side with the same unit id, other than
     /// the fighter itself, and among them its chain neighbours. The group's members are numbered in the order they were
     /// placed (<see cref="Unit.PlacedOrder"/>); member k's chain neighbours are the live members just before and after it,

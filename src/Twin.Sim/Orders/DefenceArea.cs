@@ -114,8 +114,47 @@ public abstract record DefenceArea
         internal override bool IsValid =>
             Whole.IsValid && Finite(Direction) && double.IsFinite(FromMeters) && double.IsFinite(ToMeters) && ToMeters > FromMeters;
 
-        // The whole area's bounds: a little wide for a slice, which only makes the search's walk reach further.
-        internal override (Vec2 SouthWest, Vec2 NorthEast) Bounds => Whole.Bounds;
+        // The part of the whole area's bounds that lies in the band: a member's search walks no farther than its slice
+        // needs, which matters in a large area (stage D3).
+        internal override (Vec2 SouthWest, Vec2 NorthEast) Bounds
+        {
+            get
+            {
+                var (southWest, northEast) = Whole.Bounds;
+                List<Vec2> corners = [southWest, new Vec2(northEast.X, southWest.Y), northEast, new Vec2(southWest.X, northEast.Y)];
+                var inBand = Clip(Clip(corners, FromMeters, keepAbove: true), ToMeters, keepAbove: false);
+                return inBand.Count == 0
+                    ? (southWest, northEast)
+                    : (new Vec2(inBand.Min(c => c.X), inBand.Min(c => c.Y)), new Vec2(inBand.Max(c => c.X), inBand.Max(c => c.Y)));
+            }
+        }
+
+        /// <summary>
+        /// The part of the convex polygon <paramref name="corners"/> on one side of the line across
+        /// <see cref="Direction"/> at <paramref name="meters"/> from the whole area's centre.
+        /// </summary>
+        private List<Vec2> Clip(List<Vec2> corners, double meters, bool keepAbove)
+        {
+            double Side(Vec2 p) => keepAbove ? (p - Whole.Centre).Dot(Direction) - meters : meters - (p - Whole.Centre).Dot(Direction);
+            var kept = new List<Vec2>(corners.Count + 2);
+            for (var i = 0; i < corners.Count; i++)
+            {
+                var a = corners[i];
+                var b = corners[(i + 1) % corners.Count];
+                var (sideA, sideB) = (Side(a), Side(b));
+                if (sideA >= 0)
+                {
+                    kept.Add(a);
+                }
+
+                if ((sideA > 0 && sideB < 0) || (sideA < 0 && sideB > 0))
+                {
+                    kept.Add(a + ((b - a) * (sideA / (sideA - sideB))));
+                }
+            }
+
+            return kept;
+        }
 
         public override bool Contains(Vec2 point) => Whole.Contains(point) && OutsideBand(point) <= Tolerance.Epsilon;
 

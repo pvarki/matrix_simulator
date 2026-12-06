@@ -112,7 +112,70 @@ public sealed record DefenceSlice(string Team, double FromMeters, double ToMeter
 /// <param name="Centre">The area's centre, from which the slices are measured.</param>
 /// <param name="Threat">The threat sector the leader was given.</param>
 /// <param name="Slices">One slice per team with a member in action, from left to right as seen facing the threat.</param>
-/// <remarks>Record equality compares <paramref name="Slices"/> by reference; compare them with <c>SequenceEqual</c>.</remarks>
+/// <param name="Place">The place in the area the leader chose (stage D3); null in logs written before it was recorded.</param>
+/// <param name="Estimate">The leader's estimate of <paramref name="Place"/>; null in older logs.</param>
+/// <param name="Alternatives">The other places the leader estimated, in the order it looked at them; null in older logs.</param>
+/// <remarks>
+/// Record equality compares <paramref name="Slices"/> and <paramref name="Alternatives"/> by reference; compare them with
+/// <c>SequenceEqual</c>.
+/// </remarks>
 public sealed record SquadDefenceAssigned(
-    double Time, string AgentId, string SquadId, Vec2 Centre, ObservationSector Threat, IReadOnlyList<DefenceSlice> Slices)
+    double Time,
+    string AgentId,
+    string SquadId,
+    Vec2 Centre,
+    ObservationSector Threat,
+    IReadOnlyList<DefenceSlice> Slices,
+    DefencePlace? Place = null,
+    SquadPlaceScore? Estimate = null,
+    IReadOnlyList<ScoredPlace>? Alternatives = null)
+    : SimEvent(Time, AgentId);
+
+/// <summary>
+/// The part of a defence area a squad leader places its squad in (backlog 0009, stage D3): a band across the threat
+/// direction, measured from the area's centre.
+/// </summary>
+/// <param name="FromMeters">The right edge across the threat direction (positive to the left, facing the threat).</param>
+/// <param name="ToMeters">The left edge.</param>
+/// <param name="BackMeters">The rear edge along the threat direction (positive toward the threat).</param>
+/// <param name="FrontMeters">The front edge.</param>
+public sealed record DefencePlace(double FromMeters, double ToMeters, double BackMeters, double FrontMeters);
+
+/// <summary>
+/// A squad leader's score of a place (backlog 0009, stage D3): estimated from the map, or achieved where the members stand.
+/// The machine gunner counts three times in both means.
+/// </summary>
+/// <param name="Combined">The weighted mean of the members' position scores.</param>
+/// <param name="Sight">The weighted mean share of the threat sector's sample points the members see.</param>
+/// <param name="Total"><paramref name="Combined"/> plus half of <paramref name="Sight"/>.</param>
+public sealed record SquadPlaceScore(double Combined, double Sight, double Total);
+
+/// <summary>A candidate place and the leader's estimate of it.</summary>
+/// <param name="Place">The place.</param>
+/// <param name="Score">Its estimate.</param>
+public sealed record ScoredPlace(DefencePlace Place, SquadPlaceScore Score);
+
+/// <summary>One member's part in a squad's achieved score (backlog 0009, stage D3).</summary>
+/// <param name="AgentId">The member.</param>
+/// <param name="Score">The score of the spot where it stands, for the whole threat sector.</param>
+/// <param name="Sight">The share of the threat sector's sample points it sees from there.</param>
+/// <param name="Weight">How many times it counts in the squad's means: 3 for the machine gunner, otherwise 1.</param>
+public sealed record MemberPlaceScore(string AgentId, double Score, double Sight, double Weight);
+
+/// <summary>
+/// A squad leader reconsidered the place its squad stands in (backlog 0009, stage D3), once every member in action held
+/// its position. If the place is not good enough and another place promises more, the leader places the squad again: a
+/// new <see cref="SquadDefenceAssigned"/> follows.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The squad leader.</param>
+/// <param name="SquadId">The squad.</param>
+/// <param name="Place">The place the squad stands in.</param>
+/// <param name="Score">What the squad achieved there.</param>
+/// <param name="Members">Each member in action, in squad order.</param>
+/// <param name="GoodEnough">True if the leader is content with the place.</param>
+/// <remarks>Record equality compares <paramref name="Members"/> by reference; compare them with <c>SequenceEqual</c>.</remarks>
+public sealed record SquadDefenceReady(
+    double Time, string AgentId, string SquadId, DefencePlace Place, SquadPlaceScore Score, IReadOnlyList<MemberPlaceScore> Members,
+    bool GoodEnough)
     : SimEvent(Time, AgentId);

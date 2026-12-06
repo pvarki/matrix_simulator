@@ -15,6 +15,21 @@ internal sealed class SquadDefence(DefendArea order)
     /// <summary>The slices, from left to right as seen facing the threat; null until the leader has placed the squad.</summary>
     public IReadOnlyList<DefenceSlice>? Slices { get; set; }
 
+    /// <summary>The candidate places in the area (stage D3); null until the leader, standing in the area, looks at it.</summary>
+    public IReadOnlyList<DefencePlace>? Places { get; set; }
+
+    /// <summary>The places the leader has estimated so far, in the order of <see cref="Places"/>: one more each tick.</summary>
+    public List<ScoredPlace> Candidates { get; } = [];
+
+    /// <summary>The place the squad stands in; null until the leader has placed the squad.</summary>
+    public DefencePlace? Place { get; set; }
+
+    /// <summary>The places the leader has put the squad in so far, the present one last.</summary>
+    public List<DefencePlace> Tried { get; } = [];
+
+    /// <summary>True once the leader has reconsidered the present place (it does so once for each placement).</summary>
+    public bool Reconsidered { get; set; }
+
     /// <summary>Adds every field to the state hash.</summary>
     public void AddTo(StateHasher hash)
     {
@@ -24,6 +39,29 @@ internal sealed class SquadDefence(DefendArea order)
         {
             SquadDefenceAssignment.AddTo(hash, slices);
         }
+
+        hash.Add(Places is not null);
+        if (Places is { } places)
+        {
+            hash.AddAll(places, candidate => SquadDefenceAssignment.AddTo(hash, candidate));
+        }
+
+        hash.AddAll(Candidates, candidate =>
+        {
+            SquadDefenceAssignment.AddTo(hash, candidate.Place);
+            hash.Add(candidate.Score.Combined);
+            hash.Add(candidate.Score.Sight);
+            hash.Add(candidate.Score.Total);
+        });
+
+        hash.Add(Place is not null);
+        if (Place is { } place)
+        {
+            SquadDefenceAssignment.AddTo(hash, place);
+        }
+
+        hash.AddAll(Tried, tried => SquadDefenceAssignment.AddTo(hash, tried));
+        hash.Add(Reconsidered);
     }
 }
 
@@ -33,7 +71,8 @@ internal sealed class SquadDefence(DefendArea order)
 /// </summary>
 /// <param name="Order">The order the squad defends on.</param>
 /// <param name="Slices">The slices, from left to right as seen facing the threat.</param>
-internal sealed record SquadDefenceAssignment(DefendArea Order, IReadOnlyList<DefenceSlice> Slices) : Order
+/// <param name="Place">The place in the area the slices are cut from (stage D3).</param>
+internal sealed record SquadDefenceAssignment(DefendArea Order, IReadOnlyList<DefenceSlice> Slices, DefencePlace Place) : Order
 {
     /// <inheritdoc />
     public override string ToString() => nameof(DefendArea);
@@ -43,6 +82,15 @@ internal sealed record SquadDefenceAssignment(DefendArea Order, IReadOnlyList<De
         hash.Add(nameof(SquadDefenceAssignment));
         hash.Add(Order);
         AddTo(hash, Slices);
+        AddTo(hash, Place);
+    }
+
+    internal static void AddTo(StateHasher hash, DefencePlace place)
+    {
+        hash.Add(place.FromMeters);
+        hash.Add(place.ToMeters);
+        hash.Add(place.BackMeters);
+        hash.Add(place.FrontMeters);
     }
 
     internal static void AddTo(StateHasher hash, IReadOnlyList<DefenceSlice> slices) =>
