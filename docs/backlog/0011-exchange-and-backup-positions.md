@@ -1,7 +1,7 @@
 # 0011. A defending squad prepares exchange and backup positions (Smoke test III, part 3)
 
-**Status:** E1 specified, reviewed and implemented (2026-12-07); E2 and E3 to come. The points under "Decided" were
-confirmed by the developer. Everything marked **[PROPOSAL]** is a starting value or a design to confirm. Builds on [0009](0009-squad-defensive-position.md) and,
+**Status:** E1 specified, reviewed and implemented (2026-12-07); E3's client markers and a hilltop demo done early;
+E2 and the rest of E3 to come. The points under "Decided" were confirmed by the developer. Everything marked **[PROPOSAL]** is a starting value or a design to confirm. Builds on [0009](0009-squad-defensive-position.md) and,
 through it, on [0007](0007-defensive-position-single-fighter.md) and [0008](0008-improving-a-defensive-position.md).
 
 Source: the developer, 2026-12-07.
@@ -114,13 +114,27 @@ can see in the replay which positions each fighter remembers.
   With it on, the forest demo moved the squad on from its first area 60 s after the leader's report, before the members
   had settled (52 s in the second area), so it prepared nothing there; in the second area red appeared as the squad left
   for its left exchange positions. E3 makes the demo wait for `SquadDefencePrepared` (E2).
+- **A demo of E1 on a hill: `./dev replay st3-hilltop`** (2026-12-07). With the default doctrine, a squad defends the
+  wooded hilltop east of the K2 field on `st1` (a 60 m circle around the top, some 18 m above the field) against a
+  threat from the west. It remembers its primary positions at 278 s, then its left exchange positions; it is ordered
+  back at 632 s and is placed for the right ones at 827 s, because the walk back through the forest and up the hill
+  takes about three minutes. It is ordered back from the right ones at 1044 s and stands in its primary positions
+  again at 1130 s (the script waits for every member to stand idle at its remembered primary spot); red appears 60 s
+  later. From the far side of the open field red halted about 400 m off, and neither side hit anybody in 1203 shots, so
+  red comes through the forest strip along the field's south side, inside the threat sector. The fight lasts about 40 minutes: blue loses its leader and one more (its second-in-command
+  takes over), and red loses three, its leader among them.
+- **The replay client's part of E3 came early, with that demo.** It marks each member's remembered spots with P, L or
+  R and a tick toward the sector it watched there, and names the rehearsal under the shield. A second line lists what
+  the squad has remembered. When the squad is ordered back, it draws the primary placement again. It does not yet
+  notice the preparation stopping in contact during a rehearsal (no event says so); it keeps drawing that rehearsal's
+  placement.
 
 ## Stages (each a small pull request, tests first)
 | Stage | Content |
 |---|---|
 | **E1** | Remembering; the left and right exchange positions with the return; a held flank is skipped |
 | **E2** | The backup positions; `SquadDefencePrepared` |
-| **E3** | The replay client's markers; the `st3-forest` demo prepares its defence before red attacks |
+| **E3** | The replay client's markers (done early with `st3-hilltop`); the `st3-forest` demo prepares its defence before red attacks |
 
 ## Acceptance criteria (draft)
 E1:
