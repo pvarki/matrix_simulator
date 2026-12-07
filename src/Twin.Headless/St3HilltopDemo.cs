@@ -70,8 +70,11 @@ internal static class St3HilltopDemo
     /// <summary>The longest the script waits for the squad to finish preparing before red comes anyway.</summary>
     private const double MaxWaitSeconds = 3000;
 
-    /// <summary>The demo ends when nobody has fired for this long after the first shot (the fight comes in bursts, with lulls of two minutes).</summary>
-    private const double QuietSeconds = 300;
+    /// <summary>
+    /// The demo ends when nobody has fired for this long after the first shot and nobody is on the move. Red bounds on in
+    /// the lulls of the fight, the longest almost ten minutes, and after its last burst.
+    /// </summary>
+    private const double QuietSeconds = 600;
 
     /// <summary>How <see cref="CommandIssued"/> writes the leader's command to go back to the primary positions (backlog 0013).</summary>
     private const string ReturnToPositionsCommand = "ReturnToPositions";
@@ -172,8 +175,9 @@ internal static class St3HilltopDemo
     private static IEnumerable<Unit> Units(Simulation simulation, Side side) => simulation.Units.Where(u => u.Combatant?.Side == side);
 
     /// <summary>
-    /// True once red has appeared and one side has nobody in action, or nobody has fired for <see cref="QuietSeconds"/>
-    /// after the first shot, or nobody has fired <see cref="NoFightSeconds"/> after red appeared.
+    /// True once red has appeared and one side has nobody in action; or, after the first shot, nobody has fired for
+    /// <see cref="QuietSeconds"/> and nobody is on the move (<see cref="OnTheMove"/>), so red's last bounds are shown to
+    /// their end; or nobody has fired <see cref="NoFightSeconds"/> after red appeared. <c>--max-seconds</c> bounds the run.
     /// </summary>
     public static bool IsOver(Simulation simulation)
     {
@@ -193,8 +197,11 @@ internal static class St3HilltopDemo
         var lastShot = log.OfType<ShotFired>().LastOrDefault();
         return lastShot is null
             ? simulation.TimeSeconds - redAppeared.Time > NoFightSeconds
-            : simulation.TimeSeconds - lastShot.Time > QuietSeconds;
+            : simulation.TimeSeconds - lastShot.Time > QuietSeconds && !simulation.Units.Any(OnTheMove);
     }
+
+    /// <summary>True while a soldier walks or crawls somewhere: on a move, or on the way to a firing position.</summary>
+    private static bool OnTheMove(Unit unit) => unit.Activity is UnitActivity.Moving or UnitActivity.MovingToFiringPosition;
 
     /// <summary>
     /// What happened, in words: each placement and what the squad remembered, when the last of its primary pits was dug

@@ -173,8 +173,17 @@ In the replay I see a small marker on the ground at every pit that protects by a
 ## Findings while implementing P3 (2026-12-07)
 - **The hilltop demo** (`./dev replay st3-hilltop`): the squad is prepared at 1850 s, as after P2. Its nine primary
   pits are dug in between 3537.5 and 3816.5 s, and red appears at 3816.5 s, about 33 min after the squad was prepared,
-  so before the 40 min limit. First shot at 3892 s; 1549 shots; nobody out of action on either side (after P2, with red
-  at 1910 s and no pit dug in: blue 2 and red 3). The run ends at 4901 s.
+  so before the 40 min limit. First shot at 3892 s; 1720 shots; nobody out of action on either side (after P2, with red
+  at 1910 s and no pit dug in: blue 2 and red 3). The run ends at 7042 s.
+- **The demo's end** (developer, 2026-12-07, after watching it): it ended 300 s after the last shot, at 4901 s, while
+  red's support team was still on a bound. It now ends once nobody has fired for 10 min and nobody is on the move. Red
+  bounds on: one more burst at 5183 to 5453 s (r-k1 pinned, then wounded), then red's bounds into the blue line, until
+  its last soldier stops at 7042 s. The only lull longer than a minute is 582 s, from 4600.5 to 5183 s.
+- **Nobody fires at close range from 5453 s on** (to look into later, developer, 2026-12-07). At 6000 s red's r-j1
+  stands 4.5 m from blue's j1 and r-t1 5.8 m from it, all on free fire, yet between 5900 and 6100 s j1 never tracks
+  either of them (it tracks red soldiers 113 to 126 m off) and red tracks nobody. Digging changes only the hit chance
+  and where soldiers choose to stand, not what they see, so this likely predates 0014. A candidate for a ticket of its
+  own; nothing changed here.
 - **Only the primary pits are marked.** Every halt leaves a pit, the rehearsals' too, but none of those reach 50%: the
   log has nine `PitDug`, one at each primary position.
 - **`st3-forest` is unchanged:** its log is byte-identical to the one after P2; nobody stands idle long enough there
