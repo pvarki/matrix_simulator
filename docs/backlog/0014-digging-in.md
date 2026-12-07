@@ -1,11 +1,11 @@
 # 0014. Soldiers dig pits that protect them from fire
 
 **Status:** decided (2026-12-07); P1 specified, reviewed and implemented (2026-12-07); P2 decided, specified, reviewed
-and implemented (2026-12-07); P3 decided and implemented (2026-12-07), with no new tests, for the developer to watch in
-the replay. The points under "Decided" were confirmed by the developer. Everything marked **[PROPOSAL]** is a starting
-value or a design to confirm. Builds on the hit model of [0002](0002-shooting.md), the position search of
-[0007](0007-defensive-position-single-fighter.md) and [0008](0008-improving-a-defensive-position.md), and, for its demo,
-on [0013](0013-exchange-and-backup-positions.md).
+and implemented (2026-12-07); P3 decided and implemented (2026-12-07), with no new tests; the developer watched the
+replay and found the digging in works well (2026-12-07). The points under "Decided" were confirmed by the developer.
+Everything marked **[PROPOSAL]** is a starting value or a design to confirm. Builds on the hit model of
+[0002](0002-shooting.md), the position search of [0007](0007-defensive-position-single-fighter.md) and
+[0008](0008-improving-a-defensive-position.md), and, for its demo, on [0013](0013-exchange-and-backup-positions.md).
 
 Source: the developer, 2026-12-07.
 
