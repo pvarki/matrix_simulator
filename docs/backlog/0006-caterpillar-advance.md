@@ -720,7 +720,7 @@ API the A2e tests need:
   **Decided 2026-12-04 (developer), not for now:** a squad acting alone, with no platoon support nearby, breaks
   contact on its own against a strong enemy, not against a weak one. To specify with the platoon-support rules (RC4).
   The squad leader withdrawing after casualties or with its ammunition spent, on the platoon leader's leave, is
-  [backlog 0008](0008-squad-withdrawal.md) (decided 2026-12-04).
+  [backlog 0012](0012-squad-withdrawal.md) (decided 2026-12-04).
 - **Q16 A soldier alone. Open (developer, 2026-12-04).** A soldier should never be intentionally alone on the
   battlefield. Today any order straight to a member detaches it from its squad (0004 S1), even a posture change, and
   BC9 leaves a detached member out of the squad's contact. To revisit: whether a single member may be detached at all

@@ -1,4 +1,4 @@
-# 0008. Withdrawal (*vetäytyminen*): the squad leader breaks contact after casualties or with its ammunition spent, and takes its wounded along
+# 0012. Withdrawal (*vetäytyminen*): the squad leader breaks contact after casualties or with its ammunition spent, and takes its wounded along
 
 **Status:** decided by the developer on 2026-12-04 (when, with whose permission, where to, the wounded taken along);
 the details below marked **[PROPOSAL]** and the open questions are to settle in the spec phase. Its own pull request,
