@@ -167,8 +167,9 @@ accepted. The product owner has not confirmed them yet.
   (t1 and k2) as the ends. If one is out of action, nobody watches that flank; file and wedge work the same way. Left
   for T1 (what happens to the slots when members are out of action).
 - **Smoothing (implementation, 2026-12-07):** a member in the open line is level with the RJ, so its slot swings with
-  the path's direction more than in a wedge. The direction is smoothed over the open line's half-width (40 m) instead
-  of S2e's 15 m while anyone moves in it; file and wedge are unchanged.
+  the path's direction more than in a wedge. The direction is smoothed over the open line's farthest slot from the RJ (40 m: the
+  line reaches 24 m to the left and 40 m to the right) instead of S2e's 15 m while anyone moves in it, also members
+  still in file or wedge during a change; otherwise file and wedge are unchanged.
 
 ### O1 acceptance criteria
 - **OL1 slots:** on flat open ground, each member's slot is level with the RJ (along 0) and `(k − i) · 8 m` across, where

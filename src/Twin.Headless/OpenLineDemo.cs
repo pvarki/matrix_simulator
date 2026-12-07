@@ -22,9 +22,10 @@ namespace Twin.Headless;
 /// decides. As in the patrol demo, red is placed only when it opens fire.
 /// </para>
 /// <para>
-/// <c>./dev replay st1-openline-narrow</c>: the squad starts in the open line. Its first corridor is only 24 m wide (as
-/// between two neighbouring squads), so the line is compressed evenly to fit, 2.4 m between neighbours. At the end of
-/// it the leader gets a second corridor, 100 m wide, and the line opens out to its 8 m interval. No enemy appears.
+/// <c>./dev replay st1-openline-narrow</c>: the squad starts in the open line, already compressed to fit its first
+/// corridor, which is only 24 m wide (as between two neighbouring squads): 2.4 m between neighbours. At the end of it
+/// the leader gets a second corridor, 100 m wide, and the line opens out to its 8 m interval. The demo ends when the
+/// leader has arrived at the end of the wide corridor and everyone has stopped. No enemy appears.
 /// </para>
 /// </summary>
 internal static class OpenLineDemo
@@ -38,8 +39,9 @@ internal static class OpenLineDemo
     private const string SquadId = "blue";
     private const string Leader = "rj";
 
-    // st1 local meters. The forest east of x = 60 along y = 880 (front) and y = 820 (narrow) has no field or water in the
-    // corridors; the road at x ≈ 440 is beyond their ends.
+    // st1 local meters. The narrow demo's corridors along y = 850 are forest out to their outer limits; the road at
+    // x ≈ 430 is beyond their end. The front demo's corridor along y = 880 is forest inside its 100 m; only its outer
+    // limit, north of y = 930, touches a field at x ≈ 222–294.
     private static readonly Corridor FrontRoute = new([new Vec2(60, 880), new Vec2(420, 880)], 100, 25, 1, HardBoundaries: []);
     private static readonly Vec2 FrontStart = new(120, 880);
     private const double OpenLineAtX = 160;
@@ -52,9 +54,9 @@ internal static class OpenLineDemo
         ("red-2", new Vec2(330, 895), false),
     ];
 
-    private static readonly Corridor NarrowRoute = new([new Vec2(60, 820), new Vec2(230, 820)], 24, 10, 1, HardBoundaries: []);
-    private static readonly Corridor WideRoute = new([new Vec2(230, 820), new Vec2(440, 820)], 100, 25, 1, HardBoundaries: []);
-    private static readonly Vec2 NarrowStart = new(100, 820);
+    private static readonly Corridor NarrowRoute = new([new Vec2(60, 850), new Vec2(230, 850)], 24, 10, 1, HardBoundaries: []);
+    private static readonly Corridor WideRoute = new([new Vec2(230, 850), new Vec2(420, 850)], 100, 25, 1, HardBoundaries: []);
+    private static readonly Vec2 NarrowStart = new(100, 850);
 
     /// <summary>Creates the demo with contact from the front: the squad in file, ordered east. No ticks have run yet.</summary>
     public static Simulation CreateFront(string scenariosRoot) => Create(scenariosRoot, SquadFormation.File, FrontStart, FrontRoute);
@@ -73,15 +75,19 @@ internal static class OpenLineDemo
         };
         var simulation = new Simulation(map.World.World, config);
 
-        // Everyone starts in its slot of the starting formation, as on a straight route east.
+        // Everyone starts in its slot of the starting formation, as on a straight route east, compressed across to fit
+        // the corridor as the squad does on the move (backlog 0011 O1): the farthest slot comes to the corridor's edge.
         var squad = new SquadDefinition(
             SquadId, ["command", "point", "support"], [.. PatrolDemo.Blue.Select(m => new SquadMember(m.Id, m.Role, m.Team))], formation);
         var forward = (route.Centerline[1] - route.Centerline[0]).Normalized();
         var left = new Vec2(-forward.Y, forward.X);
-        foreach (var slot in FormationSlots.For(formation, squad, config.SquadDoctrine.IntervalFor(formation)))
+        var slots = FormationSlots.For(formation, squad, config.SquadDoctrine.IntervalFor(formation));
+        var farthest = slots.Max(s => Math.Abs(s.Across));
+        var squeeze = farthest > route.Width / 2 ? route.Width / 2 / farthest : 1;
+        foreach (var slot in slots)
         {
             var member = PatrolDemo.Blue.Single(m => m.Id == slot.UnitId);
-            simulation.AddUnit(member.Id, start + (forward * slot.Along) + (left * slot.Across), MovementProfile.Infantry,
+            simulation.AddUnit(member.Id, start + (forward * slot.Along) + (left * (slot.Across * squeeze)), MovementProfile.Infantry,
                 new Combatant(Side.Blue, RulesOfEngagement.ReturnFire,
                     member.Role == SquadRole.MachineGunner ? WeaponProfile.MachineGun : WeaponProfile.Rifle, SquadId, member.Experience));
         }
@@ -160,7 +166,8 @@ internal static class OpenLineDemo
         };
     }
 
-    /// <summary>The narrow demo is over when the leader has arrived at the end of the wide corridor.</summary>
+    /// <summary>The narrow demo is over when the leader has arrived at the end of the wide corridor and everyone has stopped.</summary>
     public static bool NarrowIsOver(Simulation simulation) =>
-        simulation.EventLog.OfType<Arrived>().Count(e => e.AgentId == Leader) >= 2;
+        simulation.EventLog.OfType<Arrived>().Count(e => e.AgentId == Leader) >= 2
+        && PatrolDemo.Blue.All(b => simulation.GetUnit(b.Id).IsIdle);
 }

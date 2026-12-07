@@ -127,9 +127,10 @@ Three demos show the open line (avorivi, backlog 0011 O1), all in the big forest
 open fields, where there is no cover. `./dev replay st1-openline` (built in, `src/Twin.Headless/OpenLineDemo.cs`): the
 reference squad walks east through the forest in file; past x = 160 m its leader commands the open line, and past
 x = 250 m three red fighters appear about 80 m ahead and open fire, so the contact comes from the front, where the line has
-all its rifles. `./dev replay st1-openline-narrow` (built in): the squad starts in the open line in a corridor only 24 m
-wide (as between two neighbouring squads), so the line is compressed to 2.4 m between neighbours; a second corridor, 100 m
-wide, lets it open out to its 8 m interval. `./dev replay st1-openline-ambush` runs the scenario
+all its rifles. `./dev replay st1-openline-narrow` (built in): the squad starts in the open line, already compressed to
+2.4 m between neighbours to fit a corridor only 24 m wide (as between two neighbouring squads), and walks east along
+y = 850 m; a second corridor, 100 m wide, lets it open out to its 8 m interval. The demo ends when everyone has stopped at
+its end. `./dev replay st1-openline-ambush` runs the scenario
 `scenarios/st1-openline-ambush`: the squad starts in the open line and walks north through the forest; three red fighters
 75 m east of the route meet the line's weak side, its flank. Add `--godot` to watch any of them.
 

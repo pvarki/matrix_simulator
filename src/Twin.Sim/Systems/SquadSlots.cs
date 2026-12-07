@@ -356,14 +356,18 @@ internal static class SquadSlots
 
     /// <summary>
     /// How far behind and ahead along the path the formation's direction is taken from (S2e): one and a half intervals,
-    /// or the open line's half-width if a member moves in it and that is more (backlog 0011 O1). Everyone in the open line
-    /// is level with the leader, so a slot far to the side swings with the direction in proportion to its distance from
-    /// the path; file and wedge keep S2e's 15 m.
+    /// or the open line's farthest slot from the leader if a member moves in it and that is more (backlog 0011 O1; 40 m
+    /// for the reference squad, whose line reaches 24 m to the left and 40 m to the right). Everyone in the open line is
+    /// level with the leader, so a slot far to the side swings with the direction in proportion to its distance from the
+    /// path. The span is the squad's, so while anyone moves in the open line (also during a change to or from it) every
+    /// member's direction uses it; otherwise file and wedge keep S2e's 15 m.
     /// </summary>
     /// <param name="doctrine">The squad doctrine.</param>
-    /// <param name="openLineHalfWidth">The open line's half-width after compression, or 0 if nobody moves in it.</param>
-    private static double SmoothingHalfSpan(SquadDoctrine doctrine, double openLineHalfWidth) =>
-        Math.Max(1.5 * doctrine.IntervalMeters, openLineHalfWidth);
+    /// <param name="openLineFarthestSlot">
+    /// The open line's farthest slot from the leader, across, after compression; 0 if nobody moves in it.
+    /// </param>
+    private static double SmoothingHalfSpan(SquadDoctrine doctrine, double openLineFarthestSlot) =>
+        Math.Max(1.5 * doctrine.IntervalMeters, openLineFarthestSlot);
 
     /// <summary>
     /// The formation's direction at <paramref name="at"/> metres along the path (S2e): from the point
