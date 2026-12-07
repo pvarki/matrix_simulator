@@ -42,7 +42,7 @@ internal static class OrderValidator
             throw new OrderRejectedException($"Unit '{unitId}' is not a fighter.");
         }
 
-        if (order is SetSquadPosture or SetSquadFormation or ResumeMovement or DirectSquadFire or SquadCeaseFire or TakeObjective or Defend or Attack or Reconnoitre or BreakContact &&
+        if (order is SetSquadPosture or SetSquadFormation or ResumeMovement or DirectSquadFire or SquadCeaseFire or TakeObjective or Defend or Attack or Reconnoitre or BreakContact or DefendArea &&
             simulation.SquadOf(unitId)?.LeaderId != unitId)
         {
             throw new OrderRejectedException($"Unit '{unitId}' does not lead a squad.");
@@ -75,7 +75,7 @@ internal static class OrderValidator
         }
 
         if (order is Watch { Direction: var direction } &&
-            (!double.IsFinite(direction.X) || !double.IsFinite(direction.Y) || direction.Length <= 1e-9))
+            (!double.IsFinite(direction.X) || !double.IsFinite(direction.Y) || direction.Length <= Tolerance.Epsilon))
         {
             throw new OrderRejectedException($"A watch order needs a finite direction, not {direction}.");
         }
@@ -108,10 +108,21 @@ internal static class OrderValidator
         {
             ValidateDefendPosition(simulation, unit, defend);
         }
+
+        if (order is DefendArea squadDefence)
+        {
+            // The same limits on the area and the threat sector as for one fighter (backlog 0009), from where the leader is.
+            ValidateDefendPosition(simulation, unit, new DefendPosition(squadDefence.Area, squadDefence.Threat));
+        }
     }
 
     private static void ValidateDefendPosition(Simulation simulation, Unit unit, DefendPosition order)
     {
+        if (order.SpacingMeters is { } spacing && (!double.IsFinite(spacing) || spacing <= 0))
+        {
+            throw new OrderRejectedException($"The spacing must be a positive distance, not {spacing}.");
+        }
+
         if (unit.Combatant is null || unit.Profile is null)
         {
             throw new OrderRejectedException($"Unit '{unit.Id}' is not a fighter.");
@@ -123,7 +134,7 @@ internal static class OrderValidator
         }
 
         if (order.Threat is not { } threat || !double.IsFinite(threat.Centre.X) || !double.IsFinite(threat.Centre.Y) ||
-            threat.Centre.Length <= 1e-9)
+            threat.Centre.Length <= Tolerance.Epsilon)
         {
             throw new OrderRejectedException("The threat sector needs a finite direction.");
         }

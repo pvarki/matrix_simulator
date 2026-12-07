@@ -64,7 +64,7 @@ public class CaterpillarAdvanceDecisionTests
     /// The squad moves off along <see cref="North"/> for 10 s, so it has the corridor, then rj takes the objective; returns
     /// once the objective order has taken effect, with the number of advances that had ended by then.
     /// <para>
-    /// Changed with AW16b and Q13 (product owner, 2026-12-03): the corridor order, given in contact, strikes the two red
+    /// Changed with AW16b and Q13 (developer, 2026-12-03): the corridor order, given in contact, strikes the two red
     /// fighters on its route (AW15, AW16b), and the objective order ends that strike (AD8, reason <c>Order</c>). An objective
     /// order given in contact bounds as before (decided 2026-12-03: it does not break contact), so the tests look only at
     /// what follows it.

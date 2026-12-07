@@ -9,7 +9,7 @@ namespace Twin.Scenarios.Tests.Squad;
 
 /// <summary>
 /// A new contact after the contact was broken (backlog 0006 A2e2, BC4b, *to the point*): the squad leader judges whether
-/// the enemy it now sees is the enemy it broke contact with, and if it judges so, uses what it knew of it (product owner,
+/// the enemy it now sees is the enemy it broke contact with, and if it judges so, uses what it knew of it (developer,
 /// 2026-12-04). It cannot tell one enemy fighter from another; it judges by where the enemy comes from: within
 /// <see cref="SpecBreakContact.SameEnemyDegrees"/> of the bearing to that enemy's last known positions. Elsewhere, a new
 /// enemy is judged only by what the leader knows of it, as in A2.

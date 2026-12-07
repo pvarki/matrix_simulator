@@ -22,6 +22,7 @@ public class FiringPositionMoveOnEdgeCaseTests
     private static readonly Vec2 Leader = new(100, 61);
     private static readonly Vec2 Destination = new(100, 20);
     private static readonly string[] PointTeam = ["pj", "k1", "k2"];
+    private static readonly string[] BothRed = ["red-left", "red-right"];
 
     private static WeaponProfile Weapons(SquadMemberSpec member)
     {
@@ -39,7 +40,7 @@ public class FiringPositionMoveOnEdgeCaseTests
             .WithFighter("red-right", new Vec2(140, 161), Side.Red, RulesOfEngagement.HoldFire)
             .Build()
             .Order("rj", new Defend(Leader)); // the squad holds, as in FP7, instead of striking (0006 AW9)
-        sim.RunUntil(s => new[] { "red-left", "red-right" }.All(r => s.Simulation.KnowsOf("rj", r)), TwoMinutes,
+        sim.RunUntil(s => BothRed.All(r => s.Simulation.KnowsOf("rj", r)), TwoMinutes,
             "rj knows of both red fighters");
         sim.RunUntil(s => s.Events.OfType<CommandIssued>().Any(e => e.AgentId == "pj" &&
             e.Command.StartsWith(SpecFiringPositions.TeamMoveCommand, StringComparison.Ordinal)), TwoMinutes, "pj moves its team");

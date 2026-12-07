@@ -177,10 +177,10 @@ internal static class SquadAdvancing
     internal static bool GoesBack(Simulation simulation, Unit leader, Vec2 destination)
     {
         var enemies = KnownEnemies(simulation, leader);
-        return enemies.Count > 0 && (destination - leader.Position.Xy).Dot(Middle(enemies) - leader.Position.Xy) <= 1e-9;
+        return enemies.Count > 0 && (destination - leader.Position.Xy).Dot(Middle(enemies) - leader.Position.Xy) <= Tolerance.Epsilon;
     }
 
-    private static Vec2 Middle(IReadOnlyList<FiringPositionSearch.Target> enemies) =>
+    private static Vec2 Middle(List<FiringPositionSearch.Target> enemies) =>
         enemies.Aggregate(Vec2.Zero, (sum, e) => sum + e.Known) * (1.0 / enemies.Count);
 
     /// <summary>
@@ -383,7 +383,7 @@ internal static class SquadAdvancing
         // Held: every member in action at the objective, and none still on its way there (a squad that came in formation
         // may still be settling into its slots).
         if (members.Count > 0 && members.All(m => m.Position.Xy.DistanceTo(advance.Objective) <= rules.ObjectiveRadiusMeters + 1e-6) &&
-            members.All(m => m.Velocity.Length <= 1e-9 && (m.FiringRoute is null || Immobile(m))))
+            members.All(m => m.Velocity.Length <= Tolerance.Epsilon && (m.FiringRoute is null || Immobile(m))))
         {
             if (advance.Striking)
             {
@@ -471,7 +471,7 @@ internal static class SquadAdvancing
                     MoveInFormation(simulation, squad, leader, advance.Objective);
                 }
             }
-            else if (leader.CurrentOrder is null && !advance.ClosedUp && members.All(m => m.Velocity.Length <= 1e-9))
+            else if (leader.CurrentOrder is null && !advance.ClosedUp && members.All(m => m.Velocity.Length <= Tolerance.Epsilon))
             {
                 CloseUp(simulation, squad, leader, advance); // arrived in formation: the teams close up on the objective
             }
@@ -502,7 +502,7 @@ internal static class SquadAdvancing
         }
 
         var front = places.Values.Max(advance.Progress);
-        var frontPlace = places.Values.First(p => advance.Progress(p) >= front - 1e-9);
+        var frontPlace = places.Values.First(p => advance.Progress(p) >= front - Tolerance.Epsilon);
         // No bound ends inside assault distance (AB5), so the front is at it once no bound of the shortest length past the
         // front could stay outside it.
         if (!advance.ToTheEnd && advance.Mode is not (AdvanceMode.Pass or AdvanceMode.BreakContact) &&
@@ -563,7 +563,7 @@ internal static class SquadAdvancing
     /// best of those bounds would cross. True if it asked.
     /// </summary>
     private static bool Ask(
-        Simulation simulation, Squad squad, Unit leader, SquadAdvance advance, IReadOnlyDictionary<string, Vec2> places, double front,
+        Simulation simulation, Squad squad, Unit leader, SquadAdvance advance, SortedDictionary<string, Vec2> places, double front,
         bool atObjective, IReadOnlyList<FiringPositionSearch.Target> enemies)
     {
         if (advance.Corridor is not { } corridor ||
@@ -599,7 +599,7 @@ internal static class SquadAdvancing
                     {
                         if (Segments.FirstIntersection(from, found.Spots[member.Id], boundary.Line) is { } at &&
                             !squad.Permits.Any(p => p.Covers(boundary.Id, at)) &&
-                            (first is null || from.DistanceTo(at) < first.Value.Distance - 1e-9))
+                            (first is null || from.DistanceTo(at) < first.Value.Distance - Tolerance.Epsilon))
                         {
                             first = (boundary.Id, at, from.DistanceTo(at));
                         }
@@ -678,7 +678,7 @@ internal static class SquadAdvancing
             var t = ab.Length <= 1e-12 ? 0 : Math.Clamp((objective - a).Dot(ab) / ab.Dot(ab), 0, 1);
             var point = a + (ab * t);
             var distance = point.DistanceTo(objective);
-            if (distance < bestDistance - 1e-9)
+            if (distance < bestDistance - Tolerance.Epsilon)
             {
                 bestDistance = distance;
                 bestSegment = i;
@@ -788,7 +788,7 @@ internal static class SquadAdvancing
 
         Vec2? farthest = null;
         var radiusSteps = (int)Math.Floor(rules.ObjectiveRadiusMeters / NextPointStepMeters);
-        for (var d = NextPointStepMeters; d <= (NextPointBounds * rules.BoundMaxMeters) + 1e-9; d += NextPointStepMeters)
+        for (var d = NextPointStepMeters; d <= (NextPointBounds * rules.BoundMaxMeters) + Tolerance.Epsilon; d += NextPointStepMeters)
         {
             var point = advance.Objective + (advance.AxisDirection * d);
             if (!simulation.Terrain.Contains(point))
@@ -848,7 +848,7 @@ internal static class SquadAdvancing
             // from the middle of the enemies it knows of, with no rally point; out of contact it holds and waits. A weak one
             // it strikes as in any contact (A2, RC2b), below.
             var from = Middle(enemies);
-            var away = (leader.Position.Xy - from).Length > 1e-9 ? (leader.Position.Xy - from).Normalized() : new Vec2(0, -1);
+            var away = (leader.Position.Xy - from).Length > Tolerance.Epsilon ? (leader.Position.Xy - from).Normalized() : new Vec2(0, -1);
             var rules = simulation.Config.SquadDoctrine.Advance;
             var length = OwnBreakContactBounds * rules.BoundMaxMeters;
             while (length > 0 && !simulation.Terrain.Contains(leader.Position.Xy + (away * length)))
@@ -902,7 +902,7 @@ internal static class SquadAdvancing
     /// knows of; the taking of an objective, while the enemy is weak, those on or near its route to the objective (AW14).
     /// </summary>
     private static List<FiringPositionSearch.Target> Targets(
-        Simulation simulation, Squad squad, Unit leader, SquadAdvance advance, IReadOnlyList<FiringPositionSearch.Target> enemies)
+        Simulation simulation, Squad squad, Unit leader, SquadAdvance advance, List<FiringPositionSearch.Target> enemies)
     {
         if (advance.Mode == AdvanceMode.Attack)
         {
@@ -924,7 +924,7 @@ internal static class SquadAdvancing
     /// rest of a corridor's centerline from the point nearest the leader. The order may be suspended by a halt. Null with
     /// no movement order.
     /// </summary>
-    private static IReadOnlyList<Vec2>? Route(Squad squad, Unit leader)
+    private static List<Vec2>? Route(Squad squad, Unit leader)
     {
         var at = leader.Position.Xy;
         return (squad.SuspendedOrder ?? leader.CurrentOrder) switch
@@ -944,7 +944,7 @@ internal static class SquadAdvancing
             var along = line[i + 1] - line[i];
             var t = along.Dot(along) > 1e-12 ? Math.Clamp((from - line[i]).Dot(along) / along.Dot(along), 0, 1) : 0;
             var point = line[i] + (along * t);
-            if (point.DistanceTo(from) < best.Distance - 1e-9)
+            if (point.DistanceTo(from) < best.Distance - Tolerance.Epsilon)
             {
                 best = (i, point, point.DistanceTo(from));
             }
@@ -969,7 +969,7 @@ internal static class SquadAdvancing
     /// A weak enemy (0004 UF8): at most three fighters by the leader's estimate or its own picture, whichever is larger,
     /// and no heavy machine gun heard.
     /// </summary>
-    private static bool Weak(Squad squad, Unit leader, IReadOnlyList<FiringPositionSearch.Target> enemies) =>
+    private static bool Weak(Squad squad, Unit leader, List<FiringPositionSearch.Target> enemies) =>
         Math.Max(squad.EnemyEstimate.Fighters, enemies.Count) <= 3 && !squad.EnemyEstimate.HeavyMachineGun && !leader.KnowsHeavyMachineGun;
 
     /// <summary>
@@ -986,13 +986,13 @@ internal static class SquadAdvancing
             return null;
         }
 
-        if (unit.FiringRoute is not null || unit.Velocity.Xy.Length > 1e-9)
+        if (unit.FiringRoute is not null || unit.Velocity.Xy.Length > Tolerance.Epsilon)
         {
             return advance.AxisDirection; // on its way to its spot in a bound
         }
 
         var level = advance.Progress(unit.Position.Xy);
-        return InAction(simulation, squad).All(m => m.Id == unit.Id || advance.Progress(m.Position.Xy) <= level + 1e-9)
+        return InAction(simulation, squad).All(m => m.Id == unit.Id || advance.Progress(m.Position.Xy) <= level + Tolerance.Epsilon)
             ? advance.AxisDirection
             : null;
     }
@@ -1133,6 +1133,6 @@ internal static class SquadAdvancing
         [.. squad.Members.Where(m => m.Team == team && squad.IsFollowing(m.UnitId)).Select(m => simulation.GetUnit(m.UnitId))
             .Where(u => u.Health != Health.OutOfAction)];
 
-    private static Vec2 Mean(IReadOnlyList<Unit> units) =>
+    private static Vec2 Mean(List<Unit> units) =>
         units.Aggregate(Vec2.Zero, (sum, u) => sum + u.Position.Xy) * (1.0 / units.Count);
 }

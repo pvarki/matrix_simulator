@@ -36,7 +36,7 @@ internal static class DefendPositionMovement
             return;
         }
 
-        unit.Defence = new DefenceState(order.Threat, route);
+        unit.Defence = new DefenceState(order.Threat, route, DefendPositionImprovement.StartThreshold);
         simulation.Log(new PositionChosen(
             simulation.TimeSeconds, unit.Id, route[^1], score, choice.Alternatives, choice.NoCoverAvailable,
             choice.SpotsLooked, choice.SightLines));
@@ -45,6 +45,12 @@ internal static class DefendPositionMovement
     /// <summary>Walks the fighter along its route for one tick; on arrival it goes idle and crouches.</summary>
     public static void Update(Simulation simulation, Unit unit, double dt)
     {
+        if (unit.Defence is { Occupied: true } held)
+        {
+            DefendPositionImprovement.Update(simulation, unit, held); // backlog 0008
+            return;
+        }
+
         if (unit.Defence is not { Occupied: false } defence)
         {
             return;

@@ -30,7 +30,7 @@ namespace Twin.Sim.Systems;
 /// of a new enemy, or when ordered (<see cref="DirectSquadFire"/>); each member takes its fire area when the command
 /// reaches it.
 /// </summary>
-public sealed class SquadSystem : ISimSystem
+internal sealed class SquadSystem : ISimSystem
 {
     /// <inheritdoc />
     public void Update(Simulation simulation, double dtSeconds)
@@ -42,6 +42,7 @@ public sealed class SquadSystem : ISimSystem
             FillTeamLeaders(simulation, squad);
             FillLeader(simulation, squad);
             RepeatOrder(simulation, squad);
+            SquadDefending.Update(simulation, squad); // a squad that has come to the area it defends is placed (backlog 0009)
             FiredOn(simulation, squad);
             if (squad.FireCommandDue is { } due && simulation.TimeSeconds >= due - CombatQueries.TimeEpsilon && squad.LeaderId is { } leaderId)
             {
@@ -139,7 +140,7 @@ public sealed class SquadSystem : ISimSystem
     {
         var doctrine = simulation.Config.SquadDoctrine;
         var here = leader.Position.Xy;
-        var bearings = leader.KnownEnemies.Values.Select(p => p - here).Where(d => d.Length > 1e-9).Select(d => d.Normalized()).ToList();
+        var bearings = leader.KnownEnemies.Values.Select(p => p - here).Where(d => d.Length > Tolerance.Epsilon).Select(d => d.Normalized()).ToList();
         if (bearings.Count == 0)
         {
             return;
@@ -147,7 +148,7 @@ public sealed class SquadSystem : ISimSystem
 
         // Signed angles (positive to the left) from the mean direction, so the front never wraps round.
         var mean = bearings.Aggregate(new Vec2(0, 0), (sum, d) => sum + d);
-        var reference = mean.Length > 1e-9 ? mean.Normalized() : bearings[0];
+        var reference = mean.Length > Tolerance.Epsilon ? mean.Normalized() : bearings[0];
         var angles = bearings.Select(d => SignedDegrees(reference, d)).ToList();
         var left = angles.Max() + doctrine.FrontMarginDegrees;
         var right = angles.Min() - doctrine.FrontMarginDegrees;
@@ -187,7 +188,7 @@ public sealed class SquadSystem : ISimSystem
         Math.Atan2((from.X * to.Y) - (from.Y * to.X), from.Dot(to)) * 180 / Math.PI;
 
     /// <summary><paramref name="direction"/> turned counter-clockwise (left) by <paramref name="degrees"/>.</summary>
-    private static Vec2 Rotated(Vec2 direction, double degrees)
+    internal static Vec2 Rotated(Vec2 direction, double degrees)
     {
         var a = degrees * Math.PI / 180;
         return new Vec2((direction.X * Math.Cos(a)) - (direction.Y * Math.Sin(a)), (direction.X * Math.Sin(a)) + (direction.Y * Math.Cos(a)));
@@ -262,6 +263,7 @@ public sealed class SquadSystem : ISimSystem
                 break;
             case MoveTo or MoveThroughCorridor:
                 squad.Heard(unit.Id, command); // the movement order brief: the member now knows the squad's order
+                SquadDefending.SetOff(simulation, squad, unit); // on its way to an area to defend, upright (backlog 0009)
                 break;
             case SquadWatchAssignment assignment:
                 // Its watch by direction (backlog 0006 A2d, RC3); a team that comes up alongside another goes to its spot.
@@ -276,6 +278,9 @@ public sealed class SquadSystem : ISimSystem
                     FiringPositionSystem.Head(simulation, unit, [unit.Position.Xy, alongside]);
                 }
 
+                break;
+            case SquadDefenceAssignment assignment:
+                SquadDefending.TakePosition(simulation, squad, unit, assignment); // its position in its team's slice (backlog 0009)
                 break;
             case SquadFireDistribution distribution:
                 unit.FireArea = distribution.Areas.GetValueOrDefault(unit.Id); // its fire area (S5b)

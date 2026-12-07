@@ -33,11 +33,12 @@ public class DefendPositionTests
     private static readonly Vec2 AreaCentre = new(221, 50);
     private static readonly DefenceArea Area = DefenceArea.Rectangle(new Vec2(201, 30), new Vec2(241, 70));
     private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(5);
+    private static readonly double[] ReferenceDistances = [100.0, 150.0];
 
     private static ObservationSector Threat(Vec2 centre, double widthDegrees = 40) => new(centre, widthDegrees);
 
     private static IEnumerable<Vec2> ReferencePoints(Vec2 centre) =>
-        new[] { 100.0, 150.0 }.Select(d => AreaCentre + (centre.Normalized() * d));
+        ReferenceDistances.Select(d => AreaCentre + (centre.Normalized() * d));
 
     private static Vec3 Ground(RasterWorld world, Vec2 p, double above) => p.WithZ(world.GroundHeight(p.X, p.Y) + above);
 

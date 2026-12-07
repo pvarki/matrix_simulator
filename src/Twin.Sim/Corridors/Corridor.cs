@@ -78,7 +78,7 @@ public sealed record Corridor(
         }
 
         var cos = Math.Clamp((to - from).Normalized().Dot(forward), -1, 1);
-        return Math.Acos(cos) * 180 / Math.PI <= degrees + 1e-9;
+        return Math.Acos(cos) * 180 / Math.PI <= degrees + Tolerance.Epsilon;
     }
 
     /// <summary>Cost factor at distance <paramref name="d"/> from the centerline; infinity beyond the outer limit.</summary>

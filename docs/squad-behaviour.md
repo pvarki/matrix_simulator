@@ -23,7 +23,8 @@ A squad's behaviour comes from four layers. Each lower layer only fills in what 
 | 4. Doctrine values | The numbers the rules use (distances, times, thresholds) | `SquadDoctrine`, `AdvanceRules`, `ObservationRules`, `FiringPositionRules`, ... | Simulation config, one set for the whole simulation |
 
 The principle the product owner has set (decided 2026-12-02): **the platoon leader's orders stand over the RJ's own
-ideas.** Layers 1–2 constrain layer 3, never the other way.
+ideas.** Layers 1–2 constrain layer 3, never the other way. How the layers interrupt one another (drill, halt,
+hold, advance) is listed in [ADR 0017](adr/0017-behaviour-model-and-interrupt-priority.md).
 
 ## Layer 1: orders
 

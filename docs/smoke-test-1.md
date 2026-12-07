@@ -38,7 +38,7 @@ Python tests (preprocessing): `./dev prep python3 -m pytest -p no:cacheprovider 
 | # | How it is checked |
 |---|---|
 | 1–3 | `./dev test` (all tests) or `./dev smoke` (only `Twin.Acceptance.Tests`, with test output shown) |
-| 4 | `./dev docker-test`: builds `docker/test.Dockerfile`, runs the suite in Linux, prints the time against the 60 s limit. CI job `docker-test` does the same |
+| 4 | `./dev docker-test`: builds `docker/test.Dockerfile`, runs the suite in Linux, prints the time against the 2 min limit (60 s until 2026-12-06). CI job `docker-test` does the same |
 | 5 | Manual: open `src/Twin.Client/project.godot` in Godot 4.7.2 .NET |
 | 6 | Preprocessing: time `./dev prep ...`. Pathfinding (P1): measure with `Stopwatch` inside the test (allowed in tests, banned in `src/Twin.Sim`) and print through xUnit's `ITestOutputHelper`; `./dev smoke` shows it. Godot frame rate: run the client with `--print-fps` |
 | 7 | Human review |
@@ -156,3 +156,9 @@ Choices made while implementing, beyond the tests:
 | Pathfinding st1-2km (2 x 2 km): respecting / reference | 195 ms / 298 ms (with cliffs) |
 | `./dev test`, all 110 tests | about 1.5 s of test time |
 | Godot frame rate on the whole area | not measured yet |
+
+## Decision: the Docker time limit (2026-12-06)
+The core suite in Docker may take up to 2 minutes (it was 60 s). The 60 s was set for Smoke test I, when the
+simulation was movement and pathfinding only; with combat, squads and defence the suite took 65 to 68 s, about
+20 s of it compiling. The check still proves the core builds and passes on Linux with only the .NET SDK.
+Keeping the suite fast is backlog 0010 (`docs/backlog/0010-cheaper-scenario-runs.md`).

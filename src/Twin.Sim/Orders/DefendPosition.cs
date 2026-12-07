@@ -11,7 +11,11 @@ namespace Twin.Sim.Orders;
 /// </summary>
 /// <param name="Area">Where the position may be.</param>
 /// <param name="Threat">The direction the threat is expected from (centre and width).</param>
-public sealed record DefendPosition(DefenceArea Area, ObservationSector Threat) : Order
+/// <param name="SpacingMeters">
+/// The best distance to the neighbours, set by a squad leader placing its squad (backlog 0009, stage D3b): the place's
+/// width over the members. Null for a fighter's own order: 0008's doctrine interval (twice it in the open).
+/// </param>
+public sealed record DefendPosition(DefenceArea Area, ObservationSector Threat, double? SpacingMeters = null) : Order
 {
     internal override void AddTo(StateHasher hash)
     {
@@ -19,5 +23,6 @@ public sealed record DefendPosition(DefenceArea Area, ObservationSector Threat) 
         Area.AddTo(hash);
         hash.Add(Threat.Centre);
         hash.Add(Threat.WidthDegrees);
+        hash.Add(SpacingMeters);
     }
 }

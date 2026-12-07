@@ -24,6 +24,8 @@ internal static class ScenarioReplay
         "  st1-patrol runs a built-in patrol on st1 (file, then wedge, then an ambush from the flank) to replays/st1-patrol.jsonl;\n" +
         "  st1-hill the same patrol ambushed from the south edge of a wooded rise about 125 m off the route.\n" +
         "  st3-defend a single fighter chooses a defensive position on st1 against a threat sector (backlog 0007).\n" +
+        "  st3-squad a squad takes a defensive position on st1, then turns it a quarter turn on a new order (backlog 0009).\n" +
+        "  st3-forest a squad defends a forest block on st1, moves to a second one, and a red squad attacks it there (backlog 0009).\n" +
         "  A squad scenario (e.g. st1-ambush) runs until its leader arrives or is blocked, one side has nobody in action, or nobody\n" +
         "  has fired for 120 s after the first shot.\n" +
         "  Exit code 2: the run was not over (agent idle or blocked, fight decided) when --max-seconds ran out.";
@@ -98,6 +100,51 @@ internal static class ScenarioReplay
                 defend, () => St3DefendDemo.IsOver(defend), St3DefendDemo.Name,
                 options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{St3DefendDemo.Name}.jsonl"),
                 () => St3DefendDemo.Outcome(defend), every, maxSeconds);
+        }
+
+        if (target == St3AttackDemo.Name)
+        {
+            if (options.ContainsKey("--answer"))
+            {
+                Console.WriteLine("--answer does not apply to the attack demo: it has no leader.");
+                return 1;
+            }
+
+            var attack = St3AttackDemo.Create("scenarios");
+            return RunAndReplay(
+                attack, () => St3AttackDemo.IsOver(attack), St3AttackDemo.Name,
+                options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{St3AttackDemo.Name}.jsonl"),
+                () => St3AttackDemo.Outcome(attack), every, maxSeconds, St3AttackDemo.Script(attack, "scenarios"));
+        }
+
+        if (target == St3SquadDemo.Name)
+        {
+            if (options.ContainsKey("--answer"))
+            {
+                Console.WriteLine("--answer does not apply to the squad defence demo: it asks the platoon leader nothing.");
+                return 1;
+            }
+
+            var squad = St3SquadDemo.Create("scenarios");
+            return RunAndReplay(
+                squad, () => St3SquadDemo.IsOver(squad), St3SquadDemo.Name,
+                options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{St3SquadDemo.Name}.jsonl"),
+                () => St3SquadDemo.Outcome(squad), every, maxSeconds, St3SquadDemo.Script(squad, "scenarios"));
+        }
+
+        if (target == St3ForestDemo.Name)
+        {
+            if (options.ContainsKey("--answer"))
+            {
+                Console.WriteLine("--answer does not apply to the forest demo: its platoon leader always grants.");
+                return 1;
+            }
+
+            var forest = St3ForestDemo.Create("scenarios");
+            return RunAndReplay(
+                forest, () => St3ForestDemo.IsOver(forest), St3ForestDemo.Name,
+                options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{St3ForestDemo.Name}.jsonl"),
+                () => St3ForestDemo.Outcome(forest), every, maxSeconds, St3ForestDemo.Script(forest));
         }
 
         if (target == St3ContactDemo.Name)

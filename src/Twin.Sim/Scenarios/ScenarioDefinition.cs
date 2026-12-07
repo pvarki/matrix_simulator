@@ -18,6 +18,9 @@ namespace Twin.Sim.Scenarios;
 /// </summary>
 public sealed class ScenarioDefinition
 {
+    /// <summary>How far <c>dtSeconds</c> may be from 1 / its whole tick rate, in seconds; strict, as it checks a written value.</summary>
+    private const double DtMatchTolerance = 1e-12;
+
     private ScenarioDefinition(
         LoadedWorld world, string agentId, Vec2 start, Corridor corridor, ScriptedLeader leader, PermissionRules permission,
         MovementProfile profile, ulong seed, int tickRateHz, Doctrine doctrine, SquadDefinition? squad,
@@ -181,7 +184,7 @@ public sealed class ScenarioDefinition
         }
 
         var tickRate = (int)Math.Round(1 / dt);
-        if (Math.Abs((1.0 / tickRate) - dt) > 1e-12)
+        if (Math.Abs((1.0 / tickRate) - dt) > DtMatchTolerance)
         {
             throw Error("$.dtSeconds", $"{dt} must be 1 / a whole number of ticks per second.");
         }
@@ -273,7 +276,7 @@ public sealed class ScenarioDefinition
     {
         CheckPosition(world, start, "$.squad.start", $"squad '{squad.Id}' start");
 
-        if (corridor.Centerline.Count < 2 || corridor.Centerline[0].DistanceTo(corridor.Centerline[1]) < 1e-9)
+        if (corridor.Centerline.Count < 2 || corridor.Centerline[0].DistanceTo(corridor.Centerline[1]) < Tolerance.Epsilon)
         {
             throw Error("$.corridor.centerline", $"the corridor's first segment must have a length, to lay squad '{squad.Id}' out along it.");
         }
@@ -407,7 +410,7 @@ public sealed class ScenarioDefinition
                 simulation.Issue(enemy.Id, new SetPosture(enemy.Posture));
             }
 
-            if (enemy.WatchToward is { } point && point.DistanceTo(enemy.Position) > 1e-9)
+            if (enemy.WatchToward is { } point && point.DistanceTo(enemy.Position) > Tolerance.Epsilon)
             {
                 simulation.Issue(enemy.Id, new Watch(point - enemy.Position));
             }

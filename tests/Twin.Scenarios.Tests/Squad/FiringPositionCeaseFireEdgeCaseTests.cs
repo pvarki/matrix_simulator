@@ -23,6 +23,7 @@ public class FiringPositionCeaseFireEdgeCaseTests
     private static readonly Vec2 Leader = new(100, 61);
     private static readonly Vec2 Destination = new(100, 20);
     private static readonly string[] PointTeam = ["pj", "k1", "k2"];
+    private static readonly string[] BothRed = ["red-left", "red-right"];
 
     private static WeaponProfile Weapons(SquadMemberSpec member)
     {
@@ -39,7 +40,7 @@ public class FiringPositionCeaseFireEdgeCaseTests
             .WithFighter("red-left", new Vec2(60, 161), Side.Red, RulesOfEngagement.HoldFire)
             .WithFighter("red-right", new Vec2(140, 161), Side.Red, RulesOfEngagement.HoldFire)
             .Build();
-        sim.RunUntil(s => new[] { "red-left", "red-right" }.All(r => s.Simulation.KnowsOf("rj", r)), TwoMinutes,
+        sim.RunUntil(s => BothRed.All(r => s.Simulation.KnowsOf("rj", r)), TwoMinutes,
             "rj knows of both red fighters");
         sim.Order("rj", new MoveTo(Destination)).RunFor(TimeSpan.FromSeconds(3));
         sim.Order("rj", new DirectSquadFire()); // the squad fights on the move: its front is set, it keeps moving

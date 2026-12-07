@@ -6,7 +6,7 @@ namespace Twin.Sim.Systems;
 /// <see cref="SquadSystem"/>, so a bound delivered this tick has set its members on their way, and before
 /// <see cref="FiringPositionSystem"/>, which moves them and stands aside for a squad that advances (ADR 0013).
 /// </summary>
-public sealed class SquadAdvanceSystem : ISimSystem
+internal sealed class SquadAdvanceSystem : ISimSystem
 {
     /// <inheritdoc />
     public void Update(Simulation simulation, double dtSeconds)

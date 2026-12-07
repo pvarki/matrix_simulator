@@ -52,7 +52,7 @@ internal static class FiringPositionSearch
 
             var route = grid.RouteTo(node);
             var score = Score(simulation, world, route, target, targets);
-            if (score > bestScore + 1e-9)
+            if (score > bestScore + Tolerance.Epsilon)
             {
                 bestScore = score;
                 best = route;
@@ -88,7 +88,7 @@ internal static class FiringPositionSearch
         {
             for (var i = -half; i <= half; i++)
             {
-                if (Math.Sqrt((i * i) + (j * j)) * spacing > radius + 1e-9)
+                if (Math.Sqrt((i * i) + (j * j)) * spacing > radius + Tolerance.Epsilon)
                 {
                     continue;
                 }
@@ -129,7 +129,7 @@ internal static class FiringPositionSearch
                 }
 
                 var score = members.Sum(m => Score(simulation, world, [m.Position.Xy, spots[m.Id]], target, targets));
-                if (count > bestCount || score > bestScore + 1e-9)
+                if (count > bestCount || score > bestScore + Tolerance.Epsilon)
                 {
                     bestCount = count;
                     bestScore = score;
@@ -177,7 +177,7 @@ internal static class FiringPositionSearch
         {
             for (var i = -half; i <= half; i++)
             {
-                if (Math.Sqrt((i * i) + (j * j)) * spacing > radius + 1e-9)
+                if (Math.Sqrt((i * i) + (j * j)) * spacing > radius + Tolerance.Epsilon)
                 {
                     continue;
                 }
@@ -198,7 +198,7 @@ internal static class FiringPositionSearch
                 }
 
                 if (!accept(middle, spots) ||
-                    spots.Values.Any(spot => others.Any(o => o.DistanceTo(spot) < interval - 1e-9)) ||
+                    spots.Values.Any(spot => others.Any(o => o.DistanceTo(spot) < interval - Tolerance.Epsilon)) ||
                     !members.All(m => Reachable(simulation, world, squad, m, spots[m.Id], corridor, forestEdgeFree: true)))
                 {
                     continue;
@@ -225,7 +225,7 @@ internal static class FiringPositionSearch
 
                 var score = members.Sum(m => BoundScore(simulation, world, m.Position.Xy, spots[m.Id], targets));
                 var distance = middle.DistanceTo(from);
-                if (count > bestCount || score > bestScore + 1e-9 || (Math.Abs(score - bestScore) <= 1e-9 && distance < bestDistance - 1e-9))
+                if (count > bestCount || score > bestScore + Tolerance.Epsilon || (Math.Abs(score - bestScore) <= Tolerance.Epsilon && distance < bestDistance - Tolerance.Epsilon))
                 {
                     bestCount = count;
                     bestScore = score;
@@ -331,7 +331,7 @@ internal static class FiringPositionSearch
     }
 
     /// <summary>The score of the position at the end of <paramref name="route"/> for firing at <paramref name="target"/>.</summary>
-    private static double Score(Simulation simulation, IWorldQuery world, IReadOnlyList<Vec2> route, Target target, IReadOnlyList<Target> targets)
+    private static double Score(Simulation simulation, IWorldQuery world, List<Vec2> route, Target target, IReadOnlyList<Target> targets)
     {
         var weights = simulation.Config.SquadDoctrine.FiringPositions;
         var rules = simulation.Config.Combat;
@@ -401,7 +401,7 @@ internal static class FiringPositionSearch
             squad.Permits.Any(p => p.Covers(b.Id, crossing))) ?? true;
     }
 
-    private static IReadOnlyList<IReadOnlyList<Vec2>> BoundariesOf(Unit agent, Squad? squad) =>
+    private static List<IReadOnlyList<Vec2>> BoundariesOf(Unit agent, Squad? squad) =>
         ((agent.CurrentOrder as MoveThroughCorridor)?.Corridor ?? squad?.Corridor)?.HardBoundaries
             .Select(b => (IReadOnlyList<Vec2>)b.Line).ToList() ?? [];
 
