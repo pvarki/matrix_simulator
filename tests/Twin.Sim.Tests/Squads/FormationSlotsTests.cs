@@ -87,6 +87,28 @@ public class FormationSlotsTests
     }
 
     [Fact]
+    public void OL1_an_open_line_puts_everyone_level_with_the_leader_in_line_order_one_interval_apart()
+    {
+        // Backlog 0011 O1 (Q9): rj walks the route at its own place in the line, three members to its left, five to its right.
+        const double d = SpecSquad.OpenLineIntervalMeters;
+        var expected = new (string Id, double Across)[]
+        {
+            ("t1", 3 * d), ("vj", 2 * d), ("kk", d), ("rj", 0), ("j1", -d), ("j2", -2 * d), ("pj", -3 * d), ("k1", -4 * d),
+            ("k2", -5 * d),
+        };
+
+        var slots = FormationSlots.For(SquadFormation.OpenLine, SpecSquad.Reference().Definition, d);
+
+        Assert.Equal(expected.Length, slots.Count);
+        foreach (var (id, across) in expected)
+        {
+            var slot = Assert.Single(slots, s => s.UnitId == id);
+            Assert.Equal(0, slot.Along, precision: 9);
+            Assert.Equal(across, slot.Across, precision: 9);
+        }
+    }
+
+    [Fact]
     public void FO1_the_leaders_slot_is_its_own_position()
     {
         foreach (var formation in new[] { SquadFormation.File, SquadFormation.Wedge })
