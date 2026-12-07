@@ -59,7 +59,7 @@ public class DiggingTests
     private static readonly Lazy<(ScenarioRun Sim, HalfHour AtHalfHour)> Alone = new(() =>
     {
         var sim = Digging().WithFighter("a", Here, Side.Blue, RulesOfEngagement.HoldFire).Build().RunFor(TimeSpan.FromMinutes(30));
-        var pit = sim.Pits.FirstOrDefault();
+        var pit = sim.Pits.Count > 0 ? sim.Pits[0] : null;
         var atHalfHour = new HalfHour(sim.Pits.Count, pit?.Centre ?? new Vec2(double.NaN, double.NaN), pit?.DugSeconds ?? 0, pit?.Protection ?? 0);
         return (sim.RunFor(TimeSpan.FromMinutes(30)), atHalfHour);
     });
