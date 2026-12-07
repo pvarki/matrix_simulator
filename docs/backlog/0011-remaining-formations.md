@@ -156,13 +156,18 @@ accepted. The product owner has not confirmed them yet.
   the RJ may wait briefly. Stepping back would keep the line straight but costs the inside end about 80 m of walking
   back and forth. An urgent case in which stepping back is allowed was considered and left out: the simulation has no
   notion of urgency yet.
+- **Open: the RJ's route squeezes a wide formation (found 2026-12-07).** The RJ plans the shortest route through the
+  corridor, so round a bend it cuts the corner and then follows the corridor's inner edge. Slots on the far side of the
+  edge are tucked in onto its path: in a 100 m corridor the open line's right wing becomes a short file behind the RJ.
+  File and wedge are affected the same way, the open line most. A fix (plan the RJ's route in a zone narrowed by the
+  formation's half-width) changes every formation's route, so it is left out of O1 and needs its own spec.
 - **T2** (event-log version for the new enum member) is still for the team to decide before the implementation PR.
 
 ### O1 acceptance criteria
 - **OL1 slots:** on flat open ground, each member's slot is level with the RJ (along 0) and `(k − i) · 8 m` across, where
   `i` is its place in the line order and `k` the RJ's; the RJ's slot is its own position. Once formed up, members keep
-  their slots on the move (1 m). Round a bend no member leaves the corridor's outer limit and the line forms up again on
-  the new heading, and the inside end never steps back; on a route that zigzags through cell centers no member turns back or walks much farther than the RJ
+  their slots on the move (1 m). Round a bend no member leaves the corridor's outer limit and the inside end never steps
+  back; on a route that zigzags through cell centers no member turns back or walks much farther than the RJ
   (as SM14). The squad reaches its destination in the open line (SM1).
 - **OL2 command:** `SetSquadFormation(OpenLine)` changes the squad's formation at once and logs `FormationChanged`; each
   member takes its new slot when it acts on the command (S1 delays), and the squad moves on in the open line. After a

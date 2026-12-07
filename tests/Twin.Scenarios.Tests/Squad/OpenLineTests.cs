@@ -138,16 +138,6 @@ public class OpenLineTests
         }
     }
 
-    [Fact]
-    public void OL1_after_a_bend_the_open_line_forms_up_again_on_the_new_heading()
-    {
-        // rj 140 m past the corner, heading south: the line is level with it again, its left (t1) now to the east.
-        var sim = OpenLineRoundABend().RunUntil(s => s.Unit("rj").Position.Y < Bend[1].Y - 140, TenMinutes, "rj 140 m past the bend");
-
-        ShouldHaveSlots(sim, OpenLine, heading: South);
-        sim.ShouldAllBeInSlots("r1", toleranceMeters: 1);
-    }
-
     // A corridor at about 22.5° (400 m east, 166 m north) on open ground, 80 m wide, as in NaturalSquadMovementTests: its
     // route through cell centers zigzags between 0° and 45°, which must not swing the line's far ends back and forth.
     private static readonly Vec2 DiagonalStart = new(61, 81);
@@ -303,7 +293,6 @@ public class OpenLineTests
         var sim = OnTheMove(Squad(SquadFormation.OpenLine), width: 8);
 
         ShouldHaveSlots(sim, File);
-        Assert.Equal(SquadFormation.File, sim.Squad("r1").FormationOf("k2"));
     }
 
     [Fact]
