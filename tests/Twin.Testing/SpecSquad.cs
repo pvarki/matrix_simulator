@@ -42,6 +42,13 @@ public static class SpecSquad
     /// </summary>
     public const double OpenLineIntervalMeters = 8;
 
+    /// <summary>
+    /// The interval a formation's slots are laid out with on the move: <see cref="OpenLineIntervalMeters"/> for the open
+    /// line, <see cref="IntervalMeters"/> for file and wedge (backlog 0011 O1, Q4). For tests that run for every formation.
+    /// </summary>
+    public static double IntervalOf(SquadFormation formation) =>
+        formation == SquadFormation.OpenLine ? OpenLineIntervalMeters : IntervalMeters;
+
     /// <summary>A compressed formation keeps at least this lateral gap between neighbouring slots, or becomes a file.</summary>
     public const double MinimumGapMeters = 1;
 

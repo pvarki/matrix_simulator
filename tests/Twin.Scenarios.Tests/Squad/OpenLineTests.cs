@@ -15,7 +15,9 @@ namespace Twin.Scenarios.Tests.Squad;
 /// three members to its left and five to its right (40 m out). A line wider than the corridor's inner zone is compressed
 /// evenly, or becomes a file if neighbours would be less than 1 m apart. On the move everyone observes ahead; the two
 /// ends also observe their flank, the rear and the air. At the forest edge the squad deploys as from any formation
-/// (10 m). Decided by the developer on 2026-12-07; the product owner has not confirmed Q9–Q13 yet.
+/// (10 m). The open line moves under backlog 0004 S2e as file and wedge do: a member ahead of its slot waits for it, and
+/// the formation's direction is smoothed along the path. Decided by the developer on 2026-12-07; the product owner has
+/// not confirmed Q9–Q13 yet.
 /// </summary>
 public class OpenLineTests
 {
@@ -47,6 +49,10 @@ public class OpenLineTests
         FormationSlots.For(SquadFormation.OpenLine, SpecSquad.Reference().Definition, SpecSquad.OpenLineIntervalMeters)
             .Single(s => s.UnitId == unitId);
 
+    private static FormationSlot Wedge(string unitId) =>
+        FormationSlots.For(SquadFormation.Wedge, SpecSquad.Reference().Definition, SpecSquad.IntervalMeters)
+            .Single(s => s.UnitId == unitId);
+
     private static FormationSlot File(string unitId) =>
         FormationSlots.For(SquadFormation.File, SpecSquad.Reference().Definition, SpecSquad.IntervalMeters)
             .Single(s => s.UnitId == unitId);
@@ -60,13 +66,15 @@ public class OpenLineTests
         sim.Order("rj", new MoveThroughCorridor(Straight(width)))
             .RunUntil(s => s.Unit("rj").Position.X > pastX, TenMinutes, $"rj past x = {pastX}");
 
-    private static void ShouldHaveSlots(ScenarioRun sim, Func<string, FormationSlot> nominal, double scaleAcross = 1)
+    private static void ShouldHaveSlots(
+        ScenarioRun sim, Func<string, FormationSlot> nominal, double scaleAcross = 1, Vec2? heading = null)
     {
         var leader = sim.Unit("rj").Position.Xy;
         foreach (var id in Members)
         {
             var slot = nominal(id);
-            var expected = SquadMovementAssertions.OnStraightRoute(leader, East, slot with { Across = slot.Across * scaleAcross });
+            var expected = SquadMovementAssertions.OnStraightRoute(
+                leader, heading ?? East, slot with { Across = slot.Across * scaleAcross });
             Assert.True(Slot(sim, id).DistanceTo(expected) < 0.01, $"{id}'s slot is {Slot(sim, id)}, expected {expected}");
         }
     }
@@ -86,6 +94,89 @@ public class OpenLineTests
         var sim = OnTheMove(Squad(SquadFormation.OpenLine));
 
         sim.ShouldAllBeInSlots("r1", toleranceMeters: 1);
+    }
+
+    // An L-shaped corridor that turns right (south) on open ground, 100 m wide with a 10 m soft margin (outer limit 60 m):
+    // the open line fits it uncompressed, and its long right wing (k2, 40 m out) is on the inside of the bend.
+    private static readonly IReadOnlyList<Vec2> Bend = [new(71, 281), new(281, 281), new(281, 71)];
+    private static readonly Corridor BendCorridor = new(Bend, Width: 100, SoftMargin: 10, SpecV01.SoftPenalty, HardBoundaries: []);
+
+    private static ScenarioRun OpenLineRoundABend() => Scenario.ForSquad()
+        .WithTerrain(TestMap.Create(widthMeters: 360, heightMeters: 360).Build())
+        .WithSquad(SpecSquad.Reference() with { Formation = SquadFormation.OpenLine }, Bend[0])
+        .Build()
+        .Order("rj", new MoveThroughCorridor(BendCorridor));
+
+    [Fact]
+    public void OL1_round_a_bend_no_member_of_the_open_line_leaves_the_corridors_outer_limit()
+    {
+        var sim = OpenLineRoundABend().RunUntilSquadSettled("r1", TenMinutes);
+
+        foreach (var member in SpecSquad.Reference().Members)
+        {
+            var farthest = sim.Trail(member.UnitId).Max(p => TestGeometry.DistanceToPolyline(p, Bend));
+            Assert.True(farthest <= BendCorridor.OuterLimit + 1e-6,
+                $"{member.UnitId} went {farthest:0.##} m from the centerline (outer limit {BendCorridor.OuterLimit} m)");
+        }
+    }
+
+    [Fact]
+    public void OL1_after_a_bend_the_open_line_forms_up_again_on_the_new_heading()
+    {
+        // rj 140 m past the corner, heading south: the line is level with it again, its left (t1) now to the east.
+        var sim = OpenLineRoundABend().RunUntil(s => s.Unit("rj").Position.Y < Bend[1].Y - 140, TenMinutes, "rj 140 m past the bend");
+
+        ShouldHaveSlots(sim, OpenLine, heading: South);
+        sim.ShouldAllBeInSlots("r1", toleranceMeters: 1);
+    }
+
+    // A corridor at about 22.5° (400 m east, 166 m north) on open ground, 80 m wide, as in NaturalSquadMovementTests: its
+    // route through cell centers zigzags between 0° and 45°, which must not swing the line's far ends back and forth.
+    private static readonly Vec2 DiagonalStart = new(61, 81);
+    private static readonly Vec2 DiagonalEnd = new(461, 247);
+
+    private static ScenarioRun OpenLineOnADiagonal() => Scenario.ForSquad()
+        .WithTerrain(TestMap.Create(widthMeters: 520, heightMeters: 300).Build())
+        .WithSquad(SpecSquad.Reference() with { Formation = SquadFormation.OpenLine }, DiagonalStart)
+        .Build()
+        .Order("rj", new MoveThroughCorridor(
+            new Corridor([DiagonalStart, DiagonalEnd], Width: 80, SpecV01.SoftMargin, SpecV01.SoftPenalty, HardBoundaries: [])));
+
+    /// <summary>Each member's trail from when rj has walked 60 m until it is 60 m from the end of the diagonal.</summary>
+    private static Dictionary<string, List<Vec2>> TheMiddleStretch(ScenarioRun sim)
+    {
+        sim.RunUntil(s => s.Unit("rj").Position.Xy.DistanceTo(DiagonalStart) >= 60, TenMinutes, "rj 60 m on its way");
+        var from = sim.Trail("rj").Count - 1;
+        sim.RunUntil(s => s.Unit("rj").Position.Xy.DistanceTo(DiagonalEnd) <= 60, TenMinutes, "rj 60 m from the end");
+        var to = sim.Trail("rj").Count - 1;
+        return Everyone.ToDictionary(id => id, id => sim.Trail(id).Skip(from).Take(to - from + 1).ToList());
+    }
+
+    [Fact]
+    public void OL1_on_a_zigzag_route_no_member_of_the_open_line_turns_back()
+    {
+        var stretch = TheMiddleStretch(OpenLineOnADiagonal());
+
+        foreach (var (id, trail) in stretch)
+        {
+            var turns = TestGeometry.TurnsBack(trail);
+            Assert.True(turns.Count == 0, $"{id} turned back {turns.Count} times, first at {(turns.Count > 0 ? trail[turns[0]] : trail[0])}");
+        }
+    }
+
+    [Fact]
+    public void OL1_on_a_zigzag_route_no_member_of_the_open_line_walks_much_farther_than_the_leader()
+    {
+        // In a line holding its shape on a straight corridor every member walks as far as the leader; 10 % allows for the
+        // leader's own zigzag and small corrections, as for the wedge (SM14).
+        var stretch = TheMiddleStretch(OpenLineOnADiagonal());
+
+        var leader = TestGeometry.Length(stretch["rj"]);
+        foreach (var (id, trail) in stretch)
+        {
+            var walked = TestGeometry.Length(trail);
+            Assert.True(walked <= 1.1 * leader, $"{id} walked {walked:0.#} m while rj walked {leader:0.#} m");
+        }
     }
 
     [Fact]
@@ -131,6 +222,40 @@ public class OpenLineTests
         sim.RunUntil(s => s.Unit("rj").Position.X > 300, TenMinutes, "rj past x = 300");
 
         ShouldHaveSlots(sim, OpenLine);
+        sim.ShouldAllBeInSlots("r1", toleranceMeters: 1);
+    }
+
+    [Fact]
+    public void OL2_after_a_change_from_file_the_point_team_ahead_of_the_line_never_walks_back()
+    {
+        // In file pj, k1 and k2 walk 30, 20 and 10 m ahead of rj; in the open line their slots are level with it. They wait
+        // for the line to come abreast and only step sideways (S2e, SM12): no step west while rj has its order.
+        var sim = OnTheMove(Squad(SquadFormation.File), pastX: 120);
+        string[] pointTeam = ["pj", "k1", "k2"];
+        Assert.All(pointTeam, id => Assert.True(sim.Unit(id).Position.X > sim.Unit("rj").Position.X + 5, $"precondition: {id} is ahead of rj"));
+        var from = sim.Trail("rj").Count - 1;
+
+        sim.Command("rj", new SetSquadFormation(SquadFormation.OpenLine));
+        sim.RunUntil(s => s.Unit("rj").Position.X > 300, TenMinutes, "rj past x = 300");
+
+        foreach (var id in pointTeam)
+        {
+            var trail = sim.Trail(id).Skip(from).ToList();
+            var back = Enumerable.Range(1, trail.Count - 1).FirstOrDefault(i => trail[i].X < trail[i - 1].X - 1e-6);
+            Assert.True(back == 0, $"{id} walked back (west) from {(back > 0 ? trail[back - 1] : default)} to {(back > 0 ? trail[back] : default)}");
+        }
+    }
+
+    [Fact]
+    public void OL2_a_squad_in_the_open_line_changes_to_a_wedge_on_command_and_moves_on_in_it()
+    {
+        var sim = OnTheMove(Squad(SquadFormation.OpenLine), pastX: 120);
+        sim.Command("rj", new SetSquadFormation(SquadFormation.Wedge));
+
+        sim.RunUntil(s => s.Unit("rj").Position.X > 300, TenMinutes, "rj past x = 300");
+
+        Assert.Equal(SquadFormation.Wedge, sim.Squad("r1").Formation);
+        ShouldHaveSlots(sim, Wedge);
         sim.ShouldAllBeInSlots("r1", toleranceMeters: 1);
     }
 
@@ -181,6 +306,18 @@ public class OpenLineTests
         sim.Unit("k2").Should().BeIdle();
     }
 
+    [Fact]
+    public void OL4_on_the_move_members_whose_slots_cross_a_building_go_round_it_and_rejoin_the_line()
+    {
+        // A building at x 200–220, y 55–72 lies across the tracks of k2 (y = 61) and k1 (y = 69); pj (y = 77) passes it.
+        var sim = Squad(SquadFormation.OpenLine, m => m.Fill(TerrainClass.Building, 200, 55, 220, 72));
+
+        OnTheMove(sim, pastX: 320);
+
+        ShouldHaveSlots(sim, OpenLine);
+        sim.ShouldAllBeInSlots("r1", toleranceMeters: 1);
+    }
+
     // The squad walks east on open ground in an open line; after 60 s everyone follows its slot.
     private static ScenarioRun OnTheMoveEast(double width = 100)
     {
@@ -225,6 +362,21 @@ public class OpenLineTests
             var radians = degrees * Math.PI / 180;
             var direction = new Vec2(Math.Cos(radians), Math.Sin(radians));
             Assert.True(Everyone.Any(id => sim.Unit(id).Observes(direction)), $"nobody in the squad observes {direction}");
+        }
+    }
+
+    [Fact]
+    public void OL5_an_open_line_compressed_to_fit_still_has_its_ends_watch_their_flanks_the_rear_and_the_air()
+    {
+        // Inner zone 40 m wide: the line is compressed (4 m between neighbours, OL3) but is still a line.
+        var sim = OnTheMoveEast(width: 40);
+
+        Assert.Equal(SquadFormation.OpenLine, sim.Squad("r1").FormationOf("k2"));
+        sim.Unit("t1").Should().Face(East).Observe(North).Observe(West).WatchTheAir();
+        sim.Unit("k2").Should().Face(East).Observe(South).Observe(West).WatchTheAir();
+        foreach (var id in new[] { "vj", "kk", "rj", "j1", "j2", "pj", "k1" })
+        {
+            sim.Unit(id).Should().Face(East).NotWatchTheAir();
         }
     }
 
