@@ -276,13 +276,29 @@ public partial class ReplayHost : Node2D
         TeamMoveRequested r => $"asks to move team {r.Team}",
         TeamMoveAnswered a => $"team {a.Team} may move: {(a.Granted ? "yes" : "no")}",
         SquadDefenceAssigned d => string.Create(CultureInfo.InvariantCulture,
-            $"squad {d.SquadId} placed: {string.Join(", ", d.Slices.Select(s => s.Team))}{(d.Estimate is { } x ? $" (estimate {x.Total:0.00}, best of {1 + (d.Alternatives?.Count ?? 0)})" : string.Empty)}"),
+            $"squad {d.SquadId} placed{For(d.Kind)}: {string.Join(", ", d.Slices.Select(s => s.Team))}{(d.Estimate is { } x ? $" (estimate {x.Total:0.00}, best of {1 + (d.Alternatives?.Count ?? 0)})" : string.Empty)}"),
         SquadDefenceReady r => string.Create(CultureInfo.InvariantCulture,
-            $"squad {r.SquadId} in position: {r.Score.Total:0.00}, {(r.GoodEnough ? "good enough" : "not good enough")}"),
+            $"squad {r.SquadId} in position{For(r.Kind)}: {r.Score.Total:0.00}, {(r.GoodEnough ? "good enough" : "not good enough")}"),
+        SquadPositionsRemembered m => $"squad {m.SquadId}: remember these {PositionWords(m.Kind)} ({m.Members.Count})",
+        SquadExchangeSkipped s => $"squad {s.SquadId} skips the {PositionWords(s.Kind)}: {s.HeldBy} holds that flank",
+        CommandIssued c => $"commands squad {c.SquadId}: {c.Command}",
+        CommandReceived c => $"acts on command {c.CommandId}",
         PositionChosen p => string.Create(CultureInfo.InvariantCulture, $"chooses a position ({p.Score.Total:0.00})"),
         PositionNotFound n => $"finds no position: {n.Reason}",
         PositionImproved i => string.Create(CultureInfo.InvariantCulture, $"moves to a better position ({i.Before.Total:0.00} -> {i.After.Total:0.00})"),
         _ => e.GetType().Name,
+    };
+
+    private static string For(PositionKind kind) => kind == PositionKind.Primary ? string.Empty : $" for the {PositionWords(kind)}";
+
+    /// <summary>A kind of position a squad prepares (backlog 0011), in words: "primary positions", "left exchange positions".</summary>
+    internal static string PositionWords(PositionKind kind) => kind switch
+    {
+        PositionKind.Primary => "primary positions",
+        PositionKind.LeftExchange => "left exchange positions",
+        PositionKind.RightExchange => "right exchange positions",
+        PositionKind.Backup => "backup positions",
+        _ => kind.ToString(),
     };
 
     private void LayoutHud()

@@ -5,6 +5,7 @@ using Twin.Sim.Corridors;
 using Twin.Sim.Events;
 using Twin.Sim.Geometry;
 using Twin.Sim.World;
+using PositionKind = Twin.Sim.Squads.PositionKind;
 using Side = Twin.Sim.Combat.Side;
 
 namespace Twin.Client;
@@ -25,6 +26,9 @@ public partial class ReplayLayer : Node2D
 
     // How far a watch sector is drawn from its agent.
     private const double SectorMeters = 25;
+
+    /// <summary>How <see cref="CommandIssued"/> writes the order to go back to the primary positions (backlog 0011).</summary>
+    private const string ReturnToPositionsCommand = "ReturnToPositions";
 
     private static readonly Color BlueSide = new(0.15f, 0.4f, 1f);
     private static readonly Color RedSide = new(0.9f, 0.12f, 0.12f);
@@ -77,6 +81,8 @@ public partial class ReplayLayer : Node2D
         var trails = new SortedDictionary<string, List<Vector2>>(StringComparer.Ordinal);
         var requests = new List<(string AgentId, string BoundaryId, Vec2 At, string State)>();
         var defences = new SortedDictionary<string, (SquadDefenceAssigned Assigned, SquadDefenceReady? Ready)>(StringComparer.Ordinal);
+        var primaries = new SortedDictionary<string, (SquadDefenceAssigned Assigned, SquadDefenceReady? Ready)>(StringComparer.Ordinal);
+        var remembered = new SortedDictionary<string, SortedDictionary<PositionKind, SquadPositionsRemembered>>(StringComparer.Ordinal);
         var positions = Snapshot.Agents.ToDictionary(a => a.Id, a => a.Position.Xy, StringComparer.Ordinal);
         var sides = Snapshot.Agents.ToDictionary(a => a.Id, a => a.Side, StringComparer.Ordinal);
         DrawSectors(sides);
@@ -121,9 +127,33 @@ public partial class ReplayLayer : Node2D
                     break;
                 case SquadDefenceAssigned assigned:
                     defences[assigned.SquadId] = (assigned, null);
+                    if (assigned.Kind == PositionKind.Primary)
+                    {
+                        // A primary placement after the squad remembered positions is a new order: those are forgotten.
+                        primaries[assigned.SquadId] = (assigned, null);
+                        remembered.Remove(assigned.SquadId);
+                    }
+
                     break;
                 case SquadDefenceReady ready when defences.TryGetValue(ready.SquadId, out var defence):
                     defences[ready.SquadId] = (defence.Assigned, ready);
+                    if (defence.Assigned.Kind == PositionKind.Primary)
+                    {
+                        primaries[ready.SquadId] = (defence.Assigned, ready);
+                    }
+
+                    break;
+                case SquadPositionsRemembered rememberedNow:
+                    if (!remembered.TryGetValue(rememberedNow.SquadId, out var kinds))
+                    {
+                        remembered[rememberedNow.SquadId] = kinds = [];
+                    }
+
+                    kinds[rememberedNow.Kind] = rememberedNow;
+                    break;
+                case CommandIssued { Command: ReturnToPositionsCommand } back when primaries.TryGetValue(back.SquadId, out var primary):
+                    // The squad goes back to its primary positions after a rehearsal (backlog 0011): show that placement again.
+                    defences[back.SquadId] = primary;
                     break;
                 case CasualtyOccurred casualty:
                     var c = _mapper.ToScreen(casualty.Position);
@@ -135,9 +165,18 @@ public partial class ReplayLayer : Node2D
             }
         }
 
-        foreach (var (_, defence) in defences)
+        foreach (var (squadId, defence) in defences)
         {
-            DrawDefence(defence.Assigned, defence.Ready, SideColor(sides.GetValueOrDefault(defence.Assigned.AgentId)), font);
+            var kinds = remembered.TryGetValue(squadId, out var sets) ? sets.Keys.ToList() : [];
+            DrawDefence(defence.Assigned, defence.Ready, kinds, SideColor(sides.GetValueOrDefault(defence.Assigned.AgentId)), font);
+        }
+
+        foreach (var (_, sets) in remembered)
+        {
+            foreach (var (_, set) in sets)
+            {
+                DrawRemembered(set, SideColor(sides.GetValueOrDefault(set.AgentId)), font);
+            }
         }
 
         foreach (var request in requests)
@@ -179,9 +218,10 @@ public partial class ReplayLayer : Node2D
     /// estimated), the place it chose as a tinted box with the team slices and their names, a shield at the area's centre,
     /// and an arrow from the place's front toward the threat. Under the shield: the leader's estimate and, once it has
     /// reconsidered, what the squad achieved. A log from before the place was recorded shows the shield, the arrow and
-    /// the slices' line only.
+    /// the slices' line only. While the squad rehearses exchange or backup positions (backlog 0011) the label names them,
+    /// and once it has remembered positions a second line lists which.
     /// </summary>
-    private void DrawDefence(SquadDefenceAssigned assigned, SquadDefenceReady? ready, Color color, Font font)
+    private void DrawDefence(SquadDefenceAssigned assigned, SquadDefenceReady? ready, List<PositionKind> remembered, Color color, Font font)
     {
         var forward = assigned.Threat.Centre.Normalized();
         var left = new Vec2(-forward.Y, forward.X);
@@ -237,9 +277,10 @@ public partial class ReplayLayer : Node2D
         DrawPolyline([.. shield, shield[0]], color, 2.5f);
         DrawLine(centre + new Vector2(0, -11), centre + new Vector2(0, 12), color, 1.5f);
         DrawLine(centre + new Vector2(-9, -3), centre + new Vector2(9, -3), color, 1.5f);
+        var what = assigned.Kind == PositionKind.Primary ? "defend" : $"rehearse {ReplayHost.PositionWords(assigned.Kind)}";
         var label = assigned.Estimate is { } estimate
-            ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"defend: estimate {estimate.Total:0.00}")
-            : "defend";
+            ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{what}: estimate {estimate.Total:0.00}")
+            : what;
         if (ready is not null && ready.Place == assigned.Place)
         {
             label += string.Create(System.Globalization.CultureInfo.InvariantCulture,
@@ -247,7 +288,38 @@ public partial class ReplayLayer : Node2D
         }
 
         DrawString(font, centre + new Vector2(13, 5), label, fontSize: 12, modulate: Colors.Black);
+        if (remembered.Count > 0)
+        {
+            DrawString(font, centre + new Vector2(13, 20), $"remembered: {string.Join(", ", remembered.Select(Letter))}", fontSize: 12, modulate: Colors.Black);
+        }
     }
+
+    /// <summary>
+    /// The positions a squad's members were told to remember (backlog 0011): a small ring with a letter at each member's
+    /// spot (<see cref="Letter"/>) and a tick toward the middle of the sector it watched there.
+    /// </summary>
+    private void DrawRemembered(SquadPositionsRemembered remembered, Color color, Font font)
+    {
+        var letter = Letter(remembered.Kind);
+        foreach (var member in remembered.Members)
+        {
+            var at = _mapper.ToScreen(member.Spot);
+            var facing = (_mapper.ToScreen(member.Spot + member.Sector.Centre.Normalized()) - at).Normalized();
+            DrawArc(at, 6f, 0, Mathf.Tau, 16, color with { A = 0.85f }, 1.5f);
+            DrawLine(at + (facing * 6f), at + (facing * 12f), color with { A = 0.85f }, 1.5f);
+            DrawString(font, at + new Vector2(-3.5f, 3.5f), letter, fontSize: 9, modulate: color);
+        }
+    }
+
+    /// <summary>The letter a kind of remembered position is marked with: P primary, L and R left and right exchange, B backup.</summary>
+    private static string Letter(PositionKind kind) => kind switch
+    {
+        PositionKind.Primary => "P",
+        PositionKind.LeftExchange => "L",
+        PositionKind.RightExchange => "R",
+        PositionKind.Backup => "B",
+        _ => "?",
+    };
 
     /// <summary>
     /// Each squad's leader gets a second ring, and the squad's id and formation are written next to it (backlog 0004 S2d):
