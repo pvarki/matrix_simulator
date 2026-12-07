@@ -567,10 +567,13 @@ public static class EventLog
         WriteIfNotZero(w, "outsideArea", score.OutsideArea, name);
         WriteIfNotZero(w, "spacing", score.Spacing, name);
         WriteIfNotZero(w, "fireLane", score.FireLane, name);
+        WriteIfNotZero(w, "pit", score.Pit, name);
         w.WriteEndObject();
     }
 
-    /// <summary>Score terms added in backlog 0008 are written only when not 0, so older scores round-trip unchanged.</summary>
+    /// <summary>
+    /// Score terms added in backlogs 0008 and 0014 are written only when not 0, so older scores round-trip unchanged.
+    /// </summary>
     private static void WriteIfNotZero(Utf8JsonWriter w, string field, double value, string name)
     {
         if (value != 0)
@@ -582,7 +585,8 @@ public static class EventLog
     private static PositionScore ReadScore(JsonElement j) => new(
         j.GetProperty("cover").GetDouble(), j.GetProperty("fieldOfFire").GetDouble(), j.GetProperty("elevation").GetDouble(),
         j.GetProperty("cost").GetDouble(), j.GetProperty("total").GetDouble(),
-        Optional(j, "concealment"), Optional(j, "forestEdge"), Optional(j, "outsideArea"), Optional(j, "spacing"), Optional(j, "fireLane"));
+        Optional(j, "concealment"), Optional(j, "forestEdge"), Optional(j, "outsideArea"), Optional(j, "spacing"), Optional(j, "fireLane"),
+        Optional(j, "pit"));
 
     private static double Optional(JsonElement j, string name) => j.TryGetProperty(name, out var value) ? value.GetDouble() : 0;
 

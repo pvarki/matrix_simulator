@@ -17,6 +17,8 @@ namespace Twin.Sim.Systems;
 /// rejected, however well hidden.</item>
 /// <item>Elevation: the spot's ground above the mean ground at the samples, capped (a small bonus).</item>
 /// <item>Cost: the way there, as a share of a cap (a small penalty).</item>
+/// <item>Pit: the protection of a pit at the spot as a share of the most a pit gives, weighted as cover (backlog
+/// 0014).</item>
 /// </list>
 /// <para>
 /// The search works within a fixed effort, like a soldier looking around (decided 2026-12-03): scoring every reachable
@@ -26,7 +28,9 @@ namespace Twin.Sim.Systems;
 /// around the best spot down to the search grid, with the effort for that set aside first. The best spot found wins,
 /// which need not be the best point of the whole area. The effort is counted in sight lines, at most
 /// <see cref="MaxSightLines"/>, never in time, so the choice is deterministic (ADR 0005); ties go to the earlier spot in
-/// grid order (nearest the fighter first). Spots are the points of 0003's grid that the fighter can walk to (slope,
+/// grid order (nearest the fighter first). Before the lattice, the deepest pits worth a look in the ground searched get
+/// the full score as spots of their own, as a pit often lies between the grid's points (<see cref="PitsLooked"/>,
+/// backlog 0014). Spots are the points of 0003's grid that the fighter can walk to (slope,
 /// cliffs, hard boundaries, forest edges: ADR 0009, ADR 0010) and stand on. The walk stays in a box around the fighter
 /// and the area, 60 m wider on each side, and only if that reaches no point of the area does it walk the whole radius
 /// (a long way round an obstacle). The distances, weights, caps and effort are starting values <b>[PROPOSAL]</b> to
@@ -150,6 +154,13 @@ internal static class DefendPositionSearch
     /// <summary>Spots with a field of fire the first pass looks for before it stops (<b>[PROPOSAL]</b>).</summary>
     private const int FullyScored = 10;
 
+    /// <summary>
+    /// The search looks at this many of the deepest pits worth a look in the ground it searches, as spots of their own
+    /// (backlog 0014, decided 2026-12-07: a soldier notices holes nearby; <b>[PROPOSAL]</b>): a pit lies off the search
+    /// grid as often as not.
+    /// </summary>
+    internal const int PitsLooked = 5;
+
     /// <summary>Around the best spot, this many of the best neighbours at each finer lattice get the full score.</summary>
     private const int RefinedPerStep = 1;
 
@@ -188,8 +199,8 @@ internal static class DefendPositionSearch
         }
 
         var (grid, cells, order) = WalkArea(simulation, agent, area, world, permits);
-        return Search(new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: false, Teammates(simulation, agent), simulation.Config.SquadDoctrine.IntervalMeters, SquadSpacing(agent)),
-            grid, cells, order);
+        return Search(new Looker(simulation, world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: false, Teammates(simulation, agent), simulation.Config.SquadDoctrine.IntervalMeters, SquadSpacing(agent)),
+            grid, cells, order, Pits(simulation, agent, area.Contains));
     }
 
     /// <summary>
@@ -259,11 +270,12 @@ internal static class DefendPositionSearch
 
         var spacing = simulation.Config.Combat.Doctrine.Drill.SearchGridMeters;
         var start = agent.Position.Xy;
-        var looker = new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, Teammates(simulation, agent), simulation.Config.SquadDoctrine.IntervalMeters, SquadSpacing(agent));
+        var looker = new Looker(simulation, world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, Teammates(simulation, agent), simulation.Config.SquadDoctrine.IntervalMeters, SquadSpacing(agent));
         var (grid, cells, order) = Walk(
             simulation, agent, p => p.DistanceTo(start) <= ImproveRadiusMeters && looker.OutsideArea(p) < 1, world, spacing,
             ImproveRadiusMeters + DetourMeters, permits, null);
-        return Search(looker, grid, cells, order, attempt);
+        var pits = Pits(simulation, agent, p => p.DistanceTo(start) <= ImproveRadiusMeters && looker.OutsideArea(p) < 1);
+        return Search(looker, grid, cells, order, pits, attempt);
     }
 
     /// <summary>How the spot where <paramref name="agent"/> stands scores with the calm weights (backlog 0008).</summary>
@@ -275,7 +287,7 @@ internal static class DefendPositionSearch
         }
 
         var here = agent.Position.Xy;
-        return new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, Teammates(simulation, agent), simulation.Config.SquadDoctrine.IntervalMeters, SquadSpacing(agent))
+        return new Looker(simulation, world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, Teammates(simulation, agent), simulation.Config.SquadDoctrine.IntervalMeters, SquadSpacing(agent))
             .Score(here, quick: false, [here]);
     }
 
@@ -294,7 +306,7 @@ internal static class DefendPositionSearch
         }
 
         var seen = new List<bool?>();
-        var score = new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, new Team([], []), simulation.Config.SquadDoctrine.IntervalMeters, null)
+        var score = new Looker(simulation, world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, new Team([], []), simulation.Config.SquadDoctrine.IntervalMeters, null)
             .Score(point, quick: false, [point], seen);
         return (score, seen);
     }
@@ -310,7 +322,7 @@ internal static class DefendPositionSearch
             return null;
         }
 
-        return new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, new Team([], []), simulation.Config.SquadDoctrine.IntervalMeters, null)
+        return new Looker(simulation, world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, new Team([], []), simulation.Config.SquadDoctrine.IntervalMeters, null)
             .Score(point, quick: true, [point]);
     }
 
@@ -400,7 +412,7 @@ internal static class DefendPositionSearch
 
     private static Choice Search(
         Looker looker, CoverSearch.Grid grid, SortedDictionary<(int I, int J), (int Node, int Index)> cells, List<(int I, int J)> order,
-        int attempt = 0)
+        IReadOnlyList<Pit> pits, int attempt = 0)
     {
         if (order.Count == 0)
         {
@@ -429,20 +441,49 @@ internal static class DefendPositionSearch
 
         var reserve = refineSteps * RefineStepSightLines;
         var seen = new SortedSet<(int I, int J)>(looked);
-        var quick = QuickLooks(looker, grid, cells, looked);
         var scored = new List<(Vec2 Point, PositionScore Score, int Node, (int I, int J) Cell)>();
-        foreach (var (cell, _) in quick)
+
+        // The deepest pits first (backlog 0014), each a spot of its own: a pit often lies between the grid's points. A pit
+        // at a grid point is that point's full score, which the lattice then does not repeat.
+        var scoredPoints = new SortedSet<(int I, int J)>();
+        var pitsLooked = 0;
+        foreach (var pit in pits)
         {
-            if (scored.Count(s => s.Score.FieldOfFire > 0) >= FullyScored || !looker.CanAfford(FullScoreSightLines + reserve))
+            if (pitsLooked >= PitsLooked || !looker.CanAfford(FullScoreSightLines))
             {
                 break;
             }
 
-            scored.Add(Full(looker, grid, cells, cell));
+            if (WayOnto(grid, cells, pit.Centre) is not var (point, node, cell))
+            {
+                continue; // out of reach: it takes no one's place among the pits looked at
+            }
+
+            pitsLooked++;
+            scored.Add((point, looker.Score(point, quick: false, RouteTo(grid, point, node)), node, cell));
+            if (point == grid.Point(node))
+            {
+                scoredPoints.Add(cell);
+            }
+        }
+
+        var fromPits = scored.Count(s => s.Score.FieldOfFire > 0);
+        var quick = QuickLooks(looker, grid, cells, looked);
+        foreach (var (cell, _) in quick)
+        {
+            if (scored.Count(s => s.Score.FieldOfFire > 0) - fromPits >= FullyScored || !looker.CanAfford(FullScoreSightLines + reserve))
+            {
+                break;
+            }
+
+            if (!scoredPoints.Contains(cell))
+            {
+                scored.Add(Full(looker, grid, cells, cell));
+            }
         }
 
         // Halve the lattice around the best spot so far until it reaches the search grid.
-        var spots = looked.Count;
+        var spots = pitsLooked + looked.Count;
         for (step /= 2; step >= 1 && scored.Count > 0; step /= 2)
         {
             var best = Best(scored, cells);
@@ -455,7 +496,7 @@ internal static class DefendPositionSearch
             spots += neighbours.Count;
             seen.UnionWith(neighbours);
             var nearby = QuickLooks(looker, grid, cells, neighbours);
-            foreach (var (cell, _) in nearby.Take(RefinedPerStep))
+            foreach (var (cell, _) in nearby.Where(n => !scoredPoints.Contains(n.Cell)).Take(RefinedPerStep))
             {
                 if (!looker.CanAfford(FullScoreSightLines))
                 {
@@ -485,7 +526,7 @@ internal static class DefendPositionSearch
         var ranked = usable.OrderByDescending(s => s.Score.Total).ThenBy(s => cells[s.Cell].Index).ToList();
         var chosen = ranked[0];
         return new Choice(
-            grid.RouteTo(chosen.Node),
+            RouteTo(grid, chosen.Point, chosen.Node),
             chosen.Score,
             ranked.Skip(1).Take(MaxAlternatives).Select(s => new ScoredPosition(s.Point, s.Score)).ToList(),
             usable.All(s => s.Score.Cover <= 0),
@@ -553,6 +594,69 @@ internal static class DefendPositionSearch
         return (point, looker.Score(point, quick: false, grid.RouteTo(node)), node, cell);
     }
 
+    /// <summary>
+    /// The pits worth a look whose centre lies in the ground searched (<paramref name="searched"/>) and where
+    /// <paramref name="agent"/> can stand, deepest first; of equals, the older first (backlog 0014). The search looks at
+    /// the first <see cref="PitsLooked"/> of them it can reach. A pit is worth a look if it adds at least
+    /// <see cref="DefendPositionImprovement.MinGain"/> to a score, the least gain that moves a calm fighter: about three
+    /// and a half minutes of digging (decided 2026-12-07). It is a cut-off for the effort: every soldier standing idle
+    /// starts a pit, and a shallower one is scarcely worth a look; a spot of the lattice in it still counts it.
+    /// </summary>
+    private static List<Pit> Pits(Simulation simulation, Unit agent, Func<Vec2, bool> searched)
+    {
+        var digging = simulation.Config.Digging;
+        return [.. simulation.Pits
+            .Where(p => digging.ScoreWeight * p.Protection / digging.MaxProtection >= DefendPositionImprovement.MinGain &&
+                        searched(p.Centre) && SquadSlots.CanStand(simulation, agent, null, p.Centre))
+            .OrderByDescending(p => p.DugSeconds)];
+    }
+
+    /// <summary>
+    /// The way onto a pit's centre (backlog 0014): by way of the nearest of the four grid points around it that the walk
+    /// reached and from which the agent may step onto the centre (<see cref="CoverSearch.Grid.CanStepOff"/>: no leaving
+    /// the forest without a permit, no cliff, no slope too steep). The point is the grid point itself if the centre lies
+    /// on it. Null if there is no such way.
+    /// </summary>
+    private static (Vec2 Point, int Node, (int I, int J) Cell)? WayOnto(
+        CoverSearch.Grid grid, SortedDictionary<(int I, int J), (int Node, int Index)> cells, Vec2 centre)
+    {
+        var i = (int)Math.Floor((centre.X - grid.Start.X) / grid.Spacing);
+        var j = (int)Math.Floor((centre.Y - grid.Start.Y) / grid.Spacing);
+        (int I, int J)[] around = [(i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)];
+        foreach (var cell in around.Where(cells.ContainsKey)
+            .OrderBy(c => grid.Point(cells[c].Node).DistanceTo(centre)).ThenBy(c => cells[c].Index))
+        {
+            var node = cells[cell].Node;
+            var nearest = grid.Point(node);
+            if (nearest.DistanceTo(centre) <= 1e-9)
+            {
+                return (nearest, node, cell);
+            }
+
+            if (grid.CanStepOff(node, centre))
+            {
+                return (centre, node, cell);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The way to <paramref name="point"/>: along the grid to <paramref name="node"/>, then onto the point if it lies off
+    /// the grid (a pit's centre).
+    /// </summary>
+    private static List<Vec2> RouteTo(CoverSearch.Grid grid, Vec2 point, int node)
+    {
+        var route = grid.RouteTo(node);
+        if (point != grid.Point(node))
+        {
+            route.Add(point);
+        }
+
+        return route;
+    }
+
     private static (Vec2 Point, PositionScore Score, int Node, (int I, int J) Cell) Best(
         List<(Vec2 Point, PositionScore Score, int Node, (int I, int J) Cell)> scored,
         SortedDictionary<(int I, int J), (int Node, int Index)> cells)
@@ -597,7 +701,7 @@ internal static class DefendPositionSearch
 
     /// <summary>Scores spots for one threat and counts the sight lines it casts.</summary>
     private sealed class Looker(
-        IWorldQuery world, CombatRules rules, double range, ObservationSector threat, Orders.DefenceArea area, bool calm,
+        Simulation simulation, IWorldQuery world, CombatRules rules, double range, ObservationSector threat, Orders.DefenceArea area, bool calm,
         Team team, double interval, double? squadSpacing)
     {
         private readonly Vec2 _ahead = threat.Centre.Normalized();
@@ -749,7 +853,10 @@ internal static class DefendPositionSearch
             var spacing = Spacing(point, inForest);
             var fireLane = FireLane(point);
             total -= (SpacingWeight * spacing) + (FireLaneWeight * fireLane) + (OverlapWeight * overlapped / samples);
-            return new PositionScore(cover, field, elevation, cost, total, concealment, edge, outside, spacing, fireLane);
+            var digging = simulation.Config.Digging;
+            var pit = simulation.PitAt(point) is { } dug ? dug.Protection / digging.MaxProtection : 0;
+            total += digging.ScoreWeight * pit;
+            return new PositionScore(cover, field, elevation, cost, total, concealment, edge, outside, spacing, fireLane, pit);
         }
 
         /// <summary>
