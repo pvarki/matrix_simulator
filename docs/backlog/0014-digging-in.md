@@ -1,8 +1,8 @@
 # 0014. Soldiers dig pits that protect them from fire
 
-**Status:** decided (2026-12-07); P1 specified, reviewed and implemented (2026-12-07); P2 decided and specified
-(2026-12-07), to be reviewed; P3 to come. The points under "Decided" were confirmed by the developer. Everything
-marked **[PROPOSAL]** is a starting value or a design to confirm. Builds on the hit model of
+**Status:** decided (2026-12-07); P1 specified, reviewed and implemented (2026-12-07); P2 decided, specified,
+reviewed and implemented (2026-12-07); P3 to come. The points under "Decided" were confirmed by the developer.
+Everything marked **[PROPOSAL]** is a starting value or a design to confirm. Builds on the hit model of
 [0002](0002-shooting.md), the position search of [0007](0007-defensive-position-single-fighter.md) and
 [0008](0008-improving-a-defensive-position.md), and, for its demo, on [0013](0013-exchange-and-backup-positions.md).
 
@@ -39,6 +39,10 @@ In the replay I see a small marker on the ground at every pit that protects by a
 - **Criterion 10 with a pit dug beforehand.** A calm fighter looks for a better spot every 10 s and stops after four
   looks that find nothing, about 40 s; its own pit is then under 3%. So the test gives it a pit dug for an hour, and
   how often it looks stays as it is.
+- **Only pits worth a look** (decided while implementing): the search looks at a pit only if it adds at least 0.03
+  to a score, the least gain that moves a calm fighter (0008's `MinGain`), about three and a half minutes of digging.
+  Every soldier standing idle starts a pit on its first tick, and in `st3-forest` the leader's first search spent 300
+  of its 1500 sight lines on five pits half a second deep.
 - **The weight stays 0.4**, as cover's: a pit dug for an hour adds 0.3, a full one at most 0.4. In calm time an undug
   forest edge (about +0.45 over open ground) still beats a fully dug pit in the open; in the first choice a pit dug for
   an hour beats a forest edge (+0.25).
@@ -89,9 +93,11 @@ In the replay I see a small marker on the ground at every pit that protects by a
 - **Looking at pits:** `DefendPositionSearch` gives the deepest pits whose centre lies in the ground it searches (the
   ordered area for the first choice; for the calm improvement, within 40 m of the fighter and not too far outside the
   area) the full score as spots of their own, deepest first, older first among equals, at most five
-  (`PitsLooked`, internal, **[PROPOSAL]**). A pit is a spot if the walk reaches the grid point nearest its centre; the
-  way there ends with a step onto the centre. Its looks count against the search's effort, and they come before the
-  lattice's, so a deep pit is never left out for want of effort.
+  (`PitsLooked`, internal, **[PROPOSAL]**). A pit is a spot if the walk reached one of the four grid points around its
+  centre from which a step onto the centre keeps the rules of every step (no leaving the forest without a permit, no
+  cliff, no slope too steep), the nearest such point first; the way there ends with that step. A pit out of reach
+  takes no place among the five. Its looks count against the search's effort, and they come before the lattice's, so
+  a deep pit is never left out for want of effort.
 - **Events (v1 log, ADR 0014):** `PitDug` is new, with a golden line in
   `tests/Twin.Sim.Tests/Core/Data/event-log-v1.jsonl`; `PositionScore`'s `"pit"` is written only when it is not zero.
 - **Queries** (public, for the tests and later the client): `Simulation.Pits` in id order; `Simulation.AddPit(centre,
@@ -125,6 +131,26 @@ In the replay I see a small marker on the ground at every pit that protects by a
 - **C17 is wall-clock bound.** In one `./dev check` run, the st1 tick-time test (0009 C17) went over its 1 s limit
   while the scenario suite ran alongside it. Alone it passed three times out of three, and the next `./dev check`
   passed. It runs with the test kit, so digging is off in it: the miss was load on the machine, not the pits.
+
+## Findings while implementing P2 (2026-12-07)
+- **A pit as a spot** is reached by way of the nearest of the four grid points around its centre that the walk
+  reached, then a step onto the centre. That step keeps the rules of a step on the grid (`CoverSearch.Grid.CanStepOff`):
+  the first version did not check it, so a fighter in forest without a permit could be led out onto a pit just beyond
+  the edge (found in review). Pits out of reach no longer take a place among the five. `SpotsLooked` counts the pits
+  looked at.
+- **The pits' looks cost the lattice.** Five pits take up to 300 of the 1500 sight lines before the lattice; in a
+  300 m area the first pass then scores about six lattice spots in full instead of ten. That is the price of never
+  missing a deep pit; with digging on it applies wherever pits worth a look lie in the area.
+- **The lattice does not count the pits' looks.** The first pass still scores up to ten lattice spots with a field of
+  fire, besides the pits; a pit at a grid point is that point's full score, and the lattice does not repeat it.
+- **A soldier's own shallow pit counts.** From its first tick an idle soldier's spot carries its pit: 0.0075 after
+  20 s. So the scores of every defence change a little, and with them later choices. `st3-forest` keeps its course
+  (two placements, both good enough, red at 784 s) but the fight ends otherwise: blue 3 and red 2 out of action
+  (before: blue 4, red 2). `st3-hilltop` is prepared at 1850 s and red appears at 1910 s (before: 1967 s and 2027 s);
+  the fight ends as before, blue 2 and red 3.
+- **Wall-clock tests under load.** In some `./dev check` runs C17 (st1 tick time, 0009) or C8 (st1 position choice,
+  0007) went over its 1 s limit while the scenario suite ran alongside. Alone they take 350 to 380 ms and about 190 ms,
+  as before P2; the next runs passed. Worth a look of its own: those tests could run apart from the others.
 
 ## Stages (each a small pull request, tests first)
 | Stage | Content |
@@ -163,6 +189,9 @@ P2:
     nearby (DPP6).
 11. `PositionScore`'s `pit` round-trips through the log, written last and only when not zero, and logs without it
     still read (`PitScoreEventLogTests`); a golden v1 line is appended (66).
+    Added while implementing: a pit worth less than 0.03 is not looked at; one worth more is
+    (`DefendPositionShallowPitTests`). A fighter in forest is not led out onto a pit beyond the edge; pits out of reach
+    take no place among the five; the search looks at five pits, not six (`DefendPositionPitReachTests`).
 
 P3:
 
