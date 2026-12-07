@@ -1,6 +1,7 @@
 # 0011. Remaining squad formations (takes over 0004 S3)
 
-**Status:** questions open (2026-12-04). Not specified; no tests yet. Takes over part S3 of
+**Status:** O1 (the open line) specified (2026-12-07, see "O1: the open line (avorivi)"); the other formations' questions
+still open (2026-12-04). Takes over part S3 of
 [0004](0004-squad-movement-and-leadership.md), which the ambush slice put off ("Formations in S2: file (jono) and wedge
 (kiila). The other five come with S3, after the slice."). The questions below go to the product owner and the designers; the spec
 phase starts when the ones marked **[needed to start]** are answered. Everything marked **[PROPOSAL]** is a starting
@@ -112,6 +113,52 @@ To be written from the answers, in the style of 0004's FO1–FO5, which apply to
 - FO5 a slot in impassable terrain is moved toward the route.
 
 New criteria per formation (slot layouts, watch directions) follow from Q6–Q13.
+
+## O1: the open line (avorivi)
+The first slice: only `OpenLine`. The other formations wait for their questions.
+
+### O1 spec decisions (2026-12-07)
+Decided by the developer. Q1, Q3 and Q4 are direct answers; Q9, Q10, Q11 and Q13 are research proposals the developer
+accepted. The product owner has not confirmed them yet.
+- **Q3:** the open line is a formation of its own, `SquadFormation.OpenLine`, not a spacing given with the order.
+- **Q1:** this slice covers only the open line. Line, open file, double file and echelon stay open.
+- **Q4:** the open line's interval is the proposal, `8 m` (`SquadDoctrine.OpenLineIntervalMeters`). File and wedge keep
+  their 10 m (`IntervalMeters`).
+- **Q9, the squad leader's place:** the RJ walks the route itself at its own place in decision 20's order, as in file and
+  wedge. Reference squad, left to right: t1, vj, kk, **rj**, j1, j2, pj, k1, k2. So three members are to its left
+  (24 m out) and five to its right (40 m out); everyone is level with the RJ (along = 0). Sources: a fan-made guide
+  ([Kyllikki](https://kyllikki.fi/?p=tactics_eteneminen)) puts the fighters on both sides of the RJ; the same order is
+  already used for the forest-edge line (0004 S2c), so there is one line, not two.
+- **Q10, open line and the forest-edge line:** the same order (`FormationSlots.LineOrder`). The forest-edge deployment
+  does not change: it keeps its 10 m interval and the second-line rule, whatever formation the squad arrives in. On the
+  move the open line uses the moving formations' corridor rule (Q11), not the second-line rule.
+- **Q11, narrow terrain:** as the wedge: an open line wider than the corridor's inner zone is compressed evenly to fit;
+  if the gap between neighbours would fall below `MinimumGapMeters` (1 m) the squad moves in file (10 m). This replaces
+  0004's FO4 draft "a corridor too narrow for a line gives an open file", because the open file is not built.
+- **Q12:** the 1 m minimum gap and slot tolerance stay; at 8 m they work as at 10 m.
+- **Q13, watch directions on the move:** everyone observes ahead; the two ends of the line also observe their own flank,
+  the rear and the air (left end t1: left; right end k2: right). This is the forest-edge line's rule with "out of the
+  forest" replaced by "ahead". A line's strength is to the front, and its flanks are the weak side, so the ends cover
+  them.
+- **Q14:** order only (`SetSquadFormation(OpenLine)`), as proposed.
+- **T2** (event-log version for the new enum member) is still for the team to decide before the implementation PR.
+
+### O1 acceptance criteria
+- **OL1 slots:** on flat open ground, each member's slot is level with the RJ (along 0) and `(k − i) · 8 m` across, where
+  `i` is its place in the line order and `k` the RJ's; the RJ's slot is its own position. Once formed up, members keep
+  their slots on the move (1 m).
+- **OL2 command:** `SetSquadFormation(OpenLine)` changes the squad's formation at once and logs `FormationChanged`; each
+  member takes its new slot when it acts on the command (S1 delays), and the squad moves on in the open line.
+- **OL3 narrow corridor:** an open line wider than the inner zone is compressed evenly (the RJ still on its path); one
+  that would leave less than 1 m between neighbours becomes a file.
+- **OL4 impassable slot:** a slot in impassable terrain moves toward the RJ's path to the nearest usable point.
+- **OL5 watch:** on the move everyone observes ahead and faces ahead; only the two ends also observe their flank, the
+  rear and the air; the squad observes all round. A line compressed into a file observes as a file.
+- **OL6 forest edge:** a squad that arrives at the forest edge in an open line deploys in the edge line at 10 m, as from
+  any other formation.
+- **OL7 scenario files:** `"formation": "openLine"` in a scenario's `squad` section starts the squad in its open-line
+  slots (8 m).
+- **OL8 default:** `SquadDoctrine.Default.OpenLineIntervalMeters` is 8 m.
 
 ## Out of scope
 - The squad leader choosing a formation on its own (unless Q14 decides otherwise).
