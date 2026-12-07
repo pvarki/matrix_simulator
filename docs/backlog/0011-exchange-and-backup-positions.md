@@ -1,7 +1,7 @@
 # 0011. A defending squad prepares exchange and backup positions (Smoke test III, part 3)
 
-**Status:** draft (2026-12-07). The points under "Decided" were confirmed by the developer. Everything marked
-**[PROPOSAL]** is a starting value or a design to confirm. Builds on [0009](0009-squad-defensive-position.md) and,
+**Status:** E1 specified, reviewed and implemented (2026-12-07); E2 and E3 to come. The points under "Decided" were
+confirmed by the developer. Everything marked **[PROPOSAL]** is a starting value or a design to confirm. Builds on [0009](0009-squad-defensive-position.md) and,
 through it, on [0007](0007-defensive-position-single-fighter.md) and [0008](0008-improving-a-defensive-position.md).
 
 Source: the developer, 2026-12-07.
@@ -96,6 +96,25 @@ can see in the replay which positions each fighter remembers.
 - **The replay client** draws each member's remembered spots as small letters (P, L, R, B) and names the step in the
   defence's shield label.
 
+## Findings while implementing E1 (2026-12-07)
+- **Knowing of an enemy with observation off.** The scenario tests run without observation (`SpecShooting.Rules`): a
+  fighter knows every enemy it sees, and `KnownEnemies` stays empty. 0009's `SquadDefending.KnowsOfAnEnemy` reads only
+  `KnownEnemies`, so in those tests a leader that sees an enemy knows of none for 0009's contact rules. The preparation
+  asks `CombatQueries.Knows`, as the rest of the simulation does; with observation on (the default) the two agree.
+  0009's helper is left as it is: worth fixing with its D4.
+- **The walk back** goes through 0007's walk to the reachable point nearest the remembered spot, then onto the spot. A
+  member that can reach no point near it holds where it stands; it counts as back.
+- **Back in the primary positions the defence stands in its primary place again:** the slices and the place of the
+  primary positions are kept when they are remembered, and restored on the command to go back. 0008's spacing chain
+  then follows the primary slices.
+- **On the open field of the tests** (a 50 m circle, nine members) the squad remembers its primary positions about 40 s
+  after the leader's report (the members settle), and the two exchange steps with their walks back take about two and a
+  half minutes more.
+- **The demos prepare nothing for now.** `st3-forest` and `st3-squad` run with the preparation switched off until E3.
+  With it on, the forest demo moved the squad on from its first area 60 s after the leader's report, before the members
+  had settled (52 s in the second area), so it prepared nothing there; in the second area red appeared as the squad left
+  for its left exchange positions. E3 makes the demo wait for `SquadDefencePrepared` (E2).
+
 ## Stages (each a small pull request, tests first)
 | Stage | Content |
 |---|---|
@@ -143,6 +162,9 @@ E3:
   scenario tests share their runs between facts (0010).
 - **Ground truth.** A held flank is read from where friendly units really are, not from what the leader has been
   told.
+- **A member that never acts keeps the leader waiting** (as in 0009, for its D4): a member the command to remember or
+  go back never reaches (no team leader to pass it on), one in the contact drill when the command to go back comes, or
+  one detached by an order of its own. Without contact or an order of the operator's this does not happen.
 
 ## Open questions
 - Should the leader look at the flanks again if friendly troops arrive or leave during the preparation? Not in this
