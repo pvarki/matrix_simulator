@@ -1,8 +1,9 @@
 # 0011. A defending squad prepares exchange and backup positions (Smoke test III, part 3)
 
 **Status:** E1 specified, reviewed and implemented (2026-12-07); E3's client markers and a hilltop demo done early;
-E2 and the rest of E3 to come. The points under "Decided" were confirmed by the developer. Everything marked **[PROPOSAL]** is a starting value or a design to confirm. Builds on [0009](0009-squad-defensive-position.md) and,
-through it, on [0007](0007-defensive-position-single-fighter.md) and [0008](0008-improving-a-defensive-position.md).
+E2 decided and to be specified next; the rest of E3 to come. The points under "Decided" were confirmed by the
+developer. Everything marked **[PROPOSAL]** is a starting value or a design to confirm. Builds on
+[0009](0009-squad-defensive-position.md) and, through it, on [0007](0007-defensive-position-single-fighter.md) and [0008](0008-improving-a-defensive-position.md).
 
 Source: the developer, 2026-12-07.
 
@@ -30,6 +31,13 @@ can see in the replay which positions each fighter remembers.
   estimates the candidate places, chooses one, cuts the slices, and the fighters choose their own spots. It
   reconsiders and may move the squad up to twice. All of this happens in the ordered area, with the threat sector
   turned 60° toward the flank and its width unchanged. The chosen place may lie in another part of the area.
+- **Backup positions** (2026-12-07). They come last, after both flanks, in the same steps as an exchange: the leader
+  places the squad 100 to 200 m behind the primary positions, facing the same threat. When it is happy, the members
+  remember the backup positions and the squad goes back to its primary positions. Then the squad is ready to defend.
+- **The order covers the forest edge for the backup positions** (2026-12-07). From the backup placement until the squad
+  is back in its primary positions, the members may leave the forest: in their search for a spot, in their calm
+  improvement and on their ways to the band and back. This is as on an objective order (0006 AB3). The other steps
+  stay as they are: a fighter's search does not leave the forest (ADR 0009).
 
 ## Terms
 | English | Finnish | Meaning here |
@@ -68,12 +76,23 @@ can see in the replay which positions each fighter remembers.
 - **An exchange step.** The leader places the squad for the order `DefendArea(the same area, the turned threat)`. Left
   turns the threat's centre +60° (counter-clockwise, as `SquadSystem.Rotated`), right −60°. The candidates, tries and
   reconsidering start afresh for each step.
-- **The backup step.** The area is a band laid across the primary threat, as wide as the ordered area across it, from
-  200 m to 100 m behind the primary line. The primary line is the mean position, along the threat, of the remembered
-  primary spots. The threat is the primary threat. Behind the ordered area, the band is an internal area type of its
-  own, not clipped to the ordered area. D3 gives one row of up to three places in it.
-- **The end.** When the squad is back in its primary positions after the last step, the leader logs
-  `SquadDefencePrepared`. The squad stays in its primary positions; nothing else changes.
+- **The backup step.** It follows the right exchange step, whether that step ran or was skipped. It is never skipped
+  itself.
+  - **The band.** It lies across the primary threat, as wide as the ordered area across it and centred behind the
+    area's centre. Along the threat it runs from 200 m to 100 m behind the primary line.
+  - **The primary line** is the mean position, along the threat, of the primary spots the leader listed when the squad
+    remembered them. It is measured from the area's centre and kept with the squad's defence.
+  - **The area type.** The band is an internal area of its own, an oriented rectangle, clipped neither to the ordered
+    area nor to the map.
+  - **The places.** The threat is the primary threat. D3 gives one place deep in the band, since the band is as deep
+    as a place (100 m), and up to three across it (30 m a member).
+  - **The forest edge.** While the squad places itself in the band and walks back from it, the squad's defence holds a
+    forest-edge permit, which is unlimited (decided). It covers the members' searches, their calm improvement and their
+    ways. The permit is the defence's own: neither 0009's placements nor a member's own `DefendPosition` sees it, and
+    neither does the squad's permit from an advance to the area (0006 AB3), which 0005's firing positions use.
+- **The end.** The squad is back in its primary positions after the backup step when every member in action has acted
+  on the command to go back and holds its spot. The leader then logs `SquadDefencePrepared` once, with the kinds the
+  squad remembered in the order it remembered them. The squad stays in its primary positions; nothing else changes.
 - **The end of the order.** Anything that ends the defence also ends the preparation and clears the remembered
   positions: another mission order, or `Stop` (0009).
 - **Doctrine.** A new `DefencePreparationRules` on `SquadDoctrine`:
@@ -92,7 +111,7 @@ can see in the replay which positions each fighter remembers.
 - **The log's form** (spec decisions, E1): `"kind"` is the last field of `SquadDefenceAssigned` and `SquadDefenceReady`,
   written only when it is not `Primary`. `SquadPositionsRemembered` writes
   `"kind"` and `"members":[{"agent","spot":[x,y],"sector":[x,y,width]}]`. `SquadExchangeSkipped` writes `"kind"` and
-  `"heldBy"`.
+  `"heldBy"`. `SquadDefencePrepared` (E2) writes `"kinds":["Primary",...]`, in the order remembered.
 - **The replay client** draws each member's remembered spots as small letters (P, L, R, B) and names the step in the
   defence's shield label.
 
@@ -155,21 +174,30 @@ E1:
 
 E2:
 
-9. The backup place lies across the primary threat, 100 to 200 m behind the primary line, and every member's first
-   choice there lies in it.
-10. After the backup positions the squad goes back to its primary positions and logs `SquadDefencePrepared` once, with
-    the kinds it remembers.
-11. With both flanks held, only the backup step runs.
+9. After the right exchange positions the leader places the squad for its backup positions: `SquadDefenceAssigned`
+   (Backup) against the primary threat. The place lies 100 to 200 m behind the primary line and within the ordered
+   area's width across the threat. Every member's first choice there lies in the band.
+10. Once the leader is happy with them, the members remember the backup positions and the squad goes back to its primary
+    positions. Back there, the leader logs `SquadDefencePrepared` once, with the kinds in the order remembered (Primary,
+    LeftExchange, RightExchange, Backup). Nothing further follows.
+11. With both flanks held, only the backup step follows the primary positions, and `SquadDefencePrepared` lists Primary
+    and Backup.
+12. Backup positions in the open behind a forest: the members walk out of the forest to the band and remember spots in
+    the open. Then they walk back into the forest to their primary spots.
+13. Determinism: the same run twice gives the same events and state hash. `SquadDefencePrepared` round-trips through the
+    log, and a golden v1 line is appended.
 
 E3:
 
-12. `./dev replay st3-forest --godot` shows the steps, and red attacks a squad that has logged `SquadDefencePrepared`.
+14. `./dev replay st3-forest --godot` shows the steps, and red attacks a squad that has logged `SquadDefencePrepared`.
 
 ## Risks and known limits
-- **Backup positions in the open behind a forest.** A fighter's search never leaves forest without a crossing permit
-  (ADR 0009; seen in 0009 D3b). A backup band in the open behind a forest block is therefore unreachable. The members
-  report `NoReachablePoint`, and the leader finds the step not good enough. The leader may have to give the forest-edge
-  permit, as `SquadAdvancing` does. To be seen in the demo (E3).
+- **Backup positions in the open behind a forest.** A fighter's search never leaves the forest without a crossing permit
+  (ADR 0009; seen in 0009 D3b), so a backup band in the open behind a forest block would be unreachable. Decided: the
+  order covers the forest edge for the backup step (see "Decided").
+- **A band off the map.** Near the map's edge the band may lie partly or wholly off the map. The members choose spots
+  in the part that is on the map. With none, they find no position and hold where they stand, so their backup spots
+  are their primary spots. Not handled further in E2.
 - **Time.** Each step is a whole placement plus a walk back: minutes in forest. Tests and the demo wait on events, not
   on fixed times.
 - **Cost.** Three more placements per order. 0009's limit of 1 s for the slowest tick (C17) still holds for each. The
