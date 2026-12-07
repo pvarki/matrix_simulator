@@ -48,6 +48,30 @@ public sealed class ScenarioRun
     public IReadOnlyList<ShotFired> ShotsBy(string shooterId) =>
         Events.OfType<ShotFired>().Where(e => e.AgentId == shooterId).ToList();
 
+    /// <summary>Every pit on the map, dug or placed by the scenario (backlog 0014), in id order.</summary>
+    public IReadOnlyList<Pit> Pits => Simulation.Pits;
+
+    /// <summary>The pit <paramref name="unitId"/> stands in (backlog 0014), or null.</summary>
+    public Pit? PitOf(string unitId) => Simulation.PitOf(unitId);
+
+    /// <summary>
+    /// Runs for <paramref name="duration"/> (rounded up to whole ticks) and reads <paramref name="read"/> after every tick:
+    /// for checks that must hold on each tick, not only at the end.
+    /// </summary>
+    public IReadOnlyList<(double Time, T Value)> Sample<T>(TimeSpan duration, Func<ScenarioRun, T> read)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        var ticks = (int)Math.Ceiling(duration.TotalSeconds * Simulation.Config.TickRateHz);
+        var samples = new List<(double Time, T Value)>(ticks);
+        for (var i = 0; i < ticks; i++)
+        {
+            Step();
+            samples.Add((TimeSeconds, read(this)));
+        }
+
+        return samples;
+    }
+
     /// <summary>
     /// Where a unit was (horizontally) after the tick at simulated time <paramref name="timeSeconds"/>, from its trail.
     /// Time 0 is the position when the run was built.
