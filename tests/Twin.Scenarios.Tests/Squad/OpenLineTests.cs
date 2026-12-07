@@ -121,6 +121,24 @@ public class OpenLineTests
     }
 
     [Fact]
+    public void OL1_round_a_bend_the_inside_end_of_the_open_line_never_steps_back()
+    {
+        // Round the corner k2's slot swings from 40 m south of rj to 40 m west of it, back toward where the squad came
+        // from. k2 does not follow it back: it is ahead of its slot in the new heading, so it moves sideways and waits for
+        // the line to come abreast (S2e, SM12; decided 2026-12-07). Checked while rj has its order: once it has arrived, a
+        // member still ahead of its slot walks back to it.
+        var sim = OpenLineRoundABend().RunUntil(s => s.Unit("rj").CurrentOrder is null, TenMinutes, "rj arrived");
+
+        foreach (var member in SpecSquad.Reference().Members)
+        {
+            var trail = sim.Trail(member.UnitId);
+            var turns = TestGeometry.TurnsBack(trail);
+            Assert.True(turns.Count == 0,
+                $"{member.UnitId} turned back {turns.Count} times, first at {(turns.Count > 0 ? trail[turns[0]] : trail[0])}");
+        }
+    }
+
+    [Fact]
     public void OL1_after_a_bend_the_open_line_forms_up_again_on_the_new_heading()
     {
         // rj 140 m past the corner, heading south: the line is level with it again, its left (t1) now to the east.
