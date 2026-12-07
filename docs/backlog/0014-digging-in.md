@@ -1,7 +1,7 @@
 # 0014. Soldiers dig pits that protect them from fire
 
-**Status:** decided (2026-12-07); to be specified. The points under "Decided" were confirmed by the developer.
-Everything marked **[PROPOSAL]** is a starting value or a design to confirm. Builds on the hit model of
+**Status:** decided (2026-12-07); P1 specified (2026-12-07), to be reviewed. The points under "Decided" were
+confirmed by the developer. Everything marked **[PROPOSAL]** is a starting value or a design to confirm. Builds on the hit model of
 [0002](0002-shooting.md), the position search of [0007](0007-defensive-position-single-fighter.md) and
 [0008](0008-improving-a-defensive-position.md), and, for its demo, on [0013](0013-exchange-and-backup-positions.md).
 
@@ -74,6 +74,11 @@ In the replay I see a small marker on the ground at every pit that protects by a
   only when it is not zero. Teammates in a pit are already kept apart by the spacing term.
 - **Events (v1 log, ADR 0014):** `PitDug` is new, with a golden line in
   `tests/Twin.Sim.Tests/Core/Data/event-log-v1.jsonl`; `PositionScore`'s `"pit"` is written only when it is not zero.
+- **Queries** (public, for the tests and later the client): `Simulation.Pits` in id order; `Simulation.AddPit(centre,
+  dugSeconds)` for a pit a scenario starts with (a negative time is an error); `Simulation.PitOf(unitId)`; and
+  `Simulation.HitChance(shooterId, targetId)`, the chance that an aimed shot fired now would hit. An unknown unit is an
+  error, as for `GetUnit`. `DiggingRules.Protection(dugSeconds)` gives the curve.
+- **Switched off,** `Enabled = false` stops the digging only: pits already on the map still protect and still count.
 - **The replay client:** on `PitDug`, a small dark ring about 1.5 m across on the ground at the pit, drawn under the
   units.
 
