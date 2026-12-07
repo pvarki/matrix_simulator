@@ -31,11 +31,12 @@ namespace Twin.Headless;
 /// <item>Once every member's pit at its primary position is dug in, or <see cref="DigInSeconds"/> after the squad is
 /// prepared, whichever comes first, a red squad of nine appears in the forest strip along the field's south side,
 /// west-south-west of the hill and inside the threat sector, and attacks the hilltop (<see cref="Attack"/>, backlog
-/// 0006). The strip covers it to within about 100 m of the hill. Red halts and fights where it first sees the defenders,
-/// some 130 to 200 m from them.</item>
+/// 0006). The strip covers it to within about 100 m of the hill. Red halts where it first sees the defenders, some 130
+/// to 200 m from them, fights, and bounds on toward the hilltop.</item>
 /// </list>
 /// Both sides fire freely at what they see. Contact stops any preparation still under way. If the squad never finishes
-/// preparing, red still comes after <see cref="MaxWaitSeconds"/>, so the demo always ends.
+/// preparing, red still comes after <see cref="MaxWaitSeconds"/>. The run ends as <see cref="IsOver"/> says, and at the
+/// latest after <see cref="MaxRunSeconds"/> unless <c>--max-seconds</c> says otherwise.
 /// </summary>
 internal static class St3HilltopDemo
 {
@@ -69,6 +70,13 @@ internal static class St3HilltopDemo
 
     /// <summary>The longest the script waits for the squad to finish preparing before red comes anyway.</summary>
     private const double MaxWaitSeconds = 3000;
+
+    /// <summary>
+    /// How long the demo runs at most when <c>--max-seconds</c> is not given: three hours, not the replay's usual two. Red
+    /// may come 40 minutes after the squad is prepared, and the run waits for everyone to stop after the last shot (about
+    /// 7040 s in the shipped run).
+    /// </summary>
+    public const double MaxRunSeconds = 3 * 3600;
 
     /// <summary>
     /// The demo ends when nobody has fired for this long after the first shot and nobody is on the move. Red bounds on in
