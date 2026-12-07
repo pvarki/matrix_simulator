@@ -317,12 +317,16 @@ public class SquadDefenceBackupTests
             $"the ground: the backup band reaches {ForestCentre.Y + line - SpecDefence.BackupNearMeters:0.#} m north, into the forest");
         var remembered = Remembered(sim, PositionKind.Backup);
         Assert.Equal(Members, remembered.Members.Select(m => m.AgentId));
+        // A member's first choice lies in the band (BU1). Its calm improvement (backlog 0008) may then take it up to the free
+        // margin outside the band in the open, as outside any area it holds, so the spot it remembers may lie that far out.
         Assert.All(remembered.Members, m =>
         {
             var behind = line - SpecDefence.Along(m.Spot, ForestCentre, North);
             Assert.False(InTheForest(world, m.Spot), $"{m.AgentId} remembers {m.Spot}, in the forest");
-            Assert.True(behind >= SpecDefence.BackupNearMeters - Tolerance && behind <= SpecDefence.BackupFarMeters + Tolerance,
-                $"{m.AgentId} remembers {m.Spot}, {behind:0.#} m behind the primary line");
+            Assert.True(
+                behind >= SpecDefence.BackupNearMeters - SpecDefence.FreeMarginMeters - Tolerance &&
+                behind <= SpecDefence.BackupFarMeters + SpecDefence.FreeMarginMeters + Tolerance,
+                $"{m.AgentId} remembers {m.Spot}, {behind:0.#} m behind the primary line: farther outside the backup band than the free margin");
         });
     }
 
