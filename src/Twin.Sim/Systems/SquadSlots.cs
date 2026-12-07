@@ -56,7 +56,7 @@ internal static class SquadSlots
             }
         }
 
-        var halfSpan = SmoothingHalfSpan(doctrine);
+        var halfSpan = SmoothingHalfSpan(doctrine, tables.Values.SelectMany(t => t.Slots.Values).Max(s => Math.Abs(s.Across)));
         var ahead = tables.Values.SelectMany(t => t.Slots.Values).Max(s => s.Along) + halfSpan + doctrine.IntervalMeters;
         var path = LeaderPath(squad, leader, ahead, out var leaderAt);
         var line = ActiveLine(squad, leader);
@@ -151,7 +151,7 @@ internal static class SquadSlots
         SquadDefinition definition, SquadFormation formation, SquadDoctrine doctrine, Corridor? corridor, out SquadFormation effective)
     {
         effective = formation;
-        var slots = FormationSlots.For(formation, definition, doctrine.IntervalMeters);
+        var slots = FormationSlots.For(formation, definition, doctrine.IntervalFor(formation));
         var maxAcross = slots.Max(s => Math.Abs(s.Across));
         var scale = 1.0;
         if (corridor is not null && maxAcross > corridor.Width / 2)
@@ -353,8 +353,13 @@ internal static class SquadSlots
         return 0;
     }
 
-    /// <summary>How far behind and ahead along the path the formation's direction is taken from (S2e).</summary>
-    private static double SmoothingHalfSpan(SquadDoctrine doctrine) => 1.5 * doctrine.IntervalMeters;
+    /// <summary>
+    /// How far behind and ahead along the path the formation's direction is taken from (S2e): one and a half intervals,
+    /// or the formation's half-width if that is more. A slot far to the side swings with the direction in proportion to
+    /// its distance from the path, so a wide formation (the open line, backlog 0011) is smoothed over a longer stretch.
+    /// </summary>
+    private static double SmoothingHalfSpan(SquadDoctrine doctrine, double halfWidth) =>
+        Math.Max(1.5 * doctrine.IntervalMeters, halfWidth);
 
     /// <summary>
     /// The formation's direction at <paramref name="at"/> metres along the path (S2e): from the point

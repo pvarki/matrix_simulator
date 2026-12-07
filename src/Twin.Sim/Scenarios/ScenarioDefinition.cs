@@ -328,7 +328,7 @@ public sealed class ScenarioDefinition
     {
         var forward = (corridor.Centerline[1] - corridor.Centerline[0]).Normalized();
         var left = new Vec2(-forward.Y, forward.X);
-        return FormationSlots.For(squad.Formation, squad, SquadDoctrine.Default.IntervalMeters)
+        return FormationSlots.For(squad.Formation, squad, SquadDoctrine.Default.IntervalFor(squad.Formation))
             .Select(slot => (slot.UnitId, start + (forward * slot.Along) + (left * slot.Across)));
     }
 

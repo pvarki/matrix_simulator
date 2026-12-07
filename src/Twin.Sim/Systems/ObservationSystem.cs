@@ -90,6 +90,14 @@ internal sealed class ObservationSystem : ISimSystem
         var left = Left(forward);
         Vec2 own;
         bool back;
+        if (formation == SquadFormation.OpenLine)
+        {
+            // Everyone ahead; the two ends of the line also their own flank, the rear and the air (backlog 0011 O1, Q13).
+            return i == 0 ? ([forward, left, forward * -1], true)
+                : i == n - 1 ? ([forward, left * -1, forward * -1], true)
+                : ([forward], false);
+        }
+
         if (formation == SquadFormation.File)
         {
             own = i == 0 ? forward : i % 2 == 1 ? left : left * -1;
