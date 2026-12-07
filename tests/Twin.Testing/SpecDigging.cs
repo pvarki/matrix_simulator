@@ -46,6 +46,12 @@ public static class SpecDigging
     /// <summary>The protection of a pit dug for <paramref name="dugSeconds"/>: 0.9 · (1 − 2^(−t / 30 min)).</summary>
     public static double Protection(double dugSeconds) => MaxProtection * (1 - Math.Pow(2, -dugSeconds / HalfGapSeconds));
 
+    /// <summary>
+    /// The pit term of a position score (stage P2): the protection of a pit dug for <paramref name="dugSeconds"/> as a
+    /// share of <see cref="MaxProtection"/>, 0 to 1. The score gains <see cref="ScoreWeight"/> times it.
+    /// </summary>
+    public static double PitTerm(double dugSeconds) => Protection(dugSeconds) / MaxProtection;
+
     /// <summary>How long a pit takes to reach <paramref name="protection"/> (below <see cref="MaxProtection"/>).</summary>
     public static double SecondsToReach(double protection) =>
         HalfGapSeconds * Math.Log2(MaxProtection / (MaxProtection - protection));

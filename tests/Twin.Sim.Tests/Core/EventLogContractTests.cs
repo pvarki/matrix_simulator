@@ -43,7 +43,9 @@ namespace Twin.Sim.Tests.Core;
 /// the kind is optional and not written for primary positions: lines 57 to 59 have none); and skips the right exchange
 /// positions, the flank held by blue1 (63). Its stage E2 appends: blue2 logs that its squad is prepared, having remembered
 /// its primary, left exchange and backup positions, in that order (64).
-/// Backlog 0014 appends: blue2's pit pit-1 at (12, 20) reaches half protection, the replay's marker (65).
+/// Backlog 0014 appends: blue2's pit pit-1 at (12, 20) reaches half protection, the replay's marker (65). Its stage P2
+/// appends: blue2 chooses a defensive position in a pit dug for an hour, its score's pit term 0.75 (66; the term is
+/// optional and written only when not 0: lines 51 to 56 have none).
 /// </para>
 /// </summary>
 public class EventLogContractTests

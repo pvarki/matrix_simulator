@@ -63,3 +63,4 @@
 {"v":1,"type":"SquadExchangeSkipped","time":116,"agent":"blue2","squad":"s1","kind":"RightExchange","heldBy":"blue1"}
 {"v":1,"type":"SquadDefencePrepared","time":117,"agent":"blue2","squad":"s1","kinds":["Primary","LeftExchange","Backup"]}
 {"v":1,"type":"PitDug","time":118,"agent":"blue2","pit":"pit-1","position":[12,20]}
+{"v":1,"type":"PositionChosen","time":119,"agent":"blue2","position":[12,20],"score":{"cover":0,"fieldOfFire":1,"elevation":0,"cost":0.1,"total":0.69,"pit":0.75},"alternatives":[],"noCover":true}
