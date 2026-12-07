@@ -1,8 +1,8 @@
 # 0011. A defending squad prepares exchange and backup positions (Smoke test III, part 3)
 
-**Status:** E1 specified, reviewed and implemented (2026-12-07); E3's client markers and a hilltop demo done early;
-E2 decided and to be specified next; the rest of E3 to come. The points under "Decided" were confirmed by the
-developer. Everything marked **[PROPOSAL]** is a starting value or a design to confirm. Builds on
+**Status:** E1 and E2 specified, reviewed and implemented (2026-12-07); E3's client markers and a hilltop demo done
+early; the rest of E3 (the st3-forest demo) to come. The points under "Decided" were confirmed by the developer.
+Everything marked **[PROPOSAL]** is a starting value or a design to confirm. Builds on
 [0009](0009-squad-defensive-position.md) and, through it, on [0007](0007-defensive-position-single-fighter.md) and [0008](0008-improving-a-defensive-position.md).
 
 Source: the developer, 2026-12-07.
@@ -79,7 +79,8 @@ can see in the replay which positions each fighter remembers.
 - **The backup step.** It follows the right exchange step, whether that step ran or was skipped. It is never skipped
   itself.
   - **The band.** It lies across the primary threat, as wide as the ordered area across it and centred behind the
-    area's centre. Along the threat it runs from 200 m to 100 m behind the primary line.
+    area's centre. Along the threat it runs from 200 m to 100 m behind the primary line. Each member's first choice lies
+    in it; its calm improvement (0008) may then take the spot up to the free margin outside it (E2 findings).
   - **The primary line** is the mean position, along the threat, of the primary spots the leader listed when the squad
     remembered them. It is measured from the area's centre and kept with the squad's defence.
   - **The area type.** The band is an internal area of its own, an oriented rectangle, clipped neither to the ordered
@@ -147,6 +148,34 @@ can see in the replay which positions each fighter remembers.
   the squad has remembered. When the squad is ordered back, it draws the primary placement again. It does not yet
   notice the preparation stopping in contact during a rehearsal (no event says so); it keeps drawing that rehearsal's
   placement.
+
+## Findings while implementing E2 (2026-12-07)
+- **The primary line** is the mean distance along the threat of the remembered primary spots from the area's centre.
+  It is fixed when the primary positions are remembered. The backup band is as wide across the threat as the ordered
+  area, and it runs from 200 m to 100 m behind that line. Its 100 m depth leaves room for one place along the threat;
+  on the hilltop the band is no wider than a place either, so the leader had no other place to move the squad to.
+- **"Back" now means holding the spot:** occupied, idle and in the posture the member wants there (crouching, unless
+  the squad was told otherwise). Before E2, the leader moved on as soon as every member had occupied its spot. With E2
+  that was too early: the E1 runs went on into the backup step while members were still getting down. EX4 and EX5
+  failed until the leader also waited for every member to be idle and down. This applies to every walk back, so E1's
+  figures above now include those few seconds. Waiting for crouching as such would keep the leader waiting for ever if
+  the squad is told to go prone after a member is back, so the leader waits for the posture the member wants.
+- **0008 may move a backup spot out of the band.** Every member's first choice lies in the band (criterion 9). Its
+  calm improvement treats the area as a penalty, not a limit, and may then move the spot up to 0008's free margin
+  outside it (30 m in the open, 20 m in forest). BU4 first asked for every remembered spot to lie in the band, and one
+  member was 1.6 m out. The test now allows the free margin, with the developer's approval.
+- **The forest-edge permit belongs to the defence.** A squad's permit from its advance (0006 AB3) is unlimited and
+  outlives the advance, so the backup step does not reuse it. `DefencePreparation.Permits` gives a following member the
+  permit only while the squad is placed for its backup positions or walks back from them. The members' search (0007)
+  and its calm improvement (0008) both ask for it, but only for a position the squad gave (`DefenceState.FromSquad`).
+  An order of the operator's takes none: a member given one is detached, and the leader, which stays in the squad,
+  searches for its own `DefendPosition` without the permit (found in review; `SquadDefenceBackupPermitTests`).
+- **The hilltop demo with the backup step** (`./dev replay st3-hilltop`): the squad is placed for its backup positions
+  at 1134 s, in the open field east of the hill: the band's centre is 150 m behind the primary line, at x ≈ 839. The
+  leader rates the step 0.54 (not good enough), and the members remember spots 189 to 217 m behind the line. Seven of
+  them are past the band's far edge, within 0008's free margin. The squad is ordered back at 1626 s and logs
+  `SquadDefencePrepared` (all four kinds) at 1967 s, after a walk of almost six minutes up the hill. The script now
+  waits for that event; red appears 60 s later. Blue loses two, red three; the run ends at 4471 s.
 
 ## Stages (each a small pull request, tests first)
 | Stage | Content |
