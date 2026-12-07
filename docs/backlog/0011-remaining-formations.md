@@ -153,18 +153,25 @@ accepted. The product owner has not confirmed them yet.
 ### O1 acceptance criteria
 - **OL1 slots:** on flat open ground, each member's slot is level with the RJ (along 0) and `(k − i) · 8 m` across, where
   `i` is its place in the line order and `k` the RJ's; the RJ's slot is its own position. Once formed up, members keep
-  their slots on the move (1 m).
+  their slots on the move (1 m). Round a bend no member leaves the corridor's outer limit and the line forms up again on
+  the new heading; on a route that zigzags through cell centers no member turns back or walks much farther than the RJ
+  (as SM14). The squad reaches its destination in the open line (SM1).
 - **OL2 command:** `SetSquadFormation(OpenLine)` changes the squad's formation at once and logs `FormationChanged`; each
-  member takes its new slot when it acts on the command (S1 delays), and the squad moves on in the open line.
+  member takes its new slot when it acts on the command (S1 delays), and the squad moves on in the open line. After a
+  change from file the members ahead of the line never walk back (S2e, SM12); the leader never halts on open ground once
+  moving in an open line (SM13). A squad in the open line changes to another formation the same way.
 - **OL3 narrow corridor:** an open line wider than the inner zone is compressed evenly (the RJ still on its path); one
   that would leave less than 1 m between neighbours becomes a file.
-- **OL4 impassable slot:** a slot in impassable terrain moves toward the RJ's path to the nearest usable point.
+- **OL4 impassable slot:** a slot in impassable terrain moves toward the RJ's path to the nearest usable point; on the
+  move, members whose slots cross a building go round it and rejoin the line.
 - **OL5 watch:** on the move everyone observes ahead and faces ahead; only the two ends also observe their flank, the
-  rear and the air; the squad observes all round. A line compressed into a file observes as a file.
+  rear and the air, also in a line compressed to fit; the squad observes all round. A line compressed into a file
+  observes as a file. Each member watches the centre of its first sector (SP7).
 - **OL6 forest edge:** a squad that arrives at the forest edge in an open line deploys in the edge line at 10 m, as from
   any other formation.
 - **OL7 scenario files:** `"formation": "openLine"` in a scenario's `squad` section starts the squad in its open-line
-  slots (8 m).
+  slots (8 m). `SquadFormed` and `FormationChanged` with the open line survive the event log, and a replay shows it.
+  A forest-edge permit covers the whole open line's crossings, as for file and wedge.
 - **OL8 default:** `SquadDoctrine.Default.OpenLineIntervalMeters` is 8 m.
 
 ## Out of scope
