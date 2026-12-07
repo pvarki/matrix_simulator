@@ -94,6 +94,14 @@ public static class SpecDefence
     public static double Along(Vec2 point, Vec2 centre, Vec2 threat) => (point - centre).Dot(threat.Normalized());
 
     /// <summary>
+    /// The primary line (backlog 0011): the mean position along <paramref name="threat"/>, measured from
+    /// <paramref name="centre"/> (positive toward the threat), of the primary spots the leader listed when the squad
+    /// remembered them. The backup positions lie <see cref="BackupNearMeters"/> to <see cref="BackupFarMeters"/> behind it.
+    /// </summary>
+    public static double PrimaryLine(IEnumerable<Vec2> primarySpots, Vec2 centre, Vec2 threat) =>
+        primarySpots.Average(spot => Along(spot, centre, threat));
+
+    /// <summary>
     /// The turn from <paramref name="from"/> to <paramref name="to"/> in degrees, between -180 and 180: positive to the
     /// left (counter-clockwise on the map), negative to the right.
     /// </summary>

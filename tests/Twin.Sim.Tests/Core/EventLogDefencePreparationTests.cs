@@ -6,7 +6,8 @@ namespace Twin.Sim.Tests.Core;
 /// <summary>
 /// The kind of position that backlog 0011 added to <see cref="SquadDefenceAssigned"/> and <see cref="SquadDefenceReady"/>:
 /// a v1 line written before it reads as a placement for the primary positions and writes back unchanged (ADR 0014,
-/// rule 5); the kind is written only when it is not <see cref="PositionKind.Primary"/> (rule 2).
+/// rule 5); the kind is written only when it is not <see cref="PositionKind.Primary"/> (rule 2). Stage E2 adds
+/// <see cref="SquadDefencePrepared"/>, which lists the kinds the squad remembered in the order it remembered them.
 /// </summary>
 public class EventLogDefencePreparationTests
 {
@@ -52,5 +53,31 @@ public class EventLogDefencePreparationTests
         var line = EventLog.ToJsonLines([assigned]);
 
         Assert.EndsWith(",\"kind\":\"RightExchange\"}\n", line, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_prepared_squad_writes_the_kinds_it_remembered_in_that_order()
+    {
+        var prepared = new SquadDefencePrepared(117, "blue2", "s1", [PositionKind.Primary, PositionKind.LeftExchange, PositionKind.Backup]);
+
+        var line = EventLog.ToJsonLines([prepared]);
+
+        Assert.Equal(
+            "{\"v\":1,\"type\":\"SquadDefencePrepared\",\"time\":117,\"agent\":\"blue2\",\"squad\":\"s1\"," +
+            "\"kinds\":[\"Primary\",\"LeftExchange\",\"Backup\"]}\n",
+            line);
+    }
+
+    [Fact]
+    public void A_prepared_squad_reads_back_with_its_kinds_in_order()
+    {
+        const string Line =
+            "{\"v\":1,\"type\":\"SquadDefencePrepared\",\"time\":117,\"agent\":\"blue2\",\"squad\":\"s1\"," +
+            "\"kinds\":[\"Primary\",\"RightExchange\",\"Backup\"]}\n";
+
+        var prepared = Assert.IsType<SquadDefencePrepared>(Assert.Single(EventLog.FromJsonLines(Line)));
+
+        Assert.Equal((117.0, "blue2", "s1"), (prepared.Time, prepared.AgentId, prepared.SquadId));
+        Assert.Equal([PositionKind.Primary, PositionKind.RightExchange, PositionKind.Backup], prepared.Kinds);
     }
 }

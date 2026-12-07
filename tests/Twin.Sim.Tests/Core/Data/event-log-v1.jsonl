@@ -61,3 +61,4 @@
 {"v":1,"type":"SquadDefenceAssigned","time":114,"agent":"blue2","squad":"s1","centre":[10,20],"threat":[0,1,90],"slices":[{"team":"a","from":-15,"to":15,"sector":[0,1,90]}],"kind":"LeftExchange"}
 {"v":1,"type":"SquadDefenceReady","time":115,"agent":"blue2","squad":"s1","place":[-15,15,-20,20],"score":{"combined":0.25,"sight":0.75,"total":0.875},"members":[{"agent":"blue2","score":0.25,"sight":0.75,"weight":3}],"goodEnough":true,"kind":"LeftExchange"}
 {"v":1,"type":"SquadExchangeSkipped","time":116,"agent":"blue2","squad":"s1","kind":"RightExchange","heldBy":"blue1"}
+{"v":1,"type":"SquadDefencePrepared","time":117,"agent":"blue2","squad":"s1","kinds":["Primary","LeftExchange","Backup"]}
