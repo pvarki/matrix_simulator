@@ -1,8 +1,9 @@
 # 0014. Soldiers dig pits that protect them from fire
 
-**Status:** decided (2026-12-07); P1 specified, reviewed and implemented (2026-12-07); P2 and P3 to come. The
-points under "Decided" were confirmed by the developer. Everything marked **[PROPOSAL]** is a starting value or a
-design to confirm. Builds on the hit model of [0002](0002-shooting.md), the position search of [0007](0007-defensive-position-single-fighter.md) and
+**Status:** decided (2026-12-07); P1 specified, reviewed and implemented (2026-12-07); P2 decided and specified
+(2026-12-07), to be reviewed; P3 to come. The points under "Decided" were confirmed by the developer. Everything
+marked **[PROPOSAL]** is a starting value or a design to confirm. Builds on the hit model of
+[0002](0002-shooting.md), the position search of [0007](0007-defensive-position-single-fighter.md) and
 [0008](0008-improving-a-defensive-position.md), and, for its demo, on [0013](0013-exchange-and-backup-positions.md).
 
 Source: the developer, 2026-12-07.
@@ -30,6 +31,17 @@ In the replay I see a small marker on the ground at every pit that protects by a
   it digs.
 - **Choosing a position.** A pit adds to the score of a spot (0007, 0008): the better the pit, the more points.
 - **The marker.** The replay draws a small marker on the ground at a pit once its protection reaches 50%.
+
+## Decided for P2 (2026-12-07, developer)
+- **A fighter looks for pits.** Its search scores spots on a 2 m grid laid from where it stands, so a pit (1 m
+  radius) often lies between the grid's points. The search therefore looks at the deepest pits in the ground it
+  searches as spots of their own, five at most, and the walk to a pit ends at its centre.
+- **Criterion 10 with a pit dug beforehand.** A calm fighter looks for a better spot every 10 s and stops after four
+  looks that find nothing, about 40 s; its own pit is then under 3%. So the test gives it a pit dug for an hour, and
+  how often it looks stays as it is.
+- **The weight stays 0.4**, as cover's: a pit dug for an hour adds 0.3, a full one at most 0.4. In calm time an undug
+  forest edge (about +0.45 over open ground) still beats a fully dug pit in the open; in the first choice a pit dug for
+  an hour beats a forest edge (+0.25).
 
 ## Terms
 - **Pit:** a hole at a fixed point on the map. It has a centre, a time dug and an id. Its protection follows from the
@@ -70,8 +82,16 @@ In the replay I see a small marker on the ground at every pit that protects by a
 - **The hit chance:** `HitModel.Probability` takes the target's pit protection (0 when not in a pit), and the size
   factor becomes min(Size(posture), 1 − p). `FireSystem` passes the protection of the pit the target stands in.
 - **The position score:** a new term `Pit` = p / `MaxProtection` (0 to 1) of the pit at the spot, weighted by
-  `ScoreWeight` in both the full and the calm weights. `PositionScore` gains `Pit` (0 by default), written to the log
-  only when it is not zero. Teammates in a pit are already kept apart by the spacing term.
+  `ScoreWeight` in both the full and the calm weights, and in the quick look. `PositionScore` gains `Pit` (0 by
+  default), written to the log only when it is not zero, after the other terms. Teammates in a pit are already kept
+  apart by the spacing term. The squad leader's estimate of a place (0009 D3) scores its spots the same way, so a pit
+  counts there too when one of its spots lies in it; the leader does not look for pits.
+- **Looking at pits:** `DefendPositionSearch` gives the deepest pits whose centre lies in the ground it searches (the
+  ordered area for the first choice; for the calm improvement, within 40 m of the fighter and not too far outside the
+  area) the full score as spots of their own, deepest first, older first among equals, at most five
+  (`PitsLooked`, internal, **[PROPOSAL]**). A pit is a spot if the walk reaches the grid point nearest its centre; the
+  way there ends with a step onto the centre. Its looks count against the search's effort, and they come before the
+  lattice's, so a deep pit is never left out for want of effort.
 - **Events (v1 log, ADR 0014):** `PitDug` is new, with a golden line in
   `tests/Twin.Sim.Tests/Core/Data/event-log-v1.jsonl`; `PositionScore`'s `"pit"` is written only when it is not zero.
 - **Queries** (public, for the tests and later the client): `Simulation.Pits` in id order; `Simulation.AddPit(centre,
@@ -134,11 +154,15 @@ P1:
 
 P2:
 
-9. A spot with a pit scores `ScoreWeight` · p / 0.9 more than the same spot without one. A fighter ordered to defend
-   an area in which two spots are equal but for a deep pit chooses the pit.
-10. A fighter holding a spot with its own deepening pit is less inclined to move to a better spot (its calm
-    improvement, 0008), because its own spot's score grows.
-11. `PositionScore`'s `pit` round-trips through the log, and logs without it still read.
+9. A spot with a pit scores `ScoreWeight` · p / 0.9 more than the same spot without one, every other term unchanged
+   (DPP1). On ground where every spot is alike, a fighter ordered to defend an area chooses a deep pit in it, though it
+   lies off its search grid, and stands at its centre (DPP2). Of two pits it takes the deeper, though it lies farther
+   (DPP3); among more pits than it looks at, it still finds the deepest (DPP4). A pit outside the area does not draw
+   the first choice; in calm time a fighter in the open moves into one in reach (DPP5).
+10. A fighter in a pit dug for an hour stays in it in calm time, where without that pit it moves into a shallower one
+    nearby (DPP6).
+11. `PositionScore`'s `pit` round-trips through the log, written last and only when not zero, and logs without it
+    still read (`PitScoreEventLogTests`); a golden v1 line is appended (66).
 
 P3:
 
@@ -170,8 +194,8 @@ P3:
 
 ## Notes
 - Scenario tests go in `tests/Twin.Scenarios.Tests/Combat/DiggingTests.cs` (P1) and
-  `tests/Twin.Scenarios.Tests/Positions/` (P2), with shared runs where facts only read a run (0010). Pure hit-chance
-  tests go next to the existing `HitModel` tests in `tests/Twin.Sim.Tests`.
+  `tests/Twin.Scenarios.Tests/Positions/DefendPositionPitTests.cs` (P2), with shared runs where facts only read a
+  run (0010). Pure hit-chance tests go next to the existing `HitModel` tests in `tests/Twin.Sim.Tests`.
 - The new system goes in ADR 0013's table and in `SystemOrderTests`.
 
 ## Done when
