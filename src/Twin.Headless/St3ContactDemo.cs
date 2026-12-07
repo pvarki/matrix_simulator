@@ -13,8 +13,9 @@ namespace Twin.Headless;
 
 /// <summary>
 /// A built-in demo of a defence meeting an attack (<c>./dev replay st3-contact</c>, backlog 0007, smoke test III). Four blue
-/// fighters take defensive positions of their own on the K2 field of <c>scenarios/st1</c>: each is given a circle of 20 m
-/// radius on a line across the field, 60 m apart, and a 90° threat sector toward the forest to the south-east. When all of
+/// fighters take defensive positions on the K2 field of <c>scenarios/st1</c>: the group is given one shared circle of
+/// 50 m radius on the field (as a squad leader's order would; they start 60 m apart behind it and hold together as a chain,
+/// backlog 0008), and a 90° threat sector toward the forest to the south-east. When all of
 /// them have occupied their positions, six red fighters (one machine gun) appear about 300 m off inside that forest, where
 /// blue cannot see them (measured: from the line nothing 250 m or more into the forest is visible), and advance on blue.
 /// Both sides fire freely at what they see, so the fire fight starts when red reaches the forest edge, about 150 m from
@@ -37,7 +38,8 @@ internal static class St3ContactDemo
     /// <summary>Blue starts this far behind its line and walks to its positions.</summary>
     private const double StartBackMeters = 60;
 
-    private const double AreaRadiusMeters = 20;
+    /// <summary>The group's one shared area is a circle of this radius around the middle of its line.</summary>
+    private const double AreaRadiusMeters = 50;
     private const double ThreatWidthDegrees = 90;
 
     /// <summary>Red appears this far from blue's line, inside the forest.</summary>
@@ -81,7 +83,7 @@ internal static class St3ContactDemo
             simulation.AddUnit(id, centre - (layout.Toward * StartBackMeters), MovementProfile.Infantry,
                 new Combatant(Side.Blue, RulesOfEngagement.FreeFire, WeaponProfile.Rifle, UnitId: "blue"));
             simulation.Issue(id, new DefendPosition(
-                DefenceArea.Circle(centre, AreaRadiusMeters), new ObservationSector(layout.Toward, ThreatWidthDegrees)));
+                DefenceArea.Circle(layout.Line, AreaRadiusMeters), new ObservationSector(layout.Toward, ThreatWidthDegrees)));
         }
 
         return simulation;

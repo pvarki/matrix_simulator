@@ -240,6 +240,12 @@ public sealed class Unit
     /// </summary>
     internal DefenceState? Defence { get; set; }
 
+    /// <summary>
+    /// How many units were placed before this one: the order units were added, which gives a member its number in its
+    /// group for the defensive chain (backlog 0008). Set once when the unit is placed; units are never removed.
+    /// </summary>
+    internal int PlacedOrder { get; set; }
+
     /// <summary>True while a squad member holds a firing position it moved to in contact: the squad does not pull it back.</summary>
     internal bool HoldsFiringPosition { get; set; }
 
