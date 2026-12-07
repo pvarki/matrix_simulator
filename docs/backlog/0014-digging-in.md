@@ -179,15 +179,18 @@ In the replay I see a small marker on the ground at every pit that protects by a
   red's support team was still on a bound. It now ends once nobody has fired for 10 min and nobody is on the move. Red
   bounds on: one more burst at 5183 to 5453 s (r-k1 pinned, then wounded), then red's bounds into the blue line, until
   its last soldier stops at 7042 s. The only lull longer than a minute is 582 s, from 4600.5 to 5183 s.
-- **Nobody fires at close range from 5453 s on** (to look into later, developer, 2026-12-07). At 6000 s red's r-j1
-  stands 4.5 m from blue's j1 and r-t1 5.8 m from it, all on free fire, yet between 5900 and 6100 s j1 never tracks
-  either of them (it tracks red soldiers 113 to 126 m off) and red tracks nobody. Digging changes only the hit chance
-  and where soldiers choose to stand, not what they see, so this likely predates 0014. A candidate for a ticket of its
-  own; nothing changed here.
-- **Only the primary pits are marked.** Every halt leaves a pit, the rehearsals' too, but none of those reach 50%: the
-  log has nine `PitDug`, one at each primary position.
-- **`st3-forest` is unchanged:** its log is byte-identical to the one after P2; nobody stands idle long enough there
-  for a pit to be dug in.
+- **Why nobody fires after 5453 s: the ammunition reserve** (2026-12-07; first written down as a matter of sight,
+  which was wrong: `EnemyTracked` is logged only when an enemy moves a step, so a still enemy is not tracked though
+  known). Every soldier who fired is down to the reserve: fire without an order stops when 20% of the rounds are left
+  (0003), and each rifleman fired 120 of its 150 rounds, each machine gun 400 of 500, most of them within six minutes.
+  Red's last shot was at 5283 s, blue's at 5453 s. Only a `FireAt` order uses the reserve and nobody gives one, so not
+  even an enemy 5 m off is fired on: the reserve stops returning fire too. The 1720 shots, at 126 to 200 m, hit five
+  times; nobody went out of action. Red's attack does not weigh its own rounds, so it bounds on, across the open field
+  (r-pj from about 5950 to 6190 s) and into the blue line, and stands there: there is no close combat. 0006 found the
+  same (BC4b) and left a squad out of ammunition to a ticket of its own.
+- **Three blue soldiers never fired.** k2, vj and t1 spotted reds from 3936 s on and still have all their rounds; at
+  the end vj and t1 stand 21 m from r-k2. Not explained yet; their fire areas from the leader's fire distribution are a
+  guess.
 
 ## Stages (each a small pull request, tests first)
 | Stage | Content |
