@@ -99,8 +99,21 @@ public sealed class Squad
     /// <summary>True once the leader has had a movement order: from then on the members follow it in their slots.</summary>
     internal bool MovementStarted { get; set; }
 
-    /// <summary>True while the leader waits for its squad (hysteresis between the straggler and regroup distances).</summary>
+    /// <summary>True while the leader waits for its squad (S2e: too few in place to move off, or a member too far behind).</summary>
     internal bool LeaderHeld { get; set; }
+
+    /// <summary>
+    /// True from when the leader stands without a movement order until it has moved off on the next one: its first move
+    /// waits for <see cref="SquadDoctrine.MoveOffShare"/> of the squad to be in place (S2e).
+    /// </summary>
+    internal bool MovingOff { get; set; } = true;
+
+    /// <summary>
+    /// S2a's halt-and-regroup state for a leader without its own movement order (moved by another rule): true from the
+    /// tick a member was beyond the straggler distance, or a casualty held it, until every member is back in place.
+    /// Starts false when the leader loses its own order, so a hold under S2e's rules does not carry over.
+    /// </summary>
+    internal bool RegroupHeld { get; set; }
 
     /// <summary>The path the leader has walked since the squad started moving, oldest first.</summary>
     internal List<Vec2> LeaderTrail { get; } = [];
@@ -324,6 +337,8 @@ public sealed class Squad
         hash.AddAll(_teamLeaders, hash.Add);
         hash.Add((long)Formation);
         hash.Add(LeaderHeld);
+        hash.Add(MovingOff);
+        hash.Add(RegroupHeld);
         hash.Add(MovementStarted);
         hash.AddAll(LeaderTrail, hash.Add);
         hash.Add(TrailLeaderId);

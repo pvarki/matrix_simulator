@@ -308,6 +308,13 @@ public sealed class Unit
     /// <summary>Multiplier on walking speed for a squad leader, so its members can keep up (1 for everyone else).</summary>
     internal double SquadSpeedFactor { get; set; } = 1;
 
+    /// <summary>
+    /// The direction of the last step a squad member took following its squad (a unit vector), or zero before its first.
+    /// A member close to its slot does not turn back against it (backlog 0004, S2e). Set by
+    /// <see cref="Systems.SquadFollowSystem"/>.
+    /// </summary>
+    internal Vec2 LastFollowStep { get; set; }
+
     /// <summary>Multiplier on walking speed from posture, wounds and leading a squad.</summary>
     internal double SpeedFactor => SquadSpeedFactor * (CombatRules is { } rules
         ? rules.For(Posture).SpeedFactor * (Health == Health.Wounded ? rules.WoundedSpeedFactor : 1)
@@ -394,6 +401,7 @@ public sealed class Unit
         hash.Add((long)ActivityBeforeCombat);
         hash.Add(HeldBySquad);
         hash.Add(SquadSpeedFactor);
+        hash.Add(LastFollowStep);
         hash.AddAll(ObservationSectors, sector =>
         {
             hash.Add(sector.Centre);

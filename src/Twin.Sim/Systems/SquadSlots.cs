@@ -56,7 +56,8 @@ internal static class SquadSlots
             }
         }
 
-        var ahead = tables.Values.SelectMany(t => t.Slots.Values).Max(s => s.Along) + doctrine.IntervalMeters;
+        var halfSpan = SmoothingHalfSpan(doctrine);
+        var ahead = tables.Values.SelectMany(t => t.Slots.Values).Max(s => s.Along) + halfSpan + doctrine.IntervalMeters;
         var path = LeaderPath(squad, leader, ahead, out var leaderAt);
         var line = ActiveLine(squad, leader);
         if (path.Count < 2)
@@ -64,10 +65,10 @@ internal static class SquadSlots
             return line is null ? null : LineOnly(simulation, squad, leader, line);
         }
 
+        leaderAt += ExtendEnds(path, 2 * doctrine.IntervalMeters);
         var layout = new SquadLayout(line);
-        PointAt(path, leaderAt, out var leaderDirection);
         layout.Slots.Add(leaderId, leader.Position.Xy);
-        layout.Forward.Add(leaderId, leaderDirection);
+        layout.Forward.Add(leaderId, SmoothedDirectionAt(path, leaderAt, halfSpan));
         layout.Effective.Add(leaderId, tables[squad.FormationOf(leaderId)].Effective);
         foreach (var member in squad.Members)
         {
@@ -79,7 +80,7 @@ internal static class SquadSlots
             var (table, effective) = tables[squad.FormationOf(member.UnitId)];
             var (along, across) = table[member.UnitId];
             var unit = simulation.GetUnit(member.UnitId);
-            var onPath = OnPathUsable(simulation, unit, corridor, path, leaderAt, along, out var direction);
+            var onPath = OnPathUsable(simulation, unit, corridor, path, leaderAt, along, halfSpan, out var direction, out var at);
             layout.Forward.Add(member.UnitId, direction);
             layout.Effective.Add(member.UnitId, effective);
             if (line is not null && line.Acted.Contains(member.UnitId) && line.Spots.TryGetValue(member.UnitId, out var spot))
@@ -88,7 +89,9 @@ internal static class SquadSlots
                 continue;
             }
 
-            var slot = TuckIn(simulation, squad, onPath, onPath + (Left(direction) * across));
+            // A slot to the side is laid off from the path smoothed like its direction, not from the path's own jogs (S2e).
+            var from = across == 0 ? onPath : SmoothedPointAt(path, at, halfSpan);
+            var slot = TuckIn(simulation, squad, onPath, from + (Left(direction) * across));
             layout.Slots.Add(member.UnitId, Usable(simulation, unit, corridor, slot, onPath));
         }
 
@@ -326,24 +329,77 @@ internal static class SquadSlots
     private static Vec2 Left(Vec2 direction) => new(-direction.Y, direction.X);
 
     /// <summary>
+    /// Extends the path straight beyond both ends in its smoothed direction there: the direction over the first and the
+    /// last <paramref name="span"/> metres, not that of the end segment alone (S2e). A leader that has not walked yet has
+    /// only its route's first jog behind it, which would turn the members behind it away from the way the squad faces.
+    /// Returns how far the start moved back, to add to distances along the path.
+    /// </summary>
+    private static double ExtendEnds(List<Vec2> path, double span)
+    {
+        var length = Length(path);
+        var back = path[0] - PointAt(path, Math.Min(span, length), out _);
+        var on = path[^1] - PointAt(path, Math.Max(0, length - span), out _);
+        if (on.Length > 1e-6)
+        {
+            path.Add(path[^1] + on.Normalized());
+        }
+
+        if (back.Length > 1e-6)
+        {
+            path.Insert(0, path[0] + back.Normalized());
+            return 1;
+        }
+
+        return 0;
+    }
+
+    /// <summary>How far behind and ahead along the path the formation's direction is taken from (S2e).</summary>
+    private static double SmoothingHalfSpan(SquadDoctrine doctrine) => 1.5 * doctrine.IntervalMeters;
+
+    /// <summary>
+    /// The formation's direction at <paramref name="at"/> metres along the path (S2e): from the point
+    /// <paramref name="halfSpan"/> behind it to the one as far ahead, so a route that zigzags through cell centers does not
+    /// swing the slots with every jog. Where the path folds back on itself, the direction of the segment ahead.
+    /// </summary>
+    private static Vec2 SmoothedDirectionAt(List<Vec2> path, double at, double halfSpan)
+    {
+        var behind = PointAt(path, at - halfSpan, out _);
+        var ahead = PointAt(path, at + halfSpan, out var segment);
+        var chord = ahead - behind;
+        return chord.Length > 1e-6 ? chord.Normalized() : segment;
+    }
+
+    /// <summary>
+    /// The middle of the chord <see cref="SmoothedDirectionAt"/> takes its direction from: the path smoothed. A slot to
+    /// the side is laid off from here, not from the path's own jogs.
+    /// </summary>
+    private static Vec2 SmoothedPointAt(List<Vec2> path, double at, double halfSpan) =>
+        (PointAt(path, at - halfSpan, out _) + PointAt(path, at + halfSpan, out _)) * 0.5;
+
+    /// <summary>
     /// The slot's point on the leader's path; if the member cannot stand there (behind the start of a corridor, for
-    /// example), the nearest point on the path toward the leader where it can.
+    /// example), the nearest point on the path toward the leader where it can. <paramref name="direction"/> is the
+    /// formation's smoothed direction at that point.
     /// </summary>
     private static Vec2 OnPathUsable(
-        Simulation simulation, Unit member, Corridor? corridor, List<Vec2> path, double leaderAt, double along, out Vec2 direction)
+        Simulation simulation, Unit member, Corridor? corridor, List<Vec2> path, double leaderAt, double along, double halfSpan,
+        out Vec2 direction, out double at)
     {
         var steps = (int)Math.Ceiling(Math.Abs(along) / SearchStepMeters);
         for (var i = 0; i <= steps; i++)
         {
-            var at = steps == 0 ? leaderAt : leaderAt + (along * (1 - ((double)i / steps)));
-            var point = PointAt(path, at, out direction);
+            at = steps == 0 ? leaderAt : leaderAt + (along * (1 - ((double)i / steps)));
+            var point = PointAt(path, at, out _);
             if (CanStand(simulation, member, corridor, point))
             {
+                direction = SmoothedDirectionAt(path, at, halfSpan);
                 return point;
             }
         }
 
-        return PointAt(path, leaderAt, out direction);
+        at = leaderAt;
+        direction = SmoothedDirectionAt(path, leaderAt, halfSpan);
+        return PointAt(path, leaderAt, out _);
     }
 
     /// <summary>
@@ -365,6 +421,24 @@ internal static class SquadSlots
 
         return onPath;
     }
+
+    /// <summary>
+    /// Where a member at <paramref name="position"/> heads for its slot while the squad is on its way (S2e): the slot itself
+    /// if the member is behind or abreast of it in the formation's direction <paramref name="forward"/>; if it is ahead,
+    /// the point abreast of it on the slot's line, so it only moves sideways and waits there for the slot to come to it.
+    /// </summary>
+    internal static Vec2 WaitingPoint(Vec2 position, Vec2 slot, Vec2 forward)
+    {
+        var ahead = Dot(position - slot, forward);
+        return ahead > 0 ? slot + (forward * ahead) : slot;
+    }
+
+    /// <summary>
+    /// How far a member at <paramref name="position"/> still has to walk to its slot itself (S2e): its distance to the
+    /// slot if it is behind or abreast of it in the formation's direction <paramref name="forward"/>, only its distance
+    /// sideways if it is ahead (it waits for the slot to come to it).
+    /// </summary>
+    internal static double Lag(Vec2 position, Vec2 slot, Vec2 forward) => position.DistanceTo(WaitingPoint(position, slot, forward));
 
     /// <summary>True if <paramref name="member"/> can stand at <paramref name="point"/>: on the map, passable, inside the corridor.</summary>
     internal static bool CanStand(Simulation simulation, Unit member, Corridor? corridor, Vec2 point)
@@ -450,7 +524,10 @@ internal sealed class SquadLayout(EdgeLine? line)
     /// <summary>Each following member's slot and the leader's position.</summary>
     public SortedDictionary<string, Vec2> Slots { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>The direction of the leader's path at each slot's point on it (forward for that member).</summary>
+    /// <summary>
+    /// The direction of the leader's path at each slot's point on it, smoothed along the path (S2e): forward for that
+    /// member, and the way it faces. In the open line at the forest edge, the line's outward direction.
+    /// </summary>
     public SortedDictionary<string, Vec2> Forward { get; } = new(StringComparer.Ordinal);
 
     /// <summary>The formation each member is in after compression (a wedge too narrow for the corridor is a file).</summary>
