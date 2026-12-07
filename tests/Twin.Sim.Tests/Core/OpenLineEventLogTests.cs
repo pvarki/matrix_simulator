@@ -5,7 +5,8 @@ namespace Twin.Sim.Tests.Core;
 
 /// <summary>
 /// The open line (backlog 0011 O1) survives the JSON-lines event log, so a replay (and the Godot client) shows a squad
-/// that starts in or changes to it. Whether the new formation needs a new log version is T2, for the team.
+/// that starts in or changes to it. The log version stays 1: a new enum member is an addition (backlog 0011 T2, proposed
+/// as an amendment to ADR 0014 rule 2).
 /// </summary>
 public class OpenLineEventLogTests
 {

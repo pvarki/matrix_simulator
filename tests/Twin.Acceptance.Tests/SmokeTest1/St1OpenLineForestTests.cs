@@ -7,7 +7,7 @@ namespace Twin.Acceptance.Tests.SmokeTest1;
 /// <summary>
 /// The open-line demo <c>scenarios/st1-openline-ambush</c> (backlog 0011 O1) on the real map: the squad moves north
 /// through the forest in the open line until red, east of the route, makes contact. "At first contact" is when anyone
-/// first spots an enemy, or 300 s, whichever comes first. The forest has a rocky knoll and a cliff line on the right
+/// first spots an enemy; it must come within 300 s, or every test fails, so none can pass on a run without contact. The forest has a rocky knoll and a cliff line on the right
 /// wing's way, so the checks are on the line's shape, not on exact slots: members go round obstacles (SM2).
 /// </summary>
 public class St1OpenLineForestTests
@@ -21,7 +21,7 @@ public class St1OpenLineForestTests
 
     private static ScenarioRun AtFirstContact() =>
         ScenarioOnDisk.Load("st1-openline-ambush").Start(LeaderAnswer.Grant)
-            .RunUntil(s => s.Events.OfType<EnemySpotted>().Any() || s.TimeSeconds >= Limit.TotalSeconds, Limit + TimeSpan.FromSeconds(1), "first contact");
+            .RunUntil(s => s.Events.OfType<EnemySpotted>().Any(), Limit, "first contact: someone spots an enemy");
 
     [Fact]
     public void At_first_contact_the_squad_is_spread_across_the_route_as_a_line()

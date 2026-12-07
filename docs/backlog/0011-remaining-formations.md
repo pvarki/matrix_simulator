@@ -1,6 +1,6 @@
 # 0011. Remaining squad formations (takes over 0004 S3)
 
-**Status:** O1 (the open line) specified (2026-12-07, see "O1: the open line (avorivi)"); the other formations' questions
+**Status:** O1 (the open line) implemented (2026-12-07, see "O1: the open line (avorivi)"); the other formations' questions
 still open (2026-12-04). Takes over part S3 of
 [0004](0004-squad-movement-and-leadership.md), which the ambush slice put off ("Formations in S2: file (jono) and wedge
 (kiila). The other five come with S3, after the slice."). The questions below go to the product owner and the designers; the spec
