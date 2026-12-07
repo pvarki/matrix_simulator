@@ -55,7 +55,7 @@ In the replay I see a small marker on the ground at every pit that protects by a
   under the soldiers. The replay's event list reads "pit-3 dug in". First decided at 8 px; changed while implementing,
   as the replay draws 1 px per metre and a soldier's dot is about 12 px across, so an 8 px ring under a soldier in its
   pit would not show. At 20 px it shows around the soldier and around the ring of its remembered position.
-  **[PROPOSAL]** 26 px, found in review: a squad leader's ring is 20 px across and drawn over the pit's, so the leader's
+  **[PROPOSAL]** 26 px, found in review: a squad leader's ring is 22 px across and drawn over the pit's, so the leader's
   pit would not show at 20 px. As the replay zooms the whole picture, the minimum always applies there: the ring is 26 m
   across on the map, and neighbours' rings cross.
 - **No new tests.** P3 changes only the replay client and the demo's script, which no test project reaches (as 0013's
@@ -175,10 +175,16 @@ In the replay I see a small marker on the ground at every pit that protects by a
   pits are dug in between 3537.5 and 3816.5 s, and red appears at 3816.5 s, about 33 min after the squad was prepared,
   so before the 40 min limit. First shot at 3892 s; 1720 shots; nobody out of action on either side (after P2, with red
   at 1910 s and no pit dug in: blue 2 and red 3). The run ends at 7042 s.
+- **Only the primary pits are marked.** Every halt leaves a pit, the rehearsals' too, but none of those reach 50%: the
+  log has nine `PitDug`, one at each primary position.
+- **`st3-forest` is unchanged:** its log is byte-identical to the one after P2; nobody stands idle long enough there
+  for a pit to be dug in.
 - **The demo's end** (developer, 2026-12-07, after watching it): it ended 300 s after the last shot, at 4901 s, while
   red's support team was still on a bound. It now ends once nobody has fired for 10 min and nobody is on the move. Red
   bounds on: one more burst at 5183 to 5453 s (r-k1 pinned, then wounded), then red's bounds into the blue line, until
-  its last soldier stops at 7042 s. The only lull longer than a minute is 582 s, from 4600.5 to 5183 s.
+  its last soldier stops at 7042 s. The only lull longer than a minute is 582 s, from 4600.5 to 5183 s. An end at
+  7042 s leaves little room under the replay's usual limit of 7200 s, so the demo runs for three hours at most (found
+  in review).
 - **Why nobody fires after 5453 s: the ammunition reserve** (2026-12-07; first written down as a matter of sight,
   which was wrong: `EnemyTracked` is logged only when an enemy moves a step, so a still enemy is not tracked though
   known). Every soldier who fired is down to the reserve: fire without an order stops when 20% of the rounds are left
