@@ -148,13 +148,21 @@ accepted. The product owner has not confirmed them yet.
 - **Movement:** the open line moves under 0004 S2e as file and wedge do. After `SetSquadFormation(OpenLine)` from a
   file, the members ahead of the RJ are ahead of their new slots (along 0): they step sideways and wait for the line to
   come abreast (SM12), while the rear catches up and paces the RJ (SM13).
+- **Leader waits after a change (decided 2026-12-07):** after `SetSquadFormation(OpenLine)` from a file the rear is up
+  to 50 m behind its new slot, so the RJ may halt briefly until it is within the straggler distance. Accepted.
+- **The inside end at a bend (decided 2026-12-07):** round a bend the inside end's slot swings back toward where the
+  squad came from. The inside end does not step back after it: it moves sideways to the slot's line and waits for the
+  line to come abreast (S2e's rule for a member ahead of its slot), so the line is bent for a moment after the corner and
+  the RJ may wait briefly. Stepping back would keep the line straight but costs the inside end about 80 m of walking
+  back and forth. An urgent case in which stepping back is allowed was considered and left out: the simulation has no
+  notion of urgency yet.
 - **T2** (event-log version for the new enum member) is still for the team to decide before the implementation PR.
 
 ### O1 acceptance criteria
 - **OL1 slots:** on flat open ground, each member's slot is level with the RJ (along 0) and `(k − i) · 8 m` across, where
   `i` is its place in the line order and `k` the RJ's; the RJ's slot is its own position. Once formed up, members keep
   their slots on the move (1 m). Round a bend no member leaves the corridor's outer limit and the line forms up again on
-  the new heading; on a route that zigzags through cell centers no member turns back or walks much farther than the RJ
+  the new heading, and the inside end never steps back; on a route that zigzags through cell centers no member turns back or walks much farther than the RJ
   (as SM14). The squad reaches its destination in the open line (SM1).
 - **OL2 command:** `SetSquadFormation(OpenLine)` changes the squad's formation at once and logs `FormationChanged`; each
   member takes its new slot when it acts on the command (S1 delays), and the squad moves on in the open line. After a
