@@ -35,7 +35,7 @@ public class SpecDefaultsTests
         Assert.Equal(SpecSuppression.Drill, ContactDrillRules.Default);
 
     /// <summary>
-    /// The simulation's squad doctrine prepares a defence (backlog 0011, decided 2026-12-07: automatic); the reference
+    /// The simulation's squad doctrine prepares a defence (backlog 0013, decided 2026-12-07: automatic); the reference
     /// doctrine the tests use leaves that out, so it is compared with the preparation switched on.
     /// </summary>
     [Fact]

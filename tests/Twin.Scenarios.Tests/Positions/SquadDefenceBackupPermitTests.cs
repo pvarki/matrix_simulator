@@ -10,7 +10,7 @@ using Twin.Testing;
 namespace Twin.Scenarios.Tests.Positions;
 
 /// <summary>
-/// The forest-edge permit of the backup positions (backlog 0011, stage E2) belongs to the positions the squad gives its
+/// The forest-edge permit of the backup positions (backlog 0013, stage E2) belongs to the positions the squad gives its
 /// members. An order of the operator's takes none, even while the squad places itself for its backup positions. A
 /// member given its own order leaves the squad, but the leader stays in it, so the leader's own
 /// <see cref="DefendPosition"/> must not take the squad's permit (found in review, 2026-12-07).

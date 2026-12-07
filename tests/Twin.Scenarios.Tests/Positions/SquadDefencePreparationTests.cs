@@ -9,7 +9,7 @@ using Twin.Testing;
 namespace Twin.Scenarios.Tests.Positions;
 
 /// <summary>
-/// A defending squad prepares its exchange positions (backlog 0011, stage E1). Once the squad holds its primary
+/// A defending squad prepares its exchange positions (backlog 0013, stage E1). Once the squad holds its primary
 /// positions (backlog 0009) and its leader is happy with them, the leader tells every member to remember its position.
 /// It then places the squad for the left exchange positions: the same area, the threat turned 60° to the left. When it is
 /// happy with those, the members remember them and walk back to their primary positions. The right exchange positions

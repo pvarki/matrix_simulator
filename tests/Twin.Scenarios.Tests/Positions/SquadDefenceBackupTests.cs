@@ -10,7 +10,7 @@ using Twin.Testing;
 namespace Twin.Scenarios.Tests.Positions;
 
 /// <summary>
-/// A defending squad prepares its backup positions (backlog 0011, stage E2). After the exchange positions on both flanks
+/// A defending squad prepares its backup positions (backlog 0013, stage E2). After the exchange positions on both flanks
 /// (stage E1) the leader places the squad 100 to 200 m behind its primary positions, facing the primary threat, in the
 /// same steps as an exchange: when it is happy with them, the members remember them and the squad goes back to its
 /// primary positions. Back there, the squad is ready to defend: the leader logs <see cref="SquadDefencePrepared"/>. The

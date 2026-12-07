@@ -4,7 +4,7 @@ using Twin.Sim.Squads;
 namespace Twin.Sim.Tests.Core;
 
 /// <summary>
-/// The kind of position that backlog 0011 added to <see cref="SquadDefenceAssigned"/> and <see cref="SquadDefenceReady"/>:
+/// The kind of position that backlog 0013 added to <see cref="SquadDefenceAssigned"/> and <see cref="SquadDefenceReady"/>:
 /// a v1 line written before it reads as a placement for the primary positions and writes back unchanged (ADR 0014,
 /// rule 5); the kind is written only when it is not <see cref="PositionKind.Primary"/> (rule 2). Stage E2 adds
 /// <see cref="SquadDefencePrepared"/>, which lists the kinds the squad remembered in the order it remembered them.

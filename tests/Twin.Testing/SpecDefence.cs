@@ -24,47 +24,47 @@ public static class SpecDefence
     public const double FreeMarginMeters = 30;
 
     /// <summary>
-    /// The text of the leader's squad command to remember the positions the squad holds (backlog 0011), as logged in
+    /// The text of the leader's squad command to remember the positions the squad holds (backlog 0013), as logged in
     /// <see cref="Twin.Sim.Events.CommandIssued.Command"/>.
     /// </summary>
     public const string RememberPositionsCommand = "RememberPositions";
 
     /// <summary>
-    /// The text of the leader's squad command to go back to the remembered primary positions (backlog 0011), as logged in
+    /// The text of the leader's squad command to go back to the remembered primary positions (backlog 0013), as logged in
     /// <see cref="Twin.Sim.Events.CommandIssued.Command"/>.
     /// </summary>
     public const string ReturnToPositionsCommand = "ReturnToPositions";
 
     /// <summary>
-    /// The exchange positions face a threat turned this far toward their flank (backlog 0011, decided 2026-12-07).
+    /// The exchange positions face a threat turned this far toward their flank (backlog 0013, decided 2026-12-07).
     /// </summary>
     public const double ExchangeTurnDegrees = 60;
 
-    /// <summary>The backup positions lie at least this far behind the primary line (backlog 0011).</summary>
+    /// <summary>The backup positions lie at least this far behind the primary line (backlog 0013).</summary>
     public const double BackupNearMeters = 100;
 
-    /// <summary>The backup positions lie at most this far behind the primary line (backlog 0011).</summary>
+    /// <summary>The backup positions lie at most this far behind the primary line (backlog 0013).</summary>
     public const double BackupFarMeters = 200;
 
     /// <summary>
-    /// A friendly unit holds a flank if it stands within this distance of the defence area's centre (backlog 0011,
+    /// A friendly unit holds a flank if it stands within this distance of the defence area's centre (backlog 0013,
     /// decided 2026-12-07).
     /// </summary>
     public const double FlankRadiusMeters = 300;
 
     /// <summary>
-    /// ... and within this many degrees of the flank's direction, the threat taken as straight ahead (backlog 0011,
+    /// ... and within this many degrees of the flank's direction, the threat taken as straight ahead (backlog 0013,
     /// decided 2026-12-07).
     /// </summary>
     public const double FlankHalfAngleDegrees = 45;
 
     /// <summary>
     /// The leader waits at most this long after its final report on a placement for the members to settle before it tells
-    /// them to remember their positions (backlog 0011, <b>[PROPOSAL]</b>).
+    /// them to remember their positions (backlog 0013, <b>[PROPOSAL]</b>).
     /// </summary>
     public const double SettleWaitSeconds = 120;
 
-    /// <summary>The preparation of a defence as backlog 0011 states it, switched on.</summary>
+    /// <summary>The preparation of a defence as backlog 0013 states it, switched on.</summary>
     public static DefencePreparationRules Preparation { get; } = new(
         Enabled: true,
         ExchangeTurnDegrees: ExchangeTurnDegrees,
@@ -75,7 +75,7 @@ public static class SpecDefence
         SettleWaitSeconds: SettleWaitSeconds);
 
     /// <summary>
-    /// <see cref="SpecSquad.Doctrine"/> with the preparation of backlog 0011 switched on. The reference doctrine keeps it
+    /// <see cref="SpecSquad.Doctrine"/> with the preparation of backlog 0013 switched on. The reference doctrine keeps it
     /// off, so the tests of backlog 0009 see a squad that only takes its primary positions.
     /// </summary>
     public static SquadDoctrine PreparingDoctrine => SpecSquad.Doctrine with { DefencePreparation = Preparation };
@@ -94,7 +94,7 @@ public static class SpecDefence
     public static double Along(Vec2 point, Vec2 centre, Vec2 threat) => (point - centre).Dot(threat.Normalized());
 
     /// <summary>
-    /// The primary line (backlog 0011): the mean position along <paramref name="threat"/>, measured from
+    /// The primary line (backlog 0013): the mean position along <paramref name="threat"/>, measured from
     /// <paramref name="centre"/> (positive toward the threat), of the primary spots the leader listed when the squad
     /// remembered them. The backup positions lie <see cref="BackupNearMeters"/> to <see cref="BackupFarMeters"/> behind it.
     /// </summary>
