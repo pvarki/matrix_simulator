@@ -37,6 +37,10 @@ Built and tested in 0004 S2a–S2c:
   the rear and the air; wedge: the apex (j1) ahead, each arm its own side, the two ends the rear and the air. Every other formation
   would get the wedge's rule today (`ObservationSystem`).
 - **Criteria FO1–FO5** (0004 "S3: formations") are tested for file and wedge (0004 "S2a tests").
+- **Natural squad movement** (0004 S2e, SM11–SM15, on `main` since PR #58): the RJ moves off once `MoveOffShare` (2/3)
+  of the squad is in place and the rest take their places on the move; its pace falls evenly with the largest lag
+  between 5 m and 20 m; a member ahead of its slot only moves sideways and waits for it; the formation's direction is
+  smoothed along the path. These rules do not depend on the formation.
 
 ## The draft from 0004 S3 (proposals, not decisions)
 
@@ -141,6 +145,9 @@ accepted. The product owner has not confirmed them yet.
   forest" replaced by "ahead". A line's strength is to the front, and its flanks are the weak side, so the ends cover
   them.
 - **Q14:** order only (`SetSquadFormation(OpenLine)`), as proposed.
+- **Movement:** the open line moves under 0004 S2e as file and wedge do. After `SetSquadFormation(OpenLine)` from a
+  file, the members ahead of the RJ are ahead of their new slots (along 0): they step sideways and wait for the line to
+  come abreast (SM12), while the rear catches up and paces the RJ (SM13).
 - **T2** (event-log version for the new enum member) is still for the team to decide before the implementation PR.
 
 ### O1 acceptance criteria
