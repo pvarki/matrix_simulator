@@ -764,6 +764,13 @@ advanced. Causes, from the event log:
   by centimetres. Once the RJ has arrived, every member walks the last bit into its slot.
 - While the RJ waits for a permission to cross a boundary it still has its order, so a member ahead of its slot keeps
   waiting for it.
+- **Only on the RJ's own movement order** *(found when merging `main`, 2026-12-07; for review)*: S2e's moving off,
+  pace and waiting ahead of the slot apply while the RJ has a `MoveTo` or `MoveThroughCorridor` order. An RJ moved by
+  another rule without one (to a firing position, 0005; on a bound of an advance or a break of contact, 0006; its own
+  `DefendPosition`, 0007) keeps S2a's rule at `0.8 ×` its speed without S2e's slowing: held while a member is a
+  casualty, or once a member is farther than 20 m from its slot until every member is within 5 m of it. A hold under
+  S2e's rules does not carry over when the RJ loses its own order. With S2e's rules there, the RJ never counted as moving off and its pace fell to 0,
+  and 19 scenario tests of 0005 and 0006 stalled.
 
 **Acceptance criteria**
 - SM11 The RJ moves off before the whole squad is in place; in file the point team walks off at once and the rear waits
@@ -796,6 +803,9 @@ Changed with approval in the implement phase (2026-12-02):
   S2e the RJ moves off before the squad has formed up.
 - `TestGeometry.TurnsBack` compares a step only with a previous step at most 20 trail points (10 s) back: a member that
   stood 13 s on the inside of a turn and then walked off another way had stopped and started again, not turned back.
+  The one case in SM14 (k2 on the diagonal) is a single step of about 5 cm, then 26 ticks standing while the formation
+  turns, then walking on in the new direction: not the back-and-forth walking S2e removes. A to-and-fro with pauses of
+  up to 10 s is still caught.
 
 **API the S2e tests need from `Twin.Sim`:** `Simulation.SlotForwardOf(unitId)` (the formation's smoothed direction at
 the member's slot, a unit vector; null when `SlotOf` is null); `SquadDoctrine.MoveOffShare` (init, default 2/3).

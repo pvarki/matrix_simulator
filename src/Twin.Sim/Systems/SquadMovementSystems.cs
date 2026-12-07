@@ -16,8 +16,9 @@ namespace Twin.Sim.Systems;
 /// <see cref="SquadDoctrine.RegroupMeters"/>). It walks at <see cref="SquadDoctrine.LeaderSpeedFactor"/> of its speed,
 /// slowing evenly as the largest lag grows from <see cref="SquadDoctrine.RegroupMeters"/> to
 /// <see cref="SquadDoctrine.StragglerMeters"/>, and is held, keeping its order, beyond that or while any following member is
-/// pinned or out of action (nobody is left behind). Runs after the members have moved (<see cref="SquadFollowSystem"/>)
-/// and before the leader moves, so it judges where the members are now.
+/// pinned or out of action (nobody is left behind). A leader moved by another rule without its own movement order keeps
+/// S2a's halt-and-regroup instead. Runs after the members have moved (<see cref="SquadFollowSystem"/>) and before the
+/// leader moves, so it judges where the members are now.
 /// </summary>
 internal sealed class SquadCohesionSystem : ISimSystem
 {
@@ -42,7 +43,7 @@ internal sealed class SquadCohesionSystem : ISimSystem
                 squad.ClearMovementOrder(); // done, or stopped: a successor has nothing to carry on
             }
 
-            var standing = leader.CurrentOrder is not (MoveTo or MoveThroughCorridor);
+            var noOwnMoveOrder = leader.CurrentOrder is not (MoveTo or MoveThroughCorridor);
             if (!squad.MovementStarted)
             {
                 continue;
@@ -56,14 +57,15 @@ internal sealed class SquadCohesionSystem : ISimSystem
             }
 
             AnswerMemberRequest(simulation, squad, leaderId);
-            var (held, pace) = Cohesion(simulation, squad, leaderId, doctrine);
+            var (held, pace) = Cohesion(simulation, squad, leaderId, doctrine, noOwnMoveOrder);
             if (leader.Drill is null)
             {
                 leader.SquadSpeedFactor = doctrine.LeaderSpeedFactor * pace; // not in 0003's drill, where it rushes like anyone
             }
 
             squad.LeaderHeld = squad.PendingRequest is not null || held;
-            squad.MovingOff = standing || (squad.MovingOff && squad.LeaderHeld); // its next move is a moving off (S2e)
+            squad.MovingOff = noOwnMoveOrder || (squad.MovingOff && squad.LeaderHeld); // its next move is a moving off (S2e)
+            squad.RegroupHeld = noOwnMoveOrder && squad.LeaderHeld;
             leader.HeldBySquad = squad.LeaderHeld;
         }
     }
@@ -165,8 +167,14 @@ internal sealed class SquadCohesionSystem : ISimSystem
     /// any following member is a casualty, or once a member lags more than <see cref="SquadDoctrine.StragglerMeters"/>;
     /// when moving off it is also held until <see cref="SquadDoctrine.MoveOffShare"/> of the members are in place. Moving,
     /// it slows evenly as the largest lag grows from <see cref="SquadDoctrine.RegroupMeters"/> to the straggler distance.
+    /// All this is for the leader's own movement order. A leader with <paramref name="noOwnMoveOrder"/>, moved by another
+    /// rule (a firing position, a bound of an advance, its own defence order), keeps S2a's rule at its speed factor without
+    /// S2e's slowing (<see cref="Squad.RegroupHeld"/>): held while a member is a casualty,
+    /// or once a member is farther than the straggler distance from its slot until every member is within
+    /// <see cref="SquadDoctrine.RegroupMeters"/> of it.
     /// </summary>
-    private static (bool Held, double Pace) Cohesion(Simulation simulation, Squad squad, string leaderId, SquadDoctrine doctrine)
+    private static (bool Held, double Pace) Cohesion(
+        Simulation simulation, Squad squad, string leaderId, SquadDoctrine doctrine, bool noOwnMoveOrder)
     {
         if (SquadSlots.Layout(simulation, squad) is not { } layout)
         {
@@ -187,7 +195,7 @@ internal sealed class SquadCohesionSystem : ISimSystem
             var unit = simulation.GetUnit(member.UnitId);
             if (SquadSlots.IsCasualty(unit))
             {
-                return (true, 0);
+                return (true, noOwnMoveOrder ? 1 : 0); // nobody is left behind
             }
 
             var slot = layout.Slots[member.UnitId];
@@ -198,7 +206,7 @@ internal sealed class SquadCohesionSystem : ISimSystem
             }
 
             // In the open line at the edge every member walks to its spot; on the way one ahead of its slot waits for it.
-            var lag = layout.Line is null
+            var lag = layout.Line is null && !noOwnMoveOrder
                 ? SquadSlots.Lag(unit.Position.Xy, slot, layout.Forward[member.UnitId])
                 : unit.Position.Xy.DistanceTo(slot);
             counted++;
@@ -206,8 +214,15 @@ internal sealed class SquadCohesionSystem : ISimSystem
             largest = Math.Max(largest, lag);
         }
 
+        if (noOwnMoveOrder)
+        {
+            // Moved by another rule (a firing position, a bound), the leader keeps S2a's halt-and-regroup without slowing:
+            // held once a member is farther than the straggler distance, until every member is in place.
+            return (squad.RegroupHeld ? inPlace < counted : largest > doctrine.StragglerMeters, 1);
+        }
+
         var pace = Pace(largest, doctrine);
-        var movingOff = squad.MovingOff || squad.LeaderHeld; // on the order, and after any halt
+        var movingOff = squad.MovingOff || squad.LeaderHeld; // on its order, and after any halt
         var held = pace <= 0 || (movingOff && inPlace < (doctrine.MoveOffShare * counted) - 1e-9);
         return (held, pace);
     }

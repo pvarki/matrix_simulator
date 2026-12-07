@@ -108,6 +108,13 @@ public sealed class Squad
     /// </summary>
     internal bool MovingOff { get; set; } = true;
 
+    /// <summary>
+    /// S2a's halt-and-regroup state for a leader without its own movement order (moved by another rule): true from the
+    /// tick a member was beyond the straggler distance, or a casualty held it, until every member is back in place.
+    /// Starts false when the leader loses its own order, so a hold under S2e's rules does not carry over.
+    /// </summary>
+    internal bool RegroupHeld { get; set; }
+
     /// <summary>The path the leader has walked since the squad started moving, oldest first.</summary>
     internal List<Vec2> LeaderTrail { get; } = [];
 
@@ -331,6 +338,7 @@ public sealed class Squad
         hash.Add((long)Formation);
         hash.Add(LeaderHeld);
         hash.Add(MovingOff);
+        hash.Add(RegroupHeld);
         hash.Add(MovementStarted);
         hash.AddAll(LeaderTrail, hash.Add);
         hash.Add(TrailLeaderId);
