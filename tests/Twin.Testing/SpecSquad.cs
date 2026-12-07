@@ -114,8 +114,9 @@ public static class SpecSquad
     /// the forest edge and observation (5 m inside the edge, 60 s limit, second line 10 m deeper, 90° sectors), the
     /// slower command under suppression (1.5 × suppressed, 3 × heavily suppressed; S5a2), the voice range of spot
     /// reports (<see cref="SpecSpotting.VoiceRangeMeters"/>; S5a1), fire control (front margin 10°, team shares
-    /// widened by half; S5b) and the sideways rule at the forest edge (45°). Every value is stated here, none is taken from
-    /// the simulation's defaults, except the firing position rules of backlog 0005, which
+    /// widened by half; S5b) and the sideways rule at the forest edge (45°). A defending squad does not prepare exchange
+    /// and backup positions (backlog 0011): <see cref="SpecDefence.PreparingDoctrine"/> switches that on. Every value is
+    /// stated here, none is taken from the simulation's defaults, except the firing position rules of backlog 0005, which
     /// <c>FiringPositionSpecDefaultsTests</c> checks against <see cref="SpecFiringPositions"/>.
     /// </summary>
     public static SquadDoctrine Doctrine { get; } = new(
@@ -140,6 +141,7 @@ public static class SpecSquad
     {
         VoiceRangeMeters = SpecSpotting.VoiceRangeMeters,
         ForwardCrossingDegrees = ForwardCrossingDegrees,
+        DefencePreparation = SpecDefence.Preparation with { Enabled = false },
     };
 
     /// <summary>The wedge's step back and out between neighbours on an arm: the interval at 45° (7.07 m).</summary>

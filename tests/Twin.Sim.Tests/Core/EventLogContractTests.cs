@@ -38,6 +38,10 @@ namespace Twin.Sim.Tests.Core;
 /// Stage D3 of 0009 appends: blue2 finds the place its squad stands in not good enough, the machine gunner counting
 /// three times (58), and places the squad again in the place in front of it, naming its estimate and the other place's
 /// (59; the place, the estimate and the alternatives are optional: line 57 has none).
+/// Backlog 0011 appends: blue2 tells its squad to remember its primary positions, blue2 in (12, 20) observing east (60);
+/// places the squad for its left exchange positions against a threat to the north (61) and finds them good enough (62;
+/// the kind is optional and not written for primary positions: lines 57 to 59 have none); and skips the right exchange
+/// positions, the flank held by blue1 (63).
 /// </para>
 /// </summary>
 public class EventLogContractTests

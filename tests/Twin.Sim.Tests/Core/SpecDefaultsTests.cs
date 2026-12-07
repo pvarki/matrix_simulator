@@ -34,9 +34,21 @@ public class SpecDefaultsTests
     public void ContactDrillRules_defaults_equal_backlog_spec() =>
         Assert.Equal(SpecSuppression.Drill, ContactDrillRules.Default);
 
+    /// <summary>
+    /// The simulation's squad doctrine prepares a defence (backlog 0011, decided 2026-12-07: automatic); the reference
+    /// doctrine the tests use leaves that out, so it is compared with the preparation switched on.
+    /// </summary>
     [Fact]
     public void SquadDoctrine_defaults_equal_backlog_spec() =>
-        Assert.Equal(SpecSquad.Doctrine, SquadDoctrine.Default);
+        Assert.Equal(SpecDefence.PreparingDoctrine, SquadDoctrine.Default);
+
+    [Fact]
+    public void DefencePreparationRules_defaults_equal_backlog_spec() =>
+        Assert.Equal(SpecDefence.Preparation, DefencePreparationRules.Default);
+
+    [Fact]
+    public void The_reference_squad_doctrine_does_not_prepare_a_defence() =>
+        Assert.False(SpecSquad.Doctrine.DefencePreparation.Enabled);
 
     [Fact]
     public void Infantry_movement_defaults_equal_spec_v01() =>
