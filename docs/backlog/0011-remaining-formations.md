@@ -1,4 +1,4 @@
-# 0010. Remaining squad formations (takes over 0004 S3)
+# 0011. Remaining squad formations (takes over 0004 S3)
 
 **Status:** questions open (2026-12-04). Not specified; no tests yet. Takes over part S3 of
 [0004](0004-squad-movement-and-leadership.md), which the ambush slice put off ("Formations in S2: file (jono) and wedge
