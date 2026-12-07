@@ -1,0 +1,164 @@
+# 0011. A defending squad prepares exchange and backup positions (Smoke test III, part 3)
+
+**Status:** draft (2026-12-07). The points under "Decided" were confirmed by the developer. Everything marked
+**[PROPOSAL]** is a starting value or a design to confirm. Builds on [0009](0009-squad-defensive-position.md) and,
+through it, on [0007](0007-defensive-position-single-fighter.md) and [0008](0008-improving-a-defensive-position.md).
+
+Source: the developer, 2026-12-07.
+
+## Story
+As an operator, I give a squad leader an area and a threat direction (`DefendArea`, 0009). After the squad has taken
+its positions in peacetime and the leader is happy with them, the leader tells every member to remember their
+position. It then plans exchange positions on the left and right flanks: the same area, but with the threat turned
+about 60° toward that flank. The squad takes them the same way it took the first positions. When the leader is happy,
+the members remember them and go back to their first positions. A flank already held by other troops of the same side
+is skipped. Last come backup positions 100 to 200 m behind the first ones. After that the squad is ready to defend. I
+can see in the replay which positions each fighter remembers.
+
+## Decided (2026-12-07, developer)
+- **Automatic.** Every `DefendArea` prepares the defence once the squad holds its first positions. No extra order is
+  needed. The preparation can be switched off in the doctrine. The test kit's reference doctrine switches it off, so
+  0009's tests keep their meaning; this ticket's tests switch it on.
+- **A flank is held** when a unit of the same side is in action within 300 m of the area's centre and within 45° of
+  the flank's direction, taking the threat as straight ahead, and that unit is not in the squad. Units behind or in
+  front of the squad do not count. The leader is taken to know where friendly troops are (ground truth).
+- **Contact stops the preparation.** While the leader knows of an enemy in action, the preparation does not go on. It
+  stops for good and the squad fights where it stands, as in 0009 D3 (no reconsidering in contact). Positions
+  remembered so far are kept. 0009's D4 ("the squad re-occupies after a contact") may later use the remembered first
+  positions.
+- **Exchange positions are a new placement in the same area.** The leader runs 0009's whole placement again: it
+  estimates the candidate places, chooses one, cuts the slices, and the fighters choose their own spots. It
+  reconsiders and may move the squad up to twice. All of this happens in the ordered area, with the threat sector
+  turned 60° toward the flank and its width unchanged. The chosen place may lie in another part of the area.
+
+## Terms
+| English | Finnish | Meaning here |
+|---|---|---|
+| primary position | pääasema **[PROPOSAL]** | the position the squad takes on `DefendArea` (0009) |
+| exchange position | vaihtoasema | the same area, the threat turned toward one flank |
+| backup position | varaasema **[PROPOSAL]** | 100 to 200 m behind the primary positions, the same threat |
+
+## What already exists and is reused
+- **0009 D1–D3b:** the leader's estimate of a place, the choice and the slices (`SquadDefending.Candidates`,
+  `Estimated`, `Place`, `LineUp`, `Chain`), and `SquadDefenceAssigned` and `SquadDefenceReady`. Also the reconsidering
+  after the last member holds, with at most two moves.
+- **0007/0008:** a fighter's own search (`DefendPositionSearch.Choose`) and its calm improvement, which settles after a
+  good-enough score or four failed looks (`DefenceState.Settled`).
+- **0004:** squad commands reach the members with the doctrine's delays (`SquadSystem.Command`).
+- `SquadSystem.Rotated` turns a direction. `Left(threat)` gives the left of a threat.
+
+## Model **[PROPOSAL]**
+- **The steps.** The squad's defence keeps a step:
+  `Primary → (LeftExchange → back to Primary) → (RightExchange → back to Primary) → Backup → back to Primary → Prepared`.
+  Every step except the returns ends with the members remembering their positions. A flank step is skipped when the
+  flank is held. The left flank comes first **[PROPOSAL]**.
+- **The leader is happy** with a step when two things hold:
+  - its final `SquadDefenceReady` has been logged: good enough, no better place, or two moves used;
+  - every member in action has settled in 0008's calm improvement, or 120 s have passed since that report.
+
+  The remembered spot is then the improved one, and no later improvement moves away from it.
+- **Remembering.** The leader gives an internal squad command, `SquadRememberPositions(Kind)`, through
+  `SquadSystem.Command`, and logs `SquadPositionsRemembered` with every member's spot and sector. A member stores its
+  spot and its sector under the kind when the command reaches it (`Unit.RememberedPositions`, state hash). The leader
+  starts the next step once the command has reached every member in action.
+- **Going back to the primary positions.** The leader gives an internal squad command,
+  `SquadReturnToPositions(Primary)`. When it reaches a member, the member walks upright to its remembered spot. That
+  route is a path to a point, not 0007's search. On arrival the member crouches and observes its remembered sector, and
+  is settled at once (no 0008 improvement). The next step starts when every member in action is back.
+- **An exchange step.** The leader places the squad for the order `DefendArea(the same area, the turned threat)`. Left
+  turns the threat's centre +60° (counter-clockwise, as `SquadSystem.Rotated`), right −60°. The candidates, tries and
+  reconsidering start afresh for each step.
+- **The backup step.** The area is a band laid across the primary threat, as wide as the ordered area across it, from
+  200 m to 100 m behind the primary line. The primary line is the mean position, along the threat, of the remembered
+  primary spots. The threat is the primary threat. Behind the ordered area, the band is an internal area type of its
+  own, not clipped to the ordered area. D3 gives one row of up to three places in it.
+- **The end.** When the squad is back in its primary positions after the last step, the leader logs
+  `SquadDefencePrepared`. The squad stays in its primary positions; nothing else changes.
+- **The end of the order.** Anything that ends the defence also ends the preparation and clears the remembered
+  positions: another mission order, or `Stop` (0009).
+- **Doctrine.** A new `DefencePreparationRules` on `SquadDoctrine`:
+  - `Enabled` (true)
+  - `ExchangeTurnDegrees` (60)
+  - `BackupNearMeters` (100), `BackupFarMeters` (200)
+  - `FlankRadiusMeters` (300), `FlankHalfAngleDegrees` (45)
+  - `SettleWaitSeconds` (120)
+- **Events** (appended to the v1 log, ADR 0014: a new field is written only when it is not its default):
+  - `SquadDefenceAssigned` and `SquadDefenceReady` get an optional `Kind`: `Primary` (the default), `LeftExchange`,
+    `RightExchange` or `Backup`.
+  - `SquadPositionsRemembered(Time, AgentId, SquadId, Kind, Members)`, where a member is `(UnitId, Spot, Sector)`.
+  - `SquadExchangeSkipped(Time, AgentId, SquadId, Kind, HeldBy)`, where `HeldBy` is the nearest unit holding the flank.
+  - `SquadDefencePrepared(Time, AgentId, SquadId, Kinds)`, the kinds the squad remembers.
+  - The commands appear as `CommandIssued` and `CommandReceived` with `RememberPositions` and `ReturnToPositions`.
+- **The log's form** (spec decisions, E1): `"kind"` is the last field of `SquadDefenceAssigned` and `SquadDefenceReady`,
+  written only when it is not `Primary`. `SquadPositionsRemembered` writes
+  `"kind"` and `"members":[{"agent","spot":[x,y],"sector":[x,y,width]}]`. `SquadExchangeSkipped` writes `"kind"` and
+  `"heldBy"`.
+- **The replay client** draws each member's remembered spots as small letters (P, L, R, B) and names the step in the
+  defence's shield label.
+
+## Stages (each a small pull request, tests first)
+| Stage | Content |
+|---|---|
+| **E1** | Remembering; the left and right exchange positions with the return; a held flank is skipped |
+| **E2** | The backup positions; `SquadDefencePrepared` |
+| **E3** | The replay client's markers; the `st3-forest` demo prepares its defence before red attacks |
+
+## Acceptance criteria (draft)
+E1:
+1. A squad holding its primary positions remembers them once the leader is happy: the leader logs
+   `SquadPositionsRemembered` (Primary). Each member stores its spot when the command reaches it, with the squad's
+   delays.
+2. The squad is then placed for the left exchange positions: `SquadDefenceAssigned` (LeftExchange) with the threat
+   turned 60° to the left, its slices in the ordered area, and every member choosing a new position.
+3. Once the leader is happy with them, the members remember them, walk back to their remembered primary spots, and
+   observe their primary sectors there.
+4. The right exchange positions follow in the same way, with the threat turned 60° to the right.
+5. A blue fighter 150 m to the left of the area: the left step is skipped (`SquadExchangeSkipped` names it), and the
+   right step runs. A blue fighter 150 m behind the area skips nothing.
+6. An enemy known to the leader stops the preparation: no further `SquadDefenceAssigned` and no command to go back.
+7. `Stop` ends the preparation, and the members forget their remembered positions.
+8. Determinism: the same run twice gives the same events and state hash. The new events and fields round-trip through
+   the log, and golden v1 lines are appended.
+
+E2:
+
+9. The backup place lies across the primary threat, 100 to 200 m behind the primary line, and every member's first
+   choice there lies in it.
+10. After the backup positions the squad goes back to its primary positions and logs `SquadDefencePrepared` once, with
+    the kinds it remembers.
+11. With both flanks held, only the backup step runs.
+
+E3:
+
+12. `./dev replay st3-forest --godot` shows the steps, and red attacks a squad that has logged `SquadDefencePrepared`.
+
+## Risks and known limits
+- **Backup positions in the open behind a forest.** A fighter's search never leaves forest without a crossing permit
+  (ADR 0009; seen in 0009 D3b). A backup band in the open behind a forest block is therefore unreachable. The members
+  report `NoReachablePoint`, and the leader finds the step not good enough. The leader may have to give the forest-edge
+  permit, as `SquadAdvancing` does. To be seen in the demo (E3).
+- **Time.** Each step is a whole placement plus a walk back: minutes in forest. Tests and the demo wait on events, not
+  on fixed times.
+- **Cost.** Three more placements per order. 0009's limit of 1 s for the slowest tick (C17) still holds for each. The
+  scenario tests share their runs between facts (0010).
+- **Ground truth.** A held flank is read from where friendly units really are, not from what the leader has been
+  told.
+
+## Open questions
+- Should the leader look at the flanks again if friendly troops arrive or leave during the preparation? Not in this
+  ticket: each flank is judged once, when its step would start.
+- Should the backup positions face the primary threat, or a threat the leader expects after a breakthrough? This
+  ticket uses the primary threat.
+- How does the squad use the remembered positions in a fight ("to the left exchange positions!")? That is a later
+  ticket, alongside 0009's D4 and the withdrawal ticket.
+
+## Notes
+- The step machine goes next to `SquadDefending` in `src/Twin.Sim/Systems` (for example, `DefencePreparation`). The
+  squad's state goes in `SquadDefence`, and each member's remembered positions go on `Unit`. The new reads and writes
+  go into ADR 0013's rows.
+- Scenario tests go in `tests/Twin.Scenarios.Tests/Positions/` (`SquadDefencePreparationTests`), with shared runs.
+- New events add golden lines to `tests/Twin.Sim.Tests/Core/Data/event-log-v1.jsonl`.
+
+## Done when
+The definition of done in AGENTS.md is met, and the developer has watched the prepared defence in the `st3-forest`
+replay.
