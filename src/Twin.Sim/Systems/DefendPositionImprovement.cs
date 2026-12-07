@@ -120,7 +120,7 @@ internal static class DefendPositionImprovement
     }
 
     /// <summary>True if the fighter knows of a live enemy, as <see cref="Simulation.KnowsOf"/> has it.</summary>
-    private static bool KnowsOfAnEnemy(Simulation simulation, Unit unit) =>
+    internal static bool KnowsOfAnEnemy(Simulation simulation, Unit unit) =>
         unit.Combatant is { } own && simulation.Units.Any(other =>
             other.Combatant is { } theirs && theirs.Side != own.Side && other.Health != Combat.Health.OutOfAction &&
             CombatQueries.Knows(simulation, unit, other));

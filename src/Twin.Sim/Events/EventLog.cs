@@ -332,6 +332,7 @@ public static class EventLog
                     w.WriteEndArray();
                 }
 
+                WriteKindIfNotPrimary(w, assigned.Kind);
                 break;
             case SquadDefenceReady ready:
                 w.WriteString("squad", ready.SquadId);
@@ -350,6 +351,27 @@ public static class EventLog
 
                 w.WriteEndArray();
                 w.WriteBoolean("goodEnough", ready.GoodEnough);
+                WriteKindIfNotPrimary(w, ready.Kind);
+                break;
+            case SquadPositionsRemembered remembered:
+                w.WriteString("squad", remembered.SquadId);
+                w.WriteString("kind", remembered.Kind.ToString());
+                w.WriteStartArray("members");
+                foreach (var member in remembered.Members)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("agent", member.AgentId);
+                    WritePoint(w, "spot", member.Spot);
+                    WriteSector(w, "sector", member.Sector);
+                    w.WriteEndObject();
+                }
+
+                w.WriteEndArray();
+                break;
+            case SquadExchangeSkipped skipped:
+                w.WriteString("squad", skipped.SquadId);
+                w.WriteString("kind", skipped.Kind.ToString());
+                w.WriteString("heldBy", skipped.HeldBy);
                 break;
             default:
                 throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e));
@@ -439,13 +461,20 @@ public static class EventLog
                 j.TryGetProperty("alternatives", out var alternatives)
                     ? alternatives.EnumerateArray()
                         .Select(a => new ScoredPlace(ReadPlace(a.GetProperty("place")), ReadPlaceScore(a.GetProperty("score")))).ToList()
-                    : null),
+                    : null,
+                ReadKind(j)),
             Tags.SquadDefenceReady => new SquadDefenceReady(time, agent, Text(j, "squad"), ReadPlace(j.GetProperty("place")),
                 ReadPlaceScore(j.GetProperty("score")),
                 j.GetProperty("members").EnumerateArray()
                     .Select(m => new MemberPlaceScore(Text(m, "agent"), m.GetProperty("score").GetDouble(), m.GetProperty("sight").GetDouble(),
                         m.GetProperty("weight").GetDouble())).ToList(),
-                j.GetProperty("goodEnough").GetBoolean()),
+                j.GetProperty("goodEnough").GetBoolean(),
+                ReadKind(j)),
+            Tags.SquadPositionsRemembered => new SquadPositionsRemembered(time, agent, Text(j, "squad"), Enum.Parse<PositionKind>(Text(j, "kind")),
+                j.GetProperty("members").EnumerateArray()
+                    .Select(m => new RememberedSpot(Text(m, "agent"), Point2(m.GetProperty("spot")), Sector(m.GetProperty("sector")))).ToList()),
+            Tags.SquadExchangeSkipped => new SquadExchangeSkipped(time, agent, Text(j, "squad"), Enum.Parse<PositionKind>(Text(j, "kind")),
+                Text(j, "heldBy")),
             _ => throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"Unknown event type '{type}'.")),
         };
     }
@@ -496,6 +525,8 @@ public static class EventLog
         PositionImproved => Tags.PositionImproved,
         SquadDefenceAssigned => Tags.SquadDefenceAssigned,
         SquadDefenceReady => Tags.SquadDefenceReady,
+        SquadPositionsRemembered => Tags.SquadPositionsRemembered,
+        SquadExchangeSkipped => Tags.SquadExchangeSkipped,
         _ => throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e)),
     };
 
@@ -601,6 +632,21 @@ public static class EventLog
         w.WriteEndArray();
     }
 
+    /// <summary>
+    /// The kind of positions a placement is for (backlog 0011), written last and only when it is not the primary positions,
+    /// so older lines write back unchanged (ADR 0014).
+    /// </summary>
+    private static void WriteKindIfNotPrimary(Utf8JsonWriter w, PositionKind kind)
+    {
+        if (kind != PositionKind.Primary)
+        {
+            w.WriteString("kind", kind.ToString());
+        }
+    }
+
+    private static PositionKind ReadKind(JsonElement j) =>
+        j.TryGetProperty("kind", out var kind) ? Enum.Parse<PositionKind>(kind.GetString() ?? string.Empty) : PositionKind.Primary;
+
     private static DefencePlace ReadPlace(JsonElement a) => new(a[0].GetDouble(), a[1].GetDouble(), a[2].GetDouble(), a[3].GetDouble());
 
     private static void WritePlaceScore(Utf8JsonWriter w, string name, SquadPlaceScore score)
@@ -705,6 +751,8 @@ public static class EventLog
         public const string PositionImproved = "PositionImproved";
         public const string SquadDefenceAssigned = "SquadDefenceAssigned";
         public const string SquadDefenceReady = "SquadDefenceReady";
+        public const string SquadPositionsRemembered = "SquadPositionsRemembered";
+        public const string SquadExchangeSkipped = "SquadExchangeSkipped";
     }
 }
 

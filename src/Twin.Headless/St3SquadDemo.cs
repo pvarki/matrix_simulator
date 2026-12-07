@@ -94,7 +94,12 @@ internal static class St3SquadDemo
     public static Simulation Create(string scenariosRoot)
     {
         var map = ScenarioDefinition.Load(MapDirectory(scenariosRoot));
-        var config = new SimulationConfig(map.TickRateHz, map.Seed) { Combat = CombatRules.Default with { Doctrine = map.Doctrine } };
+        var config = new SimulationConfig(map.TickRateHz, map.Seed)
+        {
+            Combat = CombatRules.Default with { Doctrine = map.Doctrine },
+            // The demo shows the leader choosing and reconsidering a place (backlog 0009), not the preparation of 0011.
+            SquadDoctrine = SquadDoctrine.Default with { DefencePreparation = DefencePreparationRules.Default with { Enabled = false } },
+        };
         var simulation = new Simulation(map.World.World, config);
         var layout = LayoutOf(map);
         var start = layout.Centre - (layout.Toward * StartBackMeters);
