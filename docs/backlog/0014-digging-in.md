@@ -1,11 +1,11 @@
 # 0014. Soldiers dig pits that protect them from fire
 
-**Status:** decided (2026-12-07); P1 specified, reviewed and implemented (2026-12-07); P2 decided, specified,
-reviewed and implemented (2026-12-07); P3 decided (2026-12-07), with no new tests, to be implemented. The points
-under "Decided" were confirmed by the developer. Everything marked **[PROPOSAL]** is a starting value or a design to
-confirm. Builds on the hit model of [0002](0002-shooting.md), the position search of
-[0007](0007-defensive-position-single-fighter.md) and [0008](0008-improving-a-defensive-position.md), and, for its
-demo, on [0013](0013-exchange-and-backup-positions.md).
+**Status:** decided (2026-12-07); P1 specified, reviewed and implemented (2026-12-07); P2 decided, specified, reviewed
+and implemented (2026-12-07); P3 decided and implemented (2026-12-07), with no new tests, for the developer to watch in
+the replay. The points under "Decided" were confirmed by the developer. Everything marked **[PROPOSAL]** is a starting
+value or a design to confirm. Builds on the hit model of [0002](0002-shooting.md), the position search of
+[0007](0007-defensive-position-single-fighter.md) and [0008](0008-improving-a-defensive-position.md), and, for its demo,
+on [0013](0013-exchange-and-backup-positions.md).
 
 Source: the developer, 2026-12-07.
 
@@ -51,8 +51,13 @@ In the replay I see a small marker on the ground at every pit that protects by a
 ## Decided for P3 (2026-12-07, developer)
 - **Pits a scenario places stay unlogged.** Only tests place pits (`AddPit`); the demo digs its own, so it starts with
   none. The replay marks the pits that reach 50% while it runs.
-- **The marker:** a dark ring at the pit, 1.5 m across but never under 8 px, so it shows at the demo's zoom; drawn
-  under the soldiers. The replay's event list reads "pit-3 dug in".
+- **The marker:** a dark ring at the pit, 1.5 m across but never under 20 px, so it shows at the demo's zoom; drawn
+  under the soldiers. The replay's event list reads "pit-3 dug in". First decided at 8 px; changed while implementing,
+  as the replay draws 1 px per metre and a soldier's dot is about 12 px across, so an 8 px ring under a soldier in its
+  pit would not show. At 20 px it shows around the soldier and around the ring of its remembered position.
+  **[PROPOSAL]** 26 px, found in review: a squad leader's ring is 20 px across and drawn over the pit's, so the leader's
+  pit would not show at 20 px. As the replay zooms the whole picture, the minimum always applies there: the ring is 26 m
+  across on the map, and neighbours' rings cross.
 - **No new tests.** P3 changes only the replay client and the demo's script, which no test project reaches (as 0013's
   client markers and hilltop demo). The developer checks it by watching the replay.
 
@@ -114,7 +119,7 @@ In the replay I see a small marker on the ground at every pit that protects by a
   `Simulation.HitChance(shooterId, targetId)`, the chance that an aimed shot fired now would hit. An unknown unit is an
   error, as for `GetUnit`. `DiggingRules.Protection(dugSeconds)` gives the curve.
 - **Switched off,** `Enabled = false` stops the digging only: pits already on the map still protect and still count.
-- **The replay client:** on `PitDug`, a small dark ring about 1.5 m across (at least 8 px) on the ground at the pit,
+- **The replay client:** on `PitDug`, a small dark ring about 1.5 m across (at least 26 px) on the ground at the pit,
   drawn under the units; in the event list, "pit-3 dug in".
 - **The demo** (`St3HilltopDemo`): red appears once every blue member's pit at its remembered primary spot is dug in
   (a `PitDug` within the pit radius of the spot, whenever it was logged), or 40 min after the squad is
@@ -164,6 +169,16 @@ In the replay I see a small marker on the ground at every pit that protects by a
 - **Wall-clock tests under load.** In some `./dev check` runs C17 (st1 tick time, 0009) or C8 (st1 position choice,
   0007) went over its 1 s limit while the scenario suite ran alongside. Alone they take 350 to 380 ms and about 190 ms,
   as before P2; the next runs passed. Worth a look of its own: those tests could run apart from the others.
+
+## Findings while implementing P3 (2026-12-07)
+- **The hilltop demo** (`./dev replay st3-hilltop`): the squad is prepared at 1850 s, as after P2. Its nine primary
+  pits are dug in between 3537.5 and 3816.5 s, and red appears at 3816.5 s, about 33 min after the squad was prepared,
+  so before the 40 min limit. First shot at 3892 s; 1549 shots; nobody out of action on either side (after P2, with red
+  at 1910 s and no pit dug in: blue 2 and red 3). The run ends at 4901 s.
+- **Only the primary pits are marked.** Every halt leaves a pit, the rehearsals' too, but none of those reach 50%: the
+  log has nine `PitDug`, one at each primary position.
+- **`st3-forest` is unchanged:** its log is byte-identical to the one after P2; nobody stands idle long enough there
+  for a pit to be dug in.
 
 ## Stages (each a small pull request, tests first)
 | Stage | Content |
