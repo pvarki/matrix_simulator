@@ -56,7 +56,8 @@ internal static class SquadSlots
             }
         }
 
-        var halfSpan = SmoothingHalfSpan(doctrine, tables.Values.SelectMany(t => t.Slots.Values).Max(s => Math.Abs(s.Across)));
+        var halfSpan = SmoothingHalfSpan(doctrine, tables.Values.Where(t => t.Effective == SquadFormation.OpenLine)
+            .SelectMany(t => t.Slots.Values).Select(s => Math.Abs(s.Across)).DefaultIfEmpty(0).Max());
         var ahead = tables.Values.SelectMany(t => t.Slots.Values).Max(s => s.Along) + halfSpan + doctrine.IntervalMeters;
         var path = LeaderPath(squad, leader, ahead, out var leaderAt);
         var line = ActiveLine(squad, leader);
@@ -355,11 +356,14 @@ internal static class SquadSlots
 
     /// <summary>
     /// How far behind and ahead along the path the formation's direction is taken from (S2e): one and a half intervals,
-    /// or the formation's half-width if that is more. A slot far to the side swings with the direction in proportion to
-    /// its distance from the path, so a wide formation (the open line, backlog 0011) is smoothed over a longer stretch.
+    /// or the open line's half-width if a member moves in it and that is more (backlog 0011 O1). Everyone in the open line
+    /// is level with the leader, so a slot far to the side swings with the direction in proportion to its distance from
+    /// the path; file and wedge keep S2e's 15 m.
     /// </summary>
-    private static double SmoothingHalfSpan(SquadDoctrine doctrine, double halfWidth) =>
-        Math.Max(1.5 * doctrine.IntervalMeters, halfWidth);
+    /// <param name="doctrine">The squad doctrine.</param>
+    /// <param name="openLineHalfWidth">The open line's half-width after compression, or 0 if nobody moves in it.</param>
+    private static double SmoothingHalfSpan(SquadDoctrine doctrine, double openLineHalfWidth) =>
+        Math.Max(1.5 * doctrine.IntervalMeters, openLineHalfWidth);
 
     /// <summary>
     /// The formation's direction at <paramref name="at"/> metres along the path (S2e): from the point

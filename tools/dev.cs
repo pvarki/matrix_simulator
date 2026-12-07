@@ -16,6 +16,9 @@
 //                     (./dev replay st1-ambush is a scenario file: a squad through the st1 corridor into an ambush;
 //                     ./dev replay st1-patrol a built-in patrol: file, then wedge, then an ambush from the flank;
 //                     ./dev replay st1-hill the same patrol ambushed from a rise 125 m north of the route;
+//                     ./dev replay st1-openline a built-in squad in the forest: file, then the open line, then contact from the front;
+//                     ./dev replay st1-openline-narrow the open line compressed in a 24 m corridor, then opening out (backlog 0011);
+//                     ./dev replay st1-openline-ambush a scenario file: the open line through the forest, ambushed from the flank;
 //                     ./dev replay st1-contact the same patrol meets a red squad of nine on that rise, which holds fire for 90 s:
 //                     members that cannot see it take firing positions (backlog 0005);
 //                     ./dev replay st3-defend a single fighter chooses a defensive position on st1, backlog 0007;

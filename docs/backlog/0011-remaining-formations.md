@@ -161,7 +161,14 @@ accepted. The product owner has not confirmed them yet.
   edge are tucked in onto its path: in a 100 m corridor the open line's right wing becomes a short file behind the RJ.
   File and wedge are affected the same way, the open line most. A fix (plan the RJ's route in a zone narrowed by the
   formation's half-width) changes every formation's route, so it is left out of O1 and needs its own spec.
-- **T2** (event-log version for the new enum member) is still for the team to decide before the implementation PR.
+- **T2** (event-log version for the new enum member): proposed as an amendment to ADR 0014 rule 2, a new enum member
+  needs no version bump; the golden log gets an `OpenLine` line. The team confirms it in the implementation PR.
+- **The line's ends are fixed by role (noted 2026-12-07):** the watch rule takes the first and last in the line order
+  (t1 and k2) as the ends. If one is out of action, nobody watches that flank; file and wedge work the same way. Left
+  for T1 (what happens to the slots when members are out of action).
+- **Smoothing (implementation, 2026-12-07):** a member in the open line is level with the RJ, so its slot swings with
+  the path's direction more than in a wedge. The direction is smoothed over the open line's half-width (40 m) instead
+  of S2e's 15 m while anyone moves in it; file and wedge are unchanged.
 
 ### O1 acceptance criteria
 - **OL1 slots:** on flat open ground, each member's slot is level with the RJ (along 0) and `(k − i) · 8 m` across, where

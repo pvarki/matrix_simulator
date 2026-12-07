@@ -123,6 +123,16 @@ only when it opens fire. It writes `replays/st1-patrol.jsonl`. `./dev replay st1
 the south edge of the wooded rise north-west of the field, about 125 m from the route and 8 m above it (from lower ground
 nearer the route a low swell in the field hides the route); the wedge comes past x = 450 m, the fire past x = 520 m.
 
+Three demos show the open line (avorivi, backlog 0011 O1), all in the big forest north of the fields: a squad keeps off
+open fields, where there is no cover. `./dev replay st1-openline` (built in, `src/Twin.Headless/OpenLineDemo.cs`): the
+reference squad walks east through the forest in file; past x = 160 m its leader commands the open line, and past
+x = 250 m three red fighters appear about 80 m ahead and open fire, so the contact comes from the front, where the line has
+all its rifles. `./dev replay st1-openline-narrow` (built in): the squad starts in the open line in a corridor only 24 m
+wide (as between two neighbouring squads), so the line is compressed to 2.4 m between neighbours; a second corridor, 100 m
+wide, lets it open out to its 8 m interval. `./dev replay st1-openline-ambush` runs the scenario
+`scenarios/st1-openline-ambush`: the squad starts in the open line and walks north through the forest; three red fighters
+75 m east of the route meet the line's weak side, its flank. Add `--godot` to watch any of them.
+
 The viewer draws agents as dots in their side's colour (blue, red; grey for an agent that is not a fighter), smaller the
 lower the posture, ringed orange when pinned, red when wounded and yellow when suppressed, grey with a cross when out of
 action; a squad leader has a second ring and its squad's id and formation (or `halted`) next to it. Each agent's watch direction is a short line, its observation sectors translucent wedges, and a small mark above

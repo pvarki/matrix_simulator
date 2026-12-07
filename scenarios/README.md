@@ -8,6 +8,7 @@ Tests find this directory with `ScenarioFiles` and load a scenario with `Scenari
 | `st1/` | Smoke test I: about 1 x 1 km of real MML data (A1–A4, W4, P1) |
 | `st1-2km/` | about 2 x 2 km, pathfinding time only (P1) |
 | `st1-ambush/` | a squad of nine runs into three red fighters on the st1 map (`"world": "../st1/world"`, backlog 0004) |
+| `st1-openline-ambush/` | the squad in the open line through the forest, ambushed from the flank (`"world": "../st1/world"`, backlog 0011) |
 
 ```text
 scenarios/<name>/
