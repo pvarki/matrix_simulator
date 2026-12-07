@@ -81,14 +81,17 @@ internal static class DefendPositionImprovement
             return;
         }
 
-        if (here.Total >= defence.Threshold)
+        // A fighter that cannot fire from where it holds (a squad member that found no position, backlog 0009) is never
+        // content there, and any spot it can fire from is worth the move: a blind spot behind cover can score as much.
+        var blind = here.FieldOfFire <= 0;
+        if (!blind && here.Total >= defence.Threshold)
         {
             defence.Settled = true;
             return;
         }
 
         var choice = DefendPositionSearch.Improve(simulation, unit, order.Area, order.Threat, defence.FailedLooks);
-        if (choice is not { Route: { Count: > 1 } route, Score: { } better } || better.Total < here.Total + MinGain)
+        if (choice is not { Route: { Count: > 1 } route, Score: { } better } || (!blind && better.Total < here.Total + MinGain))
         {
             defence.FailedLooks++;
             defence.Settled = defence.FailedLooks >= LooksBeforeSettling;

@@ -292,6 +292,65 @@ public static class EventLog
                 WriteScore(w, "after", improved.After);
                 w.WriteNumber("threshold", Finite(improved.Threshold, "threshold"));
                 break;
+            case SquadDefenceAssigned assigned:
+                w.WriteString("squad", assigned.SquadId);
+                WritePoint(w, "centre", assigned.Centre);
+                WriteSector(w, "threat", assigned.Threat);
+                w.WriteStartArray("slices");
+                foreach (var slice in assigned.Slices)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("team", slice.Team);
+                    w.WriteNumber("from", Finite(slice.FromMeters, "from"));
+                    w.WriteNumber("to", Finite(slice.ToMeters, "to"));
+                    WriteSector(w, "sector", slice.Sector);
+                    w.WriteEndObject();
+                }
+
+                w.WriteEndArray();
+                if (assigned.Place is { } assignedPlace)
+                {
+                    WritePlace(w, assignedPlace);
+                }
+
+                if (assigned.Estimate is { } placeEstimate)
+                {
+                    WritePlaceScore(w, "estimate", placeEstimate);
+                }
+
+                if (assigned.Alternatives is { } otherPlaces)
+                {
+                    w.WriteStartArray("alternatives");
+                    foreach (var other in otherPlaces)
+                    {
+                        w.WriteStartObject();
+                        WritePlace(w, other.Place);
+                        WritePlaceScore(w, "score", other.Score);
+                        w.WriteEndObject();
+                    }
+
+                    w.WriteEndArray();
+                }
+
+                break;
+            case SquadDefenceReady ready:
+                w.WriteString("squad", ready.SquadId);
+                WritePlace(w, ready.Place);
+                WritePlaceScore(w, "score", ready.Score);
+                w.WriteStartArray("members");
+                foreach (var member in ready.Members)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("agent", member.AgentId);
+                    w.WriteNumber("score", Finite(member.Score, "score"));
+                    w.WriteNumber("sight", Finite(member.Sight, "sight"));
+                    w.WriteNumber("weight", Finite(member.Weight, "weight"));
+                    w.WriteEndObject();
+                }
+
+                w.WriteEndArray();
+                w.WriteBoolean("goodEnough", ready.GoodEnough);
+                break;
             default:
                 throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e));
         }
@@ -370,6 +429,23 @@ public static class EventLog
             Tags.PositionNotFound => new PositionNotFound(time, agent, Enum.Parse<PositionNotFoundReason>(Text(j, "reason"))),
             Tags.PositionImproved => new PositionImproved(time, agent, Point2(j.GetProperty("from")), Point2(j.GetProperty("to")),
                 ReadScore(j.GetProperty("before")), ReadScore(j.GetProperty("after")), j.GetProperty("threshold").GetDouble()),
+            Tags.SquadDefenceAssigned => new SquadDefenceAssigned(time, agent, Text(j, "squad"), Point2(j.GetProperty("centre")),
+                Sector(j.GetProperty("threat")),
+                j.GetProperty("slices").EnumerateArray()
+                    .Select(s => new DefenceSlice(Text(s, "team"), s.GetProperty("from").GetDouble(), s.GetProperty("to").GetDouble(),
+                        Sector(s.GetProperty("sector")))).ToList(),
+                j.TryGetProperty("place", out var place) ? ReadPlace(place) : null,
+                j.TryGetProperty("estimate", out var estimate) ? ReadPlaceScore(estimate) : null,
+                j.TryGetProperty("alternatives", out var alternatives)
+                    ? alternatives.EnumerateArray()
+                        .Select(a => new ScoredPlace(ReadPlace(a.GetProperty("place")), ReadPlaceScore(a.GetProperty("score")))).ToList()
+                    : null),
+            Tags.SquadDefenceReady => new SquadDefenceReady(time, agent, Text(j, "squad"), ReadPlace(j.GetProperty("place")),
+                ReadPlaceScore(j.GetProperty("score")),
+                j.GetProperty("members").EnumerateArray()
+                    .Select(m => new MemberPlaceScore(Text(m, "agent"), m.GetProperty("score").GetDouble(), m.GetProperty("sight").GetDouble(),
+                        m.GetProperty("weight").GetDouble())).ToList(),
+                j.GetProperty("goodEnough").GetBoolean()),
             _ => throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"Unknown event type '{type}'.")),
         };
     }
@@ -418,6 +494,8 @@ public static class EventLog
         PositionChosen => Tags.PositionChosen,
         PositionNotFound => Tags.PositionNotFound,
         PositionImproved => Tags.PositionImproved,
+        SquadDefenceAssigned => Tags.SquadDefenceAssigned,
+        SquadDefenceReady => Tags.SquadDefenceReady,
         _ => throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e)),
     };
 
@@ -499,6 +577,43 @@ public static class EventLog
             $"Field '{field}' is {value}, not finite; the event log holds only finite numbers."));
 
     private static Vec2 Point2(JsonElement a) => new(a[0].GetDouble(), a[1].GetDouble());
+
+    /// <summary>A sector as written by <see cref="WriteSector"/>: its centre's x and y, then its width in degrees.</summary>
+    private static ObservationSector Sector(JsonElement a) => new(new Vec2(a[0].GetDouble(), a[1].GetDouble()), a[2].GetDouble());
+
+    private static void WriteSector(Utf8JsonWriter w, string name, ObservationSector sector)
+    {
+        w.WriteStartArray(name);
+        w.WriteNumberValue(Finite(sector.Centre.X, name));
+        w.WriteNumberValue(Finite(sector.Centre.Y, name));
+        w.WriteNumberValue(Finite(sector.WidthDegrees, name));
+        w.WriteEndArray();
+    }
+
+    /// <summary>A place (backlog 0009): its right, left, rear and front edge in metres from the area's centre.</summary>
+    private static void WritePlace(Utf8JsonWriter w, DefencePlace place)
+    {
+        w.WriteStartArray("place");
+        w.WriteNumberValue(Finite(place.FromMeters, "place"));
+        w.WriteNumberValue(Finite(place.ToMeters, "place"));
+        w.WriteNumberValue(Finite(place.BackMeters, "place"));
+        w.WriteNumberValue(Finite(place.FrontMeters, "place"));
+        w.WriteEndArray();
+    }
+
+    private static DefencePlace ReadPlace(JsonElement a) => new(a[0].GetDouble(), a[1].GetDouble(), a[2].GetDouble(), a[3].GetDouble());
+
+    private static void WritePlaceScore(Utf8JsonWriter w, string name, SquadPlaceScore score)
+    {
+        w.WriteStartObject(name);
+        w.WriteNumber("combined", Finite(score.Combined, name));
+        w.WriteNumber("sight", Finite(score.Sight, name));
+        w.WriteNumber("total", Finite(score.Total, name));
+        w.WriteEndObject();
+    }
+
+    private static SquadPlaceScore ReadPlaceScore(JsonElement j) =>
+        new(j.GetProperty("combined").GetDouble(), j.GetProperty("sight").GetDouble(), j.GetProperty("total").GetDouble());
 
     private static Vec3 Point3(JsonElement a) => new(a[0].GetDouble(), a[1].GetDouble(), a[2].GetDouble());
 
@@ -588,6 +703,8 @@ public static class EventLog
         public const string PositionChosen = "PositionChosen";
         public const string PositionNotFound = "PositionNotFound";
         public const string PositionImproved = "PositionImproved";
+        public const string SquadDefenceAssigned = "SquadDefenceAssigned";
+        public const string SquadDefenceReady = "SquadDefenceReady";
     }
 }
 

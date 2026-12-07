@@ -96,6 +96,18 @@ internal static class DefendPositionSearch
     /// <summary>A teammate ahead within this angle of the threat's centre direction stands in the line of fire (0008).</summary>
     private const double FireLaneDegrees = 30;
 
+    /// <summary>
+    /// A sample point a teammate in position also sees counts this much less (backlog 0009 stage D3b, <b>[PROPOSAL]</b>):
+    /// members of a placed squad spread their fields of fire. Seeing such a point still pays.
+    /// </summary>
+    private const double OverlapWeight = 0.1;
+
+    /// <summary>
+    /// A member of a placed squad takes only spots that see at least this share of what the best-seeing spot it looked at
+    /// sees (backlog 0009 stage D3b, <b>[PROPOSAL]</b>).
+    /// </summary>
+    private const double CoverItsSectorShare = 0.5;
+
     /// <summary>The penalty for lying outside the ordered area beyond the free margin (0008).</summary>
     private const double OutsideAreaWeight = 0.4;
 
@@ -170,6 +182,40 @@ internal static class DefendPositionSearch
             return null;
         }
 
+        var (grid, cells, order) = WalkArea(simulation, agent, area, world);
+        return Search(new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: false, Teammates(simulation, agent), simulation.Config.SquadDoctrine.IntervalMeters, SquadSpacing(agent)),
+            grid, cells, order);
+    }
+
+    /// <summary>
+    /// The way to the reachable point of <paramref name="area"/> nearest its centre (backlog 0009, stage D3b): where a
+    /// squad member with no field of fire in its slice goes to hold and keep looking. Null if no point can be reached.
+    /// </summary>
+    public static List<Vec2>? RouteInto(Simulation simulation, Unit agent, Orders.DefenceArea area)
+    {
+        if (simulation.Terrain is not IWorldQuery world || agent.Profile is null)
+        {
+            return null;
+        }
+
+        var (grid, cells, order) = WalkArea(simulation, agent, area, world);
+        if (order.Count == 0)
+        {
+            return null;
+        }
+
+        // Nearest the centre; of equals, the one nearest the fighter (grid order).
+        var best = order.OrderBy(c => grid.Point(cells[c].Node).DistanceTo(area.Centre)).ThenBy(c => cells[c].Index).First();
+        return grid.RouteTo(cells[best].Node);
+    }
+
+    /// <summary>
+    /// Walks the grid from the fighter toward <paramref name="area"/> and collects the reachable points of the area it
+    /// can stand on (0007): within a box around the fighter and the area, or, finding none, the whole radius.
+    /// </summary>
+    private static (CoverSearch.Grid Grid, SortedDictionary<(int I, int J), (int Node, int Index)> Cells, List<(int I, int J)> Order) WalkArea(
+        Simulation simulation, Unit agent, Orders.DefenceArea area, IWorldQuery world)
+    {
         var spacing = simulation.Config.Combat.Doctrine.Drill.SearchGridMeters;
         var (southWest, northEast) = area.Bounds;
         var start = agent.Position.Xy;
@@ -179,16 +225,18 @@ internal static class DefendPositionSearch
         var detour = new Vec2(DetourMeters, DetourMeters);
         var box = (new Vec2(Math.Min(start.X, southWest.X), Math.Min(start.Y, southWest.Y)) - detour,
             new Vec2(Math.Max(start.X, northEast.X), Math.Max(start.Y, northEast.Y)) + detour);
-        var (grid, cells, order) = Walk(simulation, agent, area.Contains, world, spacing, farthest + DetourMeters, box);
-        if (order.Count == 0)
+        var walked = Walk(simulation, agent, area.Contains, world, spacing, farthest + DetourMeters, box);
+        if (walked.Order.Count == 0)
         {
             // The only way may run round an obstacle outside the box: walk the whole radius, as without the box.
-            (grid, cells, order) = Walk(simulation, agent, area.Contains, world, spacing, farthest + DetourMeters, null);
+            walked = Walk(simulation, agent, area.Contains, world, spacing, farthest + DetourMeters, null);
         }
 
-        return Search(new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: false, Teammates(simulation, agent), simulation.Config.SquadDoctrine.IntervalMeters),
-            grid, cells, order);
+        return walked;
     }
+
+    /// <summary>The best distance to its neighbours a squad leader set on the fighter's order (stage D3b); null otherwise.</summary>
+    private static double? SquadSpacing(Unit agent) => agent.CurrentOrder is Orders.DefendPosition { SpacingMeters: { } spacing } ? spacing : null;
 
     /// <summary>
     /// The best position found within <see cref="ImproveRadiusMeters"/> of where <paramref name="agent"/> stands, scored with
@@ -205,7 +253,7 @@ internal static class DefendPositionSearch
 
         var spacing = simulation.Config.Combat.Doctrine.Drill.SearchGridMeters;
         var start = agent.Position.Xy;
-        var looker = new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, Teammates(simulation, agent), simulation.Config.SquadDoctrine.IntervalMeters);
+        var looker = new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, Teammates(simulation, agent), simulation.Config.SquadDoctrine.IntervalMeters, SquadSpacing(agent));
         var (grid, cells, order) = Walk(
             simulation, agent, p => p.DistanceTo(start) <= ImproveRadiusMeters && looker.OutsideArea(p) < 1, world, spacing,
             ImproveRadiusMeters + DetourMeters, null);
@@ -221,8 +269,80 @@ internal static class DefendPositionSearch
         }
 
         var here = agent.Position.Xy;
-        return new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, Teammates(simulation, agent), simulation.Config.SquadDoctrine.IntervalMeters)
+        return new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, Teammates(simulation, agent), simulation.Config.SquadDoctrine.IntervalMeters, SquadSpacing(agent))
             .Score(here, quick: false, [here]);
+    }
+
+    /// <summary>
+    /// How <paramref name="point"/> scores for <paramref name="agent"/> as a squad leader sees it (backlog 0009, stage D3):
+    /// the calm score for the whole of <paramref name="threat"/>, without the walk there and without teammates (no spacing,
+    /// no line of fire); and which of the sector's sample points (directions by distances, from the spot) it sees: null
+    /// for a point off the map (stage D3b). Null if the spot cannot be scored.
+    /// </summary>
+    public static (PositionScore Score, IReadOnlyList<bool?> Seen)? LookForSquad(
+        Simulation simulation, Unit agent, Vec2 point, Orders.DefenceArea area, ObservationSector threat)
+    {
+        if (simulation.Terrain is not IWorldQuery world || agent.Combatant is null)
+        {
+            return null;
+        }
+
+        var seen = new List<bool?>();
+        var score = new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, new Team([], []), simulation.Config.SquadDoctrine.IntervalMeters, null)
+            .Score(point, quick: false, [point], seen);
+        return (score, seen);
+    }
+
+    /// <summary>
+    /// The quick look of <see cref="LookForSquad"/> (four sample points, as a fighter's own search looks at a spot first):
+    /// for the leader to pick, among a few spots, the one worth a full look (stage D3b). Null without a terrain or weapon.
+    /// </summary>
+    public static PositionScore? QuickLookForSquad(Simulation simulation, Unit agent, Vec2 point, Orders.DefenceArea area, ObservationSector threat)
+    {
+        if (simulation.Terrain is not IWorldQuery world || agent.Combatant is null)
+        {
+            return null;
+        }
+
+        return new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, new Team([], []), simulation.Config.SquadDoctrine.IntervalMeters, null)
+            .Score(point, quick: true, [point]);
+    }
+
+    /// <summary>
+    /// The sample points of <paramref name="threat"/> in front of <paramref name="at"/>, in the order of a full score:
+    /// every direction across the sector at every distance (stage D3b).
+    /// </summary>
+    public static IReadOnlyList<Vec2> SamplePoints(ObservationSector threat, Vec2 at) =>
+        [.. SampleDirections(threat).SelectMany(d => Distances.Select(r => at + (d * r)))];
+
+    /// <summary>
+    /// Whether <paramref name="viewer"/>, crouching at <paramref name="from"/>, sees each of <paramref name="points"/>
+    /// (a standing figure there, within its weapon's range), as the full score judges it (stage D3b).
+    /// </summary>
+    public static bool[] Sees(Simulation simulation, Unit viewer, Vec2 from, IReadOnlyList<Vec2> points)
+    {
+        var sees = new bool[points.Count];
+        if (simulation.Terrain is not IWorldQuery world || viewer.Combatant is null)
+        {
+            return sees;
+        }
+
+        var rules = simulation.Config.Combat;
+        var eye = from.WithZ(world.GroundHeight(from.X, from.Y) + rules.Crouching.EyeHeight);
+        for (var i = 0; i < points.Count; i++)
+        {
+            var p = points[i];
+            if (!world.IsInside(p.X, p.Y))
+            {
+                continue;
+            }
+
+            var target = p.WithZ(world.GroundHeight(p.X, p.Y) + rules.Standing.AimHeight);
+            sees[i] = eye.DistanceTo(target) <= viewer.Combatant.Weapon.MaxRangeMeters &&
+                      LineOfSight.Between(world, eye, target, rules).IsVisible(rules);
+        }
+
+        return sees;
     }
 
     /// <summary>
@@ -231,22 +351,28 @@ internal static class DefendPositionSearch
     /// placed (<see cref="Unit.PlacedOrder"/>); member k's chain neighbours are the live members just before and after it,
     /// so the chain closes over a member out of action. A teammate walking to a defensive position counts where it is
     /// going; one about to choose its position in this same tick does not count yet. A fighter without a unit id has no
-    /// teammates.
+    /// teammates. A member of a squad placed in a defence area (backlog 0009) spaces itself against its squad instead: the
+    /// members that have taken their positions, slice by slice from left to right (<see cref="SquadDefending.Chain"/>).
     /// </summary>
     private static Team Teammates(Simulation simulation, Unit agent)
     {
-        if (agent.Combatant is not { UnitId: { } group } own)
+        var members = SquadDefending.Chain(simulation, agent);
+        if (members is null)
         {
-            return new Team([], []);
+            if (agent.Combatant is not { UnitId: { } group } own)
+            {
+                return new Team([], []);
+            }
+
+            // A teammate about to choose its own position in this tick is left out: where it stands says nothing about
+            // where it will be. The chain closes over it, as over one out of action.
+            members = simulation.Units
+                .Where(u => (u.Id == agent.Id || (u.Health != Combat.Health.OutOfAction && !simulation.IsAboutToDefend(u.Id))) &&
+                            u.Combatant is { } c && c.Side == own.Side && c.UnitId == group)
+                .OrderBy(u => u.PlacedOrder)
+                .ToList();
         }
 
-        // A teammate about to choose its own position in this tick is left out: where it stands says nothing about where
-        // it will be. The chain closes over it, as over one out of action.
-        var members = simulation.Units
-            .Where(u => (u.Id == agent.Id || (u.Health != Combat.Health.OutOfAction && !simulation.IsAboutToDefend(u.Id))) &&
-                        u.Combatant is { } c && c.Side == own.Side && c.UnitId == group)
-            .OrderBy(u => u.PlacedOrder)
-            .ToList();
         static Vec2 PointOf(Unit u) => u.Defence is { Occupied: false, Route.Count: > 0 } walking ? walking.Route[^1] : u.Position.Xy;
         var index = members.FindIndex(u => u.Id == agent.Id);
         var neighbours = new List<Vec2>(2);
@@ -338,6 +464,15 @@ internal static class DefendPositionSearch
         if (usable.Count == 0)
         {
             return new Choice(null, null, [], false, spots, looker.SightLines, PositionNotFoundReason.NoFieldOfFire);
+        }
+
+        if (looker.CoversItsSector)
+        {
+            // A member of a placed squad must cover its share of the sector (stage D3b): of the spots it looked at it takes
+            // only those that see at least half as much as the best-seeing one. Cover then decides among them; a well
+            // hidden spot that sees little no longer beats one that sees the whole share.
+            var widest = usable.Max(s => s.Score.FieldOfFire);
+            usable = [.. usable.Where(s => s.Score.FieldOfFire >= CoverItsSectorShare * widest)];
         }
 
         // Highest total first; ties go to the spot earlier in grid order (nearest the fighter first).
@@ -456,9 +591,13 @@ internal static class DefendPositionSearch
     /// <summary>Scores spots for one threat and counts the sight lines it casts.</summary>
     private sealed class Looker(
         IWorldQuery world, CombatRules rules, double range, ObservationSector threat, Orders.DefenceArea area, bool calm,
-        Team team, double interval)
+        Team team, double interval, double? squadSpacing)
     {
         private readonly Vec2 _ahead = threat.Centre.Normalized();
+
+        // Which sample points (by offset) the teammates in position see, for a member of a placed squad (stage D3b):
+        // worked out once, at the first full score.
+        private bool[]? _teamSees;
 
         /// <summary>
         /// The penalty for lying outside the ordered area: 0 within the free margin (smaller in forest), then squared, at
@@ -530,21 +669,27 @@ internal static class DefendPositionSearch
 
         public int SightLines { get; private set; }
 
+        /// <summary>True for a member of a placed squad, which must cover its share of the sector (stage D3b).</summary>
+        public bool CoversItsSector => squadSpacing is not null;
+
         public bool CanAfford(int sightLines) => SightLines + sightLines <= MaxSightLines;
 
-        public PositionScore Score(Vec2 point, bool quick, IReadOnlyList<Vec2> route)
+        public PositionScore Score(Vec2 point, bool quick, IReadOnlyList<Vec2> route, List<bool?>? seenOut = null)
         {
             var offsets = quick ? _quick : _full;
+            var teamSees = !quick && squadSpacing is not null && team.All.Count > 0 ? TeamSees() : null;
+            var overlapped = 0;
             var ground = world.GroundHeight(point.X, point.Y);
             var crouchEye = point.WithZ(ground + rules.Crouching.EyeHeight);
             var proneAim = point.WithZ(ground + rules.Prone.AimHeight);
             int samples = 0, seen = 0, exposed = 0;
             double groundAtSamples = 0;
-            foreach (var offset in offsets)
+            for (var k = 0; k < offsets.Count; k++)
             {
-                var sample = point + offset;
+                var sample = point + offsets[k];
                 if (!world.IsInside(sample.X, sample.Y))
                 {
+                    seenOut?.Add(null);
                     continue; // nothing to see or be seen from beyond the map
                 }
 
@@ -552,14 +697,22 @@ internal static class DefendPositionSearch
                 samples++;
                 groundAtSamples += sampleGround;
                 var target = sample.WithZ(sampleGround + rules.Standing.AimHeight);
+                var sees = false;
                 if (crouchEye.DistanceTo(target) <= range)
                 {
                     SightLines++;
                     if (LineOfSight.Between(world, crouchEye, target, rules).IsVisible(rules))
                     {
                         seen++;
+                        sees = true;
+                        if (teamSees is not null && teamSees[k])
+                        {
+                            overlapped++;
+                        }
                     }
                 }
+
+                seenOut?.Add(sees);
 
                 var attackerEye = sample.WithZ(sampleGround + rules.Standing.EyeHeight);
                 SightLines++;
@@ -588,8 +741,40 @@ internal static class DefendPositionSearch
                 - (calm ? CalmOpenGroundWeight * (1 - concealment) : 0);
             var spacing = Spacing(point, inForest);
             var fireLane = FireLane(point);
-            total -= (SpacingWeight * spacing) + (FireLaneWeight * fireLane);
+            total -= (SpacingWeight * spacing) + (FireLaneWeight * fireLane) + (OverlapWeight * overlapped / samples);
             return new PositionScore(cover, field, elevation, cost, total, concealment, edge, outside, spacing, fireLane);
+        }
+
+        /// <summary>
+        /// For each full-score sample offset, whether a teammate in position sees the point at that offset from where it
+        /// stands (stage D3b). Not counted against the effort: it is what the fighter knows of where the others look.
+        /// </summary>
+        private bool[] TeamSees()
+        {
+            if (_teamSees is not null)
+            {
+                return _teamSees;
+            }
+
+            _teamSees = new bool[_full.Count];
+            foreach (var mate in team.All)
+            {
+                var ground = world.GroundHeight(mate.X, mate.Y);
+                var eye = mate.WithZ(ground + rules.Crouching.EyeHeight);
+                for (var k = 0; k < _full.Count; k++)
+                {
+                    var sample = mate + _full[k];
+                    if (_teamSees[k] || !world.IsInside(sample.X, sample.Y))
+                    {
+                        continue;
+                    }
+
+                    var target = sample.WithZ(world.GroundHeight(sample.X, sample.Y) + rules.Standing.AimHeight);
+                    _teamSees[k] = eye.DistanceTo(target) <= range && LineOfSight.Between(world, eye, target, rules).IsVisible(rules);
+                }
+            }
+
+            return _teamSees;
         }
 
         /// <summary>
@@ -629,7 +814,9 @@ internal static class DefendPositionSearch
                 return 0;
             }
 
-            var best = inForest ? interval : OpenSpacingFactor * interval;
+            // A squad leader's spacing (stage D3b) holds in forest and in the open alike; "too far" is judged against it.
+            var best = squadSpacing ?? (inForest ? interval : OpenSpacingFactor * interval);
+            var farSpan = squadSpacing is { } spread ? FarSpacingSpanMeters * spread / (OpenSpacingFactor * interval) : FarSpacingSpanMeters;
             double Curve(double d, bool tooCloseOnly)
             {
                 if (d >= best && tooCloseOnly)
@@ -637,7 +824,7 @@ internal static class DefendPositionSearch
                     return 0;
                 }
 
-                var off = (d - best) / (d < best ? best : FarSpacingSpanMeters);
+                var off = (d - best) / (d < best ? best : farSpan);
                 return Math.Min(1, off * off);
             }
 

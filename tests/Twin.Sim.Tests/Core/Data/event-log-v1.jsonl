@@ -54,3 +54,6 @@
 {"v":1,"type":"AdvanceEnded","time":107,"agent":"blue2","squad":"s1","reason":"ObjectiveHeld"}
 {"v":1,"type":"EnemyTracked","time":108,"agent":"blue1","enemy":"red1","enemyPosition":[62,80]}
 {"v":1,"type":"PositionImproved","time":109,"agent":"blue2","from":[14,22],"to":[16,30],"before":{"cover":0,"fieldOfFire":0.75,"elevation":0,"cost":0.1,"total":0.29},"after":{"cover":0.5,"fieldOfFire":1,"elevation":0.25,"cost":0.2,"total":0.84,"concealment":1,"forestEdge":1,"outsideArea":0.25},"threshold":0.75}
+{"v":1,"type":"SquadDefenceAssigned","time":110,"agent":"blue2","squad":"s1","centre":[10,20],"threat":[1,0,90],"slices":[{"team":"a","from":0,"to":15,"sector":[1,0,60]},{"team":"b","from":-15,"to":0,"sector":[1,0,60]}]}
+{"v":1,"type":"SquadDefenceReady","time":111,"agent":"blue2","squad":"s1","place":[-15,15,-20,20],"score":{"combined":0.25,"sight":0.5,"total":0.5},"members":[{"agent":"blue2","score":0.25,"sight":0.5,"weight":3}],"goodEnough":false}
+{"v":1,"type":"SquadDefenceAssigned","time":112,"agent":"blue2","squad":"s1","centre":[10,20],"threat":[1,0,90],"slices":[{"team":"a","from":-15,"to":15,"sector":[1,0,90]}],"place":[-15,15,20,60],"estimate":{"combined":0.25,"sight":0.75,"total":0.625},"alternatives":[{"place":[-15,15,-20,20],"score":{"combined":0.125,"sight":0.25,"total":0.25}}]}
