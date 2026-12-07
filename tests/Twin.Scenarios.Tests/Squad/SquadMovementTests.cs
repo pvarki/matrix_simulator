@@ -10,11 +10,11 @@ using Twin.Testing;
 namespace Twin.Scenarios.Tests.Squad;
 
 /// <summary>
-/// Squad movement (backlog 0004, S2a: SM1, SM2, SM8, SM9). Only the squad leader is ordered; the members follow it in
-/// their slots. The leader moves at 0.8 × its speed, halts while an able member is more than 20 m from its slot, and
-/// moves on when all are within 5 m, so the squad first forms up and then moves off. Nobody is left behind: a pinned or
-/// out-of-action member halts the squad, a wounded one is waited for. A member ordered directly is detached until it is
-/// ordered <see cref="Rejoin"/>.
+/// Squad movement (backlog 0004, S2a: SM1, SM2, SM8, SM9; pacing as changed in S2e). Only the squad leader is ordered;
+/// the members follow it in their slots. The leader moves off once two thirds of the squad is in place and nobody lags
+/// more than 20 m; it walks at 0.8 × its speed, slowing evenly as the largest lag grows from 5 m to 20 m, and halts
+/// beyond. Nobody is left behind: a pinned or out-of-action member halts the squad, a wounded one is paced to. A member
+/// ordered directly is detached until it is ordered <see cref="Rejoin"/>.
 /// </summary>
 public class SquadMovementTests
 {
@@ -97,31 +97,37 @@ public class SquadMovementTests
     }
 
     [Fact]
-    public void SM1_the_leader_waits_in_place_while_the_squad_forms_up()
+    public void SM1_the_leader_does_not_move_off_while_a_member_lags_more_than_the_straggler_distance()
     {
-        var sim = SquadOnOpenGround();
+        // S2e. In wedge, k2's slot is 35.4 m right of the route and k2 stands on the route: it lags 35 m sideways.
+        var sim = SquadOnOpenGround(SquadFormation.Wedge);
 
         sim.Order("rj", new MoveThroughCorridor(Straight())).Step(2);
 
-        // t1 stands 74 m from its slot 50 m behind the leader.
-        Assert.True(DistanceToSlot(sim, "t1") > SpecSquad.StragglerMeters);
+        var (straggler, lag) = sim.LargestLag("r1");
+        Assert.True(lag > SpecSquad.StragglerMeters, $"{straggler} lags only {lag:0.##} m");
         sim.Unit("rj").Should().HaveActivity(UnitActivity.WaitingForSquad).BeAt(Start);
     }
 
-    [Fact]
-    public void SM1_the_leader_moves_off_once_every_member_is_near_its_slot()
+    [Theory]
+    [InlineData(SquadFormation.File)]
+    [InlineData(SquadFormation.Wedge)]
+    public void SM1_the_leader_moves_off_once_two_thirds_are_in_place_and_nobody_lags_more_than_the_straggler_distance(
+        SquadFormation formation)
     {
-        var sim = SquadOnOpenGround();
+        // S2e: the formation is good enough to move off; the others take their places on the move.
+        var sim = SquadOnOpenGround(formation);
 
         sim.Order("rj", new MoveThroughCorridor(Straight()))
             .RunUntil(s => s.Unit("rj").Activity == UnitActivity.Moving, FiveMinutes, "rj moving");
 
-        // A member moves at most one step (1.3 m/s × 0.5 s) between the leader's check and this one.
-        foreach (var id in MembersOtherThanTheLeader)
-        {
-            Assert.True(DistanceToSlot(sim, id) <= SpecSquad.RegroupMeters + 1,
-                $"{id} is {DistanceToSlot(sim, id):0.##} m from its slot when the leader moves off");
-        }
+        // The leader has taken one step (at most 0.8 × 1.3 m/s × 0.5 s) since it checked, moving the slots with it.
+        var followers = sim.AbleFollowers("r1");
+        var inPlace = followers.Count(id => sim.LagOf(id) <= SpecSquad.RegroupMeters + 1);
+        Assert.True(inPlace >= SpecSquad.MoveOffShare * followers.Count,
+            $"only {inPlace} of {followers.Count} members are in place when the leader moves off");
+        var (straggler, lag) = sim.LargestLag("r1");
+        Assert.True(lag <= SpecSquad.StragglerMeters + 1, $"{straggler} lags {lag:0.##} m when the leader moves off");
     }
 
     [Fact]
@@ -175,37 +181,68 @@ public class SquadMovementTests
         sim.ShouldAllBeInSlots("r1", toleranceMeters: 1);
     }
 
+    // A bog (0.6 m/s) under the wedge's right arm for 60 m, while the leader walks open ground at 0.8 × 1.3 m/s.
+    private static ScenarioRun WedgeWithABogUnderItsRightArm() =>
+        SquadOnOpenGround(SquadFormation.Wedge, terrain: m => m.Fill(TerrainClass.Bog, 200, 60, 260, 92));
+
+    private static bool InBog(ScenarioRun sim, string unitId) =>
+        ((IWorldQuery)sim.Terrain).ClassAt(sim.Unit(unitId).Position.X, sim.Unit(unitId).Position.Y) == TerrainClass.Bog;
+
     [Fact]
-    public void SM8_the_leader_waits_for_a_member_slowed_by_a_bog()
+    public void SM8_the_leader_slows_to_the_pace_of_a_member_slowed_by_a_bog()
     {
-        // A bog (0.6 m/s) under the wedge's right arm for 60 m, while the leader walks open ground at 0.8 × 1.3 m/s.
-        var sim = SquadOnOpenGround(SquadFormation.Wedge, terrain: m => m.Fill(TerrainClass.Bog, 200, 60, 260, 92));
+        // S2e: the leader slows evenly as the largest lag grows from 5 m to 20 m, instead of halting at 20 m.
+        var sim = WedgeWithABogUnderItsRightArm();
         sim.Order("rj", new MoveThroughCorridor(Straight()))
-            .RunUntil(s => s.Unit("rj").Activity == UnitActivity.Moving, FiveMinutes, "rj moving off");
+            .RunUntil(s => s.Unit("rj").Activity == UnitActivity.Moving, FiveMinutes, "rj moving off")
+            .RunUntil(s => s.LargestLag("r1") is var (id, lag) && lag > SpecSquad.RegroupMeters + 2 && InBog(s, id),
+                FiveMinutes, "a member in the bog lagging");
 
-        sim.RunUntil(s => s.Unit("rj").Activity == UnitActivity.WaitingForSquad, FiveMinutes, "rj waiting for the squad");
-
-        var straggler = MembersOtherThanTheLeader.MaxBy(id => DistanceToSlot(sim, id))!;
-        Assert.True(DistanceToSlot(sim, straggler) > SpecSquad.StragglerMeters);
-        Assert.Equal(TerrainClass.Bog, ((IWorldQuery)sim.Terrain).ClassAt(sim.Unit(straggler).Position.X, sim.Unit(straggler).Position.Y));
-        sim.Unit("rj").Should().HaveGroundSpeed(0);
+        // The lag changes by a fraction of a metre between the leader's check and this one: 0.1 m/s covers it.
+        var (_, lag) = sim.LargestLag("r1");
+        var full = SpecSquad.LeaderSpeedFactor * SpecV01.Infantry.OpenMps;
+        sim.Unit("rj").Should().HaveGroundSpeed(SquadMovementAssertions.PacedLeaderSpeed(full, lag), toleranceMps: 0.1);
+        Assert.True(sim.Unit("rj").Velocity.Xy.Length < full - 0.1, "the leader should walk slower than its full speed");
     }
 
     [Fact]
-    public void SM8_the_leader_moves_on_when_the_straggler_is_back()
+    public void SM8_the_leader_does_not_halt_for_a_member_crossing_a_bog_and_nobody_falls_behind()
     {
-        var sim = SquadOnOpenGround(SquadFormation.Wedge, terrain: m => m.Fill(TerrainClass.Bog, 200, 60, 260, 92));
+        // S2e: slowing down is enough to keep the squad together, so there is no stop and start.
+        var sim = WedgeWithABogUnderItsRightArm();
         sim.Order("rj", new MoveThroughCorridor(Straight()))
-            .RunUntil(s => s.Unit("rj").Activity == UnitActivity.Moving, FiveMinutes, "rj moving off")
-            .RunUntil(s => s.Unit("rj").Activity == UnitActivity.WaitingForSquad, FiveMinutes, "rj waiting for the squad");
+            .RunUntil(s => s.Unit("rj").Activity == UnitActivity.Moving, FiveMinutes, "rj moving off");
+        var movedOff = sim.TimeSeconds;
+        var largest = 0.0;
+
+        sim.RunUntil(s =>
+        {
+            largest = Math.Max(largest, s.LargestLag("r1").Lag);
+            return s.SquadSettled("r1");
+        }, TenMinutes, "squad r1 settled");
+
+        Assert.DoesNotContain(sim.Events.OfType<Twin.Sim.Events.ActivityChanged>(),
+            e => e.AgentId == "rj" && e.Activity == UnitActivity.WaitingForSquad && e.Time > movedOff);
+        Assert.True(largest <= SpecSquad.StragglerMeters, $"a member lagged {largest:0.##} m");
+        sim.Unit("rj").Should().BeAt(B);
+    }
+
+    [Fact]
+    public void SM8_the_leader_moves_on_slowly_once_a_straggler_lags_less_than_the_straggler_distance()
+    {
+        // S2e. k1 was sent 70 m off the route and rejoins: the leader halts for it, then moves on at a crawl as soon as
+        // k1 is within 20 m, and speeds up as it closes in.
+        var (sim, _) = SquadWithK1SentAway();
+        sim.RunFor(TimeSpan.FromSeconds(60));
+        sim.Order("k1", new Rejoin())
+            .RunUntil(s => s.Unit("rj").Activity == UnitActivity.WaitingForSquad, FiveMinutes, "rj waiting for k1");
 
         sim.RunUntil(s => s.Unit("rj").Activity == UnitActivity.Moving, FiveMinutes, "rj moving on");
 
-        foreach (var id in MembersOtherThanTheLeader)
-        {
-            Assert.True(DistanceToSlot(sim, id) <= SpecSquad.RegroupMeters + 1, $"{id} is not back near its slot");
-        }
-
+        var lag = sim.LagOf("k1");
+        Assert.True(lag is > SpecSquad.RegroupMeters and <= SpecSquad.StragglerMeters + 1, $"k1 lags {lag:0.##} m");
+        var full = SpecSquad.LeaderSpeedFactor * SpecV01.Infantry.OpenMps;
+        Assert.True(sim.Unit("rj").Velocity.Xy.Length < full / 2, "the leader should move on slowly");
         sim.RunUntilSquadSettled("r1", TenMinutes);
         sim.Unit("rj").Should().BeAt(B);
     }
@@ -255,15 +292,14 @@ public class SquadMovementTests
         var (sim, _) = SmallSquadWithK2Pinned();
         var orderedAt = sim.TimeSeconds;
 
-        // On the way, the slower wounded k2 falls behind and rj halts for it like any straggler. Away from Start, so this
-        // is not the wait while k2 is still pinned.
+        // On the way, the slower wounded k2 (half speed) falls behind and rj slows to its pace like for any straggler
+        // (S2e). Away from Start, so this is not the wait while k2 is still pinned.
         sim.Order("rj", new MoveThroughCorridor(Straight()))
-            .RunUntil(s => s.Unit("k2").Health == Health.Wounded &&
-                    s.Unit("rj").Activity == UnitActivity.WaitingForSquad &&
-                    s.Unit("rj").Position.Xy.DistanceTo(Start) > 1,
-                TenMinutes, "rj waits mid-route for wounded k2");
-        Assert.True(DistanceToSlot(sim, "k2") > SpecSquad.StragglerMeters,
-            $"k2 is {DistanceToSlot(sim, "k2"):0.##} m from its slot while rj waits");
+            .RunUntil(s => s.Unit("k2").Health == Health.Wounded && s.Unit("rj").Position.Xy.DistanceTo(Start) > 1 &&
+                    s.LagOf("k2") > SpecSquad.RegroupMeters + 2,
+                TenMinutes, "wounded k2 lagging mid-route");
+        var full = SpecSquad.LeaderSpeedFactor * SpecV01.Infantry.OpenMps;
+        sim.Unit("rj").Should().HaveGroundSpeed(SquadMovementAssertions.PacedLeaderSpeed(full, sim.LargestLag("r2").Lag), toleranceMps: 0.1);
 
         // The squad still has to settle within ten minutes of the order, as before.
         sim.RunUntilSquadSettled("r2", TenMinutes - TimeSpan.FromSeconds(sim.TimeSeconds - orderedAt));
