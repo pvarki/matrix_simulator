@@ -63,12 +63,14 @@ public static class HitModel
     /// <summary>
     /// P(hit) per round = P0 · exp(−d / falloff) · T · Size(target posture) · S(shooter suppressed) · W(shooter wounded)
     /// · A(shooter experience) · K(fire mode), zero beyond the weapon's maximum range. A regular soldier's aimed shot
-    /// has the 0002 probability.
+    /// has the 0002 probability. A target in a pit protecting by <paramref name="targetPitProtection"/> (backlog 0014) has
+    /// min(Size(posture), 1 − protection) in place of its size factor: a deep pit counts instead of the posture, a shallow
+    /// one never makes it easier to hit.
     /// </summary>
     public static double Probability(
         WeaponProfile weapon, CombatRules rules, double distance, double transmission, Posture targetPosture,
         bool shooterSuppressed, bool shooterWounded, Experience shooterExperience = Experience.Regular,
-        FireMode mode = FireMode.Aimed)
+        FireMode mode = FireMode.Aimed, double targetPitProtection = 0)
     {
         ArgumentNullException.ThrowIfNull(weapon);
         ArgumentNullException.ThrowIfNull(rules);
@@ -78,7 +80,7 @@ public static class HitModel
         }
 
         return weapon.HitProbabilityAtZero * Math.Exp(-distance / weapon.HitFalloffMeters) * transmission
-            * rules.For(targetPosture).SizeFactor
+            * Math.Min(rules.For(targetPosture).SizeFactor, 1 - targetPitProtection)
             * (shooterSuppressed ? rules.SuppressedHitFactor : 1)
             * (shooterWounded ? rules.WoundedHitFactor : 1)
             * rules.Suppression.For(shooterExperience).Accuracy

@@ -95,8 +95,10 @@ internal sealed class CombatStatusSystem : ISimSystem
 /// fires with an own fighter in its fire sector, nor while heavily suppressed, and fire without an order keeps a reserve
 /// of rounds. Every shot is heard within the weapon's sound range, shows a muzzle flash, and adds fire pressure to its
 /// target and to anyone its rounds pass close by; a round passing within the under-fire distance starts the drill of an
-/// agent that may return fire. A shot may hit: the first hit pins the target, a second puts it out of action. Units act
-/// in id order and every shot draws one number, so a run is deterministic. Shots keep the weapon's rate on average at any
+/// agent that may return fire. A shot may hit, less often when the target stands in a pit (backlog 0014: the pit's
+/// protection, <see cref="CombatQueries.HitProbability"/>): the first hit pins the target, a second puts it out of action.
+/// Each shot sets the shooter's <see cref="Unit.LastShotAt"/>, so it does not dig for a while (<see cref="DiggingSystem"/>).
+/// Units act in id order and every shot draws one number, so a run is deterministic. Shots keep the weapon's rate on average at any
 /// tick rate: a shot fired on schedule (on the first tick at or after it was due) counts the next one from when it was due,
 /// not from the tick, so the lateness does not build up; fire that starts or resumes counts from now, with no catch-up
 /// burst. A shooter that paused for less than one tick keeps its schedule.
@@ -288,6 +290,7 @@ internal sealed class FireSystem : ISimSystem
             : now; // the first shot, or fire resumed after a pause: no catch-up
         shooter.NextShotTime = scheduledFrom + (mode == FireMode.Snap ? weapon.SnapSecondsPerShot : weapon.SecondsPerShot);
         shooter.FlashUntil = now + weapon.FlashSeconds;
+        shooter.LastShotAt = now; // a soldier that fired is still fighting: it does not dig for a while (backlog 0014)
         if (shooter.Drill is { } drill && shooter.DrillStage == ContactDrillStage.SnapShots)
         {
             drill.SnapShotsFired++;
@@ -296,8 +299,7 @@ internal sealed class FireSystem : ISimSystem
         var sight = CombatQueries.Sight(simulation, shooter, target);
         var observation = sight.IsVisible(rules) ? ObservationQuality.Seen : ObservationQuality.MuzzleFlash;
         var distance = shooter.EyePosition.DistanceTo(target.AimPoint);
-        var probability = HitModel.Probability(weapon, rules, distance, sight.Transmission, target.Posture,
-            shooter.IsSuppressed, shooter.Health == Health.Wounded, combatant.Experience, mode);
+        var probability = CombatQueries.HitProbability(simulation, shooter, combatant, target, sight, mode);
         var hit = HitModel.Roll(simulation.Random, HitModel.BurstProbability(probability, rounds));
         simulation.Log(new ShotFired(now, shooter.Id, target.Id, hit, mode, rounds));
         Heard(simulation, shooter, combatant, weapon, now);
@@ -435,6 +437,16 @@ internal static class CombatQueries
 
     private static readonly UnitActivity[] CombatActivities =
         [UnitActivity.Suppressed, UnitActivity.Pinned, UnitActivity.OutOfAction, UnitActivity.ChangingPosture];
+
+    /// <summary>
+    /// The chance that a round <paramref name="shooter"/> fires at <paramref name="target"/> along <paramref name="sight"/>
+    /// hits (backlog 0002), with the shooter's state and the target's posture and pit (backlog 0014).
+    /// </summary>
+    public static double HitProbability(Simulation simulation, Unit shooter, Combatant combatant, Unit target, SightLine sight, FireMode mode) =>
+        HitModel.Probability(
+            combatant.Weapon, simulation.Config.Combat, shooter.EyePosition.DistanceTo(target.AimPoint), sight.Transmission,
+            target.Posture, shooter.IsSuppressed, shooter.Health == Health.Wounded, combatant.Experience, mode,
+            simulation.PitAt(target.Position.Xy)?.Protection ?? 0);
 
     /// <summary>The sight line from the observer's eye to the target's aim point.</summary>
     public static SightLine Sight(Simulation simulation, Unit observer, Unit target) =>

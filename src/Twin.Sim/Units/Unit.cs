@@ -201,6 +201,9 @@ public sealed class Unit
 
     internal double FlashUntil { get; set; } = double.NegativeInfinity;
 
+    /// <summary>When the unit last fired; a soldier that fired recently does not dig (backlog 0014).</summary>
+    internal double LastShotAt { get; set; } = double.NegativeInfinity;
+
     /// <summary>Agents that have shot at this one, in the order they first did (the duty to return fire).</summary>
     internal List<string> Attackers { get; } = [];
 
@@ -394,6 +397,7 @@ public sealed class Unit
         hash.Add(PinnedUntil);
         hash.Add(NextShotTime);
         hash.Add(FlashUntil);
+        hash.Add(LastShotAt);
         hash.AddAll(Attackers, hash.Add);
         hash.AddAll(KnownAttackers, hash.Add);
         hash.Add(UnderFireAt);

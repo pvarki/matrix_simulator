@@ -234,3 +234,13 @@ public sealed record SquadExchangeSkipped(double Time, string AgentId, string Sq
 /// <remarks>Record equality compares <paramref name="Kinds"/> by reference; compare it with <c>SequenceEqual</c>.</remarks>
 public sealed record SquadDefencePrepared(double Time, string AgentId, string SquadId, IReadOnlyList<PositionKind> Kinds)
     : SimEvent(Time, AgentId);
+
+/// <summary>
+/// A pit reached half protection (backlog 0014): it is dug in, and the replay marks it from now on. Logged once per pit,
+/// when its protection first reaches <see cref="Combat.DiggingRules.MarkerProtection"/>.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The soldier whose digging got it there.</param>
+/// <param name="PitId">The pit.</param>
+/// <param name="Position">The pit's centre.</param>
+public sealed record PitDug(double Time, string AgentId, string PitId, Vec2 Position) : SimEvent(Time, AgentId);

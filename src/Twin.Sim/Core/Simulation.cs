@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using Twin.Sim.Combat;
 using Twin.Sim.Events;
 using Twin.Sim.Geometry;
@@ -28,6 +29,7 @@ public sealed class Simulation
     private readonly SortedDictionary<string, AgentSnapshot> _logged = new(StringComparer.Ordinal);
     private readonly SortedDictionary<string, WatchSnapshot> _loggedWatch = new(StringComparer.Ordinal);
     private readonly SortedDictionary<string, Squad> _squads = new(StringComparer.Ordinal);
+    private readonly List<Pit> _pits = [];
     private readonly SortedDictionary<string, Squad> _squadOfUnit = new(StringComparer.Ordinal);
     private int _lastCommandId;
 
@@ -51,6 +53,7 @@ public sealed class Simulation
             _orders, new CombatStatusSystem(), new SquadFollowSystem(), new SquadCohesionSystem(), new MovementSystem(),
             new CorridorMovementSystem(), new ContactDrillSystem(), new SpottingSystem(), new SpotReportSystem(),
             new FireSystem(), new SquadSystem(), new SquadAdvanceSystem(), new FiringPositionSystem(), new ObservationSystem(),
+            new DiggingSystem(),
         ];
     }
 
@@ -205,6 +208,75 @@ public sealed class Simulation
         return Destination(FiringPositionSearch.Best(this, GetUnit(agentId), [new FiringPositionSearch.Target(enemy, enemy.Position.Xy)], radiusMeters));
     }
 
+    /// <summary>Every pit on the map, dug or placed by the scenario (backlog 0014), in the order they were made.</summary>
+    public IReadOnlyList<Pit> Pits => _pits;
+
+    /// <summary>
+    /// Places a pit at <paramref name="centre"/>, already dug for <paramref name="dugSeconds"/> (backlog 0014): one a
+    /// scenario starts with. It is not logged, even when it is dug in.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="centre"/> is off the map, or <paramref name="dugSeconds"/> is negative or not finite.
+    /// </exception>
+    public Pit AddPit(Vec2 centre, double dugSeconds)
+    {
+        if (!Terrain.Contains(centre))
+        {
+            throw new ArgumentOutOfRangeException(nameof(centre), centre, "A pit must be on the map.");
+        }
+
+        if (!double.IsFinite(dugSeconds) || dugSeconds < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(dugSeconds), dugSeconds, "The time dug must be finite and not negative.");
+        }
+
+        return NewPit(centre, dugSeconds);
+    }
+
+    /// <summary>The pit <paramref name="unitId"/> stands in (backlog 0014), or null.</summary>
+    /// <exception cref="KeyNotFoundException">There is no unit <paramref name="unitId"/>.</exception>
+    public Pit? PitOf(string unitId) => PitAt(GetUnit(unitId).Position.Xy);
+
+    /// <summary>
+    /// The chance that an aimed shot <paramref name="shooterId"/> fires at <paramref name="targetId"/> now would hit
+    /// (backlog 0002, with the target's pit of backlog 0014); 0 for a unit without a weapon.
+    /// </summary>
+    /// <exception cref="KeyNotFoundException">There is no unit with one of the ids.</exception>
+    public double HitChance(string shooterId, string targetId)
+    {
+        var shooter = GetUnit(shooterId);
+        var target = GetUnit(targetId);
+        return shooter.Combatant is { } combatant
+            ? CombatQueries.HitProbability(this, shooter, combatant, target, CombatQueries.Sight(this, shooter, target), FireMode.Aimed)
+            : 0;
+    }
+
+    /// <summary>The pit a soldier at <paramref name="point"/> is in: the nearest within the pit radius, the first made of equals.</summary>
+    internal Pit? PitAt(Vec2 point)
+    {
+        Pit? nearest = null;
+        var best = Config.Digging.PitRadiusMeters;
+        foreach (var pit in _pits)
+        {
+            var distance = pit.Centre.DistanceTo(point);
+            if (nearest is null ? distance <= best : distance < best)
+            {
+                nearest = pit;
+                best = distance;
+            }
+        }
+
+        return nearest;
+    }
+
+    /// <summary>Makes a pit at <paramref name="centre"/>, dug for <paramref name="dugSeconds"/>, with the next id.</summary>
+    internal Pit NewPit(Vec2 centre, double dugSeconds)
+    {
+        var pit = new Pit(string.Create(CultureInfo.InvariantCulture, $"pit-{_pits.Count + 1}"), centre, dugSeconds, Config.Digging);
+        _pits.Add(pit);
+        return pit;
+    }
+
     /// <summary>
     /// Every agent's position, activity, health, posture, suppression and drill stage now, ordered by id: what a live
     /// viewer shows.
@@ -338,6 +410,7 @@ public sealed class Simulation
         hash.Add(_lastCommandId);
         hash.AddAll(_units.Values, unit => unit.AddTo(hash));
         hash.AddAll(_squads.Values, squad => squad.AddTo(hash));
+        hash.AddAll(_pits, pit => pit.AddTo(hash));
         return hash.Value;
     }
 }
