@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Twin.Sim.Combat;
 using Twin.Sim.Corridors;
 using Twin.Sim.Geometry;
@@ -26,11 +27,120 @@ public sealed record MoveTo(Vec2 Destination) : Order
 }
 
 /// <summary>
+/// A squad order (backlog 0006): take <paramref name="Objective"/>, advancing by bounds, caterpillar style. While the
+/// squad leader knows of no enemy the squad moves there in formation, as on <see cref="MoveTo"/>; once it knows of one, the
+/// teams bound past each other, one at a time, each to the best terrain from which it can fire, until the whole squad
+/// holds the objective or the front team is at assault distance. Accepted only by the leader of a squad, for a point on
+/// the map. Another movement order or <see cref="Stop"/> to the leader ends the advance.
+/// </summary>
+/// <param name="Objective">The point to take, in map coordinates.</param>
+public sealed record TakeObjective(Vec2 Objective) : Order
+{
+    internal override void AddTo(StateHasher hash)
+    {
+        hash.Add(nameof(TakeObjective));
+        hash.Add(Objective);
+    }
+}
+
+/// <summary>
+/// A squad order (backlog 0006 A2, AW10): hold or defend <paramref name="Position"/> (pidä / puolusta). The squad goes there
+/// if it is not there (as on <see cref="TakeObjective"/>, by bounds in contact), then holds and fires; while the order
+/// stands the leader neither strikes on its own nor chases an enemy. Accepted only by the leader of a squad, for a point on
+/// the map.
+/// </summary>
+/// <param name="Position">The point to defend, in map coordinates.</param>
+public sealed record Defend(Vec2 Position) : Order
+{
+    internal override void AddTo(StateHasher hash)
+    {
+        hash.Add(nameof(Defend));
+        hash.Add(Position);
+    }
+}
+
+/// <summary>
+/// A squad order (backlog 0006 A2, AW11): attack toward <paramref name="Objective"/> and strike any enemy met (hyökkää ja
+/// lyö). The squad takes the objective as on <see cref="TakeObjective"/>, but every enemy the leader knows of on the way is
+/// struck to the end, weak or strong, with no breaking off; then the squad goes on to the objective. Accepted only by the
+/// leader of a squad, for a point on the map.
+/// </summary>
+/// <param name="Objective">The point to attack toward, in map coordinates.</param>
+public sealed record Attack(Vec2 Objective) : Order
+{
+    internal override void AddTo(StateHasher hash)
+    {
+        hash.Add(nameof(Attack));
+        hash.Add(Objective);
+    }
+}
+
+/// <summary>
+/// A squad order (backlog 0006 A2d, RC1): reconnoitre <paramref name="Point"/>, staying quiet (tiedustele). The squad moves
+/// there as on <see cref="MoveTo"/>, but an enemy it meets starts a reconnaissance contact, not a contact (RC2): the squad
+/// halts and gives itself away to nobody: its leader neither strikes nor distributes fire, and its members fire only back
+/// at whoever fires at them, whatever their rules of engagement. The leader gives each team a watch by direction (RC3).
+/// It stands until the platoon leader's next order. Accepted only by the leader of a squad, for a point on the map.
+/// </summary>
+/// <param name="Point">The point to reconnoitre, in map coordinates.</param>
+public sealed record Reconnoitre(Vec2 Point) : Order
+{
+    internal override void AddTo(StateHasher hash)
+    {
+        hash.Add(nameof(Reconnoitre));
+        hash.Add(Point);
+    }
+}
+
+/// <summary>
+/// A squad order (backlog 0006 A2e, BC1–BC4; A2e2): break contact (irtaudu) and go to <paramref name="RallyPoint"/>. In
+/// contact the teams bound back toward the rally point, one at a time, each behind the rearmost team, while the others fire;
+/// once no member following the squad has been in sight of an enemy or under fire for
+/// <see cref="Squads.AdvanceRules.OutOfContactSeconds"/>, the squad has broken contact: it moves to the rally point in
+/// formation and holds there, and the enemies of that contact are dropped (seeing one again is a new contact). With no
+/// enemy known it is a move to the rally point in formation. Until the squad decides otherwise it stands as a hold: the
+/// leader does not strike on its own. What happens at a rally point still in contact, and on a new contact after the
+/// contact was broken, follows <paramref name="Intent"/> (BC3b, BC4b). Accepted only by the leader of a squad, for a point
+/// on the map.
+/// </summary>
+/// <param name="RallyPoint">Where the squad withdraws to, in map coordinates.</param>
+/// <param name="Intent">The platoon leader's intent (BC8): to the point (the default), or entirely away from the enemy.</param>
+public sealed record BreakContact(Vec2 RallyPoint, BreakContactIntent Intent = BreakContactIntent.ToPoint) : Order
+{
+    internal override void AddTo(StateHasher hash)
+    {
+        hash.Add(nameof(BreakContact));
+        hash.Add(RallyPoint);
+        hash.Add((long)Intent);
+    }
+}
+
+/// <summary>The platoon leader's intent when it orders a squad to break contact (backlog 0006 A2e2, BC8).</summary>
+public enum BreakContactIntent
+{
+    /// <summary>
+    /// Break contact to the rally point, for example to counterattack or take up a position from there. At the rally point
+    /// still in contact, and on a new contact after the contact was broken, the squad leader decides as in any contact: it
+    /// strikes a weak enemy and holds and fires against a strong one (BC3b, BC4b).
+    /// </summary>
+    ToPoint,
+
+    /// <summary>
+    /// Get away from the enemy. At the rally point still in contact the squad leader picks the next good point behind it and
+    /// bounds on to it, which is the squad's rally point from then on (BC3b); a new contact after the contact was broken
+    /// breaks contact again, with no strike (BC4b).
+    /// </summary>
+    Entirely,
+}
+
+/// <summary>
 /// Halt where the unit is (backlog 0001). On the next tick the current order ends, including a
 /// <see cref="FireAt"/>, so the unit stops shooting too. The unit keeps no current order and has zero velocity.
 /// It becomes idle on that tick, or, if it is in a combat state (suppressed, pinned, changing posture), once that
 /// state ends. Accepted for an idle unit, where it has no effect.
 /// </summary>
+[SuppressMessage("Naming", "CA1716:Identifiers should not match keywords",
+    Justification = "C#-only codebase; Stop is the order's domain name used in tests, the state hash and docs")]
 public sealed record Stop : Order
 {
     internal override void AddTo(StateHasher hash)
@@ -160,5 +270,33 @@ public sealed record ResumeMovement : Order
     internal override void AddTo(StateHasher hash)
     {
         hash.Add(nameof(ResumeMovement));
+    }
+}
+
+/// <summary>
+/// A squad order (backlog 0004 S5b): the squad leader distributes the squad's fire over the enemies it knows of. Its front
+/// spans the bearings to them, widened on each side (<see cref="Squads.SquadDoctrine.FrontMarginDegrees"/>); each team
+/// gets an equal share left to right, widened so neighbours overlap, and the machine gunner the whole front. Each member
+/// takes its fire area when the command reaches it. The leader gives it on its own when it learns of a new enemy; given
+/// from outside it distributes fire the same way. Accepted only by the leader of a squad; the leader keeps its order.
+/// </summary>
+public sealed record DirectSquadFire : Order
+{
+    internal override void AddTo(StateHasher hash)
+    {
+        hash.Add(nameof(DirectSquadFire));
+    }
+}
+
+/// <summary>
+/// A squad order (backlog 0004 S5b): the squad leader ends the fire distribution. Members drop their fire areas when the
+/// command reaches them and fire only back at their own attackers until a new distribution. Accepted only by the leader
+/// of a squad; the leader keeps its order.
+/// </summary>
+public sealed record SquadCeaseFire : Order
+{
+    internal override void AddTo(StateHasher hash)
+    {
+        hash.Add(nameof(SquadCeaseFire));
     }
 }

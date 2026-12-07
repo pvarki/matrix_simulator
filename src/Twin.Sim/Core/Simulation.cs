@@ -8,7 +8,6 @@ using Twin.Sim.Squads;
 using Twin.Sim.Systems;
 using Twin.Sim.Terrain;
 using Twin.Sim.Units;
-using Twin.Sim.World;
 
 namespace Twin.Sim;
 
@@ -21,6 +20,9 @@ public sealed class Simulation
 {
     private readonly SortedDictionary<string, Unit> _units = new(StringComparer.Ordinal);
     private readonly OrderSystem _orders = new();
+
+    /// <summary>True if the unit has a defensive position order queued that has not taken effect yet (backlog 0008).</summary>
+    internal bool IsAboutToDefend(string unitId) => _orders.IsAboutToDefend(unitId);
     private readonly IReadOnlyList<ISimSystem> _systems;
     private readonly List<SimEvent> _events = [];
     private readonly SortedDictionary<string, AgentSnapshot> _logged = new(StringComparer.Ordinal);
@@ -48,7 +50,7 @@ public sealed class Simulation
         [
             _orders, new CombatStatusSystem(), new SquadFollowSystem(), new SquadCohesionSystem(), new MovementSystem(),
             new CorridorMovementSystem(), new ContactDrillSystem(), new SpottingSystem(), new SpotReportSystem(),
-            new FireSystem(), new SquadSystem(), new ObservationSystem(),
+            new FireSystem(), new SquadSystem(), new SquadAdvanceSystem(), new FiringPositionSystem(), new ObservationSystem(),
         ];
     }
 
@@ -204,6 +206,17 @@ public sealed class Simulation
         Destination(CoverSearch.FiringPosition(this, GetUnit(agentId), Fighters(attackerIds)));
 
     /// <summary>
+    /// The best firing position for an agent against an enemy within <paramref name="radiusMeters"/> (backlog 0005): the
+    /// highest-scoring point from which it sees the enemy when crouching, in range, with a clear fire sector, reachable
+    /// without an unpermitted crossing. Null if there is none.
+    /// </summary>
+    public Vec2? FindBestFiringPosition(string agentId, string enemyId, double radiusMeters)
+    {
+        var enemy = GetUnit(enemyId);
+        return Destination(FiringPositionSearch.Best(this, GetUnit(agentId), [new FiringPositionSearch.Target(enemy, enemy.Position.Xy)], radiusMeters));
+    }
+
+    /// <summary>
     /// Every agent's position, activity, health, posture, suppression and drill stage now, ordered by id: what a live
     /// viewer shows.
     /// </summary>
@@ -229,7 +242,8 @@ public sealed class Simulation
 
     /// <summary>
     /// Issues an order. It is validated immediately and takes effect at the start of the next tick.
-    /// A new order replaces the unit's current order, except <see cref="SetPosture"/>, <see cref="SetSquadPosture"/> and
+    /// A new order replaces the unit's current order, except <see cref="SetPosture"/>, <see cref="SetSquadPosture"/>,
+    /// <see cref="DirectSquadFire"/>, <see cref="SquadCeaseFire"/> and
     /// <see cref="CeaseFire"/>, which keep it (<see cref="CeaseFire"/> ends only a <see cref="FireAt"/>). <see cref="Stop"/>
     /// ends the current order and leaves the unit idle where it is, with no current order. Squad orders go only to a
     /// squad's leader. Units out of action take no orders.
@@ -283,6 +297,7 @@ public sealed class Simulation
 
     private Unit Place(Unit unit)
     {
+        unit.PlacedOrder = _units.Count; // the order units were added: a member's number in its group (backlog 0008)
         _units.Add(unit.Id, unit);
         _logged[unit.Id] = new AgentSnapshot(unit.Id, unit.Position, unit.Activity);
         _loggedWatch[unit.Id] = new WatchSnapshot(unit.Id, Unit.InitialWatchDirection, [], false); // as replay starts it

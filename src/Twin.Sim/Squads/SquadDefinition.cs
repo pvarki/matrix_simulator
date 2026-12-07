@@ -89,6 +89,10 @@ public enum SquadFormation
 /// <param name="SuppressedDelayFactor">A suppressed member reacts, relays and takes over this many times slower (S5a2).</param>
 /// <param name="HeavilySuppressedDelayFactor">A heavily suppressed member reacts, relays and takes over this many times
 /// slower (S5a2).</param>
+/// <param name="FrontMarginDegrees">The squad's front reaches this far beyond the bearings to the outermost enemies the
+/// leader knows of, on each side (S5b). Provisional.</param>
+/// <param name="TeamShareWidening">Each team's share of the front is widened by this fraction of its width, so
+/// neighbouring sectors overlap (S5b). A first version, to be reworked.</param>
 public sealed record SquadDoctrine(
     double ExperiencedReactionSeconds = 1,
     double InexperiencedReactionSeconds = 3,
@@ -105,7 +109,9 @@ public sealed record SquadDoctrine(
     double SecondLineDepthMeters = 10,
     double SectorWidthDegrees = 90,
     double SuppressedDelayFactor = 1.5,
-    double HeavilySuppressedDelayFactor = 3)
+    double HeavilySuppressedDelayFactor = 3,
+    double FrontMarginDegrees = 10,
+    double TeamShareWidening = 0.5)
 {
     /// <summary>
     /// The accepted starting values: reaction 1 s / 3 s, relay 2 s, takeover 5 s; 10 m interval, 1 m minimum gap, leader
@@ -126,6 +132,26 @@ public sealed record SquadDoctrine(
     /// <see cref="StragglerMeters"/>; the others take their places on the move (backlog 0004 S2e). ⚠ Provisional.
     /// </summary>
     public double MoveOffShare { get; init; } = 2.0 / 3;
+
+    /// <summary>
+    /// A member reports a known enemy it sees this many metres from where it last reported or learned it, and the report is
+    /// relayed on until the leader knows a position this near (backlog 0006 A2c, ET2). **[PROPOSAL]**
+    /// </summary>
+    public double TrackReportMeters { get; init; } = 10;
+
+    /// <summary>
+    /// A move out of the forest more than this many degrees from the direction of movement (the corridor centerline's
+    /// direction there) is sideways: no member's slot is put outside the forest sideways, permit or not, so the formation
+    /// narrows to the forest (backlog 0004, decided 2026-11-19). The squad's forest-edge permit itself covers crossings in
+    /// any direction. **[PROPOSAL]**
+    /// </summary>
+    public double ForwardCrossingDegrees { get; init; } = 45;
+
+    /// <summary>How members in contact find firing positions, on their own and by team (backlog 0005).</summary>
+    public FiringPositionRules FiringPositions { get; init; } = FiringPositionRules.Default;
+
+    /// <summary>How the squad advances by bounds toward an objective (backlog 0006).</summary>
+    public AdvanceRules Advance { get; init; } = AdvanceRules.Default;
 
     /// <summary>
     /// True if a fighter with this experience acts on the squad leader's command directly; otherwise it waits for its

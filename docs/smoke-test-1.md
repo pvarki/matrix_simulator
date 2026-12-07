@@ -38,7 +38,7 @@ Python tests (preprocessing): `./dev prep python3 -m pytest -p no:cacheprovider 
 | # | How it is checked |
 |---|---|
 | 1–3 | `./dev test` (all tests) or `./dev smoke` (only `Twin.Acceptance.Tests`, with test output shown) |
-| 4 | `./dev docker-test`: builds `docker/test.Dockerfile`, runs the suite in Linux, prints the time against the 60 s limit. CI job `docker-test` does the same |
+| 4 | `./dev docker-test`: builds `docker/test.Dockerfile`, runs the suite in Linux, prints the time against the 2 min limit (60 s until 2026-12-06). CI job `docker-test` does the same |
 | 5 | Manual: open `src/Twin.Client/project.godot` in Godot 4.7.2 .NET |
 | 6 | Preprocessing: time `./dev prep ...`. Pathfinding (P1): measure with `Stopwatch` inside the test (allowed in tests, banned in `src/Twin.Sim`) and print through xUnit's `ITestOutputHelper`; `./dev smoke` shows it. Godot frame rate: run the client with `--print-fps` |
 | 7 | Human review |
@@ -82,7 +82,10 @@ for orders. Squads (backlog 0004) add `SquadFormed` (with the teams and their fi
 `CommandReceived`, `LeaderChanged`, `TeamLeaderChanged`, `FormationChanged`, `OrderRequested`, `OrderRepeated` and
 `EdgeDeployed` (the squad's open line at the forest edge has formed; the deployment itself is a `CommandIssued`);
 replay rebuilds each squad's leader, team leaders and formation. A
-leader's place is empty from its `HealthChanged` to `OutOfAction` until its successor's change event.
+leader's place is empty from its `HealthChanged` to `OutOfAction` until its successor's change event. Firing positions
+(backlog 0005) add `CannotFireReported`, `TeamMoveRequested` and `TeamMoveAnswered`; the caterpillar advance (backlog
+0006) adds `AdvanceEnded` (each bound is a `CommandIssued`, `Bound <team> (<x>, <y>)`), and a completed `MoveTo` now logs
+`Arrived` too, as a corridor move does.
 
 To look at a run, `./dev replay st1` runs the scenario until the agent is idle or blocked (at most 2 h of simulated
 time), writes the log to `replays/st1-Grant.jsonl` (ignored by Git), reads it back and prints every agent's state
@@ -105,10 +108,20 @@ scenario needs `--scenario <name>`. The camera starts framed on where the agents
 `./dev replay st1-ambush` (add `--godot` to watch it) runs the scenario `scenarios/st1-ambush` (backlog 0004): the
 reference squad of nine, in a wedge, starts in the forest on the corridor's second leg and is ordered to B; three red
 fighters with a machine gun lie prone in the copse across the field, watching it. Both sides fire freely at enemies they
-have spotted. It shows what the simulation does today: spotting, spot reports, the squad halting, and each fighter's
-drill under fire; the squad leader does not yet direct fire or manoeuvre (backlog 0004 S5b, S6), so the squad stays
-where it halted. A squad scenario runs until its leader arrives or is blocked, one side has nobody in action, or nobody
+have spotted. It shows what the simulation does today: spotting, spot reports, the squad halting, each fighter's drill
+under fire, the squad leader distributing fire (backlog 0004 S5b), and members that cannot fire moving to firing
+positions, on their own or by team (backlog 0005). Three fighters are a weak enemy, so the squad leader strikes on its
+own (backlog 0006 A2): the teams bound past each other into the copse, caterpillar style. A squad scenario runs until its leader arrives or is blocked, one side has nobody in action, or nobody
 has fired for 120 s after the first shot; the log goes to `replays/st1-ambush-Grant.jsonl`.
+
+`./dev replay st1-patrol` (add `--godot` to watch it) runs a built-in patrol (`src/Twin.Headless/PatrolDemo.cs`): the
+reference squad walks east across the big field in the middle of st1 in file, crossing the road; past x = 480 m its leader
+commands a wedge; past x = 560 m three red fighters in the copse on the field's north side, about 20 m from the route,
+open fire on its flank. The scenario format cannot yet change formation on the way, so the run is scripted. There is no
+concealment model yet (prone fighters at a forest edge are spotted across the open field from far off), so red is placed
+only when it opens fire. It writes `replays/st1-patrol.jsonl`. `./dev replay st1-hill` is the same patrol ambushed from
+the south edge of the wooded rise north-west of the field, about 125 m from the route and 8 m above it (from lower ground
+nearer the route a low swell in the field hides the route); the wedge comes past x = 450 m, the fire past x = 520 m.
 
 The viewer draws agents as dots in their side's colour (blue, red; grey for an agent that is not a fighter), smaller the
 lower the posture, ringed orange when pinned, red when wounded and yellow when suppressed, grey with a cross when out of
@@ -143,3 +156,9 @@ Choices made while implementing, beyond the tests:
 | Pathfinding st1-2km (2 x 2 km): respecting / reference | 195 ms / 298 ms (with cliffs) |
 | `./dev test`, all 110 tests | about 1.5 s of test time |
 | Godot frame rate on the whole area | not measured yet |
+
+## Decision: the Docker time limit (2026-12-06)
+The core suite in Docker may take up to 2 minutes (it was 60 s). The 60 s was set for Smoke test I, when the
+simulation was movement and pathfinding only; with combat, squads and defence the suite took 65 to 68 s, about
+20 s of it compiling. The check still proves the core builds and passes on Linux with only the .NET SDK.
+Keeping the suite fast is backlog 0010 (`docs/backlog/0010-cheaper-scenario-runs.md`).

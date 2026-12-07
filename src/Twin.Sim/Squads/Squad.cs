@@ -45,6 +45,36 @@ public sealed class Squad
     /// </summary>
     public EnemyEstimate EnemyEstimate { get; internal set; } = EnemyEstimate.None;
 
+    /// <summary>
+    /// What the leader knew of the enemy of the last contact the squad broke (backlog 0006 A2e2, BC4b): that enemy's last
+    /// known positions, its fighters and whether it had a heavy machine gun. The leader cannot tell one enemy fighter from
+    /// another: it takes a new enemy for that one by the direction it comes from (<see cref="AdvanceRules.SameEnemyDegrees"/>),
+    /// and then judges it by what it knew. Null until the squad breaks contact.
+    /// </summary>
+    internal BrokenContact? LastBrokenContact { get; set; }
+
+    /// <summary>What the leader knew of the enemy of a contact the squad broke (see <see cref="LastBrokenContact"/>).</summary>
+    /// <param name="Positions">That enemy's last known positions, as the squad knew them.</param>
+    /// <param name="Fighters">Its fighters, by the leader's estimate.</param>
+    /// <param name="HeavyMachineGun">True if the squad knew of a heavy machine gun among them.</param>
+    internal sealed record BrokenContact(IReadOnlyList<Vec2> Positions, int Fighters, bool HeavyMachineGun)
+    {
+        /// <summary>The middle of <see cref="Positions"/>.</summary>
+        public Vec2 Middle => new(Positions.Average(p => p.X), Positions.Average(p => p.Y));
+    }
+
+    /// <summary>The squad's front as its leader last distributed fire over it (backlog 0004 S5b); null when there is none.</summary>
+    public FireArea? Front { get; internal set; }
+
+    /// <summary>When the leader distributes fire on its own, having learned of a new enemy (S5b); null if not due.</summary>
+    internal double? FireCommandDue { get; set; }
+
+    /// <summary>
+    /// The squad's defence of an area (backlog 0009): the platoon leader's <see cref="Orders.DefendArea"/> and, once the
+    /// leader has placed the squad, the teams' slices. Null when the squad has no such order.
+    /// </summary>
+    internal SquadDefence? Defence { get; set; }
+
     /// <summary>The formation the squad's leader has commanded last (members change to it as the command reaches them).</summary>
     public SquadFormation Formation { get; internal set; }
 
@@ -90,7 +120,8 @@ public sealed class Squad
     /// <summary>
     /// The squad's permits to cross hard boundaries (backlog 0004, S2b): each granted to the leader, for itself or for a
     /// member, with its radius widened by the formation's half-width when it was asked for, so the squad crosses in
-    /// formation.
+    /// formation. A permit to leave the forest has an infinite radius: it covers every forest edge for the rest of the
+    /// order (decided 2026-11-19). Even so, no slot is put outside the forest sideways (see SquadSlots.TuckIn).
     /// </summary>
     public IReadOnlyList<Corridors.CrossingPermit> Permits => _permits.AsReadOnly();
 
@@ -151,7 +182,17 @@ public sealed class Squad
         }
     }
 
-    internal void AddPermit(Corridors.CrossingPermit permit) => _permits.Add(permit);
+    /// <summary>
+    /// Adds a permit. A permit to leave the forest covers every member's every forest-edge crossing for the rest of the order,
+    /// anywhere in the corridor (decided 2026-11-19); a drawn boundary's keeps its radius.
+    /// </summary>
+    /// <returns>The permit as stored.</returns>
+    internal Corridors.CrossingPermit AddPermit(Corridors.CrossingPermit permit)
+    {
+        var stored = permit.BoundaryId == Corridors.HardBoundary.ForestEdgeId ? permit with { Radius = double.PositiveInfinity } : permit;
+        _permits.Add(stored);
+        return stored;
+    }
 
     /// <summary>True if the squad was refused a member's crossing of the boundary under this order: no one asks again.</summary>
     internal bool WasRefused(string boundaryId) => _refused.Contains(boundaryId);
@@ -204,6 +245,52 @@ public sealed class Squad
 
     /// <summary>Commands on their way to members, in the order they were scheduled.</summary>
     internal List<Delivery> Deliveries { get; } = [];
+
+    /// <summary>Each team's firing-position decisions in contact, by team name (backlog 0005).</summary>
+    internal SortedDictionary<string, TeamFiringState> TeamFiring { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The squad's advance by bounds toward an objective (backlog 0006); null when it is not advancing.</summary>
+    internal SquadAdvance? Advance { get; set; }
+
+    /// <summary>
+    /// When the leader decides whether to strike a weak enemy on its own (backlog 0006 A2): its reaction time after it last
+    /// learned of a new enemy; null when no decision is due.
+    /// </summary>
+    internal double? StrikeDecisionAt { get; set; }
+
+    /// <summary>
+    /// True while the squad holds or defends (backlog 0006 A2, AW8–AW10): a platoon leader's `Stop`, `Watch` or `Defend`
+    /// stands, or the squad holds after an advance (a held objective is defended). The leader does not strike on its own
+    /// until a mission on the move (`MoveTo`, `MoveThroughCorridor`, `ResumeMovement`, `TakeObjective`, `Attack`).
+    /// </summary>
+    internal bool HoldsOnOrder { get; set; }
+
+    /// <summary>
+    /// True while the platoon leader's <see cref="Orders.Reconnoitre"/> stands (backlog 0006 A2d, RC1): an enemy the squad
+    /// meets starts a reconnaissance contact (RC2). Ended by the platoon leader's next order other than a posture,
+    /// formation or fire command or <see cref="Orders.ResumeMovement"/>.
+    /// </summary>
+    internal bool Quiet { get; set; }
+
+    /// <summary>
+    /// True once the squad, reconnoitring, has been fired on (backlog 0006 A2d, RC2b): the reconnaissance contact became a
+    /// contact, and its members fight returning fire whatever their rules of engagement (Q12), until the platoon leader's
+    /// next order other than a posture, formation or fire command or <see cref="Orders.ResumeMovement"/>.
+    /// </summary>
+    internal bool FiredOn { get; set; }
+
+    /// <summary>
+    /// True from a movement order given in contact whose way to its destination lies 90° or more off the bearing to the
+    /// middle of the enemies the leader knows of (a move back, backlog 0006 A2e, BC7) until the leader's decision on it: the
+    /// leader does not strike, and the squad goes back by bounds, never toward the enemy.
+    /// </summary>
+    internal bool MovingBack { get; set; }
+
+    /// <summary>
+    /// When the leader in a reconnaissance contact gives its teams their watch by direction (RC3): its reaction time after
+    /// it learned of a new enemy; null when none is due.
+    /// </summary>
+    internal double? WatchAssignmentDue { get; set; }
 
     /// <summary>A member's role and team. (Its experience is its own as a fighter: <see cref="Combat.Combatant.Experience"/>.)</summary>
     /// <exception cref="KeyNotFoundException">The agent is not in this squad.</exception>
@@ -262,6 +349,16 @@ public sealed class Squad
         });
         hash.Add(EnemyEstimate.Fighters);
         hash.Add(EnemyEstimate.HeavyMachineGun);
+        hash.Add(LastBrokenContact is not null);
+        if (LastBrokenContact is { } broken)
+        {
+            hash.AddAll(broken.Positions, hash.Add);
+            hash.Add(broken.Fighters);
+            hash.Add(broken.HeavyMachineGun);
+        }
+        hash.Add(Front is not null);
+        Front?.AddTo(hash);
+        hash.Add(FireCommandDue);
         hash.AddAll(HaltedFor, hash.Add);
         hash.AddAll(Members, member =>
         {
@@ -299,6 +396,26 @@ public sealed class Squad
             hash.Add(delivery.Due);
             hash.AddAll(delivery.RelayTo, hash.Add);
         });
+        hash.AddAll(TeamFiring, entry =>
+        {
+            hash.Add(entry.Key);
+            hash.Add(entry.Value.DecideAt);
+            hash.Add(entry.Value.AnswerAt);
+            hash.Add(entry.Value.MoveAt);
+            hash.Add(entry.Value.SquadLeaderSearchAt);
+            hash.Add(entry.Value.Move);
+            hash.Add(entry.Value.Exhausted);
+        });
+        hash.Add(StrikeDecisionAt);
+        hash.Add(HoldsOnOrder);
+        hash.Add(Quiet);
+        hash.Add(FiredOn);
+        hash.Add(MovingBack);
+        hash.Add(WatchAssignmentDue);
+        hash.Add(Defence is not null);
+        Defence?.AddTo(hash);
+        hash.Add(Advance is not null);
+        Advance?.AddTo(hash);
         hash.AddAll(TeamTakeovers, takeover => AddTakeover(hash, takeover));
         AddTakeover(hash, LeaderTakeover);
     }

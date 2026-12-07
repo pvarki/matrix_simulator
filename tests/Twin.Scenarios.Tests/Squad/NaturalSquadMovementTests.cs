@@ -155,7 +155,7 @@ public class NaturalSquadMovementTests
         return (from, sim.Trail("rj").Count - 1);
     }
 
-    private static IReadOnlyList<Vec2> Stretch(ScenarioRun sim, string unitId, (int From, int To) ticks) =>
+    private static List<Vec2> Stretch(ScenarioRun sim, string unitId, (int From, int To) ticks) =>
         sim.Trail(unitId).Skip(ticks.From).Take(ticks.To - ticks.From + 1).ToList();
 
     [Fact]
@@ -181,9 +181,9 @@ public class NaturalSquadMovementTests
         foreach (var id in sim.AbleFollowers("r1"))
         {
             var trail = Stretch(sim, id, ticks);
-            Assert.True(TestGeometry.TurnsBack(trail).Count == 0,
-                $"{id} turned back {TestGeometry.TurnsBack(trail).Count} times, first at " +
-                $"{trail[TestGeometry.TurnsBack(trail).FirstOrDefault()]}");
+            var turns = TestGeometry.TurnsBack(trail);
+            Assert.True(turns.Count == 0,
+                $"{id} turned back {turns.Count} times, first at {(turns.Count > 0 ? trail[turns[0]] : trail[0])}");
         }
     }
 

@@ -3,7 +3,6 @@ using Twin.Sim.Events;
 using Twin.Sim.Geometry;
 using Twin.Sim.Orders;
 using Twin.Sim.Squads;
-using Twin.Sim.Units;
 using Twin.Sim.World;
 using Twin.Testing;
 

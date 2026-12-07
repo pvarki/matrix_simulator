@@ -222,6 +222,10 @@ public static class EventLog
                 w.WriteString("enemy", spotted.EnemyId);
                 WritePoint(w, "enemyPosition", spotted.EnemyPosition);
                 break;
+            case EnemyTracked tracked:
+                w.WriteString("enemy", tracked.EnemyId);
+                WritePoint(w, "enemyPosition", tracked.EnemyPosition);
+                break;
             case SpotReported spot:
                 w.WriteString("enemy", spot.EnemyId);
                 WritePoint(w, "enemyPosition", spot.EnemyPosition);
@@ -238,6 +242,114 @@ public static class EventLog
                 break;
             case SquadResumed resumed:
                 w.WriteString("squad", resumed.SquadId);
+                break;
+            case CannotFireReported cannotFire:
+                w.WriteString("leader", cannotFire.LeaderId);
+                break;
+            case TeamMoveRequested request:
+                w.WriteString("team", request.Team);
+                break;
+            case TeamMoveAnswered answer:
+                w.WriteString("team", answer.Team);
+                w.WriteBoolean("granted", answer.Granted);
+                break;
+            case AdvanceEnded ended:
+                w.WriteString("squad", ended.SquadId);
+                w.WriteString("reason", ended.Reason.ToString());
+                break;
+            case PositionChosen chosen:
+                WritePoint(w, "position", chosen.Position);
+                WriteScore(w, "score", chosen.Score);
+                w.WriteStartArray("alternatives");
+                foreach (var alternative in chosen.Alternatives)
+                {
+                    w.WriteStartObject();
+                    WritePoint(w, "position", alternative.Position);
+                    WriteScore(w, "score", alternative.Score);
+                    w.WriteEndObject();
+                }
+
+                w.WriteEndArray();
+                w.WriteBoolean("noCover", chosen.NoCoverAvailable);
+                if (chosen.SpotsLooked is { } spots)
+                {
+                    w.WriteNumber("spotsLooked", spots);
+                }
+
+                if (chosen.SightLines is { } sightLines)
+                {
+                    w.WriteNumber("sightLines", sightLines);
+                }
+
+                break;
+            case PositionNotFound notFound:
+                w.WriteString("reason", notFound.Reason.ToString());
+                break;
+            case PositionImproved improved:
+                WritePoint(w, "from", improved.From);
+                WritePoint(w, "to", improved.To);
+                WriteScore(w, "before", improved.Before);
+                WriteScore(w, "after", improved.After);
+                w.WriteNumber("threshold", Finite(improved.Threshold, "threshold"));
+                break;
+            case SquadDefenceAssigned assigned:
+                w.WriteString("squad", assigned.SquadId);
+                WritePoint(w, "centre", assigned.Centre);
+                WriteSector(w, "threat", assigned.Threat);
+                w.WriteStartArray("slices");
+                foreach (var slice in assigned.Slices)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("team", slice.Team);
+                    w.WriteNumber("from", Finite(slice.FromMeters, "from"));
+                    w.WriteNumber("to", Finite(slice.ToMeters, "to"));
+                    WriteSector(w, "sector", slice.Sector);
+                    w.WriteEndObject();
+                }
+
+                w.WriteEndArray();
+                if (assigned.Place is { } assignedPlace)
+                {
+                    WritePlace(w, assignedPlace);
+                }
+
+                if (assigned.Estimate is { } placeEstimate)
+                {
+                    WritePlaceScore(w, "estimate", placeEstimate);
+                }
+
+                if (assigned.Alternatives is { } otherPlaces)
+                {
+                    w.WriteStartArray("alternatives");
+                    foreach (var other in otherPlaces)
+                    {
+                        w.WriteStartObject();
+                        WritePlace(w, other.Place);
+                        WritePlaceScore(w, "score", other.Score);
+                        w.WriteEndObject();
+                    }
+
+                    w.WriteEndArray();
+                }
+
+                break;
+            case SquadDefenceReady ready:
+                w.WriteString("squad", ready.SquadId);
+                WritePlace(w, ready.Place);
+                WritePlaceScore(w, "score", ready.Score);
+                w.WriteStartArray("members");
+                foreach (var member in ready.Members)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("agent", member.AgentId);
+                    w.WriteNumber("score", Finite(member.Score, "score"));
+                    w.WriteNumber("sight", Finite(member.Sight, "sight"));
+                    w.WriteNumber("weight", Finite(member.Weight, "weight"));
+                    w.WriteEndObject();
+                }
+
+                w.WriteEndArray();
+                w.WriteBoolean("goodEnough", ready.GoodEnough);
                 break;
             default:
                 throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e));
@@ -298,11 +410,42 @@ public static class EventLog
             Tags.ContactDrillStageChanged => new ContactDrillStageChanged(time, agent, Enum.Parse<ContactDrillStage>(Text(j, "stage"))),
             Tags.ContactReported => new ContactReported(time, agent, Text(j, "attacker"), Point2(j.GetProperty("attackerPosition"))),
             Tags.EnemySpotted => new EnemySpotted(time, agent, Text(j, "enemy"), Point2(j.GetProperty("enemyPosition"))),
+            Tags.EnemyTracked => new EnemyTracked(time, agent, Text(j, "enemy"), Point2(j.GetProperty("enemyPosition"))),
             Tags.SpotReported => new SpotReported(time, agent, Text(j, "enemy"), Point2(j.GetProperty("enemyPosition")),
                 Enum.Parse<ReportMethod>(Text(j, "method"))),
             Tags.SpotReceived => new SpotReceived(time, agent, Text(j, "reporter"), Text(j, "enemy"), Point2(j.GetProperty("enemyPosition"))),
             Tags.SquadHalted => new SquadHalted(time, agent, Text(j, "squad"), Text(j, "enemy")),
             Tags.SquadResumed => new SquadResumed(time, agent, Text(j, "squad")),
+            Tags.CannotFireReported => new CannotFireReported(time, agent, Text(j, "leader")),
+            Tags.TeamMoveRequested => new TeamMoveRequested(time, agent, Text(j, "team")),
+            Tags.TeamMoveAnswered => new TeamMoveAnswered(time, agent, Text(j, "team"), j.GetProperty("granted").GetBoolean()),
+            Tags.AdvanceEnded => new AdvanceEnded(time, agent, Text(j, "squad"), Enum.Parse<AdvanceEndReason>(Text(j, "reason"))),
+            Tags.PositionChosen => new PositionChosen(time, agent, Point2(j.GetProperty("position")), ReadScore(j.GetProperty("score")),
+                j.GetProperty("alternatives").EnumerateArray()
+                    .Select(a => new ScoredPosition(Point2(a.GetProperty("position")), ReadScore(a.GetProperty("score")))).ToList(),
+                j.GetProperty("noCover").GetBoolean(),
+                j.TryGetProperty("spotsLooked", out var spotsLooked) ? spotsLooked.GetInt32() : null,
+                j.TryGetProperty("sightLines", out var sightLines) ? sightLines.GetInt32() : null),
+            Tags.PositionNotFound => new PositionNotFound(time, agent, Enum.Parse<PositionNotFoundReason>(Text(j, "reason"))),
+            Tags.PositionImproved => new PositionImproved(time, agent, Point2(j.GetProperty("from")), Point2(j.GetProperty("to")),
+                ReadScore(j.GetProperty("before")), ReadScore(j.GetProperty("after")), j.GetProperty("threshold").GetDouble()),
+            Tags.SquadDefenceAssigned => new SquadDefenceAssigned(time, agent, Text(j, "squad"), Point2(j.GetProperty("centre")),
+                Sector(j.GetProperty("threat")),
+                j.GetProperty("slices").EnumerateArray()
+                    .Select(s => new DefenceSlice(Text(s, "team"), s.GetProperty("from").GetDouble(), s.GetProperty("to").GetDouble(),
+                        Sector(s.GetProperty("sector")))).ToList(),
+                j.TryGetProperty("place", out var place) ? ReadPlace(place) : null,
+                j.TryGetProperty("estimate", out var estimate) ? ReadPlaceScore(estimate) : null,
+                j.TryGetProperty("alternatives", out var alternatives)
+                    ? alternatives.EnumerateArray()
+                        .Select(a => new ScoredPlace(ReadPlace(a.GetProperty("place")), ReadPlaceScore(a.GetProperty("score")))).ToList()
+                    : null),
+            Tags.SquadDefenceReady => new SquadDefenceReady(time, agent, Text(j, "squad"), ReadPlace(j.GetProperty("place")),
+                ReadPlaceScore(j.GetProperty("score")),
+                j.GetProperty("members").EnumerateArray()
+                    .Select(m => new MemberPlaceScore(Text(m, "agent"), m.GetProperty("score").GetDouble(), m.GetProperty("sight").GetDouble(),
+                        m.GetProperty("weight").GetDouble())).ToList(),
+                j.GetProperty("goodEnough").GetBoolean()),
             _ => throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"Unknown event type '{type}'.")),
         };
     }
@@ -339,10 +482,20 @@ public static class EventLog
         ContactDrillStageChanged => Tags.ContactDrillStageChanged,
         ContactReported => Tags.ContactReported,
         EnemySpotted => Tags.EnemySpotted,
+        EnemyTracked => Tags.EnemyTracked,
         SpotReported => Tags.SpotReported,
         SpotReceived => Tags.SpotReceived,
         SquadHalted => Tags.SquadHalted,
         SquadResumed => Tags.SquadResumed,
+        CannotFireReported => Tags.CannotFireReported,
+        TeamMoveRequested => Tags.TeamMoveRequested,
+        TeamMoveAnswered => Tags.TeamMoveAnswered,
+        AdvanceEnded => Tags.AdvanceEnded,
+        PositionChosen => Tags.PositionChosen,
+        PositionNotFound => Tags.PositionNotFound,
+        PositionImproved => Tags.PositionImproved,
+        SquadDefenceAssigned => Tags.SquadDefenceAssigned,
+        SquadDefenceReady => Tags.SquadDefenceReady,
         _ => throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e)),
     };
 
@@ -350,6 +503,38 @@ public static class EventLog
 
     private static List<string> Strings(JsonElement j, string name) =>
         j.GetProperty(name).EnumerateArray().Select(e => e.GetString() ?? string.Empty).ToList();
+
+    private static void WriteScore(Utf8JsonWriter w, string name, PositionScore score)
+    {
+        w.WriteStartObject(name);
+        w.WriteNumber("cover", Finite(score.Cover, name));
+        w.WriteNumber("fieldOfFire", Finite(score.FieldOfFire, name));
+        w.WriteNumber("elevation", Finite(score.Elevation, name));
+        w.WriteNumber("cost", Finite(score.Cost, name));
+        w.WriteNumber("total", Finite(score.Total, name));
+        WriteIfNotZero(w, "concealment", score.Concealment, name);
+        WriteIfNotZero(w, "forestEdge", score.ForestEdge, name);
+        WriteIfNotZero(w, "outsideArea", score.OutsideArea, name);
+        WriteIfNotZero(w, "spacing", score.Spacing, name);
+        WriteIfNotZero(w, "fireLane", score.FireLane, name);
+        w.WriteEndObject();
+    }
+
+    /// <summary>Score terms added in backlog 0008 are written only when not 0, so older scores round-trip unchanged.</summary>
+    private static void WriteIfNotZero(Utf8JsonWriter w, string field, double value, string name)
+    {
+        if (value != 0)
+        {
+            w.WriteNumber(field, Finite(value, name));
+        }
+    }
+
+    private static PositionScore ReadScore(JsonElement j) => new(
+        j.GetProperty("cover").GetDouble(), j.GetProperty("fieldOfFire").GetDouble(), j.GetProperty("elevation").GetDouble(),
+        j.GetProperty("cost").GetDouble(), j.GetProperty("total").GetDouble(),
+        Optional(j, "concealment"), Optional(j, "forestEdge"), Optional(j, "outsideArea"), Optional(j, "spacing"), Optional(j, "fireLane"));
+
+    private static double Optional(JsonElement j, string name) => j.TryGetProperty(name, out var value) ? value.GetDouble() : 0;
 
     private static void WriteStrings(Utf8JsonWriter w, string name, IReadOnlyList<string> values)
     {
@@ -392,6 +577,43 @@ public static class EventLog
             $"Field '{field}' is {value}, not finite; the event log holds only finite numbers."));
 
     private static Vec2 Point2(JsonElement a) => new(a[0].GetDouble(), a[1].GetDouble());
+
+    /// <summary>A sector as written by <see cref="WriteSector"/>: its centre's x and y, then its width in degrees.</summary>
+    private static ObservationSector Sector(JsonElement a) => new(new Vec2(a[0].GetDouble(), a[1].GetDouble()), a[2].GetDouble());
+
+    private static void WriteSector(Utf8JsonWriter w, string name, ObservationSector sector)
+    {
+        w.WriteStartArray(name);
+        w.WriteNumberValue(Finite(sector.Centre.X, name));
+        w.WriteNumberValue(Finite(sector.Centre.Y, name));
+        w.WriteNumberValue(Finite(sector.WidthDegrees, name));
+        w.WriteEndArray();
+    }
+
+    /// <summary>A place (backlog 0009): its right, left, rear and front edge in metres from the area's centre.</summary>
+    private static void WritePlace(Utf8JsonWriter w, DefencePlace place)
+    {
+        w.WriteStartArray("place");
+        w.WriteNumberValue(Finite(place.FromMeters, "place"));
+        w.WriteNumberValue(Finite(place.ToMeters, "place"));
+        w.WriteNumberValue(Finite(place.BackMeters, "place"));
+        w.WriteNumberValue(Finite(place.FrontMeters, "place"));
+        w.WriteEndArray();
+    }
+
+    private static DefencePlace ReadPlace(JsonElement a) => new(a[0].GetDouble(), a[1].GetDouble(), a[2].GetDouble(), a[3].GetDouble());
+
+    private static void WritePlaceScore(Utf8JsonWriter w, string name, SquadPlaceScore score)
+    {
+        w.WriteStartObject(name);
+        w.WriteNumber("combined", Finite(score.Combined, name));
+        w.WriteNumber("sight", Finite(score.Sight, name));
+        w.WriteNumber("total", Finite(score.Total, name));
+        w.WriteEndObject();
+    }
+
+    private static SquadPlaceScore ReadPlaceScore(JsonElement j) =>
+        new(j.GetProperty("combined").GetDouble(), j.GetProperty("sight").GetDouble(), j.GetProperty("total").GetDouble());
 
     private static Vec3 Point3(JsonElement a) => new(a[0].GetDouble(), a[1].GetDouble(), a[2].GetDouble());
 
@@ -461,6 +683,8 @@ public static class EventLog
 
         public const string EnemySpotted = "EnemySpotted";
 
+        public const string EnemyTracked = "EnemyTracked";
+
         public const string SpotReported = "SpotReported";
 
         public const string SpotReceived = "SpotReceived";
@@ -468,6 +692,19 @@ public static class EventLog
         public const string SquadHalted = "SquadHalted";
 
         public const string SquadResumed = "SquadResumed";
+
+        public const string CannotFireReported = "CannotFireReported";
+
+        public const string TeamMoveRequested = "TeamMoveRequested";
+
+        public const string TeamMoveAnswered = "TeamMoveAnswered";
+
+        public const string AdvanceEnded = "AdvanceEnded";
+        public const string PositionChosen = "PositionChosen";
+        public const string PositionNotFound = "PositionNotFound";
+        public const string PositionImproved = "PositionImproved";
+        public const string SquadDefenceAssigned = "SquadDefenceAssigned";
+        public const string SquadDefenceReady = "SquadDefenceReady";
     }
 }
 
@@ -475,7 +712,7 @@ public static class EventLog
 public static class EventReplay
 {
     /// <summary>Events this close after the requested time still count, so 0.15 s at 20 Hz includes tick 3 (0.15000000000000002 s).</summary>
-    public const double TimeTolerance = 1e-9;
+    public const double TimeTolerance = Tolerance.Epsilon;
 
     /// <summary>
     /// Every agent's position, activity, health, posture, suppression and drill stage, and every squad's leaders,
@@ -502,6 +739,9 @@ public static class EventReplay
             {
                 case EnemySpotted spotted:
                     Know(known, e.AgentId, spotted.EnemyId, spotted.EnemyPosition);
+                    break;
+                case EnemyTracked tracked:
+                    Know(known, e.AgentId, tracked.EnemyId, tracked.EnemyPosition);
                     break;
                 case SpotReceived received:
                     Know(known, e.AgentId, received.EnemyId, received.EnemyPosition);

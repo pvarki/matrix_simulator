@@ -12,7 +12,8 @@ namespace Twin.Scenarios.Tests.Squad;
 /// crouches at once. When the leader learns of an enemy it did not know of, the whole squad halts at once, with no
 /// command delay, and every member crouches. The squad's movement order is suspended, not lost:
 /// <see cref="ResumeMovement"/> to the leader takes the squad on in formation, and members take back their posture.
-/// The wedge moves east; red stands up ahead and to the right when the leader passes x = 200.
+/// The wedge moves east; red stands up ahead and to the right when the leader passes x = 200. Red alone is a weak enemy
+/// near the route, but the squad holds fire, so its leader does not strike on its own (backlog 0006 AW18).
 /// </summary>
 public class SquadHaltTests
 {
@@ -71,16 +72,33 @@ public class SquadHaltTests
         }
     }
 
+    // Changed with backlog 0006 A2 (2026-12-02), and again with A2b: this squad holds fire, so its leader does not strike
+    // on its own (AW18) and the halted squad waits for orders. (A squad on the move whose rules let it fire strikes a weak
+    // enemy near its route: AW15, CaterpillarAdvanceRouteTests.)
     [Fact]
-    public void SP10_the_halted_squad_stays_where_it_is_until_its_leader_is_ordered_on()
+    public void SP10_a_halted_squad_holding_fire_waits_for_orders()
     {
         var (sim, _) = UntilTheLeaderKnows();
-        sim.Step();
+
+        sim.RunFor(TimeSpan.FromMinutes(2));
+
+        Assert.True(sim.Squad("r1").IsHalted);
+        Assert.Empty(SpecAdvance.Bounds(sim));
+        Assert.DoesNotContain(sim.Events.OfType<CommandIssued>(),
+            e => e.AgentId == "rj" && e.Command.StartsWith(nameof(TakeObjective), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SP10_a_halted_squad_whose_leader_is_told_to_hold_stays_where_it_is_until_ordered_on()
+    {
+        var (sim, _) = UntilTheLeaderKnows();
+        sim.Order("rj", new Stop()).Step();
         var where = SpottingLayouts.Members.ToDictionary(id => id, id => sim.Unit(id).Position.Xy);
 
         sim.RunFor(TimeSpan.FromMinutes(2));
 
         Assert.True(sim.Squad("r1").IsHalted);
+        Assert.Empty(SpecAdvance.Bounds(sim));
         foreach (var (id, position) in where)
         {
             sim.Unit(id).Should().BeAt(position);

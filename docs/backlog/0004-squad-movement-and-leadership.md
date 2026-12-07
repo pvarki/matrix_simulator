@@ -2,8 +2,8 @@
 
 **Status:** design agreed with the product owner (2026-11-17). S1 specified (tests reviewed) and implemented
 (2026-11-17); S2a and S2b specified and implemented (2026-11-18); S2c specified and implemented (2026-11-18); S2d specified and implemented (2026-11-19); S5a1
-(spotting) specified and implemented (2026-11-18); S5a2 specified and implemented (2026-11-19); S5b–S6 have no tests
-yet. Drafted as 0003 in parallel with
+(spotting) specified and implemented (2026-11-18); S5a2 specified and implemented (2026-11-19); S5b specified and implemented (2026-11-19);
+CC and S6 have no tests yet. Drafted as 0003 in parallel with
 [0003 (suppression and the contact drill)](0003-suppression-and-contact-drill.md), which merged first; renumbered to 0004
 and its experience unified with 0003's (see "Experience unified with 0003" below). S4 and S5 overlap 0003 and must be
 redesigned on top of it before their spec phase. Values marked **[PROPOSAL]** are
@@ -40,7 +40,7 @@ otherwise. Decided with the product owner on 2026-11-18:
 | **S5b** | The RJ directs fire: commands members or teams to fire at reported enemies (fire control) | new criteria |
 | **CC** | Casualty care (0002's foundation): tell the dead from the badly wounded; the dead are left, the wounded are carried or helped by squad mates (`GivingAid`), which slows the squad and takes fighters out of the fight; the RJ reports casualties to the platoon leader | new criteria; replaces S2a's provisional "out of action halts the squad" |
 | **S6a** | Bounding forward: one team moves a bound while two fire; the RJ advances on its own against a weak enemy (≤ 3 fighters, no reinforcing factor); a team that cannot move reports `BoundImpossible` and the next one bounds; an order to the RJ overrides its decision; afterwards the squad re-forms and resumes the corridor | UF3, UF8, UF10, BO1–BO5 |
-| **S6b** | Breaking contact by bounds back along the route after 2 casualties or 120 s of fire, until out of contact for 60 s; then the squad re-forms. Wounded are taken along (CC), not left; the squad's return fire frees a pinned member to move | UF9, BO for withdrawal |
+| **S6b** | (On the platoon leader's order: [0006 A2e](0006-caterpillar-advance.md); the RJ's own decision: 0006 Q15.) Breaking contact by bounds back along the route after 2 casualties or 120 s of fire, until out of contact for 60 s; then the squad re-forms. Wounded are taken along (CC), not left; the squad's return fire frees a pinned member to move | UF9, BO for withdrawal |
 | **Ambush** | The st1 ambush end to end as an acceptance test and a replay to watch in Godot | new |
 
 **Open questions, each decided in its part's spec phase** (not yet decided):
@@ -141,7 +141,7 @@ the `squad` section of scenario.json.
   and the whole squad halts while it waits. A permit given to the RJ covers the whole formation: it is valid for every
   member of the squad within `permit radius + the formation's half-width` of the requested point, so the squad crosses
   in formation. The half-width is that of the formation at the time of the request, after any compression to fit the
-  corridor.
+  corridor. (For the forest edge this is replaced by the squad-wide permit, decided 2026-11-19: see below.)
 - **A member reaches the boundary first.** A member whose slot lies beyond an unpermitted boundary (the point man of a
   wedge, for example) stops at the boundary and waits for the squad, without crossing.
 - **Deploying at the forest edge.** When the RJ must ask for permission to leave the forest, the squad first deploys
@@ -554,7 +554,8 @@ Decided with the product owner; S2b was split from the forest-edge deployment (n
   on" is seen as the successor holding the order and waiting for the squad.)
 
 #### API the S2b tests need from `Twin.Sim`
-- `Squad.Permits`: the squad's permits, each with the radius widened by the formation's half-width.
+- `Squad.Permits`: the squad's permits, each with the radius widened by the formation's half-width (a forest-edge
+  permit's radius is infinite since the squad-wide permit, 2026-11-19).
 - `Squad.KnowsOrder(unitId)`: true once the member has acted on the RJ's brief of the current movement order (the RJ
   knows its own order).
 - events `OrderRequested(Time, AgentId = successor, SquadId)` and `OrderRepeated(Time, AgentId = successor, SquadId)`;
@@ -610,7 +611,7 @@ Decided with the product owner.
   deployed: every able (not out of action) member that follows the squad stands in its spot (`EdgeDeployed`, by the RJ).
   At the latest it asks `60 s` **[PROPOSAL]** after its command, without `EdgeDeployed`.
 - **The permit covers the line:** radius plus the line's half-width (the farthest first-line spot from the RJ), as S2b's
-  half-width at the time of the request.
+  half-width at the time of the request. (Replaced 2026-11-19 by the squad-wide forest-edge permit: see below.)
 - **After a grant** the squad crosses and re-forms in its ordered formation in the open; **after a denial** it takes the
   respecting route or reports blocked as in S2b, without leaving the forest.
 
@@ -643,7 +644,7 @@ heading and observation sectors, and seeing does not depend on them yet. Values 
 | SM6 | the RJ asks to leave the forest only once the squad has deployed | `EdgeDeployed`, then `PermissionRequested` for the forest edge in the same step; the command came first; RJ 5 m inside |
 | SM6 | members take their line spots when the deployment command reaches them | S1 delays for k2 (1 s) and k1 (8 s) |
 | SM6 | the RJ asks at the deployment time limit when the line has not formed | a 3 s limit: request 3 s after the command, no `EdgeDeployed` |
-| SM6 | after a grant the squad leaves the forest within the permit and arrives in formation | permit radius 10 + 50 (k2, five intervals right); `RouteAudit` on every trail; slots at B |
+| SM6 | after a grant the squad leaves the forest within the permit and arrives in formation | ~~permit radius 10 + 50~~ the permit covers the whole edge (2026-11-19); `RouteAudit` on every trail; slots at B |
 | SM6 | after a denial with no way round the squad stays in the forest and halts as one | RJ `Blocked`; nobody past the edge; all still |
 | SM6 | members that do not fit the corridor form a second line 10 m deeper | 14 m corridor: k1 and k2 15 m inside, ±5 m about the RJ's axis |
 | SM6 | the line follows a slanted forest edge | 30° edge: every member 5 ± 1.5 m inside, 10 m apart along the edge |
@@ -842,6 +843,183 @@ S5a is delivered in two parts. **S5a1: spotting** (observation, watch sectors, t
 below. **S5a2:** the rest of S5a (UF1, UF5–UF7, WS3: contact by fire up the chain, the enemy estimate, suppression
 slows command, the drill conflicts), built on S5a1's reports.
 
+#### Squad-wide forest-edge permit (decided 2026-11-19; specified and implemented)
+Decided with the product owner after the st1 patrol demo, where the wedge's arms leaving the tree clumps along the road
+asked for permission again and again: **once the squad has a permit to leave the forest, it covers every member's every
+forest-edge crossing for the rest of that order, anywhere in the corridor.** Drawn boundaries (a road, for example) keep
+S2b's rule (radius plus half-width around the requested point). A permit lasts one order, as before.
+
+Tests (`SquadForestPermitTests`, spec 2026-11-19): in file and in wedge, a route that leaves the forest and then a strip
+of trees 120 m on asks once, and the squad's forest-edge permit covers the second edge (fails before the change: the
+leader asks again at the strip); a road permit still covers only radius plus half-width; the forest-edge permit lapses
+with a new order (the last two pass already and guard against widening the change).
+
+Two S2c tests encoded the old rule and were changed with the product owner's approval (2026-11-19): SM6
+(`SquadEdgeDeploymentTests`) now expects the forest-edge permit to cover the whole edge (infinite radius) instead of
+radius plus the line's half-width. `RouteAudit` still checks the members' routes against impassable cells and the
+corridor limits, but given the squad's own infinite permit its forest-edge check can no longer fail. The clearing edge case
+(`SquadEdgeDeploymentEdgeCaseTests`, now `After_a_clearing_on_the_way_the_first_permit_covers_the_far_edge`) expects
+one deployment and one request, at the first edge: the far edge after the clearing is crossed on the same permit.
+
+#### Forward and lateral forest-edge crossings (decided 2026-11-19; specified and implemented)
+Refines the squad-wide permit above, decided with the product owner after review found that a permit a member obtained
+did not reach the leader's own plan:
+- **The squad's permit is its leader's.** A forest-edge permit the squad leader (or a successor that has taken command)
+  holds, whether it asked itself or relayed a member's request, covers every member. Team leaders obtain no permits
+  of their own. A leader that already plans to deploy at an edge takes a covering squad permit into account at once.
+  Rationale: when the leader moves the squad over a field edge, the squad can take that crossing as authorized.
+- ~~**Forward crossings only.** The permit covers crossings in the squad's direction of movement~~ (superseded in
+  implementation, see below; the permit covers every direction, and the angle decides only where slots go): a move out
+  of the forest is sideways when its direction is more than `45°` **[PROPOSAL]** from the corridor centreline's
+  direction at that point.
+- **Lateral crossings are not made.** A member that would leave the forest sideways because the formation is wider than
+  the forest (moving north, crossing the west edge) does not cross and does not ask: it keeps inside the edge and goes
+  round on the forest side, so the formation narrows there.
+
+Tests (`SquadForestPermitEdgeCaseTests`, spec 2026-11-19), on bands of forest 40 m wide with bog (slower than forest)
+on both sides, so the leader's own route keeps to the forest: without a permit, a wedge wider than the band neither asks
+nor leaves it, and comes along to B (passes already: a member keeps inside an edge the squad has no permit for, and
+guards that); with the squad's forest-edge permit from leaving an earlier forest forward, a wedge commanded inside the
+band still does not leave it sideways (fails before the change: k1 walks out into the bog on the permit). Forward
+crossings on the permit stay covered by `SquadForestPermitTests`.
+
+The gap review found (a permit relayed for a member not reaching the leader's plan) cannot arise with the current
+flows, so it has no test: members start to follow only once the leader moves; the leader asks for its drawn boundaries
+from where it stands before it moves; a leader whose route leaves the forest heads for that edge from the start, and no
+member asks to leave the forest meanwhile (S2c); and a new order or a new leader starts from the squad's permits. A
+member's forest-edge permit is therefore only ever asked for while the leader's route has no forest edge of its own.
+
+**How it is implemented (2026-11-19).** The rule acts on the formation, not on the permit: a member's slot that lies
+outside the forest, sideways from its point on the leader's path (the move there leaves the forest more than
+`SquadDoctrine.ForwardCrossingDegrees` = 45° from the corridor centreline's direction), is tucked in toward the path as
+for an unpermitted boundary (S2b), with or without a permit, so the formation narrows to the forest. The permit itself
+keeps covering every forest-edge crossing in any direction. A first version that made the permit forward-only
+deadlocked the st1 acceptance runs: where a forest road runs along the route, members had to step across the road strip
+sideways to reach slots inside the forest on its far side; the permit no longer covered that, there was no way round,
+and the leader waited for them for good. Crossing to a slot inside the forest is not the "formation wider than the
+forest" case, so it stays covered. ⚠ Moving the rule from the permit to the slots was the implementer's call, to be
+confirmed by the product owner. Open, found in review: (a) a slot's offset is always square to the leader's path, so
+while the leader keeps near the centreline the 45° value hardly matters (a slot just outside a slanted forest edge is
+tucked in too, until its path point is out); (b) only slots are kept in the forest, not routes: on the permit a
+member's or the leader's route may still cut out of the forest sideways and back where the land beside it is faster
+(the tests put bog beside the bands); (c) a slot in water or a building is moved inward to the first standable point
+by the older S2b code, which may lie outside the forest.
+
+**Decision on (b) (Arttu, 2026-12-03, PR 24 review).** Not acceptable as it stands: a member or the leader should not
+cut out of the forest sideways onto open ground just because walking there is easier; the routes need the same rule as
+the slots. Moving the rule from the permit to the slots is therefore **not confirmed** yet. Follow-up ticket:
+[pvarki/matrix_simulator#60](https://github.com/pvarki/matrix_simulator/issues/60).
+
+#### S5c: a member that cannot fire moves to a firing position (moved, 2026-11-19)
+Moved to its own ticket, [0005 (firing positions in contact)](0005-firing-positions-in-contact.md): the fighter, the
+team leader and the squad leader each have a part in it.
+
+#### S5b spec decisions (2026-11-19; tests reviewed and implemented)
+Decided with the product owner: before the squad leader distributes fire, members fire at the first enemy they see;
+after it, into the fire area (tulialue) the leader commands. A fire area is a direction sector from each fighter, and
+sectors can and should overlap. The leader decides on its own and commands through the chain of command; a member
+watches its area and fires once it spots an enemy there; fire ends when the target is out of action or on a command.
+⚠ **The sector split below is a first version and must be reworked properly later** (product owner, 2026-11-19).
+- **Before the fire command (in contact).** A member that knows of an enemy (spotted or reported), or whose squad is
+  halted on contact, fires at the first enemy it spots, as under free fire, unless it holds fire. (Return fire is raised
+  to free fire in contact; a member under hold fire still holds fire.)
+- **The leader distributes fire on its own.** When the leader learns of an enemy it did not know of, it commands the
+  fire distribution after its reaction time (`DirectSquadFire`, a squad command: `CommandIssued`, delivered with S1's
+  delays and S5a2's suppression factors). A later new enemy brings a new command. The same order can be given to the
+  leader from outside; `SquadCeaseFire` to the leader ends the distribution.
+- **The front.** The squad's fire area as the leader sees it: the bearings from the leader to the enemies it knows of,
+  widened by `10°` **[PROPOSAL]** on each side (at least `20°` wide).
+- **Sectors (first version).** The front is split into equal shares, one per team, left to right in the open line's
+  team order (second-in-command's team, leader's team, other teams). Each share is widened by half its width (a quarter
+  on each side), so neighbouring sectors overlap. A fighter's sector is its team's share as a direction sector from the
+  fighter's own position. The machine gunner's sector is the whole front.
+- **In its sector** a member watches the sector's centre and fires at the enemies it has spotted there, nearest first; it
+  does not fire outside it, except back at its own attacker (0003's duty to return fire). An enemy known but not yet
+  spotted is not fired at (direction fire is a later ticket) — **except by the machine gun:** it fires suppressive bursts
+  at the known positions of enemies in its sector even if it has not spotted them, as snap fire (0003's snap hit model);
+  its misses suppress as any rounds do.
+- **Fire ends** at a target out of action (the member moves on to the next enemy in its sector, or stops and keeps
+  watching), or on `SquadCeaseFire`: then members fire only back at their own attackers until a new distribution.
+  0003's reserve applies to all fire without a `FireAt` order.
+
+#### API the S5b tests need from `Twin.Sim`
+- Orders `DirectSquadFire` and `SquadCeaseFire` (squad commands to the leader; logged as `CommandIssued` whose text
+  starts with the order's name).
+- `FireArea(Centre, WidthDegrees)` (`Twin.Sim.Squads`; a direction sector, `Covers(direction)`); `Squad.Front` (null
+  before any distribution); `Unit.FireArea` (null when the member has none).
+- `SquadDoctrine.FrontMarginDegrees` (10) and `SquadDoctrine.TeamShareWidening` (0.5).
+
+#### S5b tests (`FireControlTests`)
+| Test | Checks |
+|---|---|
+| before the command a member in contact fires at the first enemy it spots | a member fires at a red it spotted, before the fire command reaches it, though nobody fired at it |
+| a squad holding fire does not fire in contact | no shots |
+| the leader distributes fire its reaction time after it learns of an enemy | `DirectSquadFire` 1 s after rj learns of red |
+| a new enemy brings a new fire command | a second red appears: a second command 1 s after rj learns of it |
+| the front spans the known enemies widened by the margin | centred between the two reds, 2 × 21.8° + 2 × 10° wide |
+| each team gets an overlapping share left to right | support left, command middle, point right; each a third of the front widened by half |
+| the machine gunner gets the whole front | kk's fire area = the front |
+| a member watches the centre of its fire area | watch direction = fire area centre |
+| after the distribution a member fires only at enemies in its sector | point team only at red-right, support riflemen only at red-left, command team not at all |
+| the machine gun fires suppressive bursts at a known enemy it has not spotted | kk (blind) fires snap bursts at red-left; t1 (blind) does not fire |
+| a member whose sector holds no enemy in action stops firing | after red-right is out of action the point team fires no more |
+| a squad cease fire ends the distribution and the fire | no more shots; no fire area |
+| a fire distribution can be ordered from outside | `DirectSquadFire` to rj issues a new command |
+
+Choices made while implementing: a leader that holds fire does not distribute fire on its own (its squad may not fire,
+and fire areas would turn its members' watch; S5a1's spotting tests caught it); a member with a fire area watches it
+before a just-learned enemy's position; a member's own attacker comes first, in or out of its fire area; the front's
+centre is the mean of the bearings, so it never wraps round. Known limitations: fire areas are fixed when the command
+reaches a member and do not follow it when the squad moves; the sector split is a first version (see above). Evidence
+for the rework (st1 ambush, review 2026-11-19): with three red fighters within about 3° of each other as rj sees them,
+the front is about 23° wide and each widened share about 12°; seen from the support team's own positions its share
+misses the enemy (t1 spotted all three within 245 m but never fired), so only the middle team engages; blue lost
+3 of 9 and red none, where before S5b it was 2 and 2. The machine gun fires only at known enemies it can see (not yet
+spotted); suppressing one out of sight is direction fire, a later ticket. Known enemies out of action still widen the
+front. A leader holding fire still distributes when ordered from outside; `DirectSquadFire` with no known enemy does
+nothing.
+
+#### S5b PR review decisions (2026-12-01; tests reviewed and implemented)
+Decided with the product owner after the PR review:
+- **Moving on calls off fire commands still on their way.** A `DirectSquadFire` or `SquadCeaseFire` command that has
+  not yet reached every member when the squad moves on (`ResumeMovement` or a new movement order) is called off: nobody
+  acts on it afterwards, so moving on resets fire control for every member alike. (First decided for the distribution
+  only; the cease fire was added after the implementation review showed that a late cease fire splits the squad.)
+- **A team with everyone out of action gets no share of the front** — ⚠ **an interim solution.** The front is split only
+  between teams with a member in action when the leader distributes fire; a distribution already given is not redone
+  when a team falls. The leader knows of the losses directly, which it should not: see the follow-up below.
+- **Follow-up, a ticket of its own (fire command acknowledgements):** a team acknowledges its fire area to the leader.
+  A team that cannot cover its fire area (for example only its machine gunner is in action; the machine gunner fires
+  over the whole front anyway) reports so, as spot reports travel (by voice, relayed with their delays), so that the
+  leader does not believe riflemen fire there; the leader then distributes fire again, its reaction time later,
+  without that team. A team is left out for losses only once the leader knows of them (a report or its own
+  observation); if a team's acknowledgement does not come, the leader finds out why. Until then a team whose only
+  member in action is its machine gunner still gets a rifle share.
+- **After a squad cease fire the leader still distributes fire on its own** when it learns of a new enemy (unchanged).
+- **Out of scope, a ticket of its own:** fire areas kept while the squad moves *in combat* (for example to seize a
+  dominant terrain feature), given by a separate order or a flag on the movement order: members keep their fire areas
+  during the move and the leader distributes fire again on arrival. Until then, moving on always drops the fire areas.
+
+| Test | Checks |
+|---|---|
+| resuming the movement drops a fire distribution still on its way (`FireDistributionLifetimeTests`) | resumed before every member has the command; 15 s later no fire area, no front |
+| resuming the movement calls off a squad cease fire still on its way (`FireDistributionLifetimeTests`) | resumed before every member has the cease fire; nobody acts on it afterwards |
+| a new movement order drops the fire areas at once (extended) | also no front |
+| after a squad cease fire a member still fires back at its own attacker (`FireControlEdgeCaseTests`, rewritten) | rj knows red-attacker before the cease fire, issues no new fire command; t1 fires back while under the cease fire |
+| a leader that holds fire does not distribute fire on its own | no `DirectSquadFire`, no front, no fire area |
+| a team with everyone out of action gets no share of the front | point team out of action; after `DirectSquadFire` the command team's areas take in red-right |
+
+Decided with the product owner in review (2026-11-19) and tested in `FireDistributionLifetimeTests`: a successor that
+knows of enemies distributes fire its reaction time after it takes command (a distribution due when the leader falls
+waits for it), and the squad moving on (`ResumeMovement`, or a new movement order to the leader) drops the fire areas at
+once, without a cease fire, so members watch their observation sectors again. Also found in review and tested in
+`FireControlEdgeCaseTests`: a member fires back at its own attacker outside its fire area and after a cease fire, and a
+cease fire calls off a distribution already due. The machine gun picks known enemies by their known position.
+
+The squad stands in a row facing north with weapons that never hit (except where a test says otherwise); two red
+fighters hold fire 100 m north, one in the support team's share only and one in the point team's. Kit:
+`Scenario.WithSquad(..., weapons)`, `SpecSquad.FrontMarginDegrees`, `TeamShareWidening`, `DirectSquadFireCommand`.
+
 #### S5a2 spec decisions (2026-11-19; tests reviewed and implemented)
 Decided with the product owner: contact by fire travels like a spot report; suppression slows commands 1.5 × / 3 ×; the
 enemy estimate is built from what the RJ knows; the drill wins over a squad posture command.
@@ -968,6 +1146,8 @@ pins `ObservationRules.Off` (no spotting time, no field of view). New spotting t
 the product owner with the S5a1 tests, 2026-11-18.)
 
 #### S5a1 acceptance criteria (draft)
+- *Changed by backlog 0006 A2c (2026-12-03):* a fighter follows an enemy it has spotted while it sees it
+  (`EnemyTracked`), and a squad member reports a known enemy's move of more than 10 m; such an update is not a new contact.
 - SP1 A regular fighter spots a standing enemy in the open straight ahead at 100 m after `t_spot` (2.5 s), not before
   and at most one tick after; `EnemySpotted(observer, enemy, position)` is logged.
 - SP2 The same enemy elsewhere in the field of view is spotted after 3 × as long; behind the observer it is never

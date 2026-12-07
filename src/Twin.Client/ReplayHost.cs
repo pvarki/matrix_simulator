@@ -3,7 +3,6 @@ using System.Text;
 using Godot;
 using Twin.Sim.Corridors;
 using Twin.Sim.Events;
-using Twin.Sim.Geometry;
 using Twin.Sim.Scenarios;
 using Twin.Sim.Squads;
 using Twin.Sim.World;
@@ -272,6 +271,17 @@ public partial class ReplayHost : Node2D
         EdgeDeployed d => $"squad {d.SquadId} deployed at the forest edge",
         ContactReported c => $"contact: {c.AttackerId}",
         EnemyEstimateChanged x => $"squad {x.SquadId} estimate: {x.Fighters} enemies{(x.HeavyMachineGun ? ", heavy machine gun" : string.Empty)}",
+        CannotFireReported c => $"cannot fire: tells {c.LeaderId}",
+        AdvanceEnded a => $"squad {a.SquadId} advance ended: {a.Reason}",
+        TeamMoveRequested r => $"asks to move team {r.Team}",
+        TeamMoveAnswered a => $"team {a.Team} may move: {(a.Granted ? "yes" : "no")}",
+        SquadDefenceAssigned d => string.Create(CultureInfo.InvariantCulture,
+            $"squad {d.SquadId} placed: {string.Join(", ", d.Slices.Select(s => s.Team))}{(d.Estimate is { } x ? $" (estimate {x.Total:0.00}, best of {1 + (d.Alternatives?.Count ?? 0)})" : string.Empty)}"),
+        SquadDefenceReady r => string.Create(CultureInfo.InvariantCulture,
+            $"squad {r.SquadId} in position: {r.Score.Total:0.00}, {(r.GoodEnough ? "good enough" : "not good enough")}"),
+        PositionChosen p => string.Create(CultureInfo.InvariantCulture, $"chooses a position ({p.Score.Total:0.00})"),
+        PositionNotFound n => $"finds no position: {n.Reason}",
+        PositionImproved i => string.Create(CultureInfo.InvariantCulture, $"moves to a better position ({i.Before.Total:0.00} -> {i.After.Total:0.00})"),
         _ => e.GetType().Name,
     };
 

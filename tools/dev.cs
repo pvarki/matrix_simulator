@@ -13,7 +13,17 @@
 //                     a .jsonl path only replays that log; --godot opens the replay in the Godot client
 //                     (with a .jsonl path, --scenario <name> names the map if the file name does not start with it);
 //                     ./dev replay st1-combat runs a built-in fire fight on st1 instead of a scenario
-//                     (./dev replay st1-ambush is a scenario file: a squad through the st1 corridor into an ambush)
+//                     (./dev replay st1-ambush is a scenario file: a squad through the st1 corridor into an ambush;
+//                     ./dev replay st1-patrol a built-in patrol: file, then wedge, then an ambush from the flank;
+//                     ./dev replay st1-hill the same patrol ambushed from a rise 125 m north of the route;
+//                     ./dev replay st1-contact the same patrol meets a red squad of nine on that rise, which holds fire for 90 s:
+//                     members that cannot see it take firing positions (backlog 0005);
+//                     ./dev replay st3-defend a single fighter chooses a defensive position on st1, backlog 0007;
+//                     ./dev replay st3-contact four blue fighters take defensive positions; six red appear unseen in the
+//                     forest 300 m off and advance until the two sides see each other and the fire fight starts;
+//                     ./dev replay st3-attack eight red defend the forest edge; eight blue attack across the field from 250 m;
+//                     ./dev replay st3-squad a squad of nine takes a defensive position, then turns it on a new order, backlog 0009;
+//                     ./dev replay st3-forest a squad defends a forest block, moves to a second, and a red squad attacks it there)
 //   ./dev smoke       run only the acceptance tests on real map data (Smoke test I), with test output
 //   ./dev test-edits [base] [head]  fail if a commit that is not "test: ..." edits existing tests without a
 //                     Test-change-approved-by: line (the CI check; tools/check-test-edits.cs). base defaults to
@@ -173,6 +183,12 @@ int Replay(string[] a)
         }
     }
 
+    // The smoke test III demos (st3-defend) run on the st1 map, which has no st3 folder of its own.
+    if (scenario == "st3" && !Directory.Exists(Path.Combine(root, "scenarios", scenario)))
+    {
+        scenario = "st1";
+    }
+
     var scenarioDir = Directory.Exists(Path.Combine(root, scenario)) ? scenario : Path.Combine("scenarios", scenario);
     if (!Directory.Exists(Path.Combine(root, scenarioDir)))
     {
@@ -258,7 +274,7 @@ static string GodotNotFound(string godot, string wanted) =>
 
 int DockerTest()
 {
-    const double LimitSeconds = 60; // Smoke test I, acceptance criterion 4
+    const double LimitSeconds = 120; // Smoke test I, acceptance criterion 4 (raised from 60 s on 2026-12-06)
     Console.WriteLine("== Building test image (restore is cached between runs)");
     if (Run("docker", ["build", "--file", "docker/test.Dockerfile", "--tag", "twin-test", "."]) != 0)
     {

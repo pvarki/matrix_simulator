@@ -42,6 +42,9 @@ public enum UnitActivity
     /// out of action (backlog 0004, S2a).
     /// </summary>
     WaitingForSquad,
+
+    /// <summary>A squad member in contact on its way to a firing position, its own or its team's (backlog 0005).</summary>
+    MovingToFiringPosition,
 }
 
 /// <summary>
@@ -129,8 +132,9 @@ public sealed class Unit
     public int RoundsLeft { get; internal set; }
 
     /// <summary>
-    /// Where the unit watches (backlog 0004 S5a1), unit length: toward the nearest attacker in the drill under fire,
-    /// toward the last known position of an enemy it has just learned of while it stands still, the direction of its last
+    /// Where the unit watches (backlog 0004 S5a1), unit length: toward the nearest attacker in the drill under fire, the
+    /// centre of the fire area its squad leader gave it (S5b), toward the last known position of an enemy it has just
+    /// learned of while it stands still, the direction of its last
     /// <see cref="Watch"/> order, the centre of its first S2c observation sector while it follows a squad, otherwise its
     /// direction of movement. North at first.
     /// </summary>
@@ -206,6 +210,9 @@ public sealed class Unit
     /// </summary>
     internal List<string> KnownAttackers { get; } = [];
 
+    /// <summary>When this agent was last under fire (shot at, or a shot passed near it); a squad breaking contact counts from it (backlog 0006, BC3).</summary>
+    internal double UnderFireAt { get; set; } = double.NegativeInfinity;
+
     /// <summary>The drill under fire: when it started, its snap shots, its suspended order and where it is heading.</summary>
     internal ContactDrill? Drill { get; set; }
 
@@ -218,7 +225,46 @@ public sealed class Unit
     /// <summary>Enemies the unit knows of, spotted or reported, with their last known position.</summary>
     internal SortedDictionary<string, Vec2> KnownEnemies { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>Enemies the unit has reported or relayed: a member reports an enemy once.</summary>
+    /// <summary>
+    /// The route to a firing position a squad member in contact is on its way to (backlog 0005), starting where it set
+    /// out; null when it is on none.
+    /// </summary>
+    internal List<Vec2>? FiringRoute { get; set; }
+
+    /// <summary>The next point of <see cref="FiringRoute"/>.</summary>
+    internal int FiringRouteNext { get; set; }
+
+    /// <summary>
+    /// The unit's progress on a <see cref="Orders.DefendPosition"/> order (backlog 0007): the route to the position it
+    /// chose and whether it has occupied it. Null when it has no such order.
+    /// </summary>
+    internal DefenceState? Defence { get; set; }
+
+    /// <summary>
+    /// How many units were placed before this one: the order units were added, which gives a member its number in its
+    /// group for the defensive chain (backlog 0008). Set once when the unit is placed; units are never removed.
+    /// </summary>
+    internal int PlacedOrder { get; set; }
+
+    /// <summary>True while a squad member holds a firing position it moved to in contact: the squad does not pull it back.</summary>
+    internal bool HoldsFiringPosition { get; set; }
+
+    /// <summary>Since when a squad member in contact has been unable to fire at an enemy it should fire at; null if able.</summary>
+    internal double? CannotFireSince { get; set; }
+
+    /// <summary>
+    /// The picture (enemies known, fire area) in which the member last found no firing position and told its leader;
+    /// null if it has not. It does not report again until the picture changes (backlog 0005).
+    /// </summary>
+    internal (int Enemies, object? Area)? ReportedCannotFire { get; set; }
+
+    /// <summary>
+    /// For each enemy the unit knows of, where it last reported or learned it: a move farther than
+    /// <see cref="Squads.SquadDoctrine.TrackReportMeters"/> from there is reported (backlog 0006 A2c, ET2).
+    /// </summary>
+    internal SortedDictionary<string, Vec2> ReportedAt { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Enemies the unit has reported or relayed: a member reports a new enemy once.</summary>
     internal SortedSet<string> Reported { get; } = new(StringComparer.Ordinal);
 
     /// <summary>The last known position of the enemy the unit learned of last; it watches there until it moves on.</summary>
@@ -232,6 +278,13 @@ public sealed class Unit
 
     /// <summary>True from a <see cref="Watch"/> order until the next order: the unit keeps that direction.</summary>
     internal bool HoldsWatch { get; set; }
+
+    /// <summary>
+    /// The watch its squad leader gave it by direction (backlog 0006 A2d, RC3): observation sectors (the first one's
+    /// centre is where it looks) and whether it also watches the air. They stand over its fire area and its formation's
+    /// sectors until taken back. Null when it has none.
+    /// </summary>
+    internal Squads.AssignedWatch? AssignedWatch { get; set; }
 
     /// <summary>True while a squad member that knows of an enemy stands still, crouching, until the squad moves on.</summary>
     internal bool IsAlerted { get; set; }
@@ -266,6 +319,15 @@ public sealed class Unit
     internal double SpeedFactor => SquadSpeedFactor * (CombatRules is { } rules
         ? rules.For(Posture).SpeedFactor * (Health == Health.Wounded ? rules.WoundedSpeedFactor : 1)
         : 1);
+
+    /// <summary>
+    /// The fire area its squad leader gave it (backlog 0004 S5b): it watches it and fires only at enemies in it (and back at
+    /// its own attacker). Null when it has none.
+    /// </summary>
+    public Squads.FireArea? FireArea { get; internal set; }
+
+    /// <summary>True after a squad cease fire reached the unit, until a new fire distribution (S5b).</summary>
+    internal bool CeasedFire { get; set; }
 
     /// <summary>True once the unit has heard a heavy machine gun, or been told of one in a report (backlog 0004 S5a2).</summary>
     internal bool KnowsHeavyMachineGun { get; set; }
@@ -315,6 +377,11 @@ public sealed class Unit
             hash.Add(entry.Key);
             hash.Add(entry.Value);
         });
+        hash.AddAll(ReportedAt, entry =>
+        {
+            hash.Add(entry.Key);
+            hash.Add(entry.Value);
+        });
         hash.Add(Heading);
         hash.Add(KnowsHeavyMachineGun);
         hash.Add((long?)PostureAfterDrill);
@@ -327,6 +394,7 @@ public sealed class Unit
         hash.Add(FlashUntil);
         hash.AddAll(Attackers, hash.Add);
         hash.AddAll(KnownAttackers, hash.Add);
+        hash.Add(UnderFireAt);
         hash.Add(Drill is not null);
         Drill?.AddTo(hash);
         hash.Add(WatchesSectors);
@@ -340,5 +408,38 @@ public sealed class Unit
             hash.Add(sector.WidthDegrees);
         });
         hash.Add(WatchesAir);
+        hash.Add(AssignedWatch is not null);
+        if (AssignedWatch is { } assigned)
+        {
+            hash.AddAll(assigned.Sectors, sector =>
+            {
+                hash.Add(sector.Centre);
+                hash.Add(sector.WidthDegrees);
+            });
+            hash.Add(assigned.Air);
+        }
+
+        hash.Add(FireArea is not null);
+        FireArea?.AddTo(hash);
+        hash.Add(CeasedFire);
+        hash.Add(FiringRoute is not null);
+        if (FiringRoute is not null)
+        {
+            hash.AddAll(FiringRoute, hash.Add);
+        }
+
+        hash.Add(FiringRouteNext);
+        hash.Add(Defence is not null);
+        Defence?.AddTo(hash);
+        hash.Add(HoldsFiringPosition);
+        hash.Add(CannotFireSince);
+        hash.Add(ReportedCannotFire is not null);
+        if (ReportedCannotFire is { } reported)
+        {
+            hash.Add(reported.Enemies);
+            var area = reported.Area as Squads.FireArea;
+            hash.Add(area is not null);
+            area?.AddTo(hash);
+        }
     }
 }

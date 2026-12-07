@@ -22,7 +22,7 @@ namespace Twin.Sim.Systems;
 /// command does not). In a squad the contact report is spoken to its squad mates like a spot report (backlog 0004 S5a2).
 /// Runs after movement and before <see cref="FireSystem"/>.
 /// </summary>
-public sealed class ContactDrillSystem : ISimSystem
+internal sealed class ContactDrillSystem : ISimSystem
 {
     /// <inheritdoc />
     public void Update(Simulation simulation, double dtSeconds)
@@ -61,7 +61,7 @@ public sealed class ContactDrillSystem : ISimSystem
     /// </summary>
     internal static void Start(Simulation simulation, Unit agent, double now)
     {
-        if (agent.Drill is not null || agent.Combatant is not { Rules: not RulesOfEngagement.HoldFire } ||
+        if (agent.Drill is not null || agent.Combatant is null || CombatQueries.RulesOf(simulation, agent) == RulesOfEngagement.HoldFire ||
             agent.Health == Health.OutOfAction || agent.CurrentOrder is FireAt)
         {
             return;

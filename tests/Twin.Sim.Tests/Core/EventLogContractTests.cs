@@ -26,7 +26,18 @@ namespace Twin.Sim.Tests.Core;
 /// fighters and a heavy machine gun (34); blue2 asks for orders (35), blue1 repeats them (36), blue2 deploys to the
 /// edge (37). blue1 is out of action (38, 39); blue2 takes the squad and team a (40, 41). blue2's suppression ends
 /// (42) and heavy suppression starts (43); blue2 is wounded (44) and watches east with one 120° sector (45). red1
-/// crouches at exactly t = 100 (46) and moves at t = 100.5 (47), after the snapshot time.
+/// crouches at exactly t = 100 (46) and moves at t = 100.5 (47), after the snapshot time. Backlog 0005 appends: blue2
+/// tells blue1 it cannot fire (48), asks to move team b to a firing position (49) and is granted (50). Backlog 0007
+/// appends: blue2 chooses a defensive position (51); chooses another with no cover anywhere, after looking at 40 spots
+/// with 1180 sight lines (52, the effort fields are optional: line 51 has none); and finds no position with a field of
+/// fire in a third area (53). Backlog 0006 appends: blue2's squad holds its objective and its advance ends (54), and
+/// blue1 follows red1 to (62, 80) (55). Backlog 0008 appends: blue2
+/// improves its position into a forest edge 25 m outside its area, at the threshold 0.75 (56).
+/// Backlog 0009 appends: blue2 divides a defence area around (10, 20) between its squad's two teams, team a on the left,
+/// against a threat to the east (57).
+/// Stage D3 of 0009 appends: blue2 finds the place its squad stands in not good enough, the machine gunner counting
+/// three times (58), and places the squad again in the place in front of it, naming its estimate and the other place's
+/// (59; the place, the estimate and the alternatives are optional: line 57 has none).
 /// </para>
 /// </summary>
 public class EventLogContractTests

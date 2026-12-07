@@ -25,6 +25,8 @@ The world model is 2.5D: one ground height per map position (ADR 0004).
 | Watch that replay on the map in Godot | `./dev replay st1 --godot` |
 | Watch a fire fight (built-in demo) | `./dev replay st1-combat --godot` |
 | Watch a squad run into an ambush (scenario file) | `./dev replay st1-ambush --godot` |
+| Watch a squad patrol: file, then wedge, then an ambush (built-in demo) | `./dev replay st1-patrol --godot` |
+| The same patrol ambushed from a rise 125 m off (built-in demo) | `./dev replay st1-hill --godot` |
 | Core tests in Docker, timed | `./dev docker-test` |
 | Map preprocessing toolbox (GDAL) | `./dev prep <command>` (see `prep/README.md`) |
 
@@ -71,7 +73,8 @@ AGENTS.md and the paths in `.claude/human-only` are human-only: agents propose e
 
 ## Code conventions
 
-- C# latest, nullable on, warnings are errors (except the Godot client). File-scoped namespaces.
+- C# latest, nullable on, warnings are errors everywhere (the Godot client too). Analyzers at
+  `10.0-recommended` (ADR 0006). File-scoped namespaces.
 - Public simulation types get XML doc comments.
 - New simulation behaviour goes in an `ISimSystem` (`src/Twin.Sim/Systems`). Orders are immutable
   records in `src/Twin.Sim/Orders`, validated in `Simulation.Issue`.
