@@ -1,0 +1,146 @@
+# 0014. Soldiers dig pits that protect them from fire
+
+**Status:** decided (2026-12-07); to be specified. The points under "Decided" were confirmed by the developer.
+Everything marked **[PROPOSAL]** is a starting value or a design to confirm. Builds on the hit model of
+[0002](0002-shooting.md), the position search of [0007](0007-defensive-position-single-fighter.md) and
+[0008](0008-improving-a-defensive-position.md), and, for its demo, on [0013](0013-exchange-and-backup-positions.md).
+
+Source: the developer, 2026-12-07.
+
+## Story
+A soldier with nothing else to do digs a pit where it stands. The longer it digs, the better the pit protects it: a
+fully dug pit cuts the chance of being hit by 90%. Pits stay on the map: a soldier who leaves its pit can come back
+to it, and others can use it and deepen it. When fighters choose a position, a good pit makes a spot more attractive.
+In the replay I see a small marker on the ground at every pit that protects by at least half.
+
+## Decided (2026-12-07, developer)
+- **Protection.** A pit's protection p grows with the time dug into it, t, halving the gap to 90% every 30 minutes:
+  p(t) = 0.9 · (1 − 2^(−t / 30 min)). That is 45% at 30 min, 50% at about 35 min, 67.5% at 1 h, 78.75% at 1.5 h,
+  and it approaches 90% without reaching it.
+- **The hit chance.** In a pit, the target's size factor for its posture (standing 1.0, crouching 0.7, prone 0.4) is
+  replaced by the better of the two: min(size factor, 1 − p). A deep pit then counts instead of the posture (0.1
+  instead of 0.4 when fully dug); a shallow one never makes a fighter easier to hit than lying in the open. The forest
+  transmission and every other factor of the hit chance stay as they are.
+- **Hit chance only.** A pit does not change suppression from near misses, being seen, or line of sight. A later
+  ticket can add those.
+- **Who digs: any idle soldier.** A soldier digs whenever it is doing nothing else: standing still and idle, not
+  firing, not suppressed or pinned, not in the contact drill. That includes a halt on a move, which leaves a shallow
+  pit behind.
+- **Pits stay** on the map, and anyone can use one: a soldier standing in a pit is protected by it, and deepens it if
+  it digs.
+- **Choosing a position.** A pit adds to the score of a spot (0007, 0008): the better the pit, the more points.
+- **The marker.** The replay draws a small marker on the ground at a pit once its protection reaches 50%.
+
+## Terms
+- **Pit:** a hole at a fixed point on the map. It has a centre, a time dug and an id. Its protection follows from the
+  time dug.
+- **In a pit:** a soldier standing within the pit radius of its centre (the nearest such pit, if more than one).
+- **Dug in:** a pit's protection has reached the marker level (50%).
+
+## What already exists and is reused
+- `HitModel.Probability` (`src/Twin.Sim/Combat/LineOfSight.cs`): P0 · exp(−d / falloff) · T · Size(posture) · the
+  shooter's factors. `FireSystem` calls it for every shot (`CombatSystems.Fire`).
+- `Unit.Activity` (`Idle`, `Moving`, `Suppressed`, `Pinned`, `ChangingPosture`, ...), `Unit.Velocity`, `Unit.Drill`,
+  `Unit.IsSuppressed`, `Unit.FlashUntil` (when the last shot's muzzle flash ends).
+- The position score (`DefendPositionSearch.Looker`, `PositionScore`): weighted terms such as cover (0.4) and field
+  of fire (0.4). `PositionScore`'s later terms are written to the log only when they are not zero (ADR 0014).
+- ADR 0013's system order; `SystemOrderTests` pins it.
+- The replay client draws from the event log (`ReplayLayer`).
+
+## Model **[PROPOSAL]**
+- **Rules:** a new `DiggingRules` record on `SimulationConfig` (`Digging`), with `Default`:
+  - `Enabled = true`
+  - `MaxProtection = 0.9`, `HalfGapSeconds = 1800`
+  - `PitRadiusMeters = 1.0`
+  - `QuietAfterShotSeconds = 30`: a soldier that fired within this time is still fighting, not idle
+  - `MarkerProtection = 0.5`
+  - `ScoreWeight = 0.4`, as cover's
+- **The test kit** switches digging off in `Scenario.Create()`, so existing tests keep their meaning; this ticket's
+  tests switch it on (`WithDigging()`), as 0013 did with the preparation.
+- **State:** `Pit(Id, Centre, DugSeconds)` in a list on the simulation, in id order (`pit-1`, `pit-2`, ...), added to
+  the state hash. Pits are never removed.
+- **A new system, `DiggingSystem`, last in the tick** (row 15 of ADR 0013, after `ObservationSystem`), so it sees
+  where everyone ended the tick and who fired in it. For each unit with a combatant, in id order:
+  - It digs when its activity is `Idle`, its velocity is zero, it is not suppressed, it has no contact drill, and it
+    has not fired for `QuietAfterShotSeconds`.
+  - A digger in a pit deepens it; one in none starts a new pit at the point where it stands.
+  - A pit deepens by one tick per tick, however many dig in it: two soldiers dig no faster than one.
+  - When a pit's protection first reaches `MarkerProtection`, the system logs `PitDug(Time, AgentId, PitId,
+    Position)`, with the digger that got it there (the first in id order).
+- **The hit chance:** `HitModel.Probability` takes the target's pit protection (0 when not in a pit), and the size
+  factor becomes min(Size(posture), 1 − p). `FireSystem` passes the protection of the pit the target stands in.
+- **The position score:** a new term `Pit` = p / `MaxProtection` (0 to 1) of the pit at the spot, weighted by
+  `ScoreWeight` in both the full and the calm weights. `PositionScore` gains `Pit` (0 by default), written to the log
+  only when it is not zero. Teammates in a pit are already kept apart by the spacing term.
+- **Events (v1 log, ADR 0014):** `PitDug` is new, with a golden line in
+  `tests/Twin.Sim.Tests/Core/Data/event-log-v1.jsonl`; `PositionScore`'s `"pit"` is written only when it is not zero.
+- **The replay client:** on `PitDug`, a small dark ring about 1.5 m across on the ground at the pit, drawn under the
+  units.
+
+## Stages (each a small pull request, tests first)
+| Stage | Content |
+|---|---|
+| **P1** | Pits, digging and the hit chance; `PitDug` |
+| **P2** | Pits in the position score |
+| **P3** | The replay marker, and a demo in which a squad digs in before red attacks |
+
+## Acceptance criteria (draft)
+P1:
+1. A soldier standing idle digs a pit where it stands. After 30 min of digging its protection is 45%, after 1 h
+   67.5% (within a tick's digging).
+2. A soldier does not dig while it moves, changes posture, is suppressed or pinned, is in the contact drill, or within
+   30 s of its last shot.
+3. A pit stays when its soldier leaves it, with the protection it had. Another soldier who stands in it is protected
+   by it and deepens it further.
+4. Two soldiers in the same pit dig it no faster than one.
+5. The hit chance (pure `HitModel` tests): a target in a pit gets min(size factor, 1 − p) in place of its size factor.
+   Standing in a fully dug pit gives 0.1 of the open-ground chance; prone in a 45% pit stays 0.4 (prone is better);
+   prone in a 67.5% pit gives 0.325. Forest transmission still multiplies.
+6. In a fight, the shooter's hit chance on a dug-in target uses the target's pit; a target that leaves its pit loses
+   the protection.
+7. `PitDug` is logged once per pit, when its protection first reaches 50% (about 35 min of digging), with the pit's
+   position.
+8. Determinism: the same run twice gives the same events and state hash, pits included. `PitDug` round-trips through
+   the log, and a golden v1 line is appended.
+
+P2:
+
+9. A spot with a pit scores `ScoreWeight` · p / 0.9 more than the same spot without one. A fighter ordered to defend
+   an area in which two spots are equal but for a deep pit chooses the pit.
+10. A fighter holding a spot with its own deepening pit is less inclined to move to a better spot (its calm
+    improvement, 0008), because its own spot's score grows.
+11. `PositionScore`'s `pit` round-trips through the log, and logs without it still read.
+
+P3:
+
+12. `./dev replay st3-hilltop --godot` shows the markers. Red attacks once every blue member's pit at its primary
+    spot is dug in (logged `PitDug`), or 40 min after the squad is prepared, whichever comes first.
+
+## Risks and known limits
+- **Every demo and acceptance run changes.** Digging is on by default, so any run with soldiers idle for minutes has
+  pits, and from then on slightly different hit draws. The test kit switches it off, but tests that build a
+  `SimulationConfig` directly (the acceptance tests, the golden log) get it. The spec phase shows which of them
+  change; a test that needs a change is reported, not edited.
+- **Many shallow pits.** Every halt leaves a pit, so a long move leaves a trail of them. They cost a little in each
+  position search and each shot (finding the nearest pit). A grid index can come later if it shows in C17's tick
+  time.
+- **The contact drill's cover search does not know pits.** A soldier under fire goes for cover behind the ground, not
+  for a pit nearby. A later ticket can add it.
+- **Pit radius and the squads' spacing.** A 1 m radius is smaller than any interval in a squad, so teammates rarely
+  share a pit.
+
+## Open questions
+- Should digging slow down a soldier who is wounded, or stop at night? Not in this ticket.
+- Should a pit hide a soldier from view (lower its aim point) or protect it from suppression? Not in this ticket
+  (decided: hit chance only).
+- Should a squad leader tell its members to dig in, or to stop digging to stay quiet? Not in this ticket: digging is
+  automatic.
+
+## Notes
+- Scenario tests go in `tests/Twin.Scenarios.Tests/Combat/DiggingTests.cs` (P1) and
+  `tests/Twin.Scenarios.Tests/Positions/` (P2), with shared runs where facts only read a run (0010). Pure hit-chance
+  tests go next to the existing `HitModel` tests in `tests/Twin.Sim.Tests`.
+- The new system goes in ADR 0013's table and in `SystemOrderTests`.
+
+## Done when
+The definition of done in AGENTS.md is met, and the developer has watched soldiers dig in in a replay.
