@@ -149,7 +149,7 @@ int Replay(string[] a)
         }
 
         var name = Path.GetFileNameWithoutExtension(target);
-        scenario ??= name.Contains('-') ? name[..name.LastIndexOf('-')] : name;
+        scenario ??= MapOf(name);
     }
     else
     {
@@ -159,8 +159,8 @@ int Replay(string[] a)
         var isDemo = !Directory.Exists(Path.Combine(root, target)) && !Directory.Exists(Path.Combine(root, "scenarios", target));
         if (isDemo)
         {
-            // A built-in demo such as st1-combat: the part before the last '-' names its map.
-            scenario = name.Contains('-') ? name[..name.LastIndexOf('-')] : name;
+            // A built-in demo such as st1-combat or st1-openline-narrow: a part of its name before a '-' names its map.
+            scenario = MapOf(name);
         }
 
         if (log.Length == 0)
@@ -222,6 +222,31 @@ int Replay(string[] a)
     }
 
     return exitCode;
+}
+
+// The map of a built-in demo or a log, named by the start of its name: the longest part before a '-' that is a folder
+// under scenarios/ (st1-openline-narrow → st1, st1-openline-ambush-Grant → st1-openline-ambush). If none is, the part
+// before the last '-' (st3-defend → st3, which the caller maps to st1).
+string MapOf(string name)
+{
+    if (!name.Contains('-'))
+    {
+        return name;
+    }
+
+    var fallback = name[..name.LastIndexOf('-')];
+    for (var prefix = fallback; ; prefix = prefix[..prefix.LastIndexOf('-')])
+    {
+        if (Directory.Exists(Path.Combine(root, "scenarios", prefix)))
+        {
+            return prefix;
+        }
+
+        if (!prefix.Contains('-'))
+        {
+            return fallback;
+        }
+    }
 }
 
 static string? OptionValue(List<string> options, string name)
