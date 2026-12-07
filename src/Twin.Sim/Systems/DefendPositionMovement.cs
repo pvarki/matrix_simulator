@@ -20,11 +20,13 @@ internal static class DefendPositionMovement
     /// <summary>
     /// Chooses the position for <paramref name="order"/> and logs why. If there is none (no point of the area can be
     /// reached, or none of the spots looked at has a field of fire), it logs <see cref="PositionNotFound"/>, the order
-    /// ends and the fighter stays where it is.
+    /// ends and the fighter stays where it is. <paramref name="fromSquad"/>: its squad gave the order, so the search takes
+    /// the crossing permits of the squad's defence (<see cref="DefencePreparation.Permits"/>); an order of the operator's
+    /// takes none.
     /// </summary>
-    public static void Begin(Simulation simulation, Unit unit, DefendPosition order)
+    public static void Begin(Simulation simulation, Unit unit, DefendPosition order, bool fromSquad = false)
     {
-        var choice = DefendPositionSearch.Choose(simulation, unit, order.Area, order.Threat);
+        var choice = DefendPositionSearch.Choose(simulation, unit, order.Area, order.Threat, fromSquad ? DefencePreparation.Permits(simulation, unit) : []);
         if (choice is not { Route: { } route, Score: { } score })
         {
             if (choice?.NotFound is { } reason)
@@ -36,7 +38,7 @@ internal static class DefendPositionMovement
             return;
         }
 
-        unit.Defence = new DefenceState(order.Threat, route, DefendPositionImprovement.StartThreshold);
+        unit.Defence = new DefenceState(order.Threat, route, DefendPositionImprovement.StartThreshold) { FromSquad = fromSquad };
         simulation.Log(new PositionChosen(
             simulation.TimeSeconds, unit.Id, route[^1], score, choice.Alternatives, choice.NoCoverAvailable,
             choice.SpotsLooked, choice.SightLines));

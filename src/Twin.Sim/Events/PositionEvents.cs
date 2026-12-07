@@ -221,3 +221,16 @@ public sealed record SquadPositionsRemembered(double Time, string AgentId, strin
 /// <param name="HeldBy">The friendly unit nearest the area's centre on that flank.</param>
 public sealed record SquadExchangeSkipped(double Time, string AgentId, string SquadId, PositionKind Kind, string HeldBy)
     : SimEvent(Time, AgentId);
+
+/// <summary>
+/// A squad leader's squad is ready to defend (backlog 0011): it has prepared its defence and is back in its primary
+/// positions after the last step, the backup positions. Logged once per order.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The leader.</param>
+/// <param name="SquadId">The squad.</param>
+/// <param name="Kinds">The kinds of positions the squad remembered, in the order it remembered them: the primary positions
+/// first, the backup positions last, an exchange position between them unless its flank was held.</param>
+/// <remarks>Record equality compares <paramref name="Kinds"/> by reference; compare it with <c>SequenceEqual</c>.</remarks>
+public sealed record SquadDefencePrepared(double Time, string AgentId, string SquadId, IReadOnlyList<PositionKind> Kinds)
+    : SimEvent(Time, AgentId);

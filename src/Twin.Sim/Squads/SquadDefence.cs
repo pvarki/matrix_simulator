@@ -15,8 +15,8 @@ internal sealed class SquadDefence(DefendArea order)
 
     /// <summary>
     /// What the present placement is for (backlog 0011): <see cref="Order"/> itself for the primary positions; the same
-    /// area with the threat turned toward a flank for exchange positions. The leader estimates, places and reconsiders
-    /// against this.
+    /// area with the threat turned toward a flank for exchange positions; a band behind the primary line, against the
+    /// order's threat, for the backup positions. The leader estimates, places and reconsiders against this.
     /// </summary>
     public DefendArea Current { get; set; } = order;
 
@@ -43,6 +43,13 @@ internal sealed class SquadDefence(DefendArea order)
     /// they stand again when the squad goes back to its primary positions. Null until then.
     /// </summary>
     public (IReadOnlyList<DefenceSlice> Slices, DefencePlace Place)? Primary { get; set; }
+
+    /// <summary>
+    /// The primary line (backlog 0011): the mean position along the order's threat, measured from the area's centre, of
+    /// the primary spots the leader listed when the members remembered them. The backup band lies behind it. Null until
+    /// then.
+    /// </summary>
+    public double? PrimaryLine { get; set; }
 
     /// <summary>The slices, from left to right as seen facing the threat; null until the leader has placed the squad.</summary>
     public IReadOnlyList<DefenceSlice>? Slices { get; set; }
@@ -128,6 +135,8 @@ internal sealed class SquadDefence(DefendArea order)
             SquadDefenceAssignment.AddTo(hash, primary.Slices);
             SquadDefenceAssignment.AddTo(hash, primary.Place);
         }
+
+        hash.Add(PrimaryLine);
     }
 }
 

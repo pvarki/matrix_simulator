@@ -213,7 +213,7 @@ internal static class SquadDefending
         CombatQueries.EndOrder(unit);
         OrderSystem.StandDown(unit);
         unit.CurrentOrder = order;
-        DefendPositionMovement.Begin(simulation, unit, order);
+        DefendPositionMovement.Begin(simulation, unit, order, fromSquad: true);
         if (unit.CurrentOrder is null)
         {
             // No position in its slice (PositionNotFound is logged). A lone fighter's order ends there (0007); a squad
@@ -221,14 +221,14 @@ internal static class SquadDefending
             // centre (stage D3b, decided 2026-12-06), holds there, crouching, observing its share, and 0008's calm looks
             // search around it for a spot it can fire from. With no reachable point it holds where it stands.
             unit.CurrentOrder = order;
-            var route = DefendPositionSearch.RouteInto(simulation, unit, area);
+            var route = DefendPositionSearch.RouteInto(simulation, unit, area, DefencePreparation.Permits(simulation, unit));
             if (route is { Count: > 1 })
             {
-                unit.Defence = new DefenceState(order.Threat, route, DefendPositionImprovement.StartThreshold);
+                unit.Defence = new DefenceState(order.Threat, route, DefendPositionImprovement.StartThreshold) { FromSquad = true };
             }
             else
             {
-                unit.Defence = new DefenceState(order.Threat, [unit.Position.Xy], DefendPositionImprovement.StartThreshold) { Occupied = true };
+                unit.Defence = new DefenceState(order.Threat, [unit.Position.Xy], DefendPositionImprovement.StartThreshold) { Occupied = true, FromSquad = true };
                 CombatQueries.WantPosture(unit, Posture.Crouching);
             }
         }

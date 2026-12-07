@@ -373,6 +373,16 @@ public static class EventLog
                 w.WriteString("kind", skipped.Kind.ToString());
                 w.WriteString("heldBy", skipped.HeldBy);
                 break;
+            case SquadDefencePrepared prepared:
+                w.WriteString("squad", prepared.SquadId);
+                w.WriteStartArray("kinds");
+                foreach (var kind in prepared.Kinds)
+                {
+                    w.WriteStringValue(kind.ToString());
+                }
+
+                w.WriteEndArray();
+                break;
             default:
                 throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e));
         }
@@ -475,6 +485,8 @@ public static class EventLog
                     .Select(m => new RememberedSpot(Text(m, "agent"), Point2(m.GetProperty("spot")), Sector(m.GetProperty("sector")))).ToList()),
             Tags.SquadExchangeSkipped => new SquadExchangeSkipped(time, agent, Text(j, "squad"), Enum.Parse<PositionKind>(Text(j, "kind")),
                 Text(j, "heldBy")),
+            Tags.SquadDefencePrepared => new SquadDefencePrepared(time, agent, Text(j, "squad"),
+                j.GetProperty("kinds").EnumerateArray().Select(k => Enum.Parse<PositionKind>(k.GetString() ?? string.Empty)).ToList()),
             _ => throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"Unknown event type '{type}'.")),
         };
     }
@@ -527,6 +539,7 @@ public static class EventLog
         SquadDefenceReady => Tags.SquadDefenceReady,
         SquadPositionsRemembered => Tags.SquadPositionsRemembered,
         SquadExchangeSkipped => Tags.SquadExchangeSkipped,
+        SquadDefencePrepared => Tags.SquadDefencePrepared,
         _ => throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e)),
     };
 
@@ -753,6 +766,7 @@ public static class EventLog
         public const string SquadDefenceReady = "SquadDefenceReady";
         public const string SquadPositionsRemembered = "SquadPositionsRemembered";
         public const string SquadExchangeSkipped = "SquadExchangeSkipped";
+        public const string SquadDefencePrepared = "SquadDefencePrepared";
     }
 }
 

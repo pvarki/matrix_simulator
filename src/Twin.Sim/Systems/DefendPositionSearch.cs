@@ -1,4 +1,5 @@
 using Twin.Sim.Combat;
+using Twin.Sim.Corridors;
 using Twin.Sim.Events;
 using Twin.Sim.Geometry;
 using Twin.Sim.Units;
@@ -174,31 +175,36 @@ internal static class DefendPositionSearch
         int SightLines,
         PositionNotFoundReason? NotFound);
 
-    /// <summary>The best position found in <paramref name="area"/> for <paramref name="threat"/>, or why there is none.</summary>
-    public static Choice? Choose(Simulation simulation, Unit agent, Orders.DefenceArea area, ObservationSector threat)
+    /// <summary>
+    /// The best position found in <paramref name="area"/> for <paramref name="threat"/>, or why there is none.
+    /// <paramref name="permits"/> are the crossings the order allows: none for an order of the operator's, the squad's
+    /// defence's for a position the squad gave (<see cref="DefencePreparation.Permits"/>).
+    /// </summary>
+    public static Choice? Choose(Simulation simulation, Unit agent, Orders.DefenceArea area, ObservationSector threat, IReadOnlyList<CrossingPermit> permits)
     {
         if (simulation.Terrain is not IWorldQuery world || agent.Profile is null || agent.Combatant is null)
         {
             return null;
         }
 
-        var (grid, cells, order) = WalkArea(simulation, agent, area, world);
+        var (grid, cells, order) = WalkArea(simulation, agent, area, world, permits);
         return Search(new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: false, Teammates(simulation, agent), simulation.Config.SquadDoctrine.IntervalMeters, SquadSpacing(agent)),
             grid, cells, order);
     }
 
     /// <summary>
     /// The way to the reachable point of <paramref name="area"/> nearest its centre (backlog 0009, stage D3b): where a
-    /// squad member with no field of fire in its slice goes to hold and keep looking. Null if no point can be reached.
+    /// squad member with no field of fire in its slice goes to hold and keep looking, or a member walking back to a spot it
+    /// remembers (backlog 0011). Null if no point can be reached. <paramref name="permits"/> as for <see cref="Choose"/>.
     /// </summary>
-    public static List<Vec2>? RouteInto(Simulation simulation, Unit agent, Orders.DefenceArea area)
+    public static List<Vec2>? RouteInto(Simulation simulation, Unit agent, Orders.DefenceArea area, IReadOnlyList<CrossingPermit> permits)
     {
         if (simulation.Terrain is not IWorldQuery world || agent.Profile is null)
         {
             return null;
         }
 
-        var (grid, cells, order) = WalkArea(simulation, agent, area, world);
+        var (grid, cells, order) = WalkArea(simulation, agent, area, world, permits);
         if (order.Count == 0)
         {
             return null;
@@ -214,7 +220,7 @@ internal static class DefendPositionSearch
     /// can stand on (0007): within a box around the fighter and the area, or, finding none, the whole radius.
     /// </summary>
     private static (CoverSearch.Grid Grid, SortedDictionary<(int I, int J), (int Node, int Index)> Cells, List<(int I, int J)> Order) WalkArea(
-        Simulation simulation, Unit agent, Orders.DefenceArea area, IWorldQuery world)
+        Simulation simulation, Unit agent, Orders.DefenceArea area, IWorldQuery world, IReadOnlyList<CrossingPermit> permits)
     {
         var spacing = simulation.Config.Combat.Doctrine.Drill.SearchGridMeters;
         var (southWest, northEast) = area.Bounds;
@@ -225,11 +231,11 @@ internal static class DefendPositionSearch
         var detour = new Vec2(DetourMeters, DetourMeters);
         var box = (new Vec2(Math.Min(start.X, southWest.X), Math.Min(start.Y, southWest.Y)) - detour,
             new Vec2(Math.Max(start.X, northEast.X), Math.Max(start.Y, northEast.Y)) + detour);
-        var walked = Walk(simulation, agent, area.Contains, world, spacing, farthest + DetourMeters, box);
+        var walked = Walk(simulation, agent, area.Contains, world, spacing, farthest + DetourMeters, permits, box);
         if (walked.Order.Count == 0)
         {
             // The only way may run round an obstacle outside the box: walk the whole radius, as without the box.
-            walked = Walk(simulation, agent, area.Contains, world, spacing, farthest + DetourMeters, null);
+            walked = Walk(simulation, agent, area.Contains, world, spacing, farthest + DetourMeters, permits, null);
         }
 
         return walked;
@@ -242,9 +248,9 @@ internal static class DefendPositionSearch
     /// The best position found within <see cref="ImproveRadiusMeters"/> of where <paramref name="agent"/> stands, scored with
     /// the calm weights (backlog 0008): the ordered area is a penalty here, not a limit. Null if the fighter cannot search.
     /// <paramref name="attempt"/> shifts the lattice of spots looked at (half a step, in turn along both axes, then each),
-    /// so that looks in a row see different spots.
+    /// so that looks in a row see different spots. <paramref name="permits"/> as for <see cref="Choose"/>.
     /// </summary>
-    public static Choice? Improve(Simulation simulation, Unit agent, Orders.DefenceArea area, ObservationSector threat, int attempt = 0)
+    public static Choice? Improve(Simulation simulation, Unit agent, Orders.DefenceArea area, ObservationSector threat, IReadOnlyList<CrossingPermit> permits, int attempt = 0)
     {
         if (simulation.Terrain is not IWorldQuery world || agent.Profile is null || agent.Combatant is null)
         {
@@ -256,7 +262,7 @@ internal static class DefendPositionSearch
         var looker = new Looker(world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, Teammates(simulation, agent), simulation.Config.SquadDoctrine.IntervalMeters, SquadSpacing(agent));
         var (grid, cells, order) = Walk(
             simulation, agent, p => p.DistanceTo(start) <= ImproveRadiusMeters && looker.OutsideArea(p) < 1, world, spacing,
-            ImproveRadiusMeters + DetourMeters, null);
+            ImproveRadiusMeters + DetourMeters, permits, null);
         return Search(looker, grid, cells, order, attempt);
     }
 
@@ -494,9 +500,10 @@ internal static class DefendPositionSearch
     /// </summary>
     private static (CoverSearch.Grid Grid, SortedDictionary<(int I, int J), (int Node, int Index)> Cells, List<(int I, int J)> Order) Walk(
         Simulation simulation, Unit agent, Func<Vec2, bool> candidate, IWorldQuery world, double spacing, double radius,
-        (Vec2 Min, Vec2 Max)? box)
+        IReadOnlyList<CrossingPermit> permits, (Vec2 Min, Vec2 Max)? box)
     {
-        var grid = new CoverSearch.Grid(world, agent, spacing, radius, [], box: box);
+        // The order may cover the forest edge (backlog 0011's backup positions); otherwise the walk stays in the forest.
+        var grid = new CoverSearch.Grid(world, agent, spacing, radius, [], permits, box: box);
         grid.Explore();
         var cells = new SortedDictionary<(int I, int J), (int Node, int Index)>();
         var order = new List<(int I, int J)>();

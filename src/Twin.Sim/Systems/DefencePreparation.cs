@@ -1,4 +1,5 @@
 using Twin.Sim.Combat;
+using Twin.Sim.Corridors;
 using Twin.Sim.Events;
 using Twin.Sim.Geometry;
 using Twin.Sim.Orders;
@@ -13,13 +14,20 @@ namespace Twin.Sim.Systems;
 /// <see cref="DefencePreparationRules.SettleWaitSeconds"/> after the report) it tells the members to remember them. It
 /// then places the squad for the exchange positions on the left flank, with the threat turned toward it, as it placed the
 /// primary positions (backlog 0009); is happy with them, has them remembered, and sends the squad back to its primary
-/// positions. The right flank follows. A flank that friendly troops hold is skipped. An enemy seen stops the preparation
-/// for good: the squad fights where it stands. Runs as part of <see cref="SquadSystem"/>, after the leader reconsiders.
+/// positions. The right flank follows. A flank that friendly troops hold is skipped. Last come the backup positions, in a
+/// band behind the primary line against the order's threat (stage E2); the order covers the forest edge for them. Back in
+/// its primary positions after them, the squad is ready to defend: the leader logs <see cref="SquadDefencePrepared"/>. An
+/// enemy seen stops the preparation for good: the squad fights where it stands. Runs as part of <see cref="SquadSystem"/>,
+/// after the leader reconsiders.
 /// </summary>
 internal static class DefencePreparation
 {
     /// <summary>The steps after the primary positions, in order.</summary>
-    private static readonly PositionKind[] Steps = [PositionKind.LeftExchange, PositionKind.RightExchange];
+    private static readonly PositionKind[] Steps = [PositionKind.LeftExchange, PositionKind.RightExchange, PositionKind.Backup];
+
+    /// <summary>The order covers the forest edge for the backup positions, wherever the way crosses it (decided 2026-12-07).</summary>
+    private static readonly IReadOnlyList<CrossingPermit> ForestEdge =
+        [new CrossingPermit(HardBoundary.ForestEdgeId, new Vec2(0, 0), double.PositiveInfinity)];
 
     /// <summary>
     /// Once the preparation has begun (the leader stayed in its primary place), an enemy the leader knows of stops it for
@@ -81,7 +89,7 @@ internal static class DefencePreparation
                 }
 
                 break;
-            case PreparationStage.Returning when inAction.All(u => defence.Acted.Contains(u.Id) && u is { CurrentOrder: DefendPosition, Defence.Occupied: true }):
+            case PreparationStage.Returning when inAction.All(u => defence.Acted.Contains(u.Id) && Holds(u)):
                 Next(simulation, squad, leader, defence);
                 break;
         }
@@ -127,12 +135,36 @@ internal static class DefencePreparation
         unit.Defence = new DefenceState(remembered.Sector, RouteTo(simulation, unit, remembered.Spot, grid), DefendPositionImprovement.StartThreshold)
         {
             Settled = true,
+            FromSquad = true,
         };
         if (unit.Defence.Route.Count > 1 && !DefendPositionImprovement.KnowsOfAnEnemy(simulation, unit))
         {
             CombatQueries.WantPosture(unit, Posture.Standing); // a walk back, upright as to any position (0009 D3)
         }
     }
+
+    /// <summary>
+    /// The crossing permits the squad's defence gives a following member for the positions the squad gives it: its
+    /// search for a spot, its calm improvement and its way to a spot (backlog 0011, decided 2026-12-07). The forest edge
+    /// while its squad places itself for its backup positions or walks back from them, as on an objective order (0006
+    /// AB3). None in the other steps, none once the squad is prepared or the preparation stopped, and none for a member
+    /// detached from its squad. Only the squad's own paths ask for them (<see cref="DefenceState.FromSquad"/>): an order of
+    /// the operator's, the leader's own <see cref="DefendPosition"/> among them, takes none. The squad's permits from an
+    /// advance to the area are not among them.
+    /// </summary>
+    internal static IReadOnlyList<CrossingPermit> Permits(Simulation simulation, Unit agent) =>
+        simulation.SquadOf(agent.Id) is { Defence: { } defence } squad && squad.IsFollowing(agent.Id) && Preparing(simulation, defence) &&
+        (defence.Kind == PositionKind.Backup || (defence.Stage == PreparationStage.Returning && defence.Remembered is [.., PositionKind.Backup]))
+            ? ForestEdge
+            : [];
+
+    /// <summary>
+    /// True once a member that went back holds its spot: it has arrived, stands idle and has taken the posture it wants
+    /// there (crouching, unless the squad was told otherwise). Only then does the leader start the next step, so the squad
+    /// is seen back in its primary positions between two steps.
+    /// </summary>
+    private static bool Holds(Unit unit) =>
+        unit is { CurrentOrder: DefendPosition, Defence.Occupied: true, IsIdle: true } && unit.Posture == unit.DesiredPosture;
 
     private static bool Preparing(Simulation simulation, SquadDefence defence) =>
         Rules(simulation).Enabled && defence.Stage is not (PreparationStage.Done or PreparationStage.Stopped);
@@ -157,9 +189,18 @@ internal static class DefencePreparation
             .Where(u => u.Defence is not null)
             .Select(u => new RememberedSpot(u.Id, u.Defence!.Occupied ? u.Position.Xy : u.Defence.Route[^1], u.Defence.Threat))
             .ToList();
-        if (defence.Kind == PositionKind.Primary && defence.Slices is { } slices && defence.Place is { } place)
+        if (defence.Kind == PositionKind.Primary)
         {
-            defence.Primary = (slices, place);
+            if (defence.Slices is { } slices && defence.Place is { } place)
+            {
+                defence.Primary = (slices, place);
+            }
+
+            // The primary line: the mean of the listed spots along the threat; with none listed, the middle of the place.
+            var forward = defence.Order.Threat.Centre.Normalized();
+            defence.PrimaryLine = spots.Count > 0
+                ? spots.Average(s => (s.Spot - defence.Order.Area.Centre).Dot(forward))
+                : defence.Place is { } middle ? (middle.BackMeters + middle.FrontMeters) / 2 : 0;
         }
 
         defence.Stage = PreparationStage.Remembering;
@@ -197,7 +238,8 @@ internal static class DefencePreparation
 
     /// <summary>
     /// The next step after the last positions remembered: the exchange positions of a flank no friendly troops hold (a held
-    /// flank is skipped and logged), or, with none left, the preparation is done.
+    /// flank is skipped and logged), then the backup positions. With none left (the squad is back in its primary positions
+    /// after the backup positions) the preparation is done and the squad is ready to defend.
     /// </summary>
     private static void Next(Simulation simulation, Squad squad, Unit leader, SquadDefence defence)
     {
@@ -205,7 +247,7 @@ internal static class DefencePreparation
         var after = last == PositionKind.Primary ? 0 : Array.IndexOf(Steps, last) + 1;
         foreach (var kind in Steps.Skip(after))
         {
-            if (HeldBy(simulation, squad, leader, defence.Order, kind) is { } held)
+            if (kind != PositionKind.Backup && HeldBy(simulation, squad, leader, defence.Order, kind) is { } held)
             {
                 simulation.Log(new SquadExchangeSkipped(simulation.TimeSeconds, leader.Id, squad.Id, kind, held.Id));
                 continue;
@@ -216,18 +258,28 @@ internal static class DefencePreparation
         }
 
         defence.Stage = PreparationStage.Done;
+        simulation.Log(new SquadDefencePrepared(simulation.TimeSeconds, leader.Id, squad.Id, [.. defence.Remembered]));
     }
 
     /// <summary>
-    /// The leader turns to the exchange positions of <paramref name="kind"/>: the same area, the threat turned toward the
-    /// flank. The placement starts afresh (0009): the leader estimates the places from the next tick, places the squad and
-    /// reconsiders, with its own two moves.
+    /// The leader turns to the positions of <paramref name="kind"/>: for exchange positions the same area with the threat
+    /// turned toward the flank; for the backup positions <see cref="BackupBand"/> against the order's threat. The placement
+    /// starts afresh (0009): the leader estimates the places from the next tick, places the squad and reconsiders, with its
+    /// own two moves.
     /// </summary>
     private static void Begin(Simulation simulation, SquadDefence defence, PositionKind kind)
     {
         var threat = defence.Order.Threat;
-        var turn = Rules(simulation).ExchangeTurnDegrees * (kind == PositionKind.LeftExchange ? 1 : -1);
-        defence.Current = defence.Order with { Threat = threat with { Centre = SquadSystem.Rotated(threat.Centre.Normalized(), turn) } };
+        if (kind == PositionKind.Backup)
+        {
+            defence.Current = defence.Order with { Area = BackupBand(simulation, defence) };
+        }
+        else
+        {
+            var turn = Rules(simulation).ExchangeTurnDegrees * (kind == PositionKind.LeftExchange ? 1 : -1);
+            defence.Current = defence.Order with { Threat = threat with { Centre = SquadSystem.Rotated(threat.Centre.Normalized(), turn) } };
+        }
+
         defence.Kind = kind;
         defence.Stage = PreparationStage.Placing;
         defence.ReadyAt = null;
@@ -239,6 +291,21 @@ internal static class DefencePreparation
         defence.Tried.Clear();
         defence.Taken.Clear();
         defence.Reconsidered = false;
+    }
+
+    /// <summary>
+    /// The band the backup positions are placed in: across the order's threat as wide as the ordered area and centred
+    /// behind its centre; along it from <see cref="DefencePreparationRules.BackupFarMeters"/> to
+    /// <see cref="DefencePreparationRules.BackupNearMeters"/> behind the primary line. Clipped neither to the ordered area
+    /// nor to the map.
+    /// </summary>
+    private static DefenceArea BackupBand(Simulation simulation, SquadDefence defence)
+    {
+        var rules = Rules(simulation);
+        var order = defence.Order;
+        var (from, to) = order.Area.Extent(SquadDefending.Left(order.Threat));
+        var line = defence.PrimaryLine ?? 0;
+        return DefenceArea.Band(order.Area.Centre, order.Threat.Centre.Normalized(), from, to, line - rules.BackupFarMeters, line - rules.BackupNearMeters);
     }
 
     /// <summary>
@@ -277,7 +344,7 @@ internal static class DefencePreparation
             return [here];
         }
 
-        if (DefendPositionSearch.RouteInto(simulation, unit, DefenceArea.Circle(spot, grid)) is not { Count: > 0 } route)
+        if (DefendPositionSearch.RouteInto(simulation, unit, DefenceArea.Circle(spot, grid), Permits(simulation, unit)) is not { Count: > 0 } route)
         {
             return [here];
         }

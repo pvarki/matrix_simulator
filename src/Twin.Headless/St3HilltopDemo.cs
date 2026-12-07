@@ -20,18 +20,19 @@ namespace Twin.Headless;
 /// 18 m above the field. The squad's leader is ordered to defend the hilltop (<see cref="Hilltop"/>) against a threat
 /// from the west, across the field (<see cref="DefendArea"/>). It chooses a place, the members choose their positions in
 /// their slices, and the leader reconsiders the place (0009).</item>
-/// <item>In peacetime the leader then prepares the defence (0011, stage E1). The squad remembers its primary positions,
-/// takes and remembers exchange positions for a threat turned 60° to the left, returns to the primary positions, and
-/// does the same for the right flank. No friendly troops are near, so neither flank is skipped.</item>
-/// <item><see cref="RedAfterSeconds"/> after the squad is back in its primary positions, a red squad of nine appears in
+/// <item>In peacetime the leader then prepares the defence (0011). The squad remembers its primary positions, takes and
+/// remembers exchange positions for a threat turned 60° to the left, returns to the primary positions, and does the same
+/// for the right flank. No friendly troops are near, so neither flank is skipped. Last come the backup positions 100 to
+/// 200 m behind the primary line (stage E2): in the field east of the hill, so the squad leaves the forest for them (the
+/// order covers the forest edge). Back in its primary positions, the squad is prepared.</item>
+/// <item><see cref="RedAfterSeconds"/> after the squad is prepared, a red squad of nine appears in
 /// the forest strip along the field's south side, west-south-west of the hill and inside the threat sector, and attacks
 /// the hilltop (<see cref="Attack"/>, backlog 0006). The strip covers it to within about 100 m of the hill. Red halts and
 /// fights where it first sees the defenders: from the far side of the open field (about 400 m) neither side hit
 /// anybody.</item>
 /// </list>
 /// Both sides fire freely at what they see. Contact stops any preparation still under way. If the squad never finishes
-/// preparing, red still comes after <see cref="MaxWaitSeconds"/>, so the demo always ends. Backup positions (0011 stage
-/// E2) are not built yet.
+/// preparing, red still comes after <see cref="MaxWaitSeconds"/>, so the demo always ends.
 /// </summary>
 internal static class St3HilltopDemo
 {
@@ -60,14 +61,11 @@ internal static class St3HilltopDemo
     /// <summary>Distance between neighbours in the rows the squads start in.</summary>
     private const double StartSpacingMeters = 4;
 
-    /// <summary>Red appears this long after the squad is back in its primary positions with its preparation done.</summary>
+    /// <summary>Red appears this long after the blue leader logged that the squad is prepared.</summary>
     private const double RedAfterSeconds = 60;
 
     /// <summary>The longest the script waits for the squad to finish preparing before red comes anyway.</summary>
-    private const double MaxWaitSeconds = 2400;
-
-    /// <summary>A member counts as back in its primary position within this distance of the spot it remembered.</summary>
-    private const double BackWithinMeters = 1.5;
+    private const double MaxWaitSeconds = 3000;
 
     /// <summary>The demo ends when nobody has fired for this long after the first shot (the fight comes in bursts, with lulls of two minutes).</summary>
     private const double QuietSeconds = 300;
@@ -128,13 +126,15 @@ internal static class St3HilltopDemo
     }
 
     /// <summary>
-    /// The script, run before every step: the red squad's attack <see cref="RedAfterSeconds"/> after the blue squad has
-    /// finished preparing its defence, or <see cref="MaxWaitSeconds"/> after the start in any case.
+    /// The script, run before every step: the red squad's attack <see cref="RedAfterSeconds"/> after the blue leader logged
+    /// that the squad is prepared (<see cref="SquadDefencePrepared"/>), or <see cref="MaxWaitSeconds"/> after the start in
+    /// any case. It reads only the events logged since the last step.
     /// </summary>
     public static Action Script(Simulation simulation)
     {
         var preparedAt = double.NaN;
         var redAt = double.NaN;
+        var seen = 0;
         return () =>
         {
             if (!double.IsNaN(redAt))
@@ -142,12 +142,16 @@ internal static class St3HilltopDemo
                 return;
             }
 
-            var now = simulation.TimeSeconds;
-            if (double.IsNaN(preparedAt) && Prepared(simulation))
+            var log = simulation.EventLog;
+            for (; double.IsNaN(preparedAt) && seen < log.Count; seen++)
             {
-                preparedAt = now;
+                if (log[seen] is SquadDefencePrepared { SquadId: BlueSquad } prepared)
+                {
+                    preparedAt = prepared.Time;
+                }
             }
 
+            var now = simulation.TimeSeconds;
             if (now >= MaxWaitSeconds || (!double.IsNaN(preparedAt) && now >= preparedAt + RedAfterSeconds))
             {
                 redAt = now;
@@ -155,44 +159,6 @@ internal static class St3HilltopDemo
                 simulation.Issue(RedLeader, new Attack(Hilltop.Centre));
             }
         };
-    }
-
-    /// <summary>
-    /// True once the blue squad has dealt with both flanks (remembered or skipped the right one, the last of stage E1)
-    /// and every member in action stands, idle, at the primary position it remembered. After a remembered flank the
-    /// leader must also have ordered the squad back.
-    /// </summary>
-    private static bool Prepared(Simulation simulation)
-    {
-        var log = simulation.EventLog;
-        double? rightDoneAt = null;
-        var returnedAfter = false;
-        for (var i = log.Count - 1; i >= 0; i--)
-        {
-            switch (log[i])
-            {
-                case CommandIssued { SquadId: BlueSquad, Command: ReturnToPositionsCommand }:
-                    returnedAfter = true;
-                    break;
-                case SquadExchangeSkipped { SquadId: BlueSquad, Kind: PositionKind.RightExchange } skipped:
-                    rightDoneAt = skipped.Time;
-                    returnedAfter = true;
-                    break;
-                case SquadPositionsRemembered { SquadId: BlueSquad, Kind: PositionKind.RightExchange } remembered:
-                    rightDoneAt = remembered.Time;
-                    break;
-            }
-
-            if (rightDoneAt is not null)
-            {
-                break;
-            }
-        }
-
-        return rightDoneAt is not null && returnedAfter &&
-               Units(simulation, Side.Blue).Where(u => u.Health != Health.OutOfAction).All(u =>
-                   u.IsIdle && u.RememberedPositions.TryGetValue(PositionKind.Primary, out var primary) &&
-                   (u.Position.Xy - primary.Spot).Length <= BackWithinMeters);
     }
 
     private static IEnumerable<Unit> Units(Simulation simulation, Side side) => simulation.Units.Where(u => u.Combatant?.Side == side);
@@ -246,6 +212,9 @@ internal static class St3HilltopDemo
                     break;
                 case CommandIssued { SquadId: BlueSquad, Command: ReturnToPositionsCommand } c:
                     steps.Add(string.Create(CultureInfo.InvariantCulture, $"t={c.Time:0.0} s back to the primary positions"));
+                    break;
+                case SquadDefencePrepared { SquadId: BlueSquad } p:
+                    steps.Add(string.Create(CultureInfo.InvariantCulture, $"t={p.Time:0.0} s prepared ({p.Kinds.Count} kinds of positions)"));
                     break;
             }
         }

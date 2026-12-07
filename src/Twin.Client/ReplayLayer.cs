@@ -83,6 +83,7 @@ public partial class ReplayLayer : Node2D
         var defences = new SortedDictionary<string, (SquadDefenceAssigned Assigned, SquadDefenceReady? Ready)>(StringComparer.Ordinal);
         var primaries = new SortedDictionary<string, (SquadDefenceAssigned Assigned, SquadDefenceReady? Ready)>(StringComparer.Ordinal);
         var remembered = new SortedDictionary<string, SortedDictionary<PositionKind, SquadPositionsRemembered>>(StringComparer.Ordinal);
+        var prepared = new SortedSet<string>(StringComparer.Ordinal);
         var positions = Snapshot.Agents.ToDictionary(a => a.Id, a => a.Position.Xy, StringComparer.Ordinal);
         var sides = Snapshot.Agents.ToDictionary(a => a.Id, a => a.Side, StringComparer.Ordinal);
         DrawSectors(sides);
@@ -132,6 +133,7 @@ public partial class ReplayLayer : Node2D
                         // A primary placement after the squad remembered positions is a new order: those are forgotten.
                         primaries[assigned.SquadId] = (assigned, null);
                         remembered.Remove(assigned.SquadId);
+                        prepared.Remove(assigned.SquadId);
                     }
 
                     break;
@@ -151,6 +153,9 @@ public partial class ReplayLayer : Node2D
 
                     kinds[rememberedNow.Kind] = rememberedNow;
                     break;
+                case SquadDefencePrepared done:
+                    prepared.Add(done.SquadId);
+                    break;
                 case CommandIssued { Command: ReturnToPositionsCommand } back when primaries.TryGetValue(back.SquadId, out var primary):
                     // The squad goes back to its primary positions after a rehearsal (backlog 0011): show that placement again.
                     defences[back.SquadId] = primary;
@@ -168,7 +173,7 @@ public partial class ReplayLayer : Node2D
         foreach (var (squadId, defence) in defences)
         {
             var kinds = remembered.TryGetValue(squadId, out var sets) ? sets.Keys.ToList() : [];
-            DrawDefence(defence.Assigned, defence.Ready, kinds, SideColor(sides.GetValueOrDefault(defence.Assigned.AgentId)), font);
+            DrawDefence(defence.Assigned, defence.Ready, kinds, prepared.Contains(squadId), SideColor(sides.GetValueOrDefault(defence.Assigned.AgentId)), font);
         }
 
         foreach (var (_, sets) in remembered)
@@ -219,9 +224,9 @@ public partial class ReplayLayer : Node2D
     /// and an arrow from the place's front toward the threat. Under the shield: the leader's estimate and, once it has
     /// reconsidered, what the squad achieved. A log from before the place was recorded shows the shield, the arrow and
     /// the slices' line only. While the squad rehearses exchange or backup positions (backlog 0011) the label names them,
-    /// and once it has remembered positions a second line lists which.
+    /// and once it has remembered positions a second line lists which, headed "prepared" once the squad is ready to defend.
     /// </summary>
-    private void DrawDefence(SquadDefenceAssigned assigned, SquadDefenceReady? ready, List<PositionKind> remembered, Color color, Font font)
+    private void DrawDefence(SquadDefenceAssigned assigned, SquadDefenceReady? ready, List<PositionKind> remembered, bool prepared, Color color, Font font)
     {
         var forward = assigned.Threat.Centre.Normalized();
         var left = new Vec2(-forward.Y, forward.X);
@@ -290,7 +295,7 @@ public partial class ReplayLayer : Node2D
         DrawString(font, centre + new Vector2(13, 5), label, fontSize: 12, modulate: Colors.Black);
         if (remembered.Count > 0)
         {
-            DrawString(font, centre + new Vector2(13, 20), $"remembered: {string.Join(", ", remembered.Select(Letter))}", fontSize: 12, modulate: Colors.Black);
+            DrawString(font, centre + new Vector2(13, 20), $"{(prepared ? "prepared" : "remembered")}: {string.Join(", ", remembered.Select(Letter))}", fontSize: 12, modulate: Colors.Black);
         }
     }
 
