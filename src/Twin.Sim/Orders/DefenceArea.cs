@@ -25,7 +25,7 @@ public abstract record DefenceArea
     /// A rectangle laid along the unit vector <paramref name="forward"/>, measured from <paramref name="origin"/>: from
     /// <paramref name="acrossFrom"/> to <paramref name="acrossTo"/> metres across it (positive to the left, facing
     /// <paramref name="forward"/>) and from <paramref name="alongFrom"/> to <paramref name="alongTo"/> metres along it. A
-    /// squad's backup band behind its primary positions (backlog 0011); not an order's area.
+    /// squad's backup band behind its primary positions (backlog 0013); not an order's area.
     /// </summary>
     internal static DefenceArea Band(Vec2 origin, Vec2 forward, double acrossFrom, double acrossTo, double alongFrom, double alongTo) =>
         new BandArea(origin, forward, acrossFrom, acrossTo, alongFrom, alongTo);

@@ -14,13 +14,13 @@ namespace Twin.Headless;
 
 /// <summary>
 /// A built-in demo of a squad preparing the defence of a forested hilltop and then being attacked there
-/// (<c>./dev replay st3-hilltop</c>, backlogs 0009 and 0011). On <c>scenarios/st1</c>:
+/// (<c>./dev replay st3-hilltop</c>, backlogs 0009 and 0013). On <c>scenarios/st1</c>:
 /// <list type="number">
 /// <item>A blue squad of nine starts at the foot of the wooded hill east of the K2 field. Its top (about 40 m) stands some
 /// 18 m above the field. The squad's leader is ordered to defend the hilltop (<see cref="Hilltop"/>) against a threat
 /// from the west, across the field (<see cref="DefendArea"/>). It chooses a place, the members choose their positions in
 /// their slices, and the leader reconsiders the place (0009).</item>
-/// <item>In peacetime the leader then prepares the defence (0011). The squad remembers its primary positions, takes and
+/// <item>In peacetime the leader then prepares the defence (0013). The squad remembers its primary positions, takes and
 /// remembers exchange positions for a threat turned 60° to the left, returns to the primary positions, and does the same
 /// for the right flank. No friendly troops are near, so neither flank is skipped. Last come the backup positions 100 to
 /// 200 m behind the primary line (stage E2): in the field east of the hill, so the squad leaves the forest for them (the
@@ -70,7 +70,7 @@ internal static class St3HilltopDemo
     /// <summary>The demo ends when nobody has fired for this long after the first shot (the fight comes in bursts, with lulls of two minutes).</summary>
     private const double QuietSeconds = 300;
 
-    /// <summary>How <see cref="CommandIssued"/> writes the leader's command to go back to the primary positions (backlog 0011).</summary>
+    /// <summary>How <see cref="CommandIssued"/> writes the leader's command to go back to the primary positions (backlog 0013).</summary>
     private const string ReturnToPositionsCommand = "ReturnToPositions";
 
     /// <summary>The demo ends this long after red appeared if nobody has fired.</summary>
@@ -102,7 +102,7 @@ internal static class St3HilltopDemo
             Leader = new ScriptedLeader(LeaderAnswer.Grant, DelaySeconds: 10, PermitRadiusMeters: 25),
             Permission = map.Permission,
             Combat = CombatRules.Default with { Doctrine = map.Doctrine },
-            // The default doctrine prepares the defence (backlog 0011): this demo shows it.
+            // The default doctrine prepares the defence (backlog 0013): this demo shows it.
             SquadDoctrine = SquadDoctrine.Default,
         };
         var simulation = new Simulation(map.World.World, config);

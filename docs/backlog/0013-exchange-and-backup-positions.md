@@ -1,4 +1,4 @@
-# 0011. A defending squad prepares exchange and backup positions (Smoke test III, part 3)
+# 0013. A defending squad prepares exchange and backup positions (Smoke test III, part 3)
 
 **Status:** E1 and E2 specified, reviewed and implemented (2026-12-07); E3's client markers and a hilltop demo done
 early; the rest of E3 (the st3-forest demo) to come. The points under "Decided" were confirmed by the developer.

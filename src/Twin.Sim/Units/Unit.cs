@@ -241,7 +241,7 @@ public sealed class Unit
     internal DefenceState? Defence { get; set; }
 
     /// <summary>
-    /// The positions the unit's squad leader told it to remember while the squad prepared its defence (backlog 0011), by
+    /// The positions the unit's squad leader told it to remember while the squad prepared its defence (backlog 0013), by
     /// kind. Empty when the squad defends nothing.
     /// </summary>
     public IReadOnlyDictionary<Squads.PositionKind, RememberedPosition> RememberedPositions => Remembered;

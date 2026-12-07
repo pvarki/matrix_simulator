@@ -144,7 +144,7 @@ public sealed record SquadDoctrine(
     /// <summary>How the squad advances by bounds toward an objective (backlog 0006).</summary>
     public AdvanceRules Advance { get; init; } = AdvanceRules.Default;
 
-    /// <summary>How a defending squad prepares exchange and backup positions (backlog 0011).</summary>
+    /// <summary>How a defending squad prepares exchange and backup positions (backlog 0013).</summary>
     public DefencePreparationRules DefencePreparation { get; init; } = DefencePreparationRules.Default;
 
     /// <summary>

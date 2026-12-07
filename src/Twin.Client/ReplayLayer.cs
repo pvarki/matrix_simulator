@@ -27,7 +27,7 @@ public partial class ReplayLayer : Node2D
     // How far a watch sector is drawn from its agent.
     private const double SectorMeters = 25;
 
-    /// <summary>How <see cref="CommandIssued"/> writes the order to go back to the primary positions (backlog 0011).</summary>
+    /// <summary>How <see cref="CommandIssued"/> writes the order to go back to the primary positions (backlog 0013).</summary>
     private const string ReturnToPositionsCommand = "ReturnToPositions";
 
     private static readonly Color BlueSide = new(0.15f, 0.4f, 1f);
@@ -157,7 +157,7 @@ public partial class ReplayLayer : Node2D
                     prepared.Add(done.SquadId);
                     break;
                 case CommandIssued { Command: ReturnToPositionsCommand } back when primaries.TryGetValue(back.SquadId, out var primary):
-                    // The squad goes back to its primary positions after a rehearsal (backlog 0011): show that placement again.
+                    // The squad goes back to its primary positions after a rehearsal (backlog 0013): show that placement again.
                     defences[back.SquadId] = primary;
                     break;
                 case CasualtyOccurred casualty:
@@ -223,7 +223,7 @@ public partial class ReplayLayer : Node2D
     /// estimated), the place it chose as a tinted box with the team slices and their names, a shield at the area's centre,
     /// and an arrow from the place's front toward the threat. Under the shield: the leader's estimate and, once it has
     /// reconsidered, what the squad achieved. A log from before the place was recorded shows the shield, the arrow and
-    /// the slices' line only. While the squad rehearses exchange or backup positions (backlog 0011) the label names them,
+    /// the slices' line only. While the squad rehearses exchange or backup positions (backlog 0013) the label names them,
     /// and once it has remembered positions a second line lists which, headed "prepared" once the squad is ready to defend.
     /// </summary>
     private void DrawDefence(SquadDefenceAssigned assigned, SquadDefenceReady? ready, List<PositionKind> remembered, bool prepared, Color color, Font font)
@@ -300,7 +300,7 @@ public partial class ReplayLayer : Node2D
     }
 
     /// <summary>
-    /// The positions a squad's members were told to remember (backlog 0011): a small ring with a letter at each member's
+    /// The positions a squad's members were told to remember (backlog 0013): a small ring with a letter at each member's
     /// spot (<see cref="Letter"/>) and a tick toward the middle of the sector it watched there.
     /// </summary>
     private void DrawRemembered(SquadPositionsRemembered remembered, Color color, Font font)

@@ -646,7 +646,7 @@ public static class EventLog
     }
 
     /// <summary>
-    /// The kind of positions a placement is for (backlog 0011), written last and only when it is not the primary positions,
+    /// The kind of positions a placement is for (backlog 0013), written last and only when it is not the primary positions,
     /// so older lines write back unchanged (ADR 0014).
     /// </summary>
     private static void WriteKindIfNotPrimary(Utf8JsonWriter w, PositionKind kind)

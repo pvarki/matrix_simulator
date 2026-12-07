@@ -77,11 +77,11 @@ internal static class SquadDefending
         {
             if (defence.Stage != PreparationStage.Stopped)
             {
-                // A preparation stopped by an enemy (backlog 0011) is not taken up again: the squad fights where it stands.
+                // A preparation stopped by an enemy (backlog 0013) is not taken up again: the squad fights where it stands.
                 Reconsider(simulation, squad, leader, defence);
             }
 
-            DefencePreparation.Update(simulation, squad, leader, defence); // backlog 0011
+            DefencePreparation.Update(simulation, squad, leader, defence); // backlog 0013
             return;
         }
 
@@ -165,7 +165,7 @@ internal static class SquadDefending
     /// <summary>
     /// The leader's next order ends the defence: an assignment on its way is called off, and the members holding or
     /// walking to their positions stand down. They forget the positions they remembered while preparing it (backlog
-    /// 0011), and a command to remember or go back that is still on its way is called off.
+    /// 0013), and a command to remember or go back that is still on its way is called off.
     /// </summary>
     public static void End(Simulation simulation, Squad squad)
     {

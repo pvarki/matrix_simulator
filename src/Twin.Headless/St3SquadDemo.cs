@@ -97,7 +97,7 @@ internal static class St3SquadDemo
         var config = new SimulationConfig(map.TickRateHz, map.Seed)
         {
             Combat = CombatRules.Default with { Doctrine = map.Doctrine },
-            // The demo shows the leader choosing and reconsidering a place (backlog 0009), not the preparation of 0011.
+            // The demo shows the leader choosing and reconsidering a place (backlog 0009), not the preparation of 0013.
             SquadDoctrine = SquadDoctrine.Default with { DefencePreparation = DefencePreparationRules.Default with { Enabled = false } },
         };
         var simulation = new Simulation(map.World.World, config);

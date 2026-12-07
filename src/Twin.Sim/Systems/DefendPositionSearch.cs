@@ -195,7 +195,7 @@ internal static class DefendPositionSearch
     /// <summary>
     /// The way to the reachable point of <paramref name="area"/> nearest its centre (backlog 0009, stage D3b): where a
     /// squad member with no field of fire in its slice goes to hold and keep looking, or a member walking back to a spot it
-    /// remembers (backlog 0011). Null if no point can be reached. <paramref name="permits"/> as for <see cref="Choose"/>.
+    /// remembers (backlog 0013). Null if no point can be reached. <paramref name="permits"/> as for <see cref="Choose"/>.
     /// </summary>
     public static List<Vec2>? RouteInto(Simulation simulation, Unit agent, Orders.DefenceArea area, IReadOnlyList<CrossingPermit> permits)
     {
@@ -502,7 +502,7 @@ internal static class DefendPositionSearch
         Simulation simulation, Unit agent, Func<Vec2, bool> candidate, IWorldQuery world, double spacing, double radius,
         IReadOnlyList<CrossingPermit> permits, (Vec2 Min, Vec2 Max)? box)
     {
-        // The order may cover the forest edge (backlog 0011's backup positions); otherwise the walk stays in the forest.
+        // The order may cover the forest edge (backlog 0013's backup positions); otherwise the walk stays in the forest.
         var grid = new CoverSearch.Grid(world, agent, spacing, radius, [], permits, box: box);
         grid.Explore();
         var cells = new SortedDictionary<(int I, int J), (int Node, int Index)>();

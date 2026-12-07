@@ -283,10 +283,10 @@ internal sealed class SquadSystem : ISimSystem
                 SquadDefending.TakePosition(simulation, squad, unit, assignment); // its position in its team's slice (backlog 0009)
                 break;
             case SquadRememberPositions remember:
-                DefencePreparation.Remember(squad, unit, remember); // the position it holds, for later (backlog 0011)
+                DefencePreparation.Remember(squad, unit, remember); // the position it holds, for later (backlog 0013)
                 break;
             case SquadReturnToPositions back:
-                DefencePreparation.GoBack(simulation, squad, unit, back); // back to a position it remembers (backlog 0011)
+                DefencePreparation.GoBack(simulation, squad, unit, back); // back to a position it remembers (backlog 0013)
                 break;
             case SquadFireDistribution distribution:
                 unit.FireArea = distribution.Areas.GetValueOrDefault(unit.Id); // its fire area (S5b)

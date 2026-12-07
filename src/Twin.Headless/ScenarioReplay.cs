@@ -26,7 +26,7 @@ internal static class ScenarioReplay
         "  st3-defend a single fighter chooses a defensive position on st1 against a threat sector (backlog 0007).\n" +
         "  st3-squad a squad takes a defensive position on st1, then turns it a quarter turn on a new order (backlog 0009).\n" +
         "  st3-forest a squad defends a forest block on st1, moves to a second one, and a red squad attacks it there (backlog 0009).\n" +
-        "  st3-hilltop a squad defends a wooded hilltop on st1, rehearses its exchange and backup positions, then a red squad attacks (backlog 0011).\n" +
+        "  st3-hilltop a squad defends a wooded hilltop on st1, rehearses its exchange and backup positions, then a red squad attacks (backlog 0013).\n" +
         "  A squad scenario (e.g. st1-ambush) runs until its leader arrives or is blocked, one side has nobody in action, or nobody\n" +
         "  has fired for 120 s after the first shot.\n" +
         "  Exit code 2: the run was not over (agent idle or blocked, fight decided) when --max-seconds ran out.";

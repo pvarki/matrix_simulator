@@ -14,38 +14,38 @@ internal sealed class SquadDefence(DefendArea order)
     public DefendArea Order { get; } = order;
 
     /// <summary>
-    /// What the present placement is for (backlog 0011): <see cref="Order"/> itself for the primary positions; the same
+    /// What the present placement is for (backlog 0013): <see cref="Order"/> itself for the primary positions; the same
     /// area with the threat turned toward a flank for exchange positions; a band behind the primary line, against the
     /// order's threat, for the backup positions. The leader estimates, places and reconsiders against this.
     /// </summary>
     public DefendArea Current { get; set; } = order;
 
-    /// <summary>Which of the squad's positions the present placement is for (backlog 0011).</summary>
+    /// <summary>Which of the squad's positions the present placement is for (backlog 0013).</summary>
     public PositionKind Kind { get; set; } = PositionKind.Primary;
 
-    /// <summary>Where the squad is in preparing its defence (backlog 0011).</summary>
+    /// <summary>Where the squad is in preparing its defence (backlog 0013).</summary>
     public PreparationStage Stage { get; set; } = PreparationStage.Placing;
 
     /// <summary>
-    /// When the leader last reported on the present placement and stayed (backlog 0011): from then it waits for the
+    /// When the leader last reported on the present placement and stayed (backlog 0013): from then it waits for the
     /// members to settle before telling them to remember their positions. Null while the placement may still move.
     /// </summary>
     public double? ReadyAt { get; set; }
 
-    /// <summary>The members that have acted on the leader's last command to remember or to go back (backlog 0011).</summary>
+    /// <summary>The members that have acted on the leader's last command to remember or to go back (backlog 0013).</summary>
     public List<string> Acted { get; } = [];
 
-    /// <summary>The kinds of positions the members have been told to remember, in order (backlog 0011).</summary>
+    /// <summary>The kinds of positions the members have been told to remember, in order (backlog 0013).</summary>
     public List<PositionKind> Remembered { get; } = [];
 
     /// <summary>
-    /// The slices and the place of the primary positions, kept when the members remember them (backlog 0011), so that
+    /// The slices and the place of the primary positions, kept when the members remember them (backlog 0013), so that
     /// they stand again when the squad goes back to its primary positions. Null until then.
     /// </summary>
     public (IReadOnlyList<DefenceSlice> Slices, DefencePlace Place)? Primary { get; set; }
 
     /// <summary>
-    /// The primary line (backlog 0011): the mean position along the order's threat, measured from the area's centre, of
+    /// The primary line (backlog 0013): the mean position along the order's threat, measured from the area's centre, of
     /// the primary spots the leader listed when the members remembered them. The backup band lies behind it. Null until
     /// then.
     /// </summary>
@@ -193,7 +193,7 @@ internal sealed record SquadDefenceAssignment(DefendArea Order, IReadOnlyList<De
 /// <param name="Seen">Which sample points in front of the spot it sees; null for a point off the map.</param>
 internal sealed record SpotLook(string Unit, double Weight, double Score, double FieldOfFire, Vec2? Spot, IReadOnlyList<bool?> Seen);
 
-/// <summary>Where a defending squad is in preparing its defence (backlog 0011).</summary>
+/// <summary>Where a defending squad is in preparing its defence (backlog 0013).</summary>
 internal enum PreparationStage
 {
     /// <summary>The leader places the squad (estimates, places, reconsiders) and waits for the members to settle.</summary>
@@ -213,7 +213,7 @@ internal enum PreparationStage
 }
 
 /// <summary>
-/// The squad leader's command to remember the positions the members hold (backlog 0011): each member listed stores its
+/// The squad leader's command to remember the positions the members hold (backlog 0013): each member listed stores its
 /// spot and sector under <paramref name="Kind"/> when the command reaches it.
 /// </summary>
 /// <param name="Kind">Which positions they are.</param>
@@ -238,7 +238,7 @@ internal sealed record SquadRememberPositions(PositionKind Kind, IReadOnlyList<R
 }
 
 /// <summary>
-/// The squad leader's command to go back to remembered positions (backlog 0011): each member walks to its spot of
+/// The squad leader's command to go back to remembered positions (backlog 0013): each member walks to its spot of
 /// <paramref name="Kind"/> and holds it, observing the sector it remembers.
 /// </summary>
 /// <param name="Kind">Which positions to go back to.</param>

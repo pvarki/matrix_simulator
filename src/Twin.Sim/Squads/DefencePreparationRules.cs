@@ -1,7 +1,7 @@
 namespace Twin.Sim.Squads;
 
 /// <summary>
-/// How a defending squad prepares its defence once it holds its primary positions (backlog 0011): exchange positions on
+/// How a defending squad prepares its defence once it holds its primary positions (backlog 0013): exchange positions on
 /// each flank, then backup positions behind, each remembered by the members before they go back to the primary positions.
 /// </summary>
 /// <param name="Enabled">True if a squad on <see cref="Orders.DefendArea"/> prepares its defence (decided 2026-12-07: it
@@ -25,11 +25,11 @@ public sealed record DefencePreparationRules(
     double FlankHalfAngleDegrees = 45,
     double SettleWaitSeconds = 120)
 {
-    /// <summary>The starting values of backlog 0011, switched on.</summary>
+    /// <summary>The starting values of backlog 0013, switched on.</summary>
     public static DefencePreparationRules Default { get; } = new();
 }
 
-/// <summary>Which of its positions a defending squad takes or remembers (backlog 0011).</summary>
+/// <summary>Which of its positions a defending squad takes or remembers (backlog 0013).</summary>
 public enum PositionKind
 {
     /// <summary>The positions the squad takes on <see cref="Orders.DefendArea"/> (backlog 0009).</summary>

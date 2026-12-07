@@ -102,7 +102,7 @@ internal static class St3ForestDemo
             Permission = map.Permission,
             Combat = CombatRules.Default with { Doctrine = map.Doctrine },
             // The demo waits for the squad to settle after placing it, not for it to prepare its exchange positions
-            // (backlog 0011): preparing is off here until stage E3 makes the demo wait for it.
+            // (backlog 0013): preparing is off here until stage E3 makes the demo wait for it.
             SquadDoctrine = SquadDoctrine.Default with { DefencePreparation = DefencePreparationRules.Default with { Enabled = false } },
         };
         var simulation = new Simulation(map.World.World, config);

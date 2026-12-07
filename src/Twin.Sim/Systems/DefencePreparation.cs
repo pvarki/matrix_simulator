@@ -9,7 +9,7 @@ using Twin.Sim.Units;
 namespace Twin.Sim.Systems;
 
 /// <summary>
-/// A defending squad prepares its defence (backlog 0011). Once the leader is happy with the primary positions (its last
+/// A defending squad prepares its defence (backlog 0013). Once the leader is happy with the primary positions (its last
 /// report on the placement, <see cref="SquadDefenceReady"/>, and every member settled in 0008's calm improvement, or
 /// <see cref="DefencePreparationRules.SettleWaitSeconds"/> after the report) it tells the members to remember them. It
 /// then places the squad for the exchange positions on the left flank, with the threat turned toward it, as it placed the
@@ -145,7 +145,7 @@ internal static class DefencePreparation
 
     /// <summary>
     /// The crossing permits the squad's defence gives a following member for the positions the squad gives it: its
-    /// search for a spot, its calm improvement and its way to a spot (backlog 0011, decided 2026-12-07). The forest edge
+    /// search for a spot, its calm improvement and its way to a spot (backlog 0013, decided 2026-12-07). The forest edge
     /// while its squad places itself for its backup positions or walks back from them, as on an objective order (0006
     /// AB3). None in the other steps, none once the squad is prepared or the preparation stopped, and none for a member
     /// detached from its squad. Only the squad's own paths ask for them (<see cref="DefenceState.FromSquad"/>): an order of

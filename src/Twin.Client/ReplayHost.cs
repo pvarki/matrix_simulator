@@ -292,7 +292,7 @@ public partial class ReplayHost : Node2D
 
     private static string For(PositionKind kind) => kind == PositionKind.Primary ? string.Empty : $" for the {PositionWords(kind)}";
 
-    /// <summary>A kind of position a squad prepares (backlog 0011), in words: "primary positions", "left exchange positions".</summary>
+    /// <summary>A kind of position a squad prepares (backlog 0013), in words: "primary positions", "left exchange positions".</summary>
     internal static string PositionWords(PositionKind kind) => kind switch
     {
         PositionKind.Primary => "primary positions",

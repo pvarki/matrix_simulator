@@ -36,8 +36,8 @@ internal sealed class DefenceState(ObservationSector threat, List<Vec2> route, d
     public int FailedLooks { get; set; }
 
     /// <summary>
-    /// True when the fighter's squad gave the order (backlog 0009's positions in a slice, 0011's walks back), not the
-    /// operator: its calm looks then take the crossing permits of its squad's defence (backlog 0011's backup positions).
+    /// True when the fighter's squad gave the order (backlog 0009's positions in a slice, 0013's walks back), not the
+    /// operator: its calm looks then take the crossing permits of its squad's defence (backlog 0013's backup positions).
     /// </summary>
     public bool FromSquad { get; init; }
 
