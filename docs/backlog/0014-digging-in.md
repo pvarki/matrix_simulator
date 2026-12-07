@@ -1,10 +1,11 @@
 # 0014. Soldiers dig pits that protect them from fire
 
 **Status:** decided (2026-12-07); P1 specified, reviewed and implemented (2026-12-07); P2 decided, specified,
-reviewed and implemented (2026-12-07); P3 to come. The points under "Decided" were confirmed by the developer.
-Everything marked **[PROPOSAL]** is a starting value or a design to confirm. Builds on the hit model of
-[0002](0002-shooting.md), the position search of [0007](0007-defensive-position-single-fighter.md) and
-[0008](0008-improving-a-defensive-position.md), and, for its demo, on [0013](0013-exchange-and-backup-positions.md).
+reviewed and implemented (2026-12-07); P3 decided (2026-12-07), with no new tests, to be implemented. The points
+under "Decided" were confirmed by the developer. Everything marked **[PROPOSAL]** is a starting value or a design to
+confirm. Builds on the hit model of [0002](0002-shooting.md), the position search of
+[0007](0007-defensive-position-single-fighter.md) and [0008](0008-improving-a-defensive-position.md), and, for its
+demo, on [0013](0013-exchange-and-backup-positions.md).
 
 Source: the developer, 2026-12-07.
 
@@ -46,6 +47,14 @@ In the replay I see a small marker on the ground at every pit that protects by a
 - **The weight stays 0.4**, as cover's: a pit dug for an hour adds 0.3, a full one at most 0.4. In calm time an undug
   forest edge (about +0.45 over open ground) still beats a fully dug pit in the open; in the first choice a pit dug for
   an hour beats a forest edge (+0.25).
+
+## Decided for P3 (2026-12-07, developer)
+- **Pits a scenario places stay unlogged.** Only tests place pits (`AddPit`); the demo digs its own, so it starts with
+  none. The replay marks the pits that reach 50% while it runs.
+- **The marker:** a dark ring at the pit, 1.5 m across but never under 8 px, so it shows at the demo's zoom; drawn
+  under the soldiers. The replay's event list reads "pit-3 dug in".
+- **No new tests.** P3 changes only the replay client and the demo's script, which no test project reaches (as 0013's
+  client markers and hilltop demo). The developer checks it by watching the replay.
 
 ## Terms
 - **Pit:** a hole at a fixed point on the map. It has a centre, a time dug and an id. Its protection follows from the
@@ -105,8 +114,12 @@ In the replay I see a small marker on the ground at every pit that protects by a
   `Simulation.HitChance(shooterId, targetId)`, the chance that an aimed shot fired now would hit. An unknown unit is an
   error, as for `GetUnit`. `DiggingRules.Protection(dugSeconds)` gives the curve.
 - **Switched off,** `Enabled = false` stops the digging only: pits already on the map still protect and still count.
-- **The replay client:** on `PitDug`, a small dark ring about 1.5 m across on the ground at the pit, drawn under the
-  units.
+- **The replay client:** on `PitDug`, a small dark ring about 1.5 m across (at least 8 px) on the ground at the pit,
+  drawn under the units; in the event list, "pit-3 dug in".
+- **The demo** (`St3HilltopDemo`): red appears once every blue member's pit at its remembered primary spot is dug in
+  (a `PitDug` within the pit radius of the spot, whenever it was logged), or 40 min after the squad is
+  prepared, whichever comes first; still after 3000 s at most if the squad never finishes preparing. Its outcome line
+  says when the last primary pit was dug in.
 
 ## Findings while implementing P1 (2026-12-07)
 - **The hit chance has one home.** `CombatQueries.HitProbability` gives the chance of a shot both to `FireSystem` and
@@ -217,9 +230,8 @@ P3:
   (decided: hit chance only).
 - Should a squad leader tell its members to dig in, or to stop digging to stay quiet? Not in this ticket: digging is
   automatic.
-- **For P3:** a pit a scenario starts with (`AddPit`) is not logged, even when it is dug in already, so the replay
-  would not mark it and the demo's "every primary pit is dug in" would not see it. Log such pits at the start (a
-  `PitDug` at time 0), or let the demo start with no pits.
+- A pit a scenario starts with (`AddPit`) is not logged, even when it is dug in already, so the replay does not mark
+  it. Decided for P3: leave it, as only tests place pits; a scenario file that places pits would need it.
 
 ## Notes
 - Scenario tests go in `tests/Twin.Scenarios.Tests/Combat/DiggingTests.cs` (P1) and
