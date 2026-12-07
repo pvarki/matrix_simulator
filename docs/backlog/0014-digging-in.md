@@ -1,8 +1,8 @@
 # 0014. Soldiers dig pits that protect them from fire
 
-**Status:** decided (2026-12-07); P1 specified (2026-12-07), to be reviewed. The points under "Decided" were
-confirmed by the developer. Everything marked **[PROPOSAL]** is a starting value or a design to confirm. Builds on the hit model of
-[0002](0002-shooting.md), the position search of [0007](0007-defensive-position-single-fighter.md) and
+**Status:** decided (2026-12-07); P1 specified, reviewed and implemented (2026-12-07); P2 and P3 to come. The
+points under "Decided" were confirmed by the developer. Everything marked **[PROPOSAL]** is a starting value or a
+design to confirm. Builds on the hit model of [0002](0002-shooting.md), the position search of [0007](0007-defensive-position-single-fighter.md) and
 [0008](0008-improving-a-defensive-position.md), and, for its demo, on [0013](0013-exchange-and-backup-positions.md).
 
 Source: the developer, 2026-12-07.
@@ -82,6 +82,30 @@ In the replay I see a small marker on the ground at every pit that protects by a
 - **The replay client:** on `PitDug`, a small dark ring about 1.5 m across on the ground at the pit, drawn under the
   units.
 
+## Findings while implementing P1 (2026-12-07)
+- **The hit chance has one home.** `CombatQueries.HitProbability` gives the chance of a shot both to `FireSystem` and
+  to the new query `Simulation.HitChance`, so the tests read the same number a shot uses. The pit is looked up at the
+  target's position when the shot is fired.
+- **Who fired lately:** `Unit.LastShotAt`, set by `FireSystem` for every shot and in the state hash. A soldier digs
+  again `QuietAfterShotSeconds` after its last shot.
+- **Which pit:** a soldier is in the nearest pit within 1 m of where it stands; of two equally near, the older one. A
+  digger in none starts a pit where it stands, so a soldier who halts 1.5 m from an old pit digs a new one beside it.
+- **The demos hardly change.** With digging on, `st3-forest`'s log is byte-identical: no pit reached 50%, and no hit
+  draw fell between the old and the new chance. A pit below 30% (about 22 min of digging) cannot beat crouching's
+  0.7, so shallow pits change nothing for a crouching soldier. `st3-hilltop`'s log is the same but for three
+  `PitDug` lines late in the fight (3841–4121 s); the outcome is unchanged. P3 makes red wait for the pits.
+- **Pinned counts on the tick of the hit.** `FireSystem` pins a soldier it hits, but its activity shows it only from
+  the next tick's `CombatStatusSystem`. So the digging asks the health too, not only the activity (found in review;
+  `DiggingSystemTests` tests each reason not to dig on its own).
+- **The drill has no end of its own.** It ends with a new order, a squad command or going out of action. A lone
+  fighter that has been in contact and gets no order does not dig again; a squad member digs again once its leader
+  commands it. This follows "not in the contact drill" as decided.
+- **The rules are checked** where they enter the simulation: `MarkerProtection` must lie above 0 and below
+  `MaxProtection`, or no pit could cross it and `PitDug` would never be logged; `AddPit` rejects a centre off the map.
+- **C17 is wall-clock bound.** In one `./dev check` run, the st1 tick-time test (0009 C17) went over its 1 s limit
+  while the scenario suite ran alongside it. Alone it passed three times out of three, and the next `./dev check`
+  passed. It runs with the test kit, so digging is off in it: the miss was load on the machine, not the pits.
+
 ## Stages (each a small pull request, tests first)
 | Stage | Content |
 |---|---|
@@ -140,6 +164,9 @@ P3:
   (decided: hit chance only).
 - Should a squad leader tell its members to dig in, or to stop digging to stay quiet? Not in this ticket: digging is
   automatic.
+- **For P3:** a pit a scenario starts with (`AddPit`) is not logged, even when it is dug in already, so the replay
+  would not mark it and the demo's "every primary pit is dug in" would not see it. Log such pits at the start (a
+  `PitDug` at time 0), or let the demo start with no pits.
 
 ## Notes
 - Scenario tests go in `tests/Twin.Scenarios.Tests/Combat/DiggingTests.cs` (P1) and
