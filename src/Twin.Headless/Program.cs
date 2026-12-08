@@ -15,7 +15,7 @@ var seconds = ReadOption(args, "--seconds", 120.0);
 var seed = (ulong)ReadOption(args, "--seed", 1.0);
 
 var terrain = HeightmapTerrain.Hill(1000, 1000, peak: new Vec2(600, 550), peakHeightMeters: 40, radiusMeters: 300);
-var simulation = new Simulation(terrain, new SimulationConfig(TickRateHz: 20, Seed: seed));
+var simulation = new Simulation(terrain, new SimulationConfig(TickRateHz: 20, Seed: seed) { Run = new RunInfo(Commit: Twin.Headless.BuildInfo.Commit) });
 simulation.AddUnit("alpha", new Vec2(150, 150), maxSpeedMps: 5);
 simulation.AddUnit("bravo", new Vec2(250, 120), maxSpeedMps: 8);
 simulation.Issue("alpha", new MoveTo(new Vec2(600, 550)));

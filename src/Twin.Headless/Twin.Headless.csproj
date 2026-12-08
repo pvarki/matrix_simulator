@@ -7,4 +7,23 @@
   <ItemGroup>
     <ProjectReference Include="../Twin.Sim/Twin.Sim.csproj" />
   </ItemGroup>
+
+  <!--
+    Run metadata (backlog 0022): the SDK already puts the git commit into the informational version (1.0.0+<commit>).
+    Mark it "-dirty" when the code under src/ has uncommitted changes, new untracked files included (ignored ones, such
+    as bin/ and obj/, do not count). If git cannot tell (not installed, not a repository, refuses), the commit is
+    dropped, so it is logged as "unknown" rather than as a clean commit it may not be. BuildInfo reads it back for the
+    RunStarted line.
+  -->
+  <Target Name="MarkDirtySourceRevision" AfterTargets="InitializeSourceControlInformation" Condition="'$(SourceRevisionId)' != ''">
+    <Exec Command="git status --porcelain -- ." WorkingDirectory="$(MSBuildProjectDirectory)/.." ConsoleToMSBuild="true"
+          StandardOutputImportance="low" StandardErrorImportance="low" IgnoreExitCode="true" ContinueOnError="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_TwinGitStatus" />
+      <Output TaskParameter="ExitCode" PropertyName="_TwinGitExit" />
+    </Exec>
+    <PropertyGroup>
+      <SourceRevisionId Condition="'$(_TwinGitExit)' != '0'"></SourceRevisionId>
+      <SourceRevisionId Condition="'$(_TwinGitExit)' == '0' and '$(_TwinGitStatus)' != ''">$(SourceRevisionId)-dirty</SourceRevisionId>
+    </PropertyGroup>
+  </Target>
 </Project>

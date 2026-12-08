@@ -86,6 +86,14 @@ public static class EventLog
         w.WriteString("agent", e.AgentId);
         switch (e)
         {
+            case RunStarted run:
+                w.WriteNumber("seed", run.Seed);
+                w.WriteNumber("tickRateHz", run.TickRateHz);
+                w.WriteString("terrain", run.Terrain);
+                w.WriteString("scenario", run.Scenario);
+                w.WriteString("variant", run.Variant);
+                w.WriteString("commit", run.Commit);
+                break;
             case AgentPlaced placed:
                 WritePoint(w, "position", placed.Position);
                 if (placed.Side is { } side)
@@ -402,6 +410,8 @@ public static class EventLog
         var type = j.GetProperty("type").GetString();
         return type switch
         {
+            Tags.RunStarted => new RunStarted(time, j.GetProperty("seed").GetUInt64(), j.GetProperty("tickRateHz").GetInt32(),
+                Text(j, "terrain"), Text(j, "scenario"), Text(j, "variant"), Text(j, "commit")),
             Tags.AgentPlaced => new AgentPlaced(time, agent, Point3(j.GetProperty("position")),
                 j.TryGetProperty("side", out var side) ? Enum.Parse<Side>(side.GetString() ?? string.Empty) : null),
             Tags.WatchChanged => new WatchChanged(time, agent, Point2(j.GetProperty("direction")),
@@ -493,6 +503,7 @@ public static class EventLog
 
     private static string TagOf(SimEvent e) => e switch
     {
+        RunStarted => Tags.RunStarted,
         AgentPlaced => Tags.AgentPlaced,
         WatchChanged => Tags.WatchChanged,
         AgentMoved => Tags.AgentMoved,
@@ -682,6 +693,8 @@ public static class EventLog
     /// </summary>
     private static class Tags
     {
+        public const string RunStarted = "RunStarted";
+
         public const string AgentPlaced = "AgentPlaced";
 
         public const string WatchChanged = "WatchChanged";

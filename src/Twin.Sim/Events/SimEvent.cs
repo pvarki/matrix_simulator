@@ -15,6 +15,21 @@ namespace Twin.Sim.Events;
 /// <param name="AgentId">The agent the event is about.</param>
 public abstract record SimEvent(double Time, string AgentId);
 
+/// <summary>
+/// The first line of every event log (backlog 0022): which run and which code produced it, so a log can be rerun
+/// exactly. Logged once when the simulation is created, at time 0. It belongs to no agent (empty
+/// <see cref="SimEvent.AgentId"/>), is not part of the state hash, and replay skips it.
+/// </summary>
+/// <param name="Time">Simulated time: always 0.</param>
+/// <param name="Seed">The run's seed (<see cref="SimulationConfig.Seed"/>).</param>
+/// <param name="TickRateHz">The run's tick rate (<see cref="SimulationConfig.TickRateHz"/>).</param>
+/// <param name="Terrain">The terrain's checksum (<see cref="Sim.Terrain.TerrainChecksum"/>): 16 lowercase hex digits.</param>
+/// <param name="Scenario">The scenario id, for example <c>st1-ambush</c>; empty for a simulation built in code.</param>
+/// <param name="Variant">The run variant, for example the leader's answer <c>Grant</c>; empty if none.</param>
+/// <param name="Commit">The git commit of the code, with <c>-dirty</c> for uncommitted changes; <c>unknown</c> if not known.</param>
+public sealed record RunStarted(
+    double Time, ulong Seed, int TickRateHz, string Terrain, string Scenario, string Variant, string Commit) : SimEvent(Time, "");
+
 /// <summary>An agent was placed on the map, idle.</summary>
 /// <param name="Time">Simulated time.</param>
 /// <param name="AgentId">The agent.</param>

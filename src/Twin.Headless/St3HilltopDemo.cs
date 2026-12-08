@@ -99,6 +99,7 @@ internal static class St3HilltopDemo
         var map = ScenarioDefinition.Load(MapDirectory(scenariosRoot));
         var config = new SimulationConfig(map.TickRateHz, map.Seed)
         {
+            Run = new RunInfo(Name, Commit: BuildInfo.Commit),
             Leader = new ScriptedLeader(LeaderAnswer.Grant, DelaySeconds: 10, PermitRadiusMeters: 25),
             Permission = map.Permission,
             Combat = CombatRules.Default with { Doctrine = map.Doctrine },
