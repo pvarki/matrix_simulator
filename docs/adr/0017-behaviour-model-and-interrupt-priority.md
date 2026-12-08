@@ -39,9 +39,10 @@ points there for the details.
 - The numbers the rules use are data: doctrine records (`Doctrine`, `SquadDoctrine`, `AdvanceRules`,
   `ObservationRules`, `FiringPositionRules`, `ContactDrillRules`, `SuppressionRules`, `PermissionRules`), one set per
   simulation, reached from `SimulationConfig`.
-- Rules are deterministic ([ADR 0005](0005-determinism.md)); any chance goes through `Simulation.Random`, to be
-  replaced by streams keyed by entity and purpose ([ADR 0018](0018-keyed-random-streams.md)). Today the only draw is
-  the hit roll (`FireSystem`); no decision rule draws.
+- Rules are deterministic ([ADR 0005](0005-determinism.md)); any chance goes through a stream keyed by entity and
+  purpose, `Simulation.RandomFor` ([ADR 0018](0018-keyed-random-streams.md); until backlog 0015 R1, one shared
+  `Simulation.Random`). Today the only draw is the hit roll (`FireSystem`, the shooter's `Fire` stream); no decision
+  rule draws.
 - The squad leader is an ordinary `Unit` with a squad role. Its decisions (halt, strike, hold, advance, place the squad
   in an area, distribute fire, report) live in the squad systems and helpers (`SquadSystem`,
   `SquadAdvanceSystem`/`SquadAdvancing`, `SquadDefending`, `SquadAlerts` in `SpottingSystems.cs`, `SpotReportSystem`).
