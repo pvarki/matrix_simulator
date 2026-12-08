@@ -70,6 +70,9 @@ public sealed class Simulation
     /// <summary>Run parameters.</summary>
     public SimulationConfig Config { get; }
 
+    /// <summary>Sight lines reused while neither end moves; a memo, not state (not in the state hash).</summary>
+    internal SightCache SightLines { get; } = new();
+
     /// <summary>The only source of randomness systems may use.</summary>
     public DeterministicRandom Random { get; }
 
@@ -175,6 +178,17 @@ public sealed class Simulation
     public Vec2? SlotOf(string unitId) =>
         SquadOf(unitId) is { } squad && SquadSlots.Compute(this, squad) is { } slots && slots.TryGetValue(unitId, out var slot)
             ? slot
+            : null;
+
+    /// <summary>
+    /// The formation's direction at <paramref name="unitId"/>'s slot (backlog 0004, S2e): the direction of its leader's
+    /// path there, smoothed over one and a half intervals either way, as a unit vector. A member ahead of its slot in this direction waits for
+    /// it. Null whenever <see cref="SlotOf"/> is null.
+    /// </summary>
+    public Vec2? SlotForwardOf(string unitId) =>
+        SquadOf(unitId) is { } squad && SquadSlots.Layout(this, squad) is { } layout &&
+        layout.Forward.TryGetValue(unitId, out var forward)
+            ? forward
             : null;
 
     /// <summary>
