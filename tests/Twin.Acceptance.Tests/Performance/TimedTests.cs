@@ -13,8 +13,8 @@ namespace Twin.Acceptance.Tests.Performance;
 /// still fails before the problems compound.
 /// </remarks>
 [CollectionDefinition(Name, DisableParallelization = true)]
-public sealed class TimedCollection
+public sealed class TimedTests
 {
-    /// <summary>The collection's name, for <c>[Collection(TimedCollection.Name)]</c>.</summary>
+    /// <summary>The collection's name, for <c>[Collection(TimedTests.Name)]</c>.</summary>
     public const string Name = "Timed";
 }
