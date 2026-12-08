@@ -152,8 +152,17 @@ public sealed class ScenarioRun
     /// none is logged within simulated <paramref name="timeout"/>.
     /// </summary>
     public T RunUntilLogged<T>(TimeSpan timeout, string? description = null)
+        where T : SimEvent =>
+        RunUntilLogged<T>(_ => true, timeout, description);
+
+    /// <summary>
+    /// As <see cref="RunUntilLogged{T}(TimeSpan, string?)"/>, for the first event of type <typeparamref name="T"/> that
+    /// <paramref name="match"/> accepts: the first <c>SquadPositionsRemembered</c> of a kind, for example.
+    /// </summary>
+    public T RunUntilLogged<T>(Func<T, bool> match, TimeSpan timeout, string? description = null)
         where T : SimEvent
     {
+        ArgumentNullException.ThrowIfNull(match);
         T? found = null;
         var seen = 0;
         RunUntil(
@@ -161,7 +170,7 @@ public sealed class ScenarioRun
             {
                 for (; found is null && seen < s.Events.Count; seen++)
                 {
-                    found = s.Events[seen] as T;
+                    found = s.Events[seen] is T e && match(e) ? e : null;
                 }
 
                 return found is not null;
