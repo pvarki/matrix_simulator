@@ -21,12 +21,14 @@ internal static class DefendPositionMovement
     /// Chooses the position for <paramref name="order"/> and logs why. If there is none (no point of the area can be
     /// reached, or none of the spots looked at has a field of fire), it logs <see cref="PositionNotFound"/>, the order
     /// ends and the fighter stays where it is. <paramref name="fromSquad"/>: its squad gave the order, so the search takes
-    /// the crossing permits of the squad's defence (<see cref="DefencePreparation.Permits"/>); an order of the operator's
-    /// takes none.
+    /// the crossing permits of the squad's defence (<see cref="DefencePreparation.Permits"/>) and sets aside the pits it
+    /// does not count (<see cref="DefencePreparation.PitsSetAside"/>); an order of the operator's takes neither.
     /// </summary>
     public static void Begin(Simulation simulation, Unit unit, DefendPosition order, bool fromSquad = false)
     {
-        var choice = DefendPositionSearch.Choose(simulation, unit, order.Area, order.Threat, fromSquad ? DefencePreparation.Permits(simulation, unit) : []);
+        var choice = DefendPositionSearch.Choose(
+            simulation, unit, order.Area, order.Threat, fromSquad ? DefencePreparation.Permits(simulation, unit) : [],
+            fromSquad ? DefencePreparation.PitsSetAside(simulation, unit) : []);
         if (choice is not { Route: { } route, Score: { } score })
         {
             if (choice?.NotFound is { } reason)

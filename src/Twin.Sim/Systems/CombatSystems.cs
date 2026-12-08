@@ -95,7 +95,7 @@ internal sealed class CombatStatusSystem : ISimSystem
 /// fires with an own fighter in its fire sector, nor while heavily suppressed, and fire without an order keeps a reserve
 /// of rounds. Every shot is heard within the weapon's sound range, shows a muzzle flash, and adds fire pressure to its
 /// target and to anyone its rounds pass close by; a round passing within the under-fire distance starts the drill of an
-/// agent that may return fire. A shot may hit, less often when the target stands in a pit (backlog 0014: the pit's
+/// agent that may return fire. A shot may hit, less often when the target stands still in a pit (backlog 0014: the pit's
 /// protection, <see cref="CombatQueries.HitProbability"/>): the first hit pins the target, a second puts it out of action.
 /// Each shot sets the shooter's <see cref="Unit.LastShotAt"/>, so it does not dig for a while (<see cref="DiggingSystem"/>).
 /// Units act in id order and every shot draws one number, so a run is deterministic. Shots keep the weapon's rate on average at any
@@ -440,13 +440,15 @@ internal static class CombatQueries
 
     /// <summary>
     /// The chance that a round <paramref name="shooter"/> fires at <paramref name="target"/> along <paramref name="sight"/>
-    /// hits (backlog 0002), with the shooter's state and the target's posture and pit (backlog 0014).
+    /// hits (backlog 0002), with the shooter's state and the target's posture and pit (backlog 0014). A pit protects a
+    /// target standing still in it, whatever else it does: idle, firing, suppressed, pinned or changing posture. A target
+    /// on the move through a pit is hit as in the open (review of PR #73).
     /// </summary>
     public static double HitProbability(Simulation simulation, Unit shooter, Combatant combatant, Unit target, SightLine sight, FireMode mode) =>
         HitModel.Probability(
             combatant.Weapon, simulation.Config.Combat, shooter.EyePosition.DistanceTo(target.AimPoint), sight.Transmission,
             target.Posture, shooter.IsSuppressed, shooter.Health == Health.Wounded, combatant.Experience, mode,
-            simulation.PitAt(target.Position.Xy)?.Protection ?? 0);
+            target.Velocity == Vec3.Zero && simulation.PitAt(target.Position.Xy) is { } pit ? pit.Protection : 0);
 
     /// <summary>The sight line from the observer's eye to the target's aim point.</summary>
     public static SightLine Sight(Simulation simulation, Unit observer, Unit target) =>

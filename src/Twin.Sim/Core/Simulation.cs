@@ -30,6 +30,13 @@ public sealed class Simulation
     private readonly SortedDictionary<string, WatchSnapshot> _loggedWatch = new(StringComparer.Ordinal);
     private readonly SortedDictionary<string, Squad> _squads = new(StringComparer.Ordinal);
     private readonly List<Pit> _pits = [];
+
+    // The pits by the cell (PitCell) their centre lies in, as indices into _pits in the order they were made, so that
+    // finding the pit at a point looks only at the pits near it (backlog 0014, review of PR #73).
+    private readonly SortedDictionary<(int I, int J), List<int>> _pitCells = [];
+
+    // The largest cell number of the pit index, either way (PitCell).
+    private const double PitCellLimit = 1 << 30;
     private readonly SortedDictionary<string, Squad> _squadOfUnit = new(StringComparer.Ordinal);
     private int _lastCommandId;
 
@@ -239,7 +246,7 @@ public sealed class Simulation
 
     /// <summary>
     /// The chance that an aimed shot <paramref name="shooterId"/> fires at <paramref name="targetId"/> now would hit
-    /// (backlog 0002, with the target's pit of backlog 0014); 0 for a unit without a weapon.
+    /// (backlog 0002, with the pit of backlog 0014 the target stands still in); 0 for a unit without a weapon.
     /// </summary>
     /// <exception cref="KeyNotFoundException">There is no unit with one of the ids.</exception>
     public double HitChance(string shooterId, string targetId)
@@ -254,27 +261,97 @@ public sealed class Simulation
     /// <summary>The pit a soldier at <paramref name="point"/> is in: the nearest within the pit radius, the first made of equals.</summary>
     internal Pit? PitAt(Vec2 point)
     {
+        var radius = Config.Digging.PitRadiusMeters;
+        var (from, to) = PitCellsAround(point);
         Pit? nearest = null;
-        var best = Config.Digging.PitRadiusMeters;
-        foreach (var pit in _pits)
+        var best = radius;
+        var first = int.MaxValue;
+        for (var i = from.I; i <= to.I; i++)
         {
-            var distance = pit.Centre.DistanceTo(point);
-            if (nearest is null ? distance <= best : distance < best)
+            for (var j = from.J; j <= to.J; j++)
             {
-                nearest = pit;
-                best = distance;
+                if (!_pitCells.TryGetValue((i, j), out var cell))
+                {
+                    continue;
+                }
+
+                foreach (var index in cell)
+                {
+                    var distance = _pits[index].Centre.DistanceTo(point);
+                    if (distance < best || (distance == best && index < first))
+                    {
+                        nearest = _pits[index];
+                        best = distance;
+                        first = index;
+                    }
+                }
             }
         }
 
         return nearest;
     }
 
+    /// <summary>
+    /// Every pit a soldier at <paramref name="point"/> could be in: those whose centre lies within the pit radius of it, in
+    /// the order they were made. <see cref="PitAt"/> is the nearest of them.
+    /// </summary>
+    internal List<Pit> PitsAt(Vec2 point)
+    {
+        var radius = Config.Digging.PitRadiusMeters;
+        var (from, to) = PitCellsAround(point);
+        var indices = new List<int>();
+        for (var i = from.I; i <= to.I; i++)
+        {
+            for (var j = from.J; j <= to.J; j++)
+            {
+                if (_pitCells.TryGetValue((i, j), out var cell))
+                {
+                    indices.AddRange(cell.Where(index => _pits[index].Centre.DistanceTo(point) <= radius));
+                }
+            }
+        }
+
+        indices.Sort();
+        return [.. indices.Select(index => _pits[index])];
+    }
+
     /// <summary>Makes a pit at <paramref name="centre"/>, dug for <paramref name="dugSeconds"/>, with the next id.</summary>
     internal Pit NewPit(Vec2 centre, double dugSeconds)
     {
         var pit = new Pit(string.Create(CultureInfo.InvariantCulture, $"pit-{_pits.Count + 1}"), centre, dugSeconds, Config.Digging);
+        var key = PitCell(centre);
+        if (!_pitCells.TryGetValue(key, out var cell))
+        {
+            cell = [];
+            _pitCells[key] = cell;
+        }
+
+        cell.Add(_pits.Count);
         _pits.Add(pit);
         return pit;
+    }
+
+    /// <summary>
+    /// The first and the last cell of the pit index that a pit within the pit radius of <paramref name="point"/> can lie
+    /// in: at most two cells each way, as a cell is twice the radius across.
+    /// </summary>
+    private ((int I, int J) From, (int I, int J) To) PitCellsAround(Vec2 point)
+    {
+        var radius = new Vec2(Config.Digging.PitRadiusMeters, Config.Digging.PitRadiusMeters);
+        return (PitCell(point - radius), PitCell(point + radius));
+    }
+
+    /// <summary>
+    /// The cell of the pit index that <paramref name="point"/> lies in. A cell is twice the pit radius across, at least
+    /// 1 m. Its numbers stop at ±<see cref="PitCellLimit"/>, far beyond any map, so that the loops over the cells around a
+    /// point off the map (even an infinite one, or one that is not a number) end at once.
+    /// </summary>
+    private (int I, int J) PitCell(Vec2 point)
+    {
+        var size = Math.Max(2 * Config.Digging.PitRadiusMeters, 1);
+        return (Cell(point.X / size), Cell(point.Y / size));
+
+        static int Cell(double x) => (int)Math.Clamp(Math.Floor(x), -PitCellLimit, PitCellLimit);
     }
 
     /// <summary>

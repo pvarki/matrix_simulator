@@ -19,7 +19,8 @@ namespace Twin.Sim.Events;
 /// <param name="Spacing">How far the distance to the nearest teammate is from the best one, squared and capped (backlog 0008).</param>
 /// <param name="FireLane">How squarely a teammate stands in front of the position, toward the threat (backlog 0008).</param>
 /// <param name="Pit">The protection of the pit at the position as a share of the most a pit gives (backlog 0014,
-/// <see cref="Combat.DiggingRules.MaxProtection"/>); 0 without a pit, and in logs written before it was scored.</param>
+/// <see cref="Combat.DiggingRules.MaxProtection"/>); 0 without a pit, for a pit set aside (a squad's primary pits while it
+/// looks for its exchange and backup positions, review of PR #73), and in logs written before it was scored.</param>
 public sealed record PositionScore(
     double Cover,
     double FieldOfFire,

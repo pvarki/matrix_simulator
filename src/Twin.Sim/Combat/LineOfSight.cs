@@ -67,6 +67,10 @@ public static class HitModel
     /// min(Size(posture), 1 − protection) in place of its size factor: a deep pit counts instead of the posture, a shallow
     /// one never makes it easier to hit.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="targetPitProtection"/> is not a share from 0 to 1 (review of PR #73): above 1 the chance would be
+    /// negative.
+    /// </exception>
     public static double Probability(
         WeaponProfile weapon, CombatRules rules, double distance, double transmission, Posture targetPosture,
         bool shooterSuppressed, bool shooterWounded, Experience shooterExperience = Experience.Regular,
@@ -74,6 +78,11 @@ public static class HitModel
     {
         ArgumentNullException.ThrowIfNull(weapon);
         ArgumentNullException.ThrowIfNull(rules);
+        if (targetPitProtection is not (>= 0 and <= 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(targetPitProtection), targetPitProtection, "A pit's protection must be a share from 0 to 1.");
+        }
+
         if (distance > weapon.MaxRangeMeters)
         {
             return 0;

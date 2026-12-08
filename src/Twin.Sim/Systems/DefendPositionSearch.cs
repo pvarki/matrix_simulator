@@ -189,9 +189,13 @@ internal static class DefendPositionSearch
     /// <summary>
     /// The best position found in <paramref name="area"/> for <paramref name="threat"/>, or why there is none.
     /// <paramref name="permits"/> are the crossings the order allows: none for an order of the operator's, the squad's
-    /// defence's for a position the squad gave (<see cref="DefencePreparation.Permits"/>).
+    /// defence's for a position the squad gave (<see cref="DefencePreparation.Permits"/>). The pits in
+    /// <paramref name="pitsSetAside"/> count for nothing and are not looked at: none for an order of the operator's, the
+    /// squad's defence's for a position the squad gave (<see cref="DefencePreparation.PitsSetAside"/>).
     /// </summary>
-    public static Choice? Choose(Simulation simulation, Unit agent, Orders.DefenceArea area, ObservationSector threat, IReadOnlyList<CrossingPermit> permits)
+    public static Choice? Choose(
+        Simulation simulation, Unit agent, Orders.DefenceArea area, ObservationSector threat, IReadOnlyList<CrossingPermit> permits,
+        IReadOnlyList<Pit> pitsSetAside)
     {
         if (simulation.Terrain is not IWorldQuery world || agent.Profile is null || agent.Combatant is null)
         {
@@ -199,8 +203,8 @@ internal static class DefendPositionSearch
         }
 
         var (grid, cells, order) = WalkArea(simulation, agent, area, world, permits);
-        return Search(new Looker(simulation, world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: false, Teammates(simulation, agent), simulation.Config.SquadDoctrine.IntervalMeters, SquadSpacing(agent)),
-            grid, cells, order, Pits(simulation, agent, area.Contains));
+        return Search(new Looker(simulation, world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: false, Teammates(simulation, agent), simulation.Config.SquadDoctrine.IntervalMeters, SquadSpacing(agent), pitsSetAside),
+            grid, cells, order, Pits(simulation, agent, area.Contains, pitsSetAside));
     }
 
     /// <summary>
@@ -259,9 +263,12 @@ internal static class DefendPositionSearch
     /// The best position found within <see cref="ImproveRadiusMeters"/> of where <paramref name="agent"/> stands, scored with
     /// the calm weights (backlog 0008): the ordered area is a penalty here, not a limit. Null if the fighter cannot search.
     /// <paramref name="attempt"/> shifts the lattice of spots looked at (half a step, in turn along both axes, then each),
-    /// so that looks in a row see different spots. <paramref name="permits"/> as for <see cref="Choose"/>.
+    /// so that looks in a row see different spots. <paramref name="permits"/> and <paramref name="pitsSetAside"/> as for
+    /// <see cref="Choose"/>.
     /// </summary>
-    public static Choice? Improve(Simulation simulation, Unit agent, Orders.DefenceArea area, ObservationSector threat, IReadOnlyList<CrossingPermit> permits, int attempt = 0)
+    public static Choice? Improve(
+        Simulation simulation, Unit agent, Orders.DefenceArea area, ObservationSector threat, IReadOnlyList<CrossingPermit> permits,
+        IReadOnlyList<Pit> pitsSetAside, int attempt = 0)
     {
         if (simulation.Terrain is not IWorldQuery world || agent.Profile is null || agent.Combatant is null)
         {
@@ -270,16 +277,20 @@ internal static class DefendPositionSearch
 
         var spacing = simulation.Config.Combat.Doctrine.Drill.SearchGridMeters;
         var start = agent.Position.Xy;
-        var looker = new Looker(simulation, world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, Teammates(simulation, agent), simulation.Config.SquadDoctrine.IntervalMeters, SquadSpacing(agent));
+        var looker = new Looker(simulation, world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, Teammates(simulation, agent), simulation.Config.SquadDoctrine.IntervalMeters, SquadSpacing(agent), pitsSetAside);
         var (grid, cells, order) = Walk(
             simulation, agent, p => p.DistanceTo(start) <= ImproveRadiusMeters && looker.OutsideArea(p) < 1, world, spacing,
             ImproveRadiusMeters + DetourMeters, permits, null);
-        var pits = Pits(simulation, agent, p => p.DistanceTo(start) <= ImproveRadiusMeters && looker.OutsideArea(p) < 1);
+        var pits = Pits(simulation, agent, p => p.DistanceTo(start) <= ImproveRadiusMeters && looker.OutsideArea(p) < 1, pitsSetAside);
         return Search(looker, grid, cells, order, pits, attempt);
     }
 
-    /// <summary>How the spot where <paramref name="agent"/> stands scores with the calm weights (backlog 0008).</summary>
-    public static PositionScore? ScoreHere(Simulation simulation, Unit agent, Orders.DefenceArea area, ObservationSector threat)
+    /// <summary>
+    /// How the spot where <paramref name="agent"/> stands scores with the calm weights (backlog 0008).
+    /// <paramref name="pitsSetAside"/> as for <see cref="Choose"/>.
+    /// </summary>
+    public static PositionScore? ScoreHere(
+        Simulation simulation, Unit agent, Orders.DefenceArea area, ObservationSector threat, IReadOnlyList<Pit>? pitsSetAside = null)
     {
         if (simulation.Terrain is not IWorldQuery world || agent.Combatant is null)
         {
@@ -287,7 +298,7 @@ internal static class DefendPositionSearch
         }
 
         var here = agent.Position.Xy;
-        return new Looker(simulation, world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, Teammates(simulation, agent), simulation.Config.SquadDoctrine.IntervalMeters, SquadSpacing(agent))
+        return new Looker(simulation, world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, Teammates(simulation, agent), simulation.Config.SquadDoctrine.IntervalMeters, SquadSpacing(agent), pitsSetAside ?? [])
             .Score(here, quick: false, [here]);
     }
 
@@ -295,10 +306,11 @@ internal static class DefendPositionSearch
     /// How <paramref name="point"/> scores for <paramref name="agent"/> as a squad leader sees it (backlog 0009, stage D3):
     /// the calm score for the whole of <paramref name="threat"/>, without the walk there and without teammates (no spacing,
     /// no line of fire); and which of the sector's sample points (directions by distances, from the spot) it sees: null
-    /// for a point off the map (stage D3b). Null if the spot cannot be scored.
+    /// for a point off the map (stage D3b). Null if the spot cannot be scored. <paramref name="pitsSetAside"/> as for
+    /// <see cref="Choose"/>.
     /// </summary>
     public static (PositionScore Score, IReadOnlyList<bool?> Seen)? LookForSquad(
-        Simulation simulation, Unit agent, Vec2 point, Orders.DefenceArea area, ObservationSector threat)
+        Simulation simulation, Unit agent, Vec2 point, Orders.DefenceArea area, ObservationSector threat, IReadOnlyList<Pit> pitsSetAside)
     {
         if (simulation.Terrain is not IWorldQuery world || agent.Combatant is null)
         {
@@ -306,7 +318,7 @@ internal static class DefendPositionSearch
         }
 
         var seen = new List<bool?>();
-        var score = new Looker(simulation, world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, new Team([], []), simulation.Config.SquadDoctrine.IntervalMeters, null)
+        var score = new Looker(simulation, world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, new Team([], []), simulation.Config.SquadDoctrine.IntervalMeters, null, pitsSetAside)
             .Score(point, quick: false, [point], seen);
         return (score, seen);
     }
@@ -314,15 +326,17 @@ internal static class DefendPositionSearch
     /// <summary>
     /// The quick look of <see cref="LookForSquad"/> (four sample points, as a fighter's own search looks at a spot first):
     /// for the leader to pick, among a few spots, the one worth a full look (stage D3b). Null without a terrain or weapon.
+    /// <paramref name="pitsSetAside"/> as for <see cref="Choose"/>.
     /// </summary>
-    public static PositionScore? QuickLookForSquad(Simulation simulation, Unit agent, Vec2 point, Orders.DefenceArea area, ObservationSector threat)
+    public static PositionScore? QuickLookForSquad(
+        Simulation simulation, Unit agent, Vec2 point, Orders.DefenceArea area, ObservationSector threat, IReadOnlyList<Pit> pitsSetAside)
     {
         if (simulation.Terrain is not IWorldQuery world || agent.Combatant is null)
         {
             return null;
         }
 
-        return new Looker(simulation, world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, new Team([], []), simulation.Config.SquadDoctrine.IntervalMeters, null)
+        return new Looker(simulation, world, simulation.Config.Combat, agent.Combatant.Weapon.MaxRangeMeters, threat, area, calm: true, new Team([], []), simulation.Config.SquadDoctrine.IntervalMeters, null, pitsSetAside)
             .Score(point, quick: true, [point]);
     }
 
@@ -467,8 +481,12 @@ internal static class DefendPositionSearch
             }
         }
 
+        // A pit at a grid point has its full score already: neither the lattice nor its halving looks at that point again
+        // or counts it a second time among the spots looked at (review of PR #73).
+        seen.UnionWith(scoredPoints);
+        var lattice = looked.Where(c => !scoredPoints.Contains(c)).ToList();
         var fromPits = scored.Count(s => s.Score.FieldOfFire > 0);
-        var quick = QuickLooks(looker, grid, cells, looked);
+        var quick = QuickLooks(looker, grid, cells, lattice);
         foreach (var (cell, _) in quick)
         {
             if (scored.Count(s => s.Score.FieldOfFire > 0) - fromPits >= FullyScored || !looker.CanAfford(FullScoreSightLines + reserve))
@@ -476,14 +494,11 @@ internal static class DefendPositionSearch
                 break;
             }
 
-            if (!scoredPoints.Contains(cell))
-            {
-                scored.Add(Full(looker, grid, cells, cell));
-            }
+            scored.Add(Full(looker, grid, cells, cell));
         }
 
         // Halve the lattice around the best spot so far until it reaches the search grid.
-        var spots = pitsLooked + looked.Count;
+        var spots = pitsLooked + lattice.Count;
         for (step /= 2; step >= 1 && scored.Count > 0; step /= 2)
         {
             var best = Best(scored, cells);
@@ -496,7 +511,7 @@ internal static class DefendPositionSearch
             spots += neighbours.Count;
             seen.UnionWith(neighbours);
             var nearby = QuickLooks(looker, grid, cells, neighbours);
-            foreach (var (cell, _) in nearby.Where(n => !scoredPoints.Contains(n.Cell)).Take(RefinedPerStep))
+            foreach (var (cell, _) in nearby.Take(RefinedPerStep))
             {
                 if (!looker.CanAfford(FullScoreSightLines))
                 {
@@ -600,14 +615,15 @@ internal static class DefendPositionSearch
     /// the first <see cref="PitsLooked"/> of them it can reach. A pit is worth a look if it adds at least
     /// <see cref="DefendPositionImprovement.MinGain"/> to a score, the least gain that moves a calm fighter: about three
     /// and a half minutes of digging (decided 2026-12-07). It is a cut-off for the effort: every soldier standing idle
-    /// starts a pit, and a shallower one is scarcely worth a look; a spot of the lattice in it still counts it.
+    /// starts a pit, and a shallower one is scarcely worth a look; a spot of the lattice in it still counts it. The pits
+    /// in <paramref name="setAside"/> are not looked at (<see cref="Choose"/>).
     /// </summary>
-    private static List<Pit> Pits(Simulation simulation, Unit agent, Func<Vec2, bool> searched)
+    private static List<Pit> Pits(Simulation simulation, Unit agent, Func<Vec2, bool> searched, IReadOnlyList<Pit> setAside)
     {
         var digging = simulation.Config.Digging;
         return [.. simulation.Pits
             .Where(p => digging.ScoreWeight * p.Protection / digging.MaxProtection >= DefendPositionImprovement.MinGain &&
-                        searched(p.Centre) && SquadSlots.CanStand(simulation, agent, null, p.Centre))
+                        !setAside.Contains(p) && searched(p.Centre) && SquadSlots.CanStand(simulation, agent, null, p.Centre))
             .OrderByDescending(p => p.DugSeconds)];
     }
 
@@ -699,10 +715,13 @@ internal static class DefendPositionSearch
         yield return (cell.I, cell.J + step);
     }
 
-    /// <summary>Scores spots for one threat and counts the sight lines it casts.</summary>
+    /// <summary>
+    /// Scores spots for one threat and counts the sight lines it casts. A pit in <paramref name="pitsSetAside"/> adds
+    /// nothing to a spot in it (<see cref="Choose"/>).
+    /// </summary>
     private sealed class Looker(
         Simulation simulation, IWorldQuery world, CombatRules rules, double range, ObservationSector threat, Orders.DefenceArea area, bool calm,
-        Team team, double interval, double? squadSpacing)
+        Team team, double interval, double? squadSpacing, IReadOnlyList<Pit> pitsSetAside)
     {
         private readonly Vec2 _ahead = threat.Centre.Normalized();
 
@@ -854,7 +873,7 @@ internal static class DefendPositionSearch
             var fireLane = FireLane(point);
             total -= (SpacingWeight * spacing) + (FireLaneWeight * fireLane) + (OverlapWeight * overlapped / samples);
             var digging = simulation.Config.Digging;
-            var pit = simulation.PitAt(point) is { } dug ? dug.Protection / digging.MaxProtection : 0;
+            var pit = simulation.PitAt(point) is { } dug && !pitsSetAside.Contains(dug) ? dug.Protection / digging.MaxProtection : 0;
             total += digging.ScoreWeight * pit;
             return new PositionScore(cover, field, elevation, cost, total, concealment, edge, outside, spacing, fireLane, pit);
         }
