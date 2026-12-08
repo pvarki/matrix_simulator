@@ -12,13 +12,13 @@ namespace Twin.Acceptance.Tests.SmokeTest1;
 /// three searches must stay within a generous budget, so that a large slowdown fails the test. See the output with
 /// <c>./dev smoke</c>. Wall-clock time is fine here: this is a measurement in a test, not simulation logic.
 /// </summary>
-[Collection(TimedCollection.Name)]
+[Collection(TimedTests.Name)]
 public class PathfindingPerformanceTests(ITestOutputHelper output)
 {
     private const int Runs = 3;
 
     // ≈10× the fastest of 3 runs per build configuration, measured on 2026-11-29 (Apple M5 Max, load average ≈4),
-    // rounded to two digits; see TimedCollection for why 10×.
+    // rounded to two digits; see TimedTests for why 10×.
 #if DEBUG
     private const double BudgetSt1Ms = 590; // measured 59.3 ms
     private const double BudgetSt12kmMs = 1900; // measured 189.9 ms
