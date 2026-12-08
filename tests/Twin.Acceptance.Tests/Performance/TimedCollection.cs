@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Twin.Acceptance.Tests.Performance;
 
 /// <summary>
@@ -13,6 +15,8 @@ namespace Twin.Acceptance.Tests.Performance;
 /// still fails before the problems compound.
 /// </remarks>
 [CollectionDefinition(Name, DisableParallelization = true)]
+[SuppressMessage("Naming", "CA1711:Identifiers should not have incorrect suffix",
+    Justification = "An xUnit collection definition, named by xUnit's convention; it is not a collection type")]
 public sealed class TimedCollection
 {
     /// <summary>The collection's name, for <c>[Collection(TimedCollection.Name)]</c>.</summary>
