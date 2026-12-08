@@ -72,10 +72,22 @@ internal static class SquadDefending
             return;
         }
 
+        DefencePreparation.WatchForTheEnemy(simulation, squad, leader, defence);
         if (defence.Slices is not null)
         {
-            Reconsider(simulation, squad, leader, defence);
+            if (defence.Stage != PreparationStage.Stopped)
+            {
+                // A preparation stopped by an enemy (backlog 0013) is not taken up again: the squad fights where it stands.
+                Reconsider(simulation, squad, leader, defence);
+            }
+
+            DefencePreparation.Update(simulation, squad, leader, defence); // backlog 0013
             return;
+        }
+
+        if (defence.Stage == PreparationStage.Stopped)
+        {
+            return; // an enemy was seen before the leader placed the squad for its next positions: it fights where it is
         }
 
         // A leader that began to look at the area on the order itself (it stood in the area) goes on, as it would have
@@ -105,20 +117,20 @@ internal static class SquadDefending
     /// </summary>
     private static bool Estimated(Simulation simulation, Squad squad, Unit leader, SquadDefence defence)
     {
-        var (inAction, lineUp) = LineUp(simulation, squad, leader, defence.Order);
-        defence.Places ??= Candidates(defence.Order, inAction.Count);
+        var (inAction, lineUp) = LineUp(simulation, squad, leader, defence.Current);
+        defence.Places ??= Candidates(defence.Current, inAction.Count);
         if (defence.Candidates.Count < defence.Places.Count)
         {
             var candidate = defence.Places[defence.Candidates.Count];
             var standing = lineUp.SelectMany(team => inAction.Where(m => m.Team == team)).ToList();
             for (var n = 0; n < standing.Count && defence.Looks.Count < standing.Count; n++)
             {
-                defence.Looks.Add(LookAt(simulation, defence.Order, standing, candidate, defence.Looks.Count));
+                defence.Looks.Add(LookAt(simulation, defence.Current, standing, candidate, defence.Looks.Count));
             }
 
             if (defence.Looks.Count >= standing.Count)
             {
-                defence.Candidates.Add(new ScoredPlace(candidate, Squad(simulation, defence.Order, defence.Looks)));
+                defence.Candidates.Add(new ScoredPlace(candidate, Squad(simulation, defence.Current, defence.Looks)));
                 defence.Looks.Clear();
             }
         }
@@ -152,7 +164,8 @@ internal static class SquadDefending
 
     /// <summary>
     /// The leader's next order ends the defence: an assignment on its way is called off, and the members holding or
-    /// walking to their positions stand down.
+    /// walking to their positions stand down. They forget the positions they remembered while preparing it (backlog
+    /// 0013), and a command to remember or go back that is still on its way is called off.
     /// </summary>
     public static void End(Simulation simulation, Squad squad)
     {
@@ -162,10 +175,11 @@ internal static class SquadDefending
         }
 
         squad.Defence = null;
-        squad.Deliveries.RemoveAll(d => d.Command is SquadDefenceAssignment);
+        squad.Deliveries.RemoveAll(d => d.Command is SquadDefenceAssignment or SquadRememberPositions or SquadReturnToPositions);
         foreach (var member in squad.Members)
         {
             var unit = simulation.GetUnit(member.UnitId);
+            unit.Remembered.Clear();
             if (squad.IsFollowing(unit.Id) && unit.CurrentOrder is DefendPosition)
             {
                 CombatQueries.EndOrder(unit);
@@ -199,7 +213,7 @@ internal static class SquadDefending
         CombatQueries.EndOrder(unit);
         OrderSystem.StandDown(unit);
         unit.CurrentOrder = order;
-        DefendPositionMovement.Begin(simulation, unit, order);
+        DefendPositionMovement.Begin(simulation, unit, order, fromSquad: true);
         if (unit.CurrentOrder is null)
         {
             // No position in its slice (PositionNotFound is logged). A lone fighter's order ends there (0007); a squad
@@ -207,14 +221,14 @@ internal static class SquadDefending
             // centre (stage D3b, decided 2026-12-06), holds there, crouching, observing its share, and 0008's calm looks
             // search around it for a spot it can fire from. With no reachable point it holds where it stands.
             unit.CurrentOrder = order;
-            var route = DefendPositionSearch.RouteInto(simulation, unit, area);
+            var route = DefendPositionSearch.RouteInto(simulation, unit, area, DefencePreparation.Permits(simulation, unit));
             if (route is { Count: > 1 })
             {
-                unit.Defence = new DefenceState(order.Threat, route, DefendPositionImprovement.StartThreshold);
+                unit.Defence = new DefenceState(order.Threat, route, DefendPositionImprovement.StartThreshold) { FromSquad = true };
             }
             else
             {
-                unit.Defence = new DefenceState(order.Threat, [unit.Position.Xy], DefendPositionImprovement.StartThreshold) { Occupied = true };
+                unit.Defence = new DefenceState(order.Threat, [unit.Position.Xy], DefendPositionImprovement.StartThreshold) { Occupied = true, FromSquad = true };
                 CombatQueries.WantPosture(unit, Posture.Crouching);
             }
         }
@@ -252,7 +266,7 @@ internal static class SquadDefending
     /// </summary>
     private static void Place(Simulation simulation, Squad squad, Unit leader, SquadDefence defence, DefencePlace? place = null)
     {
-        var order = defence.Order;
+        var order = defence.Current;
         var centre = order.Area.Centre;
         var forward = order.Threat.Centre.Normalized();
         var left = Left(order.Threat);
@@ -298,7 +312,7 @@ internal static class SquadDefending
         defence.Taken.Clear();
         defence.Reconsidered = false;
         simulation.Log(new SquadDefenceAssigned(simulation.TimeSeconds, leader.Id, squad.Id, centre, order.Threat, slices, chosen,
-            defence.Candidates.First(c => c.Place == chosen).Score, [.. defence.Candidates.Where(c => c.Place != chosen)]));
+            defence.Candidates.First(c => c.Place == chosen).Score, [.. defence.Candidates.Where(c => c.Place != chosen)], defence.Kind));
         SquadSystem.Command(simulation, squad, leader, new SquadDefenceAssignment(order, slices, chosen, (chosen.ToMeters - chosen.FromMeters) / inAction.Count));
     }
 
@@ -352,7 +366,7 @@ internal static class SquadDefending
             return;
         }
 
-        var order = defence.Order;
+        var order = defence.Current;
         var left = Left(order.Threat);
         var looks = inAction.Select(m =>
             InPlace(order, place, m.Unit.Position.Xy) && DefendPositionSearch.LookForSquad(simulation, m.Unit, m.Unit.Position.Xy, order.Area, order.Threat) is { } look
@@ -365,7 +379,7 @@ internal static class SquadDefending
         // Good enough: the total, and every member in the place with a field of fire (stage D3b).
         var goodEnough = achieved.Total >= GoodEnoughTotal && looks.All(l => l.FieldOfFire > 0);
         defence.Reconsidered = true;
-        simulation.Log(new SquadDefenceReady(simulation.TimeSeconds, leader.Id, squad.Id, place, achieved, members, goodEnough));
+        simulation.Log(new SquadDefenceReady(simulation.TimeSeconds, leader.Id, squad.Id, place, achieved, members, goodEnough, defence.Kind));
         if (goodEnough || defence.Tried.Count > MaxMoves)
         {
             return;
@@ -556,7 +570,7 @@ internal static class SquadDefending
             .OrderByDescending(c => c.Score.Total).ThenBy(c => Distance(c.Place)).FirstOrDefault();
     }
 
-    private static bool KnowsOfAnEnemy(Simulation simulation, Unit unit) =>
+    internal static bool KnowsOfAnEnemy(Simulation simulation, Unit unit) =>
         unit.KnownEnemies.Keys.Any(id => simulation.GetUnit(id).Health != Health.OutOfAction);
 
     private static double Weight(SquadMember member) => member.Role == SquadRole.MachineGunner ? MachineGunnerWeight : 1;
@@ -637,7 +651,7 @@ internal static class SquadDefending
     }
 
     /// <summary>The unit vector to the left of the threat's centre direction, seen facing it.</summary>
-    private static Vec2 Left(ObservationSector threat)
+    internal static Vec2 Left(ObservationSector threat)
     {
         var forward = threat.Centre.Normalized();
         return new Vec2(-forward.Y, forward.X);

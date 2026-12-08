@@ -241,6 +241,15 @@ public sealed class Unit
     internal DefenceState? Defence { get; set; }
 
     /// <summary>
+    /// The positions the unit's squad leader told it to remember while the squad prepared its defence (backlog 0013), by
+    /// kind. Empty when the squad defends nothing.
+    /// </summary>
+    public IReadOnlyDictionary<Squads.PositionKind, RememberedPosition> RememberedPositions => Remembered;
+
+    /// <summary>The store behind <see cref="RememberedPositions"/>.</summary>
+    internal SortedDictionary<Squads.PositionKind, RememberedPosition> Remembered { get; } = [];
+
+    /// <summary>
     /// How many units were placed before this one: the order units were added, which gives a member its number in its
     /// group for the defensive chain (backlog 0008). Set once when the unit is placed; units are never removed.
     /// </summary>
@@ -431,6 +440,13 @@ public sealed class Unit
         hash.Add(FiringRouteNext);
         hash.Add(Defence is not null);
         Defence?.AddTo(hash);
+        hash.AddAll(Remembered, remembered =>
+        {
+            hash.Add((long)remembered.Key);
+            hash.Add(remembered.Value.Spot);
+            hash.Add(remembered.Value.Sector.Centre);
+            hash.Add(remembered.Value.Sector.WidthDegrees);
+        });
         hash.Add(HoldsFiringPosition);
         hash.Add(CannotFireSince);
         hash.Add(ReportedCannotFire is not null);

@@ -122,6 +122,31 @@ public sealed class ScenarioRun
         return Events.OfType<ShotFired>().First(e => e.TargetId == targetId && e.Hit);
     }
 
+    /// <summary>
+    /// Runs until an event of type <typeparamref name="T"/> has been logged, checking after every tick only the events
+    /// logged since the last check (cheap in long runs), and returns the first such event. Fails with a diagnostic if
+    /// none is logged within simulated <paramref name="timeout"/>.
+    /// </summary>
+    public T RunUntilLogged<T>(TimeSpan timeout, string? description = null)
+        where T : SimEvent
+    {
+        T? found = null;
+        var seen = 0;
+        RunUntil(
+            s =>
+            {
+                for (; found is null && seen < s.Events.Count; seen++)
+                {
+                    found = s.Events[seen] as T;
+                }
+
+                return found is not null;
+            },
+            timeout,
+            description ?? $"{typeof(T).Name} logged");
+        return found!;
+    }
+
     /// <summary>Looks up a squad (backlog 0004).</summary>
     public Squad Squad(string id) => Simulation.GetSquad(id);
 
