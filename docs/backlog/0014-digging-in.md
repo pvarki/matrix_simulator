@@ -2,7 +2,8 @@
 
 **Status:** decided (2026-12-07); P1 specified, reviewed and implemented (2026-12-07); P2 decided, specified, reviewed
 and implemented (2026-12-07); P3 decided and implemented (2026-12-07), with no new tests; the developer watched the
-replay and found the digging in works well (2026-12-07). The points under "Decided" were confirmed by the developer.
+replay and found the digging in works well (2026-12-07). The review of PR #73 found gaps (2026-12-08); the fixes are
+specified as tests and wait for the developer's review. The points under "Decided" were confirmed by the developer.
 Everything marked **[PROPOSAL]** is a starting value or a design to confirm. Builds on the hit model of
 [0002](0002-shooting.md), the position search of [0007](0007-defensive-position-single-fighter.md) and
 [0008](0008-improving-a-defensive-position.md), and, for its demo, on [0013](0013-exchange-and-backup-positions.md).
@@ -98,12 +99,15 @@ In the replay I see a small marker on the ground at every pit that protects by a
   - When a pit's protection first reaches `MarkerProtection`, the system logs `PitDug(Time, AgentId, PitId,
     Position)`, with the digger that got it there (the first in id order).
 - **The hit chance:** `HitModel.Probability` takes the target's pit protection (0 when not in a pit), and the size
-  factor becomes min(Size(posture), 1 − p). `FireSystem` passes the protection of the pit the target stands in.
+  factor becomes min(Size(posture), 1 − p). `FireSystem` passes the protection of the pit the target stands in, and
+  only while it stands still: one on the move is not protected (review of PR #73, **[PROPOSAL]**).
 - **The position score:** a new term `Pit` = p / `MaxProtection` (0 to 1) of the pit at the spot, weighted by
   `ScoreWeight` in both the full and the calm weights, and in the quick look. `PositionScore` gains `Pit` (0 by
-  default), written to the log only when it is not zero, after the other terms. Teammates in a pit are already kept
-  apart by the spacing term. The squad leader's estimate of a place (0009 D3) scores its spots the same way, so a pit
-  counts there too when one of its spots lies in it; the leader does not look for pits.
+  default), written to the log only when it is not zero, after the other terms. Teammates in a pit are kept apart by
+  the spacing term, but not from a deep pit (review of PR #73). The squad leader's estimate of a place (0009 D3) scores
+  its spots the same way, so a pit counts there too when one of its spots lies in it; the leader does not look for
+  pits. While a squad looks for its exchange and backup positions (0013), the pits at its remembered primary spots
+  count for nothing (review of PR #73, **[PROPOSAL]**).
 - **Looking at pits:** `DefendPositionSearch` gives the deepest pits whose centre lies in the ground it searches (the
   ordered area for the first choice; for the calm improvement, within 40 m of the fighter and not too far outside the
   area) the full score as spots of their own, deepest first, older first among equals, at most five
@@ -198,6 +202,51 @@ In the replay I see a small marker on the ground at every pit that protects by a
   the end vj and t1 stand 21 m from r-k2. Not explained yet; their fire areas from the leader's fire distribution are a
   guess.
 
+## Review of PR #73 (2026-12-08)
+Two reviews: xenial requested changes, Valdorama42 commented. Their points were checked against the code, the
+`st3-hilltop` log and runs of the demos. The fixes are specified as tests and wait for the developer's review.
+- **A soldier on the move through a pit was protected by it.** The hit chance looked the pit up at the target's
+  position, whatever the target did. **[PROPOSAL]** A pit protects a soldier standing still in it (zero velocity),
+  whatever else it does: idle, firing, suppressed, pinned or changing posture. A soldier on the move through a pit is
+  hit as in the open. The reviewers proposed "idle and still"; that would take the pit from a soldier suppressed or
+  pinned in it, exactly when it is under fire. Being *in* a pit (`PitOf`) stays a matter of where the soldier stands.
+  Tests: `PitStandingStillTests`. The walk through a pit fails now; stopping in a pit, and keeping it while
+  suppressed, pinned or changing posture, already pass and guard the rule.
+- **Exchange positions are drawn to the primary pits** (0013). The exchange searches look in the same area as the
+  primary one, where the primary pits lie. In the `st3-hilltop` log, rj's remembered left exchange spot is vj's
+  primary pit (the pit added only 0.008 there), and the pits decided two moves that later improvements undid: t1 into
+  kk's pit at 502 s, and kk into j1's at 794 s. It stays small there only because the rehearsals follow the occupation
+  at once: the primary pits were at most about 10 minutes deep, worth at most 0.085 of a score. With pits dug for two
+  hours at the primary spots, 8 of 9 left exchange spots and 7 of 9 right ones fall in primary pits on the test's
+  ground; in the right exchange, rj, j1 and pj stay in their own. **[PROPOSAL]** While the squad looks for its exchange
+  and backup positions, the pits at its remembered primary spots (within the pit radius of one) count for nothing, in
+  the members' searches and in the leader's estimate of a place, and are not among the pits looked at. Tests:
+  `DefencePreparationPitTests` run the preparation with and without such pits, up to the right exchange positions,
+  and expect the same events. The backup band lies 100 to 200 m behind, out of reach of the primary pits.
+- **A deep pit draws teammates together** (found while writing those tests). The pit term counts at every point within
+  the pit radius, and a pit dug for two hours adds 0.375 to a score, more than the spacing term takes off for a
+  teammate 1 m away (0.4 · about 0.83). With the pits above, rj and j2 took left exchange spots at the edge of pj's
+  pit, 1 m on either side of pj. The proposal above takes it out of the exchange searches; elsewhere it is an open
+  question.
+- **The hit model took any protection.** `HitModel.Probability` is public, and a protection above 1 gave a negative
+  chance. That cannot happen inside the simulation (the configuration keeps `MaxProtection` within 0 to 1), but a
+  protection outside 0 to 1 becomes an error, as a negative time dug is. Tests: `PitProtectionRangeTests`.
+- **A pit placed already dug in is never logged** (decided for P3) had no test: `PlacedPitLogTests` (passes).
+- **The pit count and its cost** (a Release build): `st3-hilltop` ends with 137 pits after 7042 s, 99 of them by the
+  end of the preparation; 108 were never worth a look, and 89 were dug for under a minute. `st3-forest` ends with 86
+  after 1901 s. A squad on the move leaves a pit every 6 to 10 s, its members idle at their slots included:
+  `st1-patrol` 51 in 407 s, `st1-hill` 63 in 416 s, `st1-contact` 76 in 742 s, nearly all under a minute deep. Finding
+  the pit at a point scans the whole list: about 0.6 µs at 137 pits, so once for every soldier every tick costs about
+  10 µs of a 1.6 ms tick. Small now, but it grows with every halt, so a grid index finds the pit at a point instead
+  (implement phase; the behaviour stays, and the tests of which pit a soldier is in cover it). No new wall-clock test:
+  C8 and C17 already miss their limits under load.
+- **`SpotsLooked` counted a pit on a lattice point twice**, once for the pit's look and once in the lattice, and the
+  lattice gave that point a quick look after its full score. To fix in the implement phase **[PROPOSAL]**: the spot
+  counts once and the quick look is not repeated. Only the logged count and a few sight lines change.
+- **Settled without a change:** the base branch (0013's PR #72 is merged); a pit protects enemies too (intended: anyone
+  can use one); the conflict with #71 is in the golden log, where this ticket's lines follow 0013's at t = 118 and 119,
+  so whichever PR merges second re-times its lines.
+
 ## Stages (each a small pull request, tests first)
 | Stage | Content |
 |---|---|
@@ -244,14 +293,23 @@ P3:
 12. `./dev replay st3-hilltop --godot` shows the markers. Red attacks once every blue member's pit at its primary
     spot is dug in (logged `PitDug`), or 40 min after the squad is prepared, whichever comes first.
 
+Review of PR #73 (2026-12-08):
+
+13. A soldier on the move through a pit is hit as in the open; one that stops in it is protected by it, and keeps the
+    protection while suppressed, pinned or changing posture (`PitStandingStillTests`).
+14. While a squad looks for its exchange positions, pits at its primary spots change nothing: the same preparation with
+    pits dug for two hours there gives the same events (`DefencePreparationPitTests`).
+15. A pit protection outside 0 to 1 is an error in the hit model (`PitProtectionRangeTests`).
+16. A pit placed already dug in is never logged, though a soldier digs it deeper (`PlacedPitLogTests`).
+
 ## Risks and known limits
 - **Every demo and acceptance run changes.** Digging is on by default, so any run with soldiers idle for minutes has
   pits, and from then on slightly different hit draws. The test kit switches it off, but tests that build a
   `SimulationConfig` directly (the acceptance tests, the golden log) get it. The spec phase shows which of them
   change; a test that needs a change is reported, not edited.
 - **Many shallow pits.** Every halt leaves a pit, so a long move leaves a trail of them. They cost a little in each
-  position search and each shot (finding the nearest pit). A grid index can come later if it shows in C17's tick
-  time.
+  position search and each shot (finding the nearest pit). The review of PR #73 measured them; a grid index finds the
+  pit at a point.
 - **The contact drill's cover search does not know pits.** A soldier under fire goes for cover behind the ground, not
   for a pit nearby. A later ticket can add it.
 - **Pit radius and the squads' spacing.** A 1 m radius is smaller than any interval in a squad, so teammates rarely
@@ -265,6 +323,17 @@ P3:
   automatic.
 - A pit a scenario starts with (`AddPit`) is not logged, even when it is dug in already, so the replay does not mark
   it. Decided for P3: leave it, as only tests place pits; a scenario file that places pits would need it.
+- **One soldier to a pit?** A deep pit draws teammates to its edge (review of PR #73). Should a pit count for one
+  soldier only, or the spacing term weigh more against a deep pit?
+
+Open points for a later ticket (Valdorama42, review of PR #73):
+- **Reuse before digging.** An idle soldier should not start a pit where it stands when a pit with some protection lies
+  within a short distance (about 30 m), even a half-dug one 5 m away: it walks there and digs on. That would also bound
+  the pit count. It is new behaviour (movement, tests), so a ticket of its own.
+- **Terrain.** No digging where the ground does not allow it. The map knows bog, water, buildings and roads; bare rock
+  is not in the data.
+- **Trenches.** Connected pits as trench lines (direction, length, protection inside) could later replace many single
+  pits.
 
 ## Notes
 - Scenario tests go in `tests/Twin.Scenarios.Tests/Combat/DiggingTests.cs` (P1) and
