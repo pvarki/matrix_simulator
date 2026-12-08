@@ -25,10 +25,10 @@ public static class RandomStreams
 
     /// <summary>
     /// A new stream for the key, at its start. The simulation holds one per key (<see cref="Simulation.RandomFor(string,
-    /// RandomPurpose)"/>); tests use this to rebuild a stream's draws.
+    /// RandomPurpose)"/>) and is the only simulation code that calls this; tests use it to rebuild a stream's draws.
     /// </summary>
     public static DeterministicRandom Create(ulong runSeed, string entityId, RandomPurpose purpose) =>
-        new DeterministicRandom(Seed(runSeed, entityId, purpose)); // determinism-ok: the only place a generator is made
+        new DeterministicRandom(Seed(runSeed, entityId, purpose)); // determinism-ok: the one place the simulation makes a generator
 
     private static ulong Fnv1a64(string text)
     {
@@ -45,5 +45,16 @@ public static class RandomStreams
         return hash;
     }
 
-    private static ulong Mix(ulong state) => new DeterministicRandom(state).NextUInt64(); // determinism-ok: one SplitMix64 step
+    /// <summary>One SplitMix64 step from <paramref name="state"/>: the first value a <see cref="DeterministicRandom"/> with
+    /// that seed would give.</summary>
+    private static ulong Mix(ulong state)
+    {
+        unchecked
+        {
+            var z = state + 0x9E3779B97F4A7C15UL;
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+            return z ^ (z >> 31);
+        }
+    }
 }

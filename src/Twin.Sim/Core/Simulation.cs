@@ -104,7 +104,7 @@ public sealed class Simulation
     {
         if (!_streams.TryGetValue((entityId, purpose), out var stream))
         {
-            stream = RandomStreams.Create(Config.Seed, entityId, purpose);
+            stream = RandomStreams.Create(Config.Seed, entityId, purpose); // determinism-ok: the stream table itself
             _streams.Add((entityId, purpose), stream);
         }
 
