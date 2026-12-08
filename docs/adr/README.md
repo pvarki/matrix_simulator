@@ -17,3 +17,8 @@ New ADRs copy `0000-template.md` and take the next number. Superseded ADRs stay,
 | [0010](0010-cliffs-block-movement-unless-rappelling.md) | Cliffs block movement unless the unit can rappel | Accepted |
 | [0011](0011-shared-harness-submodule.md) | Shared AI harness as a git submodule | Superseded by 0012 |
 | [0012](0012-shared-harness-as-plugin-and-clone.md) | Shared team knowledge through a plugin and a personal clone | Accepted |
+| [0013](0013-system-order.md) | The order the systems run in is behaviour, pinned by a test | Accepted |
+| [0014](0014-event-log-compatibility.md) | Event log compatibility: versions, fixed type tags, append-only golden logs | Accepted, new-type rule open |
+| [0015](0015-client-web-or-game-engine.md) | Client: a web application, a game engine, or both | Proposed |
+| [0016](0016-simulation-language-csharp-rust-for-hotspots.md) | Simulation in C#; port proven hotspots to Rust | Accepted |
+| [0017](0017-behaviour-model-and-interrupt-priority.md) | Behaviour model: ordered rule systems, and how contact interrupts orders | Proposed |

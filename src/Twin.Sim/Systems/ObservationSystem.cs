@@ -5,7 +5,7 @@ using Twin.Sim.Units;
 namespace Twin.Sim.Systems;
 
 /// <summary>
-/// Headings and observation sectors (backlog 0004, S2c; data only until the observation model arrives). Every unit faces
+/// Headings and observation sectors (backlog 0004, S2c; <c>SpottingSystem</c> watches the sectors). Every unit faces
 /// the way it last moved. A member of a squad that is moving or deployed gets sectors, each
 /// <see cref="SquadDoctrine.SectorWidthDegrees"/> wide, and faces the centre of its first:
 /// <list type="bullet">
@@ -18,7 +18,7 @@ namespace Twin.Sim.Systems;
 /// </list>
 /// Runs last, after everyone has moved.
 /// </summary>
-public sealed class ObservationSystem : ISimSystem
+internal sealed class ObservationSystem : ISimSystem
 {
     /// <inheritdoc />
     public void Update(Simulation simulation, double dtSeconds)
@@ -26,7 +26,7 @@ public sealed class ObservationSystem : ISimSystem
         ArgumentNullException.ThrowIfNull(simulation);
         foreach (var unit in simulation.Units)
         {
-            if (unit.Velocity.Xy.Length > 1e-9)
+            if (unit.Velocity.Xy.Length > Tolerance.Epsilon)
             {
                 unit.Heading = unit.Velocity.Xy.Normalized();
             }
@@ -59,6 +59,23 @@ public sealed class ObservationSystem : ISimSystem
                 unit.ObservationSectors = sectors.Select(c => new ObservationSector(c, width)).ToList();
                 unit.WatchesAir = air;
                 unit.Heading = sectors[0];
+            }
+        }
+
+        foreach (var unit in simulation.Units)
+        {
+            // A watch the squad leader gave by direction stands over the formation's sectors (backlog 0006 A2d, RC3).
+            if (unit.AssignedWatch is { } assigned && unit.Health != Combat.Health.OutOfAction)
+            {
+                unit.ObservationSectors = assigned.Sectors;
+                unit.WatchesAir = assigned.Air;
+            }
+
+            // A fighter that has occupied the position it chose (backlog 0007) observes the threat sector.
+            if (unit is { Defence.Occupied: true, CurrentOrder: Orders.DefendPosition } && unit.Health != Combat.Health.OutOfAction)
+            {
+                unit.ObservationSectors = [unit.Defence.Threat];
+                unit.Heading = unit.Defence.Threat.Centre.Normalized();
             }
         }
     }

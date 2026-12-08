@@ -29,13 +29,21 @@ public sealed record ObservationRules(
     /// The starting values (backlog 0004, decision 19): base 1.5 / 1.25 / 1 s, doubled at 100 m, focus ±15°, field of
     /// view ±90°, three times as long outside the focus.
     /// </summary>
-    public static ObservationRules Default { get; } = new(1.5, 1.25, 1.0, 100, 15, 90, 3);
+    public static ObservationRules Default { get; } = new(
+        ConscriptSeconds: 1.5, RegularSeconds: 1.25, SpecialForcesSeconds: 1.0, ReferenceDistanceMeters: 100,
+        FocusHalfAngleDegrees: 15, FieldOfViewHalfAngleDegrees: 90, FieldOfViewFactor: 3);
 
     /// <summary>
     /// No spotting model, as in backlogs 0002 and 0003: a fighter knows every enemy it can see, at once and all round,
     /// and nothing is spotted, reported or halted for.
     /// </summary>
     public static ObservationRules Off { get; } = Default with { IsOff = true };
+
+    /// <summary>
+    /// A fighter follows an enemy it has spotted while it sees it (backlog 0006 A2c, ET1): its known position is updated
+    /// once the enemy is this many metres from it. **[PROPOSAL]**
+    /// </summary>
+    public double TrackStepMeters { get; init; } = 2;
 
     /// <summary>True for <see cref="Off"/>: spotting is switched off.</summary>
     public bool IsOff { get; private init; }
@@ -44,7 +52,8 @@ public sealed record ObservationRules(
     public double BaseSeconds(Experience experience) => experience switch
     {
         Experience.Conscript => ConscriptSeconds,
+        Experience.Regular => RegularSeconds,
         Experience.SpecialForces => SpecialForcesSeconds,
-        _ => RegularSeconds,
+        _ => throw new ArgumentOutOfRangeException(nameof(experience), experience, null),
     };
 }

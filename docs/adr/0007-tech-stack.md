@@ -2,6 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-11-07
+- Amended: 2026-11-19: proven hotspots move to Rust as a last resort, not C++/GDExtension; the language row stands ([0016](0016-simulation-language-csharp-rust-for-hotspots.md))
+- Amended: 2026-11-22: the map pipeline lives in `prep/` (Python + GDAL in Docker), not `tools/`
 
 ## Decision
 | Concern | Choice | Pinned in |
@@ -12,7 +14,7 @@
 | Tests | xUnit 2 + our scenario kit | `Directory.Packages.props` |
 | Dev tooling | .NET file-based apps (`./dev`, hooks) | `tools/`, `.claude/hooks/` |
 | CI | GitHub Actions, Linux and Windows | `.github/workflows/ci.yml` |
-| Map pipeline (later) | Python + GDAL/rasterio/geopandas, offline | `tools/` |
+| Map pipeline | Python + GDAL, offline, in Docker | `prep/Dockerfile`, `prep/requirements.txt` |
 
 ## Reasons
 - Godot: strong 2D and UI, free MIT licence, light editor. Its weaker high-end 3D does not matter for a top-down view.
@@ -23,7 +25,9 @@
 
 ## Alternatives considered
 Unity (choose if very large unit counts need DOTS, or for console-first plans), C++ via GDExtension (only for
-proven hotspots), Rust/Bevy (immature editor and UI), Unreal (poor fit for 2D/UI-heavy work).
+proven hotspots; replaced by [0016](0016-simulation-language-csharp-rust-for-hotspots.md): a proven hotspot that
+faster C# cannot fix is ported to Rust as a library called from `Twin.Sim`), Rust/Bevy (immature editor and UI),
+Unreal (poor fit for 2D/UI-heavy work).
 
 ## Consequences
 Godot's C# support must be checked when upgrading Godot. Web export of C# projects is limited; if a browser

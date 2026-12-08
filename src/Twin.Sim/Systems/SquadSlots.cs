@@ -20,6 +20,9 @@ internal static class SquadSlots
     /// <summary>Step when searching along the line from an unusable slot toward the path, in metres.</summary>
     private const double SearchStepMeters = 0.25;
 
+    /// <summary>Lateral distances closer than this, in metres, are equal up to rounding.</summary>
+    private const double EqualDistanceMeters = 1e-6;
+
     /// <summary>
     /// Every following member's slot and the leader's own position, or null while the members have nothing to follow:
     /// before the squad's first movement order, while it has no leader, while the leader is in the drill under fire, and
@@ -53,7 +56,8 @@ internal static class SquadSlots
             }
         }
 
-        var ahead = tables.Values.SelectMany(t => t.Slots.Values).Max(s => s.Along) + doctrine.IntervalMeters;
+        var halfSpan = SmoothingHalfSpan(doctrine);
+        var ahead = tables.Values.SelectMany(t => t.Slots.Values).Max(s => s.Along) + halfSpan + doctrine.IntervalMeters;
         var path = LeaderPath(squad, leader, ahead, out var leaderAt);
         var line = ActiveLine(squad, leader);
         if (path.Count < 2)
@@ -61,10 +65,10 @@ internal static class SquadSlots
             return line is null ? null : LineOnly(simulation, squad, leader, line);
         }
 
+        leaderAt += ExtendEnds(path, 2 * doctrine.IntervalMeters);
         var layout = new SquadLayout(line);
-        PointAt(path, leaderAt, out var leaderDirection);
         layout.Slots.Add(leaderId, leader.Position.Xy);
-        layout.Forward.Add(leaderId, leaderDirection);
+        layout.Forward.Add(leaderId, SmoothedDirectionAt(path, leaderAt, halfSpan));
         layout.Effective.Add(leaderId, tables[squad.FormationOf(leaderId)].Effective);
         foreach (var member in squad.Members)
         {
@@ -76,7 +80,7 @@ internal static class SquadSlots
             var (table, effective) = tables[squad.FormationOf(member.UnitId)];
             var (along, across) = table[member.UnitId];
             var unit = simulation.GetUnit(member.UnitId);
-            var onPath = OnPathUsable(simulation, unit, corridor, path, leaderAt, along, out var direction);
+            var onPath = OnPathUsable(simulation, unit, corridor, path, leaderAt, along, halfSpan, out var direction, out var at);
             layout.Forward.Add(member.UnitId, direction);
             layout.Effective.Add(member.UnitId, effective);
             if (line is not null && line.Acted.Contains(member.UnitId) && line.Spots.TryGetValue(member.UnitId, out var spot))
@@ -85,7 +89,9 @@ internal static class SquadSlots
                 continue;
             }
 
-            var slot = TuckIn(simulation, squad, onPath, onPath + (Left(direction) * across));
+            // A slot to the side is laid off from the path smoothed like its direction, not from the path's own jogs (S2e).
+            var from = across == 0 ? onPath : SmoothedPointAt(path, at, halfSpan);
+            var slot = TuckIn(simulation, squad, onPath, from + (Left(direction) * across));
             layout.Slots.Add(member.UnitId, Usable(simulation, unit, corridor, slot, onPath));
         }
 
@@ -176,7 +182,7 @@ internal static class SquadSlots
         for (var i = 1; i < distances.Count; i++)
         {
             var difference = distances[i] - distances[i - 1];
-            if (difference > 1e-6) // equal distances, up to rounding, are side by side on the two arms
+            if (difference > EqualDistanceMeters) // equal distances, up to rounding, are side by side on the two arms
             {
                 gap = Math.Min(gap, difference);
             }
@@ -212,7 +218,7 @@ internal static class SquadSlots
             }
 
             reach += path[^1].DistanceTo(point);
-            Append(path, point);
+            Append(path, point, maxDropMeters: JogMeters); // a leader turning back keeps its trail (A2e)
         }
 
         return path;
@@ -248,22 +254,26 @@ internal static class SquadSlots
     /// <summary>
     /// Adds a point to the path. A route through cell centers can jog back a little (past the last cell center to the
     /// exact destination, or from the start to its cell center); such a short step back would turn the path round, so
-    /// the point it steps back from is dropped.
+    /// the point it steps back from is dropped. At most <paramref name="maxDropMeters"/> of the path is dropped: when the
+    /// leader turns back, its trail of short steps would otherwise be unwound one jog at a time, and the leader's place on
+    /// the path lost.
     /// </summary>
-    private static void Append(List<Vec2> path, Vec2 point)
+    private static void Append(List<Vec2> path, Vec2 point, double maxDropMeters = double.PositiveInfinity)
     {
-        if (path.Count > 0 && path[^1].DistanceTo(point) <= 1e-9)
+        if (path.Count > 0 && path[^1].DistanceTo(point) <= Tolerance.Epsilon)
         {
             return;
         }
 
+        var dropped = 0.0;
         while (path.Count >= 2 && path[^1].DistanceTo(path[^2]) <= JogMeters &&
-            Dot(point - path[^1], path[^1] - path[^2]) < 0)
+            dropped + path[^1].DistanceTo(path[^2]) <= maxDropMeters && Dot(point - path[^1], path[^1] - path[^2]) < 0)
         {
+            dropped += path[^1].DistanceTo(path[^2]);
             path.RemoveAt(path.Count - 1);
         }
 
-        if (path.Count == 0 || path[^1].DistanceTo(point) > 1e-9)
+        if (path.Count == 0 || path[^1].DistanceTo(point) > Tolerance.Epsilon)
         {
             path.Add(point);
         }
@@ -319,24 +329,77 @@ internal static class SquadSlots
     private static Vec2 Left(Vec2 direction) => new(-direction.Y, direction.X);
 
     /// <summary>
+    /// Extends the path straight beyond both ends in its smoothed direction there: the direction over the first and the
+    /// last <paramref name="span"/> metres, not that of the end segment alone (S2e). A leader that has not walked yet has
+    /// only its route's first jog behind it, which would turn the members behind it away from the way the squad faces.
+    /// Returns how far the start moved back, to add to distances along the path.
+    /// </summary>
+    private static double ExtendEnds(List<Vec2> path, double span)
+    {
+        var length = Length(path);
+        var back = path[0] - PointAt(path, Math.Min(span, length), out _);
+        var on = path[^1] - PointAt(path, Math.Max(0, length - span), out _);
+        if (on.Length > 1e-6)
+        {
+            path.Add(path[^1] + on.Normalized());
+        }
+
+        if (back.Length > 1e-6)
+        {
+            path.Insert(0, path[0] + back.Normalized());
+            return 1;
+        }
+
+        return 0;
+    }
+
+    /// <summary>How far behind and ahead along the path the formation's direction is taken from (S2e).</summary>
+    private static double SmoothingHalfSpan(SquadDoctrine doctrine) => 1.5 * doctrine.IntervalMeters;
+
+    /// <summary>
+    /// The formation's direction at <paramref name="at"/> metres along the path (S2e): from the point
+    /// <paramref name="halfSpan"/> behind it to the one as far ahead, so a route that zigzags through cell centers does not
+    /// swing the slots with every jog. Where the path folds back on itself, the direction of the segment ahead.
+    /// </summary>
+    private static Vec2 SmoothedDirectionAt(List<Vec2> path, double at, double halfSpan)
+    {
+        var behind = PointAt(path, at - halfSpan, out _);
+        var ahead = PointAt(path, at + halfSpan, out var segment);
+        var chord = ahead - behind;
+        return chord.Length > 1e-6 ? chord.Normalized() : segment;
+    }
+
+    /// <summary>
+    /// The middle of the chord <see cref="SmoothedDirectionAt"/> takes its direction from: the path smoothed. A slot to
+    /// the side is laid off from here, not from the path's own jogs.
+    /// </summary>
+    private static Vec2 SmoothedPointAt(List<Vec2> path, double at, double halfSpan) =>
+        (PointAt(path, at - halfSpan, out _) + PointAt(path, at + halfSpan, out _)) * 0.5;
+
+    /// <summary>
     /// The slot's point on the leader's path; if the member cannot stand there (behind the start of a corridor, for
-    /// example), the nearest point on the path toward the leader where it can.
+    /// example), the nearest point on the path toward the leader where it can. <paramref name="direction"/> is the
+    /// formation's smoothed direction at that point.
     /// </summary>
     private static Vec2 OnPathUsable(
-        Simulation simulation, Unit member, Corridor? corridor, List<Vec2> path, double leaderAt, double along, out Vec2 direction)
+        Simulation simulation, Unit member, Corridor? corridor, List<Vec2> path, double leaderAt, double along, double halfSpan,
+        out Vec2 direction, out double at)
     {
         var steps = (int)Math.Ceiling(Math.Abs(along) / SearchStepMeters);
         for (var i = 0; i <= steps; i++)
         {
-            var at = steps == 0 ? leaderAt : leaderAt + (along * (1 - ((double)i / steps)));
-            var point = PointAt(path, at, out direction);
+            at = steps == 0 ? leaderAt : leaderAt + (along * (1 - ((double)i / steps)));
+            var point = PointAt(path, at, out _);
             if (CanStand(simulation, member, corridor, point))
             {
+                direction = SmoothedDirectionAt(path, at, halfSpan);
                 return point;
             }
         }
 
-        return PointAt(path, leaderAt, out direction);
+        at = leaderAt;
+        direction = SmoothedDirectionAt(path, leaderAt, halfSpan);
+        return PointAt(path, leaderAt, out _);
     }
 
     /// <summary>
@@ -359,6 +422,24 @@ internal static class SquadSlots
         return onPath;
     }
 
+    /// <summary>
+    /// Where a member at <paramref name="position"/> heads for its slot while the squad is on its way (S2e): the slot itself
+    /// if the member is behind or abreast of it in the formation's direction <paramref name="forward"/>; if it is ahead,
+    /// the point abreast of it on the slot's line, so it only moves sideways and waits there for the slot to come to it.
+    /// </summary>
+    internal static Vec2 WaitingPoint(Vec2 position, Vec2 slot, Vec2 forward)
+    {
+        var ahead = Dot(position - slot, forward);
+        return ahead > 0 ? slot + (forward * ahead) : slot;
+    }
+
+    /// <summary>
+    /// How far a member at <paramref name="position"/> still has to walk to its slot itself (S2e): its distance to the
+    /// slot if it is behind or abreast of it in the formation's direction <paramref name="forward"/>, only its distance
+    /// sideways if it is ahead (it waits for the slot to come to it).
+    /// </summary>
+    internal static double Lag(Vec2 position, Vec2 slot, Vec2 forward) => position.DistanceTo(WaitingPoint(position, slot, forward));
+
     /// <summary>True if <paramref name="member"/> can stand at <paramref name="point"/>: on the map, passable, inside the corridor.</summary>
     internal static bool CanStand(Simulation simulation, Unit member, Corridor? corridor, Vec2 point)
     {
@@ -379,10 +460,12 @@ internal static class SquadSlots
     /// <summary>
     /// A slot across an unpermitted hard boundary from its point on the leader's path moves toward that point, to the
     /// nearest point on the path's side (S2b: tucking in; several such members make a double file along the boundary).
+    /// So does a slot outside the forest sideways from a point in it, permit or not: the formation narrows to the forest
+    /// rather than a member leaving it sideways (backlog 0004, decided 2026-11-19).
     /// </summary>
     private static Vec2 TuckIn(Simulation simulation, Squad squad, Vec2 onPath, Vec2 slot)
     {
-        if (!CrossesUnpermitted(simulation, squad, onPath, slot))
+        if (!OutOfReach(simulation, squad, onPath, slot))
         {
             return slot;
         }
@@ -391,7 +474,7 @@ internal static class SquadSlots
         for (var i = 1; i < steps; i++)
         {
             var point = slot + ((onPath - slot) * ((double)i / steps));
-            if (!CrossesUnpermitted(simulation, squad, onPath, point))
+            if (!OutOfReach(simulation, squad, onPath, point))
             {
                 return point;
             }
@@ -399,6 +482,20 @@ internal static class SquadSlots
 
         return onPath;
     }
+
+    private static bool OutOfReach(Simulation simulation, Squad squad, Vec2 onPath, Vec2 point) =>
+        CrossesUnpermitted(simulation, squad, onPath, point) || LeavesForestSideways(simulation, squad, onPath, point);
+
+    /// <summary>
+    /// True if the move <paramref name="a"/>–<paramref name="b"/> leaves the forest (from a forest point to a passable
+    /// point of another class, as docs/adr/0009) in a direction more than <see cref="SquadDoctrine.ForwardCrossingDegrees"/>
+    /// from the direction of movement at <paramref name="a"/>.
+    /// </summary>
+    private static bool LeavesForestSideways(Simulation simulation, Squad squad, Vec2 a, Vec2 b) =>
+        squad.Corridor is { } corridor && simulation.Terrain is IWorldQuery world &&
+        world.ClassAt(a.X, a.Y) == TerrainClass.Forest &&
+        world.ClassAt(b.X, b.Y) is not (TerrainClass.Forest or TerrainClass.Water or TerrainClass.Building) &&
+        !corridor.IsForward(a, a, b, simulation.Config.SquadDoctrine.ForwardCrossingDegrees);
 
     /// <summary>
     /// True if the move a–b crosses a hard boundary of the squad's corridor, or leaves the forest, where none of the
@@ -427,7 +524,10 @@ internal sealed class SquadLayout(EdgeLine? line)
     /// <summary>Each following member's slot and the leader's position.</summary>
     public SortedDictionary<string, Vec2> Slots { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>The direction of the leader's path at each slot's point on it (forward for that member).</summary>
+    /// <summary>
+    /// The direction of the leader's path at each slot's point on it, smoothed along the path (S2e): forward for that
+    /// member, and the way it faces. In the open line at the forest edge, the line's outward direction.
+    /// </summary>
     public SortedDictionary<string, Vec2> Forward { get; } = new(StringComparer.Ordinal);
 
     /// <summary>The formation each member is in after compression (a wedge too narrow for the corridor is a file).</summary>
