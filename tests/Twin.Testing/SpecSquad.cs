@@ -42,11 +42,23 @@ public static class SpecSquad
     /// <summary>The leader moves at this fraction of its speed, so members have a reserve to keep up.</summary>
     public const double LeaderSpeedFactor = 0.8;
 
-    /// <summary>The leader halts while an able member is farther than this from its slot.</summary>
+    /// <summary>
+    /// The leader halts while an able member lags more than this behind its slot, and slows evenly as the largest lag
+    /// grows from <see cref="RegroupMeters"/> to this (backlog 0004 S2e; see <see cref="SquadMovementAssertions.LagOf"/>).
+    /// </summary>
     public const double StragglerMeters = 20;
 
-    /// <summary>The leader moves on when every able member is within this of its slot.</summary>
+    /// <summary>
+    /// A member is in place when it lags at most this behind its slot; the leader walks at full
+    /// <see cref="LeaderSpeedFactor"/> while every member is in place (backlog 0004 S2e).
+    /// </summary>
     public const double RegroupMeters = 5;
+
+    /// <summary>
+    /// The leader moves off once at least this share of the able following members is in place and none lags more than
+    /// <see cref="StragglerMeters"/>; the others take their places on the move (backlog 0004 S2e). ⚠ Provisional.
+    /// </summary>
+    public const double MoveOffShare = 2.0 / 3;
 
     /// <summary>Side of the square window around a member in which it searches a way to its slot.</summary>
     public const double LocalSearchMeters = 64;
@@ -84,12 +96,41 @@ public static class SpecSquad
     public const double HeavilySuppressedDelayFactor = 3;
 
     /// <summary>
+    /// The squad's front (S5b) reaches this far beyond the bearings to the outermost enemies the leader knows of, on each
+    /// side. ⚠ Provisional ([PROPOSAL]).
+    /// </summary>
+    public const double FrontMarginDegrees = 10;
+
+    /// <summary>
+    /// Each team's share of the front (S5b) is widened by this fraction of its width (half on each side), so neighbouring
+    /// sectors overlap. ⚠ First version, to be reworked (backlog 0004, "S5b spec decisions").
+    /// </summary>
+    public const double TeamShareWidening = 0.5;
+
+    /// <summary>
+    /// A move out of the forest more than this many degrees from the direction of movement is sideways: no member's slot is
+    /// put outside the forest sideways, permit or not, and the formation narrows to the forest instead (backlog 0004,
+    /// decided with the product owner 2026-11-19). ⚠ Provisional ([PROPOSAL]).
+    /// </summary>
+    public const double ForwardCrossingDegrees = 45;
+
+    /// <summary>
+    /// The text of the leader's fire distribution command (S5b), as logged in
+    /// <see cref="Twin.Sim.Events.CommandIssued.Command"/>.
+    /// </summary>
+    public const string DirectSquadFireCommand = "DirectSquadFire";
+
+    /// <summary>
     /// The doctrine of backlog 0004: command delays (reaction 1 s / 3 s, relay 2 s, takeover 5 s), squad movement
-    /// (10 m interval, 1 m minimum gap, leader at 0.8 ×, halts beyond 20 m, moves on within 5 m, 64 m search window),
+    /// (10 m interval, 1 m minimum gap, leader at 0.8 ×, slowing from a 5 m lag and halting beyond 20 m, moving off when
+    /// two thirds are in place, 64 m search window),
     /// the forest edge and observation (5 m inside the edge, 60 s limit, second line 10 m deeper, 90° sectors), the
-    /// slower command under suppression (1.5 × suppressed, 3 × heavily suppressed; S5a2) and the voice range of spot
-    /// reports (<see cref="SpecSpotting.VoiceRangeMeters"/>; S5a1). Every value is stated here, none is taken from the
-    /// simulation's defaults.
+    /// slower command under suppression (1.5 × suppressed, 3 × heavily suppressed; S5a2), the voice range of spot
+    /// reports (<see cref="SpecSpotting.VoiceRangeMeters"/>; S5a1), fire control (front margin 10°, team shares
+    /// widened by half; S5b) and the sideways rule at the forest edge (45°). A defending squad does not prepare exchange
+    /// and backup positions (backlog 0013): <see cref="SpecDefence.PreparingDoctrine"/> switches that on. Every value is
+    /// stated here, none is taken from the simulation's defaults, except the firing position rules of backlog 0005, which
+    /// <c>FiringPositionSpecDefaultsTests</c> checks against <see cref="SpecFiringPositions"/>.
     /// </summary>
     public static SquadDoctrine Doctrine { get; } = new(
         ExperiencedReactionSeconds: ExperiencedReactionSeconds,
@@ -107,9 +148,14 @@ public static class SpecSquad
         SecondLineDepthMeters: SecondLineDepthMeters,
         SectorWidthDegrees: SectorWidthDegrees,
         SuppressedDelayFactor: SuppressedDelayFactor,
-        HeavilySuppressedDelayFactor: HeavilySuppressedDelayFactor)
+        HeavilySuppressedDelayFactor: HeavilySuppressedDelayFactor,
+        FrontMarginDegrees: FrontMarginDegrees,
+        TeamShareWidening: TeamShareWidening)
     {
         VoiceRangeMeters = SpecSpotting.VoiceRangeMeters,
+        MoveOffShare = MoveOffShare,
+        ForwardCrossingDegrees = ForwardCrossingDegrees,
+        DefencePreparation = SpecDefence.Preparation with { Enabled = false },
     };
 
     /// <summary>The wedge's step back and out between neighbours on an arm: the interval at 45° (7.07 m).</summary>

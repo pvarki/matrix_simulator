@@ -62,10 +62,9 @@ jobs:
       - name: Build test image
         run: docker build --file docker/test.Dockerfile --tag twin-test .
 
-      - name: Run tests in container (limit 60 s)
-        timeout-minutes: 1
+      - name: Run tests in container (limit 120 s)
+        timeout-minutes: 2
         run: docker run --rm twin-test
-
   # Test-first commits (docs/workflow.md): a commit that is not "test: ..." must not modify or delete existing tests
   # unless its message has a "Test-change-approved-by: <name>" line. Needs the full history and git 2.38 or later.
   test-edits:

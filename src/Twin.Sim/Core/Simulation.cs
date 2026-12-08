@@ -8,7 +8,6 @@ using Twin.Sim.Squads;
 using Twin.Sim.Systems;
 using Twin.Sim.Terrain;
 using Twin.Sim.Units;
-using Twin.Sim.World;
 
 namespace Twin.Sim;
 
@@ -21,6 +20,9 @@ public sealed class Simulation
 {
     private readonly SortedDictionary<string, Unit> _units = new(StringComparer.Ordinal);
     private readonly OrderSystem _orders = new();
+
+    /// <summary>True if the unit has a defensive position order queued that has not taken effect yet (backlog 0008).</summary>
+    internal bool IsAboutToDefend(string unitId) => _orders.IsAboutToDefend(unitId);
     private readonly IReadOnlyList<ISimSystem> _systems;
     private readonly List<SimEvent> _events = [];
     private readonly SortedDictionary<string, AgentSnapshot> _logged = new(StringComparer.Ordinal);
@@ -30,11 +32,16 @@ public sealed class Simulation
     private int _lastCommandId;
 
     /// <summary>Creates a simulation over the given terrain.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The configuration has a tick rate that is not positive, a scripted leader or permission rules with a negative or
+    /// non-finite value, or an undefined leader answer.
+    /// </exception>
     public Simulation(ITerrain terrain, SimulationConfig? config = null)
     {
         ArgumentNullException.ThrowIfNull(terrain);
         Terrain = terrain;
         Config = config ?? new SimulationConfig();
+        SetupValidator.Validate(Config);
         Random = new DeterministicRandom(Config.Seed);
 
         // System order is part of the simulation's behaviour (ADR 0013, pinned by SystemOrderTests). Change it
@@ -43,7 +50,7 @@ public sealed class Simulation
         [
             _orders, new CombatStatusSystem(), new SquadFollowSystem(), new SquadCohesionSystem(), new MovementSystem(),
             new CorridorMovementSystem(), new ContactDrillSystem(), new SpottingSystem(), new SpotReportSystem(),
-            new FireSystem(), new SquadSystem(), new ObservationSystem(),
+            new FireSystem(), new SquadSystem(), new SquadAdvanceSystem(), new FiringPositionSystem(), new ObservationSystem(),
         ];
     }
 
@@ -52,6 +59,9 @@ public sealed class Simulation
 
     /// <summary>Run parameters.</summary>
     public SimulationConfig Config { get; }
+
+    /// <summary>Sight lines reused while neither end moves; a memo, not state (not in the state hash).</summary>
+    internal SightCache SightLines { get; } = new();
 
     /// <summary>The only source of randomness systems may use.</summary>
     public DeterministicRandom Random { get; }
@@ -75,8 +85,12 @@ public sealed class Simulation
     public IReadOnlyCollection<Squad> Squads => _squads.Values;
 
     /// <summary>Places a ground unit on the map. Its height is taken from the terrain.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="maxSpeedMps"/> is not finite and positive, or <paramref name="position"/> is off the map.
+    /// </exception>
     public Unit AddUnit(string id, Vec2 position, double maxSpeedMps)
     {
+        SetupValidator.ValidateSpeed(maxSpeedMps);
         CheckPlacement(id, position);
         return Place(new Unit(id, position.WithZ(Terrain.HeightAt(position)), maxSpeedMps));
     }
@@ -85,9 +99,14 @@ public sealed class Simulation
     /// Places an agent that moves by a movement profile: terrain-dependent speeds, slope limit and eye height.
     /// Only such agents can take <see cref="MoveThroughCorridor"/> orders.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A speed, the slope limit or the eye height in <paramref name="profile"/> is negative or not finite, or
+    /// <paramref name="position"/> is off the map.
+    /// </exception>
     public Unit AddUnit(string id, Vec2 position, MovementProfile profile)
     {
         ArgumentNullException.ThrowIfNull(profile);
+        SetupValidator.Validate(profile);
         CheckPlacement(id, position);
         return Place(new Unit(id, position.WithZ(Terrain.HeightAt(position)), profile));
     }
@@ -96,10 +115,18 @@ public sealed class Simulation
     /// Places a fighter (backlog 0002): an agent with a movement profile, a side, rules of engagement and a weapon,
     /// standing and unhurt. Line of sight and hits follow <see cref="SimulationConfig.Combat"/>.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="profile"/> is invalid (as for the overload without a fighter), <paramref name="combatant"/> has an
+    /// undefined side, rules, experience or weapon class, its weapon has a value outside its range (a hit probability
+    /// outside 0–1, a falloff, range or time per shot that is not positive, negative rounds, fewer than one round per
+    /// burst), or <paramref name="position"/> is off the map.
+    /// </exception>
     public Unit AddUnit(string id, Vec2 position, MovementProfile profile, Combatant combatant)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(combatant);
+        SetupValidator.Validate(profile);
+        SetupValidator.Validate(combatant);
         CheckPlacement(id, position);
         return Place(new Unit(id, position.WithZ(Terrain.HeightAt(position)), profile, combatant, Config.Combat));
     }
@@ -144,6 +171,17 @@ public sealed class Simulation
             : null;
 
     /// <summary>
+    /// The formation's direction at <paramref name="unitId"/>'s slot (backlog 0004, S2e): the direction of its leader's
+    /// path there, smoothed over one and a half intervals either way, as a unit vector. A member ahead of its slot in this direction waits for
+    /// it. Null whenever <see cref="SlotOf"/> is null.
+    /// </summary>
+    public Vec2? SlotForwardOf(string unitId) =>
+        SquadOf(unitId) is { } squad && SquadSlots.Layout(this, squad) is { } layout &&
+        layout.Forward.TryGetValue(unitId, out var forward)
+            ? forward
+            : null;
+
+    /// <summary>
     /// True if <paramref name="observerId"/> sees <paramref name="targetId"/> now: the line from its eyes to the target's
     /// aim point is clear and the forest transmission is high enough, lower while the target's muzzle flash lasts.
     /// </summary>
@@ -171,6 +209,17 @@ public sealed class Simulation
         Destination(CoverSearch.FiringPosition(this, GetUnit(agentId), Fighters(attackerIds)));
 
     /// <summary>
+    /// The best firing position for an agent against an enemy within <paramref name="radiusMeters"/> (backlog 0005): the
+    /// highest-scoring point from which it sees the enemy when crouching, in range, with a clear fire sector, reachable
+    /// without an unpermitted crossing. Null if there is none.
+    /// </summary>
+    public Vec2? FindBestFiringPosition(string agentId, string enemyId, double radiusMeters)
+    {
+        var enemy = GetUnit(enemyId);
+        return Destination(FiringPositionSearch.Best(this, GetUnit(agentId), [new FiringPositionSearch.Target(enemy, enemy.Position.Xy)], radiusMeters));
+    }
+
+    /// <summary>
     /// Every agent's position, activity, health, posture, suppression and drill stage now, ordered by id: what a live
     /// viewer shows.
     /// </summary>
@@ -196,7 +245,8 @@ public sealed class Simulation
 
     /// <summary>
     /// Issues an order. It is validated immediately and takes effect at the start of the next tick.
-    /// A new order replaces the unit's current order, except <see cref="SetPosture"/>, <see cref="SetSquadPosture"/> and
+    /// A new order replaces the unit's current order, except <see cref="SetPosture"/>, <see cref="SetSquadPosture"/>,
+    /// <see cref="DirectSquadFire"/>, <see cref="SquadCeaseFire"/> and
     /// <see cref="CeaseFire"/>, which keep it (<see cref="CeaseFire"/> ends only a <see cref="FireAt"/>). <see cref="Stop"/>
     /// ends the current order and leaves the unit idle where it is, with no current order. Squad orders go only to a
     /// squad's leader. Units out of action take no orders.
@@ -250,6 +300,7 @@ public sealed class Simulation
 
     private Unit Place(Unit unit)
     {
+        unit.PlacedOrder = _units.Count; // the order units were added: a member's number in its group (backlog 0008)
         _units.Add(unit.Id, unit);
         _logged[unit.Id] = new AgentSnapshot(unit.Id, unit.Position, unit.Activity);
         _loggedWatch[unit.Id] = new WatchSnapshot(unit.Id, Unit.InitialWatchDirection, [], false); // as replay starts it
@@ -293,182 +344,14 @@ public sealed class Simulation
     /// </summary>
     public ulong ComputeStateHash()
     {
+        // Meant to be taken between steps: orders issued but not yet applied (_pendingOrders) are not hashed. Each unit
+        // and squad adds its own fields; configuration and the event log are not state.
         var hash = new StateHasher();
         hash.Add(Tick);
-        foreach (var unit in _units.Values)
-        {
-            hash.Add(unit.Id);
-            hash.Add(unit.Position);
-            hash.Add(unit.Velocity);
-            hash.Add((long)unit.Activity);
-            hash.Add((long)unit.Health);
-            hash.Add((long)unit.Posture);
-            hash.Add(unit.IsSuppressed ? 1 : 0);
-            hash.Add(unit.IsHeavilySuppressed ? 1 : 0);
-            hash.Add(unit.SuppressionPressure);
-            hash.Add((long)unit.DrillStage);
-            hash.Add(unit.IsAwaitingOrders ? 1 : 0);
-            hash.Add(unit.RoundsLeft);
-            hash.Add(unit.CurrentOrder?.ToString() ?? "none");
-            hash.Add(unit.WatchDirection.X);
-            hash.Add(unit.WatchDirection.Y);
-            hash.Add(unit.IsAlerted ? 1 : 0);
-            hash.Add(unit.HoldsWatch ? 1 : 0);
-            hash.Add(unit.WatchTarget is { } watchTarget ? watchTarget.X : double.NaN);
-            hash.Add(unit.WatchTarget is { } watchTargetY ? watchTargetY.Y : double.NaN);
-            hash.Add((long)(unit.PostureBeforeAlert ?? (Posture)(-1)));
-            foreach (var enemyId in unit.Spotted.Concat(unit.Reported))
-            {
-                hash.Add(enemyId);
-            }
-            foreach (var (enemyId, progress) in unit.SpotProgress)
-            {
-                hash.Add(enemyId);
-                hash.Add(progress);
-            }
-
-            foreach (var (enemyId, position) in unit.KnownEnemies)
-            {
-                hash.Add(enemyId);
-                hash.Add(position.X);
-                hash.Add(position.Y);
-            }
-            hash.Add(unit.Heading.X);
-            hash.Add(unit.Heading.Y);
-            hash.Add(unit.KnowsHeavyMachineGun ? 1 : 0);
-            hash.Add(unit.PostureAfterDrill is { } after ? (long)after : -1);
-        }
-
-        foreach (var squad in _squads.Values)
-        {
-            hash.Add(squad.Id);
-            hash.Add(squad.LeaderId ?? "none");
-            foreach (var teamLeader in squad.TeamLeaderIds)
-            {
-                hash.Add(teamLeader ?? "none");
-            }
-
-            hash.Add((long)squad.Formation);
-            hash.Add(squad.LeaderHeld ? 1 : 0);
-            hash.Add(squad.MovementStarted ? 1 : 0);
-            hash.Add(squad.LeaderTrail.Count);
-            foreach (var point in squad.LeaderTrail)
-            {
-                hash.Add(point.X);
-                hash.Add(point.Y);
-            }
-
-            hash.Add(squad.Corridor is null ? 0 : 1);
-            hash.Add(squad.IsHalted ? 1 : 0);
-            hash.Add(squad.SuspendedOrder?.ToString() ?? "none");
-            foreach (var report in squad.PendingReports)
-            {
-                hash.Add(report.ReporterId);
-                hash.Add(report.EnemyId);
-                hash.Add(report.Due);
-                hash.Add(report.Class is { } weaponClass ? (long)weaponClass : -1);
-            }
-
-            hash.Add(squad.EnemyEstimate.Fighters);
-            hash.Add(squad.EnemyEstimate.HeavyMachineGun ? 1 : 0);
-
-            foreach (var enemyId in squad.HaltedFor)
-            {
-                hash.Add(enemyId);
-            }
-            foreach (var member in squad.Members)
-            {
-                hash.Add((long)squad.FormationOf(member.UnitId));
-                hash.Add(squad.IsFollowing(member.UnitId) ? 1 : 0);
-            }
-
-            hash.Add(squad.Permits.Count);
-            foreach (var permit in squad.Permits)
-            {
-                hash.Add(permit.BoundaryId);
-                hash.Add(permit.At.X);
-                hash.Add(permit.At.Y);
-                hash.Add(permit.Radius);
-            }
-
-            foreach (var id in squad.Knowing.Concat(squad.Refusals))
-            {
-                hash.Add(id);
-            }
-
-            hash.Add(squad.MovementOrder?.ToString() ?? "none");
-            hash.Add(squad.OrderRequestedAt ?? -1);
-            hash.Add(squad.PendingRequest?.ToString() ?? "none");
-            if (squad.EdgeDeployment is { } line)
-            {
-                foreach (var (id, spot) in line.Spots)
-                {
-                    hash.Add(id);
-                    hash.Add(spot.X);
-                    hash.Add(spot.Y);
-                }
-
-                foreach (var id in line.Acted)
-                {
-                    hash.Add(id);
-                }
-            }
-            foreach (var delivery in squad.Deliveries)
-            {
-                hash.Add(delivery.UnitId);
-                hash.Add(delivery.CommandId);
-                hash.Add(delivery.Due);
-                hash.Add(delivery.RelayTo.Count);
-            }
-
-            foreach (var takeover in squad.TeamTakeovers.Append(squad.LeaderTakeover))
-            {
-                hash.Add(takeover?.UnitId ?? "none");
-                hash.Add(takeover?.Due ?? -1);
-            }
-        }
-
+        hash.Add((long)Random.State);
+        hash.Add(_lastCommandId);
+        hash.AddAll(_units.Values, unit => unit.AddTo(hash));
+        hash.AddAll(_squads.Values, squad => squad.AddTo(hash));
         return hash.Value;
-    }
-
-    /// <summary>FNV-1a over the exact bit patterns of the state.</summary>
-    private sealed class StateHasher
-    {
-        public ulong Value { get; private set; } = 14695981039346656037UL;
-
-        public void Add(long value)
-        {
-            for (var i = 0; i < 8; i++)
-            {
-                AddByte((byte)(value >> (i * 8)));
-            }
-        }
-
-        public void Add(double value) => Add(BitConverter.DoubleToInt64Bits(value));
-
-        public void Add(Vec3 v)
-        {
-            Add(v.X);
-            Add(v.Y);
-            Add(v.Z);
-        }
-
-        public void Add(string value)
-        {
-            foreach (var c in value)
-            {
-                Add(c);
-            }
-
-            AddByte(0);
-        }
-
-        private void AddByte(byte b)
-        {
-            unchecked
-            {
-                Value = (Value ^ b) * 1099511628211UL;
-            }
-        }
     }
 }

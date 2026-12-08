@@ -10,14 +10,17 @@ using Twin.Sim.World;
 namespace Twin.Sim.Systems;
 
 /// <summary>
-/// Squad cohesion (backlog 0004, S2a). Once a squad leader has a movement order (<see cref="MoveTo"/> or
-/// <see cref="MoveThroughCorridor"/>) its squad follows it. The leader moves at <see cref="SquadDoctrine.LeaderSpeedFactor"/>
-/// of its speed and is held, keeping its order, while the squad is not with it: while any following member is pinned or
-/// out of action (nobody is left behind), or once a member is farther than <see cref="SquadDoctrine.StragglerMeters"/> from
-/// its slot, until every member is within <see cref="SquadDoctrine.RegroupMeters"/> of it. Runs after the members have
-/// moved (<see cref="SquadFollowSystem"/>) and before the leader moves, so it judges where the members are now.
+/// Squad cohesion (backlog 0004, S2a, paced as in S2e). Once a squad leader has a movement order (<see cref="MoveTo"/> or
+/// <see cref="MoveThroughCorridor"/>) its squad follows it. The leader moves off, on the order and after any halt, once
+/// <see cref="SquadDoctrine.MoveOffShare"/> of the squad is in place (lagging at most
+/// <see cref="SquadDoctrine.RegroupMeters"/>). It walks at <see cref="SquadDoctrine.LeaderSpeedFactor"/> of its speed,
+/// slowing evenly as the largest lag grows from <see cref="SquadDoctrine.RegroupMeters"/> to
+/// <see cref="SquadDoctrine.StragglerMeters"/>, and is held, keeping its order, beyond that or while any following member is
+/// pinned or out of action (nobody is left behind). A leader moved by another rule without its own movement order keeps
+/// S2a's halt-and-regroup instead. Runs after the members have moved (<see cref="SquadFollowSystem"/>) and before the
+/// leader moves, so it judges where the members are now.
 /// </summary>
-public sealed class SquadCohesionSystem : ISimSystem
+internal sealed class SquadCohesionSystem : ISimSystem
 {
     /// <inheritdoc />
     public void Update(Simulation simulation, double dtSeconds)
@@ -26,39 +29,21 @@ public sealed class SquadCohesionSystem : ISimSystem
         var doctrine = simulation.Config.SquadDoctrine;
         foreach (var squad in simulation.Squads)
         {
-            foreach (var member in squad.Members)
-            {
-                var unit = simulation.GetUnit(member.UnitId);
-                unit.HeldBySquad = false;
-                unit.SquadSpeedFactor = 1;
-            }
-
+            ResetSquadFactors(simulation, squad);
             if (squad.LeaderId is not { } leaderId)
             {
                 continue;
             }
 
             var leader = simulation.GetUnit(leaderId);
-            switch (leader.CurrentOrder)
-            {
-                case MoveThroughCorridor order:
-                    squad.Corridor = order.Corridor;
-                    squad.MovementStarted = true;
-                    break;
-                case MoveTo:
-                    squad.Corridor = null;
-                    squad.MovementStarted = true;
-                    break;
-                default:
-                    break;
-            }
-
+            AdoptLeaderOrder(squad, leader);
             if (squad.MovementOrder is not null && squad.OrderRequestedAt is null && leader.Health != Combat.Health.OutOfAction &&
                 leader.Drill is null && leader.CurrentOrder is not (MoveTo or MoveThroughCorridor))
             {
                 squad.ClearMovementOrder(); // done, or stopped: a successor has nothing to carry on
             }
 
+            var noOwnMoveOrder = leader.CurrentOrder is not (MoveTo or MoveThroughCorridor);
             if (!squad.MovementStarted)
             {
                 continue;
@@ -71,14 +56,46 @@ public sealed class SquadCohesionSystem : ISimSystem
                 squad.TrailLeaderId = leaderId;
             }
 
+            AnswerMemberRequest(simulation, squad, leaderId);
+            var (held, pace) = Cohesion(simulation, squad, leaderId, doctrine, noOwnMoveOrder);
             if (leader.Drill is null)
             {
-                leader.SquadSpeedFactor = doctrine.LeaderSpeedFactor; // not in 0003's drill, where it rushes like anyone
+                leader.SquadSpeedFactor = doctrine.LeaderSpeedFactor * pace; // not in 0003's drill, where it rushes like anyone
             }
 
-            AnswerMemberRequest(simulation, squad, leaderId);
-            squad.LeaderHeld = squad.PendingRequest is not null || Held(simulation, squad, leaderId, doctrine);
+            squad.LeaderHeld = squad.PendingRequest is not null || held;
+            squad.MovingOff = noOwnMoveOrder || (squad.MovingOff && squad.LeaderHeld); // its next move is a moving off (S2e)
+            squad.RegroupHeld = noOwnMoveOrder && squad.LeaderHeld;
             leader.HeldBySquad = squad.LeaderHeld;
+        }
+    }
+
+    /// <summary>Clears last tick's squad hold and speed factor on every member; this tick's rules set them again.</summary>
+    private static void ResetSquadFactors(Simulation simulation, Squad squad)
+    {
+        foreach (var member in squad.Members)
+        {
+            var unit = simulation.GetUnit(member.UnitId);
+            unit.HeldBySquad = false;
+            unit.SquadSpeedFactor = 1;
+        }
+    }
+
+    /// <summary>The squad takes its corridor from the leader's movement order, and starts moving once the leader has one.</summary>
+    private static void AdoptLeaderOrder(Squad squad, Unit leader)
+    {
+        switch (leader.CurrentOrder)
+        {
+            case MoveThroughCorridor order:
+                squad.Corridor = order.Corridor;
+                squad.MovementStarted = true;
+                break;
+            case MoveTo:
+                squad.Corridor = null;
+                squad.MovementStarted = true;
+                break;
+            default:
+                break;
         }
     }
 
@@ -103,7 +120,7 @@ public sealed class SquadCohesionSystem : ISimSystem
 
         if (request.LeaderAskedAt is not { } askedAt)
         {
-            if (now >= request.AskedAt + simulation.Config.SquadDoctrine.RelaySeconds - 1e-9)
+            if (now >= request.AskedAt + simulation.Config.SquadDoctrine.RelaySeconds - CombatQueries.TimeEpsilon)
             {
                 if (squad.Permits.Any(p => p.Covers(request.BoundaryId, request.At)))
                 {
@@ -123,7 +140,7 @@ public sealed class SquadCohesionSystem : ISimSystem
         var timeout = simulation.Config.Permission.TimeoutSeconds;
         var waited = now - askedAt;
         if (platoonLeader is { Answer: not Command.LeaderAnswer.NoAnswer } && platoonLeader.DelaySeconds <= timeout &&
-            waited >= platoonLeader.DelaySeconds - 1e-9)
+            waited >= platoonLeader.DelaySeconds - CombatQueries.TimeEpsilon)
         {
             simulation.Log(new PermissionAnswered(now, leaderId, request.BoundaryId, platoonLeader.Answer));
             if (platoonLeader.Answer == Command.LeaderAnswer.Grant)
@@ -137,7 +154,7 @@ public sealed class SquadCohesionSystem : ISimSystem
 
             squad.PendingRequest = null;
         }
-        else if (waited >= timeout - 1e-9)
+        else if (waited >= timeout - CombatQueries.TimeEpsilon)
         {
             simulation.Log(new PermissionTimedOut(now, leaderId, request.BoundaryId));
             squad.Refuse(request.BoundaryId);
@@ -145,15 +162,28 @@ public sealed class SquadCohesionSystem : ISimSystem
         }
     }
 
-    private static bool Held(Simulation simulation, Squad squad, string leaderId, SquadDoctrine doctrine)
+    /// <summary>
+    /// Whether the leader is held for its squad, and the fraction of its squad speed it walks at (S2e). It is held while
+    /// any following member is a casualty, or once a member lags more than <see cref="SquadDoctrine.StragglerMeters"/>;
+    /// when moving off it is also held until <see cref="SquadDoctrine.MoveOffShare"/> of the members are in place. Moving,
+    /// it slows evenly as the largest lag grows from <see cref="SquadDoctrine.RegroupMeters"/> to the straggler distance.
+    /// All this is for the leader's own movement order. A leader with <paramref name="noOwnMoveOrder"/>, moved by another
+    /// rule (a firing position, a bound of an advance, its own defence order), keeps S2a's rule at its speed factor without
+    /// S2e's slowing (<see cref="Squad.RegroupHeld"/>): held while a member is a casualty,
+    /// or once a member is farther than the straggler distance from its slot until every member is within
+    /// <see cref="SquadDoctrine.RegroupMeters"/> of it.
+    /// </summary>
+    private static (bool Held, double Pace) Cohesion(
+        Simulation simulation, Squad squad, string leaderId, SquadDoctrine doctrine, bool noOwnMoveOrder)
     {
-        if (SquadSlots.Compute(simulation, squad) is not { } slots)
+        if (SquadSlots.Layout(simulation, squad) is not { } layout)
         {
-            return false; // nothing to follow: the leader is not waiting for anyone
+            return (false, 1); // nothing to follow: the leader is not waiting for anyone
         }
 
-        var anyFar = false;
-        var allNear = true;
+        var counted = 0;
+        var inPlace = 0;
+        var largest = 0.0;
         var deployingAtEdge = SquadSlots.GoingToDeployAtEdge(simulation, squad);
         foreach (var member in squad.Members)
         {
@@ -165,21 +195,48 @@ public sealed class SquadCohesionSystem : ISimSystem
             var unit = simulation.GetUnit(member.UnitId);
             if (SquadSlots.IsCasualty(unit))
             {
-                return true;
+                return (true, noOwnMoveOrder ? 1 : 0); // nobody is left behind
             }
 
-            if (deployingAtEdge && SquadFollowSystem.CrossingAhead(simulation, squad, unit.Position.Xy, slots[member.UnitId])
+            var slot = layout.Slots[member.UnitId];
+            if (deployingAtEdge && SquadFollowSystem.CrossingAhead(simulation, squad, unit.Position.Xy, slot)
                 is { Crossing.BoundaryId: HardBoundary.ForestEdgeId })
             {
                 continue; // it waits at the edge for the leader to come up and deploy the squad (S2c)
             }
 
-            var distance = unit.Position.Xy.DistanceTo(slots[member.UnitId]);
-            anyFar |= distance > doctrine.StragglerMeters;
-            allNear &= distance <= doctrine.RegroupMeters;
+            // In the open line at the edge every member walks to its spot; on the way one ahead of its slot waits for it.
+            var lag = layout.Line is null && !noOwnMoveOrder
+                ? SquadSlots.Lag(unit.Position.Xy, slot, layout.Forward[member.UnitId])
+                : unit.Position.Xy.DistanceTo(slot);
+            counted++;
+            inPlace += lag <= doctrine.RegroupMeters ? 1 : 0;
+            largest = Math.Max(largest, lag);
         }
 
-        return squad.LeaderHeld ? !allNear : anyFar;
+        if (noOwnMoveOrder)
+        {
+            // Moved by another rule (a firing position, a bound), the leader keeps S2a's halt-and-regroup without slowing:
+            // held once a member is farther than the straggler distance, until every member is in place.
+            return (squad.RegroupHeld ? inPlace < counted : largest > doctrine.StragglerMeters, 1);
+        }
+
+        var pace = Pace(largest, doctrine);
+        var movingOff = squad.MovingOff || squad.LeaderHeld; // on its order, and after any halt
+        var held = pace <= 0 || (movingOff && inPlace < (doctrine.MoveOffShare * counted) - 1e-9);
+        return (held, pace);
+    }
+
+    /// <summary>
+    /// The leader's pace for the largest lag: 1 up to <see cref="SquadDoctrine.RegroupMeters"/>, falling evenly to 0 at
+    /// <see cref="SquadDoctrine.StragglerMeters"/>. With no span between the two it is 1 until the straggler distance.
+    /// </summary>
+    private static double Pace(double largestLag, SquadDoctrine doctrine)
+    {
+        var span = doctrine.StragglerMeters - doctrine.RegroupMeters;
+        return span <= 0
+            ? largestLag < doctrine.StragglerMeters ? 1 : 0
+            : Math.Clamp((doctrine.StragglerMeters - largestLag) / span, 0, 1);
     }
 }
 
@@ -192,7 +249,7 @@ public sealed class SquadCohesionSystem : ISimSystem
 /// leader moves: members head for their slots around where the leader is at the start of the step,
 /// and the leader's trail is recorded.
 /// </summary>
-public sealed class SquadFollowSystem : ISimSystem
+internal sealed class SquadFollowSystem : ISimSystem
 {
     /// <summary>Extra length of the leader's trail kept beyond the deepest possible slot (a file), in metres.</summary>
     private const double TrailMarginMeters = 50;
@@ -221,17 +278,23 @@ public sealed class SquadFollowSystem : ISimSystem
                 RecordTrail(squad, leader.Position.Xy, keep);
             }
 
-            if (squad.IsHalted || SquadSlots.Compute(simulation, squad) is not { } slots)
+            if (squad.IsHalted || SquadSlots.Layout(simulation, squad) is not { } layout)
             {
                 Hold(simulation, squad, leaderId);
                 continue;
             }
 
-            foreach (var (unitId, slot) in slots)
+            // While the leader is on its way, a member ahead of its slot waits for it (S2e). Once it has arrived, or while
+            // the squad is halted for a casualty (the slot does not come), every member walks to its slot.
+            var onTheWay = layout.Line is null && leader.CurrentOrder is MoveTo or MoveThroughCorridor &&
+                !squad.Members.Any(m => m.UnitId != leaderId && squad.IsFollowing(m.UnitId) &&
+                    SquadSlots.IsCasualty(simulation.GetUnit(m.UnitId)));
+            foreach (var (unitId, slot) in layout.Slots)
             {
                 if (unitId != leaderId)
                 {
-                    Follow(simulation, squad, simulation.GetUnit(unitId), slot, dtSeconds);
+                    var target = onTheWay ? SquadSlots.WaitingPoint(simulation.GetUnit(unitId).Position.Xy, slot, layout.Forward[unitId]) : slot;
+                    Follow(simulation, squad, simulation.GetUnit(unitId), target, onTheWay, dtSeconds);
                 }
             }
         }
@@ -244,7 +307,7 @@ public sealed class SquadFollowSystem : ISimSystem
         {
             var unit = simulation.GetUnit(member.UnitId);
             if (member.UnitId != leaderId && squad.IsFollowing(member.UnitId) && unit.CurrentOrder is null &&
-                unit.Drill is null && !unit.IsImmobilized)
+                unit.Drill is null && !unit.IsImmobilized && !unit.HoldsFiringPosition)
             {
                 unit.Velocity = Vec3.Zero;
                 CombatQueries.SetActivity(unit, UnitActivity.Idle);
@@ -273,16 +336,22 @@ public sealed class SquadFollowSystem : ISimSystem
         }
     }
 
-    private static void Follow(Simulation simulation, Squad squad, Unit member, Vec2 slot, double dt)
+    /// <summary>
+    /// Moves a member one tick toward <paramref name="slot"/>. While the leader is <paramref name="onTheWay"/> the slot
+    /// keeps moving, so a member close to it does not step against its last step; once the leader has arrived it walks
+    /// the last bit into its slot whatever the direction.
+    /// </summary>
+    private static void Follow(Simulation simulation, Squad squad, Unit member, Vec2 slot, bool onTheWay, double dt)
     {
-        if (member.IsImmobilized || member.Drill is not null || member.CurrentOrder is not null || member.Profile is not { } profile)
+        if (member.IsImmobilized || member.Drill is not null || member.CurrentOrder is not null || member.HoldsFiringPosition ||
+            member.Profile is not { } profile)
         {
             return;
         }
 
         var previous = member.Position;
         var position = previous.Xy;
-        if (member.IsAlerted || position.DistanceTo(slot) <= 1e-9)
+        if (member.IsAlerted || position.DistanceTo(slot) <= Tolerance.Epsilon)
         {
             member.Velocity = Vec3.Zero;
             CombatQueries.SetActivity(member, UnitActivity.Idle);
@@ -300,7 +369,7 @@ public sealed class SquadFollowSystem : ISimSystem
             {
                 goRound = true; // refused under this order: it finds a way round, which the path search keeps to
             }
-            else if (position.DistanceTo(stopAt) > 1e-9)
+            else if (position.DistanceTo(stopAt) > Tolerance.Epsilon)
             {
                 slot = stopAt; // S2b: it walks up to the boundary first
             }
@@ -327,12 +396,26 @@ public sealed class SquadFollowSystem : ISimSystem
             return;
         }
 
+        if (onTheWay && position.DistanceTo(slot) <= TurnBackToleranceMeters && (route[1] - position).Dot(member.LastFollowStep) < 0)
+        {
+            member.Velocity = Vec3.Zero; // a small correction against its last step: it waits a moment instead (S2e)
+            return;
+        }
+
+        Walk(simulation, member, profile, route, previous, dt);
+    }
+
+    /// <summary>Walks the member along its route for one tick, from where it was at the start of the tick.</summary>
+    private static void Walk(Simulation simulation, Unit member, MovementProfile profile, List<Vec2> route, Vec3 previous, double dt)
+    {
+        var position = previous.Xy;
         var remaining = dt;
         var next = 1;
         while (remaining > 0 && next < route.Count)
         {
             var target = route[next];
-            var speed = SegmentSpeed(simulation, profile, route[next - 1], target) * member.SpeedFactor;
+            var speed = (simulation.Terrain is IWorldQuery world ? profile.SegmentSpeed(world, route[next - 1], target) : profile.OpenMps) *
+                member.SpeedFactor;
             var needed = position.DistanceTo(target) / speed;
             if (needed <= remaining)
             {
@@ -349,8 +432,19 @@ public sealed class SquadFollowSystem : ISimSystem
 
         member.Position = position.WithZ(simulation.Terrain.HeightAt(position));
         member.Velocity = (member.Position - previous) * (1 / dt);
+        if (position.DistanceTo(previous.Xy) > 1e-9)
+        {
+            member.LastFollowStep = (position - previous.Xy).Normalized();
+        }
+
         CombatQueries.SetActivity(member, UnitActivity.Moving);
     }
+
+    /// <summary>
+    /// A member this close to where it heads does not step against its last step: the slot of a member on the inside of a
+    /// turn shuffles to and fro, and the member waits for it instead of following each shuffle (S2e).
+    /// </summary>
+    private const double TurnBackToleranceMeters = 1;
 
     /// <summary>A member stops this short of a boundary it may not cross yet, in metres.</summary>
     private const double StopShortMeters = 0.25;
@@ -461,7 +555,7 @@ public sealed class SquadFollowSystem : ISimSystem
             var waypoints = new List<Vec2> { start };
             foreach (var point in path.Waypoints.Append(reachable))
             {
-                if (point.DistanceTo(waypoints[^1]) > 1e-9)
+                if (point.DistanceTo(waypoints[^1]) > Tolerance.Epsilon)
                 {
                     waypoints.Add(point);
                 }
@@ -528,21 +622,5 @@ public sealed class SquadFollowSystem : ISimSystem
         }
 
         return centers.OrderBy(c => c.DistanceTo(point)).ThenBy(c => c.Y).ThenBy(c => c.X);
-    }
-
-    /// <summary>Speed along a move: the mean of the two cells' base speeds times the slope factor (as the corridor system).</summary>
-    private static double SegmentSpeed(Simulation simulation, MovementProfile profile, Vec2 a, Vec2 b)
-    {
-        if (simulation.Terrain is not IWorldQuery world)
-        {
-            return profile.OpenMps;
-        }
-
-        var sa = profile.BaseSpeed(world.ClassAt(a.X, a.Y));
-        var sb = profile.BaseSpeed(world.ClassAt(b.X, b.Y));
-        var baseSpeed = sa > 0 && sb > 0 ? (sa + sb) / 2 : Math.Max(sa, sb);
-        var length = a.DistanceTo(b);
-        var slope = length > 0 ? (world.GroundHeight(b.X, b.Y) - world.GroundHeight(a.X, a.Y)) / length : 0;
-        return Math.Max(baseSpeed * profile.SlopeSpeedFactor(slope), 0.01);
     }
 }

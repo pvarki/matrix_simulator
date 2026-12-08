@@ -19,7 +19,14 @@ internal static class ScenarioReplay
     public const string Usage =
         "Usage: ./dev replay <scenario | log.jsonl> [--answer Grant|Deny|NoAnswer] [--every 60] [--out file.jsonl] [--max-seconds 7200]\n" +
         "  <scenario> is a directory or a name under scenarios/ (e.g. st1). The log goes to replays/<scenario>-<answer>.jsonl.\n" +
+        "  --answer defaults to the scenario's leader.answer.\n" +
         "  st1-combat runs a built-in fire fight on st1 (two fire teams of three) to replays/st1-combat.jsonl.\n" +
+        "  st1-patrol runs a built-in patrol on st1 (file, then wedge, then an ambush from the flank) to replays/st1-patrol.jsonl;\n" +
+        "  st1-hill the same patrol ambushed from the south edge of a wooded rise about 125 m off the route.\n" +
+        "  st3-defend a single fighter chooses a defensive position on st1 against a threat sector (backlog 0007).\n" +
+        "  st3-squad a squad takes a defensive position on st1, then turns it a quarter turn on a new order (backlog 0009).\n" +
+        "  st3-forest a squad defends a forest block on st1, moves to a second one, and a red squad attacks it there (backlog 0009).\n" +
+        "  st3-hilltop a squad defends a wooded hilltop on st1, rehearses its exchange and backup positions, then a red squad attacks (backlog 0013).\n" +
         "  A squad scenario (e.g. st1-ambush) runs until its leader arrives or is blocked, one side has nobody in action, or nobody\n" +
         "  has fired for 120 s after the first shot.\n" +
         "  Exit code 2: the run was not over (agent idle or blocked, fight decided) when --max-seconds ran out.";
@@ -66,6 +73,111 @@ internal static class ScenarioReplay
             return 0;
         }
 
+        if (new[] { PatrolDemo.Copse, PatrolDemo.Hill, PatrolDemo.Contact }.FirstOrDefault(v => v.Name == target) is { } variant)
+        {
+            if (options.ContainsKey("--answer"))
+            {
+                Console.WriteLine("--answer does not apply to the patrol demo: its platoon leader always grants.");
+                return 1;
+            }
+
+            var patrol = PatrolDemo.Create("scenarios");
+            var end = RunEnd.ForSquad(patrol);
+            return RunAndReplay(
+                patrol, end.IsOver, variant.Name, options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{variant.Name}.jsonl"),
+                () => SquadOutcome(patrol), every, maxSeconds, PatrolDemo.Script(patrol, variant));
+        }
+
+        if (target == St3DefendDemo.Name)
+        {
+            if (options.ContainsKey("--answer"))
+            {
+                Console.WriteLine("--answer does not apply to the defend demo: it has no leader.");
+                return 1;
+            }
+
+            var defend = St3DefendDemo.Create("scenarios");
+            return RunAndReplay(
+                defend, () => St3DefendDemo.IsOver(defend), St3DefendDemo.Name,
+                options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{St3DefendDemo.Name}.jsonl"),
+                () => St3DefendDemo.Outcome(defend), every, maxSeconds);
+        }
+
+        if (target == St3AttackDemo.Name)
+        {
+            if (options.ContainsKey("--answer"))
+            {
+                Console.WriteLine("--answer does not apply to the attack demo: it has no leader.");
+                return 1;
+            }
+
+            var attack = St3AttackDemo.Create("scenarios");
+            return RunAndReplay(
+                attack, () => St3AttackDemo.IsOver(attack), St3AttackDemo.Name,
+                options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{St3AttackDemo.Name}.jsonl"),
+                () => St3AttackDemo.Outcome(attack), every, maxSeconds, St3AttackDemo.Script(attack, "scenarios"));
+        }
+
+        if (target == St3SquadDemo.Name)
+        {
+            if (options.ContainsKey("--answer"))
+            {
+                Console.WriteLine("--answer does not apply to the squad defence demo: it asks the platoon leader nothing.");
+                return 1;
+            }
+
+            var squad = St3SquadDemo.Create("scenarios");
+            return RunAndReplay(
+                squad, () => St3SquadDemo.IsOver(squad), St3SquadDemo.Name,
+                options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{St3SquadDemo.Name}.jsonl"),
+                () => St3SquadDemo.Outcome(squad), every, maxSeconds, St3SquadDemo.Script(squad, "scenarios"));
+        }
+
+        if (target == St3ForestDemo.Name)
+        {
+            if (options.ContainsKey("--answer"))
+            {
+                Console.WriteLine("--answer does not apply to the forest demo: its platoon leader always grants.");
+                return 1;
+            }
+
+            var forest = St3ForestDemo.Create("scenarios");
+            return RunAndReplay(
+                forest, () => St3ForestDemo.IsOver(forest), St3ForestDemo.Name,
+                options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{St3ForestDemo.Name}.jsonl"),
+                () => St3ForestDemo.Outcome(forest), every, maxSeconds, St3ForestDemo.Script(forest));
+        }
+
+        if (target == St3HilltopDemo.Name)
+        {
+            if (options.ContainsKey("--answer"))
+            {
+                Console.WriteLine("--answer does not apply to the hilltop demo: its platoon leader always grants.");
+                return 1;
+            }
+
+            var hilltop = St3HilltopDemo.Create("scenarios");
+            return RunAndReplay(
+                hilltop, () => St3HilltopDemo.IsOver(hilltop), St3HilltopDemo.Name,
+                options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{St3HilltopDemo.Name}.jsonl"),
+                () => St3HilltopDemo.Outcome(hilltop), every, maxSeconds, St3HilltopDemo.Script(hilltop));
+        }
+
+        if (target == St3ContactDemo.Name)
+        {
+            if (options.ContainsKey("--answer"))
+            {
+                Console.WriteLine("--answer does not apply to the contact demo: it has no leader.");
+                return 1;
+            }
+
+            var contact = St3ContactDemo.Create("scenarios");
+            return RunAndReplay(
+                contact, () => St3ContactDemo.IsOver(contact), St3ContactDemo.Name,
+                options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{St3ContactDemo.Name}.jsonl"),
+                () => St3ContactDemo.Outcome(contact), every, maxSeconds, St3ContactDemo.Script(contact, "scenarios"));
+        }
+
         if (target == CombatDemo.Name)
         {
             if (options.ContainsKey("--answer"))
@@ -75,8 +187,9 @@ internal static class ScenarioReplay
             }
 
             var fight = CombatDemo.Create("scenarios");
+            var end = RunEnd.ForFireFight(fight);
             return RunAndReplay(
-                fight, () => CombatDemo.IsOver(fight), CombatDemo.Name, options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{CombatDemo.Name}.jsonl"),
+                fight, end.IsOver, CombatDemo.Name, options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{CombatDemo.Name}.jsonl"),
                 () => string.Create(CultureInfo.InvariantCulture,
                     $"{fight.EventLog.OfType<ShotFired>().Count()} shots, {fight.Units.Count(u => u.Health == Health.OutOfAction)} out of action"),
                 every, maxSeconds);
@@ -89,23 +202,39 @@ internal static class ScenarioReplay
             return 1;
         }
 
-        var answerText = options.GetValueOrDefault("--answer") ?? nameof(LeaderAnswer.Grant);
-        // Names only: Enum.TryParse would also take "1", which is easy to mistype and names the log differently.
-        if (!Enum.GetNames<LeaderAnswer>().Contains(answerText, StringComparer.OrdinalIgnoreCase) ||
-            !Enum.TryParse<LeaderAnswer>(answerText, ignoreCase: true, out var answer))
+        LeaderAnswer? given = null;
+        if (options.TryGetValue("--answer", out var answerText))
         {
-            Console.WriteLine($"Unknown --answer '{answerText}'. Use Grant, Deny or NoAnswer.");
-            return 1;
+            // Names only: Enum.TryParse would also take "1", which is easy to mistype and names the log differently.
+            if (!Enum.GetNames<LeaderAnswer>().Contains(answerText, StringComparer.OrdinalIgnoreCase) ||
+                !Enum.TryParse<LeaderAnswer>(answerText, ignoreCase: true, out var parsed))
+            {
+                Console.WriteLine($"Unknown --answer '{answerText}'. Use Grant, Deny or NoAnswer.");
+                return 1;
+            }
+
+            given = parsed;
         }
 
         var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir)));
-        var scenario = ScenarioDefinition.Load(dir);
+        ScenarioDefinition scenario;
+        try
+        {
+            scenario = ScenarioDefinition.Load(dir);
+        }
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            Console.WriteLine($"Could not load scenario '{dir}': {e.Message}");
+            return 1;
+        }
+
+        var answer = given ?? scenario.Leader.Answer;
         var simulation = scenario.CreateSimulation(answer);
         var outFile = options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{name}-{answer}.jsonl");
         if (scenario.Squad is not null)
         {
-            var end = new SquadRunEnd(simulation);
-            return RunAndReplay(simulation, end.IsOver, $"{name} ({answer})", outFile, end.Outcome, every, maxSeconds);
+            var end = RunEnd.ForSquad(simulation);
+            return RunAndReplay(simulation, end.IsOver, $"{name} ({answer})", outFile, () => SquadOutcome(simulation), every, maxSeconds);
         }
 
         var agent = simulation.GetUnit(scenario.AgentId);
@@ -115,10 +244,12 @@ internal static class ScenarioReplay
     }
 
     private static int RunAndReplay(
-        Simulation simulation, Func<bool> isDone, string title, string outFile, Func<string> outcome, double every, double maxSeconds)
+        Simulation simulation, Func<bool> isDone, string title, string outFile, Func<string> outcome, double every, double maxSeconds,
+        Action? beforeStep = null)
     {
         do
         {
+            beforeStep?.Invoke();
             simulation.Step();
         }
         while (!isDone() && simulation.TimeSeconds < maxSeconds);
@@ -138,6 +269,17 @@ internal static class ScenarioReplay
         }
 
         return 0;
+    }
+
+    /// <summary>A one-line summary of a squad scenario's run for the console.</summary>
+    private static string SquadOutcome(Simulation simulation)
+    {
+        int OutOfAction(Side side) => simulation.Units.Count(u => u.Combatant?.Side == side && u.Health == Health.OutOfAction);
+        int Total(Side side) => simulation.Units.Count(u => u.Combatant?.Side == side);
+        var log = simulation.EventLog;
+        var halted = log.OfType<SquadHalted>().Any() ? "squad halted" : "squad not halted";
+        return $"{log.OfType<EnemySpotted>().Count()} spotted, {halted}, {log.OfType<ShotFired>().Count()} shots, " +
+            $"out of action blue {OutOfAction(Side.Blue)}/{Total(Side.Blue)} red {OutOfAction(Side.Red)}/{Total(Side.Red)}";
     }
 
     private static void Print(IReadOnlyList<SimEvent> events, double endSeconds, double every)

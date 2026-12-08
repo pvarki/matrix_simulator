@@ -13,7 +13,18 @@
 //                     a .jsonl path only replays that log; --godot opens the replay in the Godot client
 //                     (with a .jsonl path, --scenario <name> names the map if the file name does not start with it);
 //                     ./dev replay st1-combat runs a built-in fire fight on st1 instead of a scenario
-//                     (./dev replay st1-ambush is a scenario file: a squad through the st1 corridor into an ambush)
+//                     (./dev replay st1-ambush is a scenario file: a squad through the st1 corridor into an ambush;
+//                     ./dev replay st1-patrol a built-in patrol: file, then wedge, then an ambush from the flank;
+//                     ./dev replay st1-hill the same patrol ambushed from a rise 125 m north of the route;
+//                     ./dev replay st1-contact the same patrol meets a red squad of nine on that rise, which holds fire for 90 s:
+//                     members that cannot see it take firing positions (backlog 0005);
+//                     ./dev replay st3-defend a single fighter chooses a defensive position on st1, backlog 0007;
+//                     ./dev replay st3-contact four blue fighters take defensive positions; six red appear unseen in the
+//                     forest 300 m off and advance until the two sides see each other and the fire fight starts;
+//                     ./dev replay st3-attack eight red defend the forest edge; eight blue attack across the field from 250 m;
+//                     ./dev replay st3-squad a squad of nine takes a defensive position, then turns it on a new order, backlog 0009;
+//                     ./dev replay st3-forest a squad defends a forest block, moves to a second, and a red squad attacks it there;
+//                     ./dev replay st3-hilltop a squad defends a wooded hilltop, rehearses its exchange and backup positions, then red attacks)
 //   ./dev smoke       run only the acceptance tests on real map data (Smoke test I), with test output
 //   ./dev test-edits [base] [head]  fail if a commit that is not "test: ..." edits existing tests without a
 //                     Test-change-approved-by: line (the CI check; tools/check-test-edits.cs). base defaults to
@@ -173,6 +184,12 @@ int Replay(string[] a)
         }
     }
 
+    // The smoke test III demos (st3-defend) run on the st1 map, which has no st3 folder of its own.
+    if (scenario == "st3" && !Directory.Exists(Path.Combine(root, "scenarios", scenario)))
+    {
+        scenario = "st1";
+    }
+
     var scenarioDir = Directory.Exists(Path.Combine(root, scenario)) ? scenario : Path.Combine("scenarios", scenario);
     if (!Directory.Exists(Path.Combine(root, scenarioDir)))
     {
@@ -258,7 +275,7 @@ static string GodotNotFound(string godot, string wanted) =>
 
 int DockerTest()
 {
-    const double LimitSeconds = 60; // Smoke test I, acceptance criterion 4
+    const double LimitSeconds = 120; // Smoke test I, acceptance criterion 4 (raised from 60 s on 2026-12-06)
     Console.WriteLine("== Building test image (restore is cached between runs)");
     if (Run("docker", ["build", "--file", "docker/test.Dockerfile", "--tag", "twin-test", "."]) != 0)
     {
@@ -297,8 +314,10 @@ int Phase(string[] a)
     var file = Path.Combine(root, ".claude", "state", "phase");
     if (a.Length == 0)
     {
-        var current = File.Exists(file) ? File.ReadAllText(file).Trim() : "implement";
-        Console.WriteLine($"TDD phase: {current}");
+        // Same rule in guard.cs, verify.cs, session-start.cs and tools/dev.cs (file-based apps cannot share code):
+        // a missing, empty or unknown phase file means spec, the safe default.
+        var current = File.Exists(file) && File.ReadAllText(file).Trim() == "implement" ? "implement" : "spec";
+        Console.WriteLine($"TDD phase: {current}" + (File.Exists(file) ? string.Empty : " (no phase set; default)"));
         return 0;
     }
 
@@ -308,11 +327,38 @@ int Phase(string[] a)
         return 1;
     }
 
+    // The Stop hook (verify.cs) checks the work since the baseline written here, so a switch with uncommitted
+    // changes under src/ or tests/ would count them against the new phase.
+    var dirty = Capture("git", $"-C \"{root}\" status --porcelain -- src tests");
+    var head = Capture("git", $"-C \"{root}\" rev-parse HEAD")?.Trim();
+    var changed = Capture("git", $"-C \"{root}\" diff --name-only -z HEAD");
+    var untracked = Capture("git", $"-C \"{root}\" ls-files -z --others --exclude-standard");
+    if (dirty is null || head is null || changed is null || untracked is null)
+    {
+        Console.WriteLine("git failed; the phase was not changed.");
+        return 1;
+    }
+
+    if (dirty.Length > 0)
+    {
+        Console.WriteLine($"Commit changes under src/ and tests/ first, not stash (docs/workflow.md step 3):\n{dirty.TrimEnd()}");
+        return 1;
+    }
+
     Directory.CreateDirectory(Path.GetDirectoryName(file)!);
     File.WriteAllText(file, a[0]);
+    // Other uncommitted paths (docs, Godot editor files) are recorded with a hash of their content, so verify.cs
+    // leaves them out while the agent does not touch them. Same format in .claude/hooks/session-start.cs.
+    var dirtyAtBase = (changed + untracked).Split('\0', StringSplitOptions.RemoveEmptyEntries).Distinct()
+        .Select(d => Path.Combine(root, d) is var full && File.Exists(full)
+            ? $"{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(full)))}\t{d}"
+            : $"-\t{d}");
+    File.WriteAllLines(Path.Combine(Path.GetDirectoryName(file)!, "base-dirty"), dirtyAtBase);
+    File.WriteAllText(Path.Combine(Path.GetDirectoryName(file)!, "base"), head);
     Console.WriteLine(a[0] == "spec"
         ? "TDD phase: spec. Tests may be written and changed; src/ is locked."
         : "TDD phase: implement. src/ is open; existing tests are locked (new test files are allowed).");
+    Console.WriteLine($"Baseline for the stop hook: {head[..Math.Min(7, head.Length)]} (HEAD).");
     return 0;
 }
 

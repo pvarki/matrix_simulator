@@ -5,6 +5,7 @@ using Twin.Sim.Corridors;
 using Twin.Sim.Events;
 using Twin.Sim.Geometry;
 using Twin.Sim.World;
+using PositionKind = Twin.Sim.Squads.PositionKind;
 using Side = Twin.Sim.Combat.Side;
 
 namespace Twin.Client;
@@ -26,8 +27,8 @@ public partial class ReplayLayer : Node2D
     // How far a watch sector is drawn from its agent.
     private const double SectorMeters = 25;
 
-    // The voice range a spot report is shown with: the simulation's own rule (backlog 0004 S5a1), not a copy of it.
-    private static readonly double VoiceMeters = Twin.Sim.Squads.SquadDoctrine.Default.VoiceRangeMeters;
+    /// <summary>How <see cref="CommandIssued"/> writes the order to go back to the primary positions (backlog 0013).</summary>
+    private const string ReturnToPositionsCommand = "ReturnToPositions";
 
     private static readonly Color BlueSide = new(0.15f, 0.4f, 1f);
     private static readonly Color RedSide = new(0.9f, 0.12f, 0.12f);
@@ -38,18 +39,26 @@ public partial class ReplayLayer : Node2D
     private readonly RasterWorld _world = null!;
     private readonly CoordinateMapper _mapper = null!;
 
+    // The voice range a spot report is shown with: the run's own squad doctrine (backlog 0004 S5a1), not a copy of it.
+    private readonly double _voiceMeters;
+
     /// <summary>Required by Godot. Not used directly.</summary>
     public ReplayLayer()
     {
     }
 
-    /// <summary>Creates the layer for a log recorded on <paramref name="world"/>.</summary>
-    public ReplayLayer(IReadOnlyList<SimEvent> events, Corridor? corridor, RasterWorld world, CoordinateMapper mapper)
+    /// <summary>
+    /// Creates the layer for a log recorded on <paramref name="world"/> with a squad voice range of
+    /// <paramref name="voiceRangeMeters"/>.
+    /// </summary>
+    public ReplayLayer(
+        IReadOnlyList<SimEvent> events, Corridor? corridor, RasterWorld world, CoordinateMapper mapper, double voiceRangeMeters)
     {
         _events = events;
         _corridor = corridor;
         _world = world;
         _mapper = mapper;
+        _voiceMeters = voiceRangeMeters;
     }
 
     /// <summary>The state to draw, rebuilt from the log by <see cref="EventReplay"/>.</summary>
@@ -71,6 +80,10 @@ public partial class ReplayLayer : Node2D
         var routes = new SortedDictionary<string, IReadOnlyList<Vec2>>(StringComparer.Ordinal);
         var trails = new SortedDictionary<string, List<Vector2>>(StringComparer.Ordinal);
         var requests = new List<(string AgentId, string BoundaryId, Vec2 At, string State)>();
+        var defences = new SortedDictionary<string, (SquadDefenceAssigned Assigned, SquadDefenceReady? Ready)>(StringComparer.Ordinal);
+        var primaries = new SortedDictionary<string, (SquadDefenceAssigned Assigned, SquadDefenceReady? Ready)>(StringComparer.Ordinal);
+        var remembered = new SortedDictionary<string, SortedDictionary<PositionKind, SquadPositionsRemembered>>(StringComparer.Ordinal);
+        var prepared = new SortedSet<string>(StringComparer.Ordinal);
         var positions = Snapshot.Agents.ToDictionary(a => a.Id, a => a.Position.Xy, StringComparer.Ordinal);
         var sides = Snapshot.Agents.ToDictionary(a => a.Id, a => a.Side, StringComparer.Ordinal);
         DrawSectors(sides);
@@ -110,8 +123,42 @@ public partial class ReplayLayer : Node2D
                     DrawDashedLine(_mapper.ToScreen(eye), _mapper.ToScreen(spotted.EnemyPosition), SideColor(sides.GetValueOrDefault(e.AgentId)), 1.5f, 6f);
                     break;
                 case SpotReported report when time - e.Time <= SightingVisibleSeconds && positions.TryGetValue(e.AgentId, out var speaker):
-                    DrawArc(_mapper.ToScreen(speaker), _mapper.ToScreenLength(VoiceMeters), 0, Mathf.Tau, 48,
+                    DrawArc(_mapper.ToScreen(speaker), _mapper.ToScreenLength(_voiceMeters), 0, Mathf.Tau, 48,
                         SideColor(sides.GetValueOrDefault(e.AgentId)) with { A = 0.6f }, 1.5f);
+                    break;
+                case SquadDefenceAssigned assigned:
+                    defences[assigned.SquadId] = (assigned, null);
+                    if (assigned.Kind == PositionKind.Primary)
+                    {
+                        // A primary placement after the squad remembered positions is a new order: those are forgotten.
+                        primaries[assigned.SquadId] = (assigned, null);
+                        remembered.Remove(assigned.SquadId);
+                        prepared.Remove(assigned.SquadId);
+                    }
+
+                    break;
+                case SquadDefenceReady ready when defences.TryGetValue(ready.SquadId, out var defence):
+                    defences[ready.SquadId] = (defence.Assigned, ready);
+                    if (defence.Assigned.Kind == PositionKind.Primary)
+                    {
+                        primaries[ready.SquadId] = (defence.Assigned, ready);
+                    }
+
+                    break;
+                case SquadPositionsRemembered rememberedNow:
+                    if (!remembered.TryGetValue(rememberedNow.SquadId, out var kinds))
+                    {
+                        remembered[rememberedNow.SquadId] = kinds = [];
+                    }
+
+                    kinds[rememberedNow.Kind] = rememberedNow;
+                    break;
+                case SquadDefencePrepared done:
+                    prepared.Add(done.SquadId);
+                    break;
+                case CommandIssued { Command: ReturnToPositionsCommand } back when primaries.TryGetValue(back.SquadId, out var primary):
+                    // The squad goes back to its primary positions after a rehearsal (backlog 0013): show that placement again.
+                    defences[back.SquadId] = primary;
                     break;
                 case CasualtyOccurred casualty:
                     var c = _mapper.ToScreen(casualty.Position);
@@ -120,6 +167,20 @@ public partial class ReplayLayer : Node2D
                     break;
                 default:
                     break;
+            }
+        }
+
+        foreach (var (squadId, defence) in defences)
+        {
+            var kinds = remembered.TryGetValue(squadId, out var sets) ? sets.Keys.ToList() : [];
+            DrawDefence(defence.Assigned, defence.Ready, kinds, prepared.Contains(squadId), SideColor(sides.GetValueOrDefault(defence.Assigned.AgentId)), font);
+        }
+
+        foreach (var (_, sets) in remembered)
+        {
+            foreach (var (_, set) in sets)
+            {
+                DrawRemembered(set, SideColor(sides.GetValueOrDefault(set.AgentId)), font);
             }
         }
 
@@ -155,6 +216,115 @@ public partial class ReplayLayer : Node2D
 
         DrawSquadLeaders(font);
     }
+
+    /// <summary>
+    /// A squad's defence of an area (backlog 0009), from its leader's latest assignment: the ground the leader looked at
+    /// as a dashed box (the extent of the ordered area across and along the threat direction, known from the places it
+    /// estimated), the place it chose as a tinted box with the team slices and their names, a shield at the area's centre,
+    /// and an arrow from the place's front toward the threat. Under the shield: the leader's estimate and, once it has
+    /// reconsidered, what the squad achieved. A log from before the place was recorded shows the shield, the arrow and
+    /// the slices' line only. While the squad rehearses exchange or backup positions (backlog 0013) the label names them,
+    /// and once it has remembered positions a second line lists which, headed "prepared" once the squad is ready to defend.
+    /// </summary>
+    private void DrawDefence(SquadDefenceAssigned assigned, SquadDefenceReady? ready, List<PositionKind> remembered, bool prepared, Color color, Font font)
+    {
+        var forward = assigned.Threat.Centre.Normalized();
+        var left = new Vec2(-forward.Y, forward.X);
+        Vector2 At(double across, double along) => _mapper.ToScreen(assigned.Centre + (left * across) + (forward * along));
+        Vector2[] Box(double from, double to, double back, double front) =>
+            [At(to, front), At(from, front), At(from, back), At(to, back), At(to, front)];
+
+        var centre = _mapper.ToScreen(assigned.Centre);
+        double arrowFrom = 0;
+        if (assigned.Place is { } place)
+        {
+            // The ordered area's extent: every candidate place lies in it, and the outermost touch its edges.
+            var all = (assigned.Alternatives ?? []).Select(a => a.Place).Append(place).ToList();
+            var area = Box(all.Min(p => p.FromMeters), all.Max(p => p.ToMeters), all.Min(p => p.BackMeters), all.Max(p => p.FrontMeters));
+            for (var i = 1; i < area.Length; i++)
+            {
+                DrawDashedLine(area[i - 1], area[i], color with { A = 0.9f }, 2f, 10f);
+            }
+
+            DrawString(font, area[0] + new Vector2(4, 14), "defence area", fontSize: 12, modulate: color);
+            var chosen = Box(place.FromMeters, place.ToMeters, place.BackMeters, place.FrontMeters);
+            DrawColoredPolygon(chosen[..4], color with { A = 0.12f });
+            DrawPolyline(chosen, color, 2.5f);
+            foreach (var slice in assigned.Slices)
+            {
+                DrawLine(At(slice.FromMeters, place.BackMeters), At(slice.FromMeters, place.FrontMeters), color with { A = 0.7f }, 1.5f);
+                DrawString(font, At((slice.FromMeters + slice.ToMeters) / 2, place.BackMeters) + new Vector2(-14, 14), slice.Team, fontSize: 11, modulate: color);
+            }
+
+            arrowFrom = place.FrontMeters;
+        }
+        else if (assigned.Slices.Count > 0)
+        {
+            DrawLine(At(assigned.Slices.Min(s => s.FromMeters), 0), At(assigned.Slices.Max(s => s.ToMeters), 0), color, 2.5f);
+        }
+
+        // The threat: an arrow from the front of the place.
+        var tail = At(assigned.Place is null ? 0 : (assigned.Place.FromMeters + assigned.Place.ToMeters) / 2, arrowFrom);
+        var ahead = (_mapper.ToScreen(assigned.Centre + forward) - centre).Normalized();
+        var tip = tail + (ahead * 46);
+        var side = new Vector2(-ahead.Y, ahead.X);
+        DrawLine(tail, tip, color, 3f);
+        DrawColoredPolygon([tip + (ahead * 10), tip + (side * 6), tip - (side * 6)], color);
+        DrawString(font, tip + (ahead * 14) + new Vector2(-18, 4), "threat", fontSize: 12, modulate: color);
+
+        // The icon: a shield at the area's centre.
+        Vector2[] shield =
+        [
+            centre + new Vector2(-9, -11), centre + new Vector2(9, -11), centre + new Vector2(9, 1), centre + new Vector2(0, 12),
+            centre + new Vector2(-9, 1),
+        ];
+        DrawColoredPolygon(shield, Colors.White with { A = 0.85f });
+        DrawPolyline([.. shield, shield[0]], color, 2.5f);
+        DrawLine(centre + new Vector2(0, -11), centre + new Vector2(0, 12), color, 1.5f);
+        DrawLine(centre + new Vector2(-9, -3), centre + new Vector2(9, -3), color, 1.5f);
+        var what = assigned.Kind == PositionKind.Primary ? "defend" : $"rehearse {ReplayHost.PositionWords(assigned.Kind)}";
+        var label = assigned.Estimate is { } estimate
+            ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{what}: estimate {estimate.Total:0.00}")
+            : what;
+        if (ready is not null && ready.Place == assigned.Place)
+        {
+            label += string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $", achieved {ready.Score.Total:0.00} ({(ready.GoodEnough ? "good enough" : "not good enough")})");
+        }
+
+        DrawString(font, centre + new Vector2(13, 5), label, fontSize: 12, modulate: Colors.Black);
+        if (remembered.Count > 0)
+        {
+            DrawString(font, centre + new Vector2(13, 20), $"{(prepared ? "prepared" : "remembered")}: {string.Join(", ", remembered.Select(Letter))}", fontSize: 12, modulate: Colors.Black);
+        }
+    }
+
+    /// <summary>
+    /// The positions a squad's members were told to remember (backlog 0013): a small ring with a letter at each member's
+    /// spot (<see cref="Letter"/>) and a tick toward the middle of the sector it watched there.
+    /// </summary>
+    private void DrawRemembered(SquadPositionsRemembered remembered, Color color, Font font)
+    {
+        var letter = Letter(remembered.Kind);
+        foreach (var member in remembered.Members)
+        {
+            var at = _mapper.ToScreen(member.Spot);
+            var facing = (_mapper.ToScreen(member.Spot + member.Sector.Centre.Normalized()) - at).Normalized();
+            DrawArc(at, 6f, 0, Mathf.Tau, 16, color with { A = 0.85f }, 1.5f);
+            DrawLine(at + (facing * 6f), at + (facing * 12f), color with { A = 0.85f }, 1.5f);
+            DrawString(font, at + new Vector2(-3.5f, 3.5f), letter, fontSize: 9, modulate: color);
+        }
+    }
+
+    /// <summary>The letter a kind of remembered position is marked with: P primary, L and R left and right exchange, B backup.</summary>
+    private static string Letter(PositionKind kind) => kind switch
+    {
+        PositionKind.Primary => "P",
+        PositionKind.LeftExchange => "L",
+        PositionKind.RightExchange => "R",
+        PositionKind.Backup => "B",
+        _ => "?",
+    };
 
     /// <summary>
     /// Each squad's leader gets a second ring, and the squad's id and formation are written next to it (backlog 0004 S2d):
@@ -298,6 +468,7 @@ public partial class ReplayLayer : Node2D
         {
             Posture.Prone => 4f,
             Posture.Crouching => 5f,
+            Posture.Standing => 6f,
             _ => 6f,
         };
         if (agent.Health == Health.OutOfAction)
@@ -325,6 +496,7 @@ public partial class ReplayLayer : Node2D
         {
             Health.Pinned => new Color(1f, 0.6f, 0.1f),
             Health.Wounded => new Color(1f, 0.2f, 0.2f),
+            Health.Unhurt or Health.OutOfAction => Colors.Black,
             _ => Colors.Black,
         };
         DrawArc(at, radius + 1, 0, Mathf.Tau, 24, ring, agent.Suppressed || agent.Health != Health.Unhurt ? 2.5f : 1f);

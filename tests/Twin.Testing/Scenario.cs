@@ -111,6 +111,26 @@ public sealed class Scenario
     }
 
     /// <summary>
+    /// Adds <paramref name="count"/> fighters with the rifle on a straight line across <paramref name="facing"/> (any
+    /// length), centred on <paramref name="centre"/>, <paramref name="spacingMeters"/> between neighbours:
+    /// <c>{prefix}-001</c>, <c>-002</c>, … from the facing's left to its right, in the unit <paramref name="idPrefix"/>.
+    /// A line does not turn by itself; order <see cref="Twin.Sim.Orders.Watch"/> on each fighter to face the enemy.
+    /// </summary>
+    public Scenario WithFireLine(
+        string idPrefix, Vec2 centre, Vec2 facing, int count, double spacingMeters, Side side, RulesOfEngagement rules)
+    {
+        var forward = facing.Normalized();
+        var left = new Vec2(-forward.Y, forward.X);
+        for (var i = 0; i < count; i++)
+        {
+            var offset = (((count - 1) / 2.0) - i) * spacingMeters;
+            WithFighter($"{idPrefix}-{i + 1:000}", centre + (left * offset), side, rules, unitId: idPrefix);
+        }
+
+        return this;
+    }
+
+    /// <summary>
     /// Starts a squad scenario (backlog 0004): <see cref="ForCombat"/> plus the <see cref="SpecSquad.Doctrine"/> command
     /// delays. dt = 0.5 s, so every spec delay is a whole number of ticks.
     /// </summary>
@@ -134,16 +154,19 @@ public sealed class Scenario
     /// Places every member of <paramref name="squad"/> as a fighter (as <see cref="WithFighter"/>) with its experience,
     /// and forms the squad from them when the scenario is built. Members stand in a row, <see cref="SquadSpacingMeters"/>
     /// apart, eastward from <paramref name="at"/> in member order. They hold fire unless <paramref name="rules"/> says
-    /// otherwise, so a test's shooting stays under its own control.
+    /// otherwise, so a test's shooting stays under its own control. Every member carries <paramref name="weapon"/>
+    /// (default <see cref="SpecShooting.Rifle"/>) unless <paramref name="weapons"/> gives it another (backlog 0004 S5b: a
+    /// machine gun for the machine gunner, weapons that never hit).
     /// </summary>
     public Scenario WithSquad(
-        SquadSpec squad, Vec2 at, Side side = Side.Blue, RulesOfEngagement rules = RulesOfEngagement.HoldFire)
+        SquadSpec squad, Vec2 at, Side side = Side.Blue, RulesOfEngagement rules = RulesOfEngagement.HoldFire,
+        WeaponProfile? weapon = null, Func<SquadMemberSpec, WeaponProfile>? weapons = null)
     {
         ArgumentNullException.ThrowIfNull(squad);
         for (var i = 0; i < squad.Members.Count; i++)
         {
             var member = squad.Members[i];
-            WithFighter(member.UnitId, at + new Vec2(i * SquadSpacingMeters, 0), side, rules, experience: member.Experience);
+            WithFighter(member.UnitId, at + new Vec2(i * SquadSpacingMeters, 0), side, rules, weapons?.Invoke(member) ?? weapon, experience: member.Experience);
         }
 
         _squads.Add(squad.Definition);

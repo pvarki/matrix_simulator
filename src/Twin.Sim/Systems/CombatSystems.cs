@@ -13,7 +13,7 @@ namespace Twin.Sim.Systems;
 /// below a quarter of the threshold, keeps pinned and suppressed agents prone, and carries out posture changes, which
 /// take the rules' change time. Runs before movement, so an agent that may move again does so in the same step.
 /// </summary>
-public sealed class CombatStatusSystem : ISimSystem
+internal sealed class CombatStatusSystem : ISimSystem
 {
     /// <inheritdoc />
     public void Update(Simulation simulation, double dtSeconds)
@@ -88,14 +88,20 @@ public sealed class CombatStatusSystem : ISimSystem
 /// Firing (backlogs 0002 and 0003). Each combatant that can shoot picks a target: the target of its <see cref="FireAt"/>
 /// order; in the drill under fire, the nearest visible attacker (snap shots first, then aimed); otherwise, under its
 /// rules of engagement, the nearest visible agent that shot at it, or (free fire) the nearest visible enemy. Only an enemy
-/// the shooter has spotted itself is a target (backlog 0004 S5a1; while spotting is on, an ordered target too). It never
+/// the shooter has spotted itself is a target (backlog 0004 S5a1; while spotting is on, an ordered target too). A squad
+/// member under return fire in contact fires as under free fire; one with a fire area from its leader fires only at
+/// enemies in it (a machine gunner also, with snap fire, at known enemies there it has not spotted), and none after a squad
+/// cease fire, its own attackers excepted (backlog 0004 S5b). It never
 /// fires with an own fighter in its fire sector, nor while heavily suppressed, and fire without an order keeps a reserve
 /// of rounds. Every shot is heard within the weapon's sound range, shows a muzzle flash, and adds fire pressure to its
 /// target and to anyone its rounds pass close by; a round passing within the under-fire distance starts the drill of an
 /// agent that may return fire. A shot may hit: the first hit pins the target, a second puts it out of action. Units act
-/// in id order and every shot draws one number, so a run is deterministic.
+/// in id order and every shot draws one number, so a run is deterministic. Shots keep the weapon's rate on average at any
+/// tick rate: a shot fired on schedule (on the first tick at or after it was due) counts the next one from when it was due,
+/// not from the tick, so the lateness does not build up; fire that starts or resumes counts from now, with no catch-up
+/// burst. A shooter that paused for less than one tick keeps its schedule.
 /// </summary>
-public sealed class FireSystem : ISimSystem
+internal sealed class FireSystem : ISimSystem
 {
     /// <summary>Rounds passing farther than this many crack radii add less than 1e-4 of their pressure, so they are ignored.</summary>
     private const double PressureCutoffRadii = 10;
@@ -137,12 +143,15 @@ public sealed class FireSystem : ISimSystem
             }
 
             // Doctrine: the duty to return fire may beat an order whose target cannot be engaged now.
-            return combatant.Rules != RulesOfEngagement.HoldFire && simulation.Config.Combat.Doctrine.ReturnFireOverridesFireAt
+            return CombatQueries.RulesOf(simulation, shooter) != RulesOfEngagement.HoldFire && simulation.Config.Combat.Doctrine.ReturnFireOverridesFireAt
                 ? WithMode(simulation, shooter, Nearest(simulation, shooter, CombatQueries.Attackers(simulation, shooter)), FireMode.Aimed)
                 : null;
         }
 
-        if (combatant.Rules == RulesOfEngagement.HoldFire || InReserve(simulation, shooter, combatant))
+        // A squad reconnoitring gives itself away to nobody, but fired on it always returns fire, at the least to break
+        // contact, whatever its rules of engagement (backlog 0006 A2d, RC2, Q12).
+        var quiet = simulation.SquadOf(shooter.Id) is { Quiet: true };
+        if ((CombatQueries.RulesOf(simulation, shooter) == RulesOfEngagement.HoldFire && !quiet) || InReserve(simulation, shooter, combatant))
         {
             return null;
         }
@@ -153,13 +162,66 @@ public sealed class FireSystem : ISimSystem
         }
 
         var attacker = Nearest(simulation, shooter, CombatQueries.Attackers(simulation, shooter));
-        if (attacker is not null || combatant.Rules != RulesOfEngagement.FreeFire)
+        if (attacker is not null)
         {
-            return WithMode(simulation, shooter, attacker, FireMode.Aimed);
+            return WithMode(simulation, shooter, attacker, FireMode.Aimed); // the duty to return fire, in any fire area
         }
 
-        return WithMode(simulation, shooter, Nearest(simulation, shooter, simulation.Units), FireMode.Aimed);
+        return quiet ? null : FreeTarget(simulation, shooter, combatant);
     }
+
+    /// <summary>
+    /// What a fighter fires at besides its attackers (backlog 0004 S5b): nothing after a squad cease fire; in its fire area,
+    /// the nearest spotted enemy there (a machine gun also a known enemy there it has not spotted, with snap fire); without
+    /// one, under free fire or in contact, the nearest spotted enemy.
+    /// </summary>
+    private static (Unit Target, FireMode Mode)? FreeTarget(Simulation simulation, Unit shooter, Combatant combatant)
+    {
+        if (shooter.CeasedFire)
+        {
+            return null;
+        }
+
+        if (shooter.FireArea is { } area)
+        {
+            var here = shooter.Position.Xy;
+            var spotted = Nearest(simulation, shooter, simulation.Units.Where(u => area.Covers(u.Position.Xy - here)));
+            if (spotted is not null)
+            {
+                return WithMode(simulation, shooter, spotted, FireMode.Aimed);
+            }
+
+            return IsMachineGunner(simulation, shooter)
+                ? simulation.Units
+                    .Where(u => shooter.KnownEnemies.TryGetValue(u.Id, out var known) && area.Covers(known - here) && Suppressible(simulation, shooter, u))
+                    .OrderBy(u => shooter.EyePosition.DistanceTo(u.AimPoint)).ThenBy(u => u.Id, StringComparer.Ordinal)
+                    .Select(u => ((Unit Target, FireMode Mode)?)(u, FireMode.Snap))
+                    .FirstOrDefault()
+                : null;
+        }
+
+        return CombatQueries.RulesOf(simulation, shooter) == RulesOfEngagement.FreeFire || InContact(simulation, shooter)
+            ? WithMode(simulation, shooter, Nearest(simulation, shooter, simulation.Units), FireMode.Aimed)
+            : null;
+    }
+
+    /// <summary>
+    /// True for a squad member under return fire in contact (backlog 0004 S5b): it knows of an enemy, or its squad is halted
+    /// on one; it then fires at the first enemy it spots. Not with <see cref="ObservationRules.Off"/>.
+    /// </summary>
+    private static bool InContact(Simulation simulation, Unit unit) =>
+        !simulation.Config.Combat.Observation.IsOff && simulation.SquadOf(unit.Id) is { } squad &&
+        (unit.KnownEnemies.Count > 0 || squad.IsHalted);
+
+    internal static bool IsMachineGunner(Simulation simulation, Unit unit) =>
+        simulation.SquadOf(unit.Id) is { } squad && squad.Member(unit.Id).Role == Squads.SquadRole.MachineGunner;
+
+    /// <summary>A known enemy the machine gun can put suppressive fire on: in action, in range, in sight, its sector clear.</summary>
+    internal static bool Suppressible(Simulation simulation, Unit shooter, Unit target) =>
+        target.Combatant is { } other && other.Side != shooter.Combatant!.Side && target.Health != Health.OutOfAction &&
+        shooter.EyePosition.DistanceTo(target.AimPoint) <= shooter.Combatant.Weapon.MaxRangeMeters &&
+        CombatQueries.SectorClear(simulation, shooter, shooter.Position.Xy, target.Position.Xy) &&
+        CombatQueries.Sees(simulation, shooter, target);
 
     private static (Unit Target, FireMode Mode)? ChooseInDrill(Simulation simulation, Unit shooter, Combatant combatant, ContactDrill drill)
     {
@@ -176,9 +238,8 @@ public sealed class FireSystem : ISimSystem
 
                 return WithMode(simulation, shooter, Nearest(simulation, shooter, attackers), FireMode.Snap);
             case ContactDrillStage.ReturningFire:
-                var target = Nearest(simulation, shooter, attackers) ??
-                    (combatant.Rules == RulesOfEngagement.FreeFire ? Nearest(simulation, shooter, simulation.Units) : null);
-                return WithMode(simulation, shooter, target, FireMode.Aimed);
+                var attacker = Nearest(simulation, shooter, attackers);
+                return attacker is not null ? WithMode(simulation, shooter, attacker, FireMode.Aimed) : FreeTarget(simulation, shooter, combatant);
             default:
                 return null; // moving to cover or to a firing position: no fire on the way
         }
@@ -197,7 +258,7 @@ public sealed class FireSystem : ISimSystem
 
     /// <summary>Rounds kept in reserve: the doctrine's share of the rounds carried, rounded up.</summary>
     private static int Reserve(Simulation simulation, Combatant combatant) =>
-        (int)Math.Ceiling((simulation.Config.Combat.Doctrine.Drill.ReserveFraction * combatant.Weapon.Rounds) - 1e-9);
+        (int)Math.Ceiling((simulation.Config.Combat.Doctrine.Drill.ReserveFraction * combatant.Weapon.Rounds) - Tolerance.Epsilon);
 
     private static Unit? Nearest(Simulation simulation, Unit shooter, IEnumerable<Unit> candidates) =>
         candidates
@@ -222,7 +283,10 @@ public sealed class FireSystem : ISimSystem
         var available = shooter.CurrentOrder is FireAt ? shooter.RoundsLeft : shooter.RoundsLeft - Reserve(simulation, combatant);
         var rounds = Math.Min(weapon.RoundsPerBurst, available);
         shooter.RoundsLeft -= rounds;
-        shooter.NextShotTime = now + (mode == FireMode.Snap ? weapon.SnapSecondsPerShot : weapon.SecondsPerShot);
+        var scheduledFrom = now - shooter.NextShotTime < simulation.Config.TickSeconds - CombatQueries.TimeEpsilon
+            ? shooter.NextShotTime // on schedule: the next shot counts from when this one was due
+            : now; // the first shot, or fire resumed after a pause: no catch-up
+        shooter.NextShotTime = scheduledFrom + (mode == FireMode.Snap ? weapon.SnapSecondsPerShot : weapon.SecondsPerShot);
         shooter.FlashUntil = now + weapon.FlashSeconds;
         if (shooter.Drill is { } drill && shooter.DrillStage == ContactDrillStage.SnapShots)
         {
@@ -236,19 +300,7 @@ public sealed class FireSystem : ISimSystem
             shooter.IsSuppressed, shooter.Health == Health.Wounded, combatant.Experience, mode);
         var hit = HitModel.Roll(simulation.Random, HitModel.BurstProbability(probability, rounds));
         simulation.Log(new ShotFired(now, shooter.Id, target.Id, hit, mode, rounds));
-
-        foreach (var listener in simulation.Units)
-        {
-            if (listener != shooter && listener.Combatant is not null && listener.Health != Health.OutOfAction &&
-                listener.Position.Xy.DistanceTo(shooter.Position.Xy) <= weapon.SoundRangeMeters)
-            {
-                simulation.Log(new ShotHeard(now, listener.Id, shooter.Id, shooter.Position.Xy, weapon.Class));
-                if (weapon.Class == WeaponClass.HeavyMachineGun && listener.Combatant.Side != combatant.Side)
-                {
-                    listener.KnowsHeavyMachineGun = true; // an enemy's, recognised by the sound (backlog 0004 S5a2)
-                }
-            }
-        }
+        Heard(simulation, shooter, combatant, weapon, now);
 
         // Fire pressure: on the target at the round's miss distance, on everyone else at their distance from its path.
         var miss = SuppressionModel.MissDistance(rules, distance, mode, combatant.Experience, observation);
@@ -267,6 +319,23 @@ public sealed class FireSystem : ISimSystem
         }
 
         CombatQueries.UpdateActivity(target);
+    }
+
+    /// <summary>Everyone in action within the weapon's sound range hears the shot; an enemy heavy machine gun is recognised.</summary>
+    private static void Heard(Simulation simulation, Unit shooter, Combatant combatant, WeaponProfile weapon, double now)
+    {
+        foreach (var listener in simulation.Units)
+        {
+            if (listener != shooter && listener.Combatant is not null && listener.Health != Health.OutOfAction &&
+                listener.Position.Xy.DistanceTo(shooter.Position.Xy) <= weapon.SoundRangeMeters)
+            {
+                simulation.Log(new ShotHeard(now, listener.Id, shooter.Id, shooter.Position.Xy, weapon.Class));
+                if (weapon.Class == WeaponClass.HeavyMachineGun && listener.Combatant.Side != combatant.Side)
+                {
+                    listener.KnowsHeavyMachineGun = true; // an enemy's, recognised by the sound (backlog 0004 S5a2)
+                }
+            }
+        }
     }
 
     private static void PassBystanders(Simulation simulation, Unit shooter, Unit target, WeaponProfile weapon, int rounds, double miss, double now)
@@ -307,6 +376,7 @@ public sealed class FireSystem : ISimSystem
     /// </summary>
     private static void UnderFire(Simulation simulation, Unit agent, Unit shooter, double now)
     {
+        agent.UnderFireAt = now;
         if (!agent.Attackers.Contains(shooter.Id))
         {
             agent.Attackers.Add(shooter.Id);
@@ -352,15 +422,24 @@ public sealed class FireSystem : ISimSystem
 internal static class CombatQueries
 {
     /// <summary>Tolerance when comparing simulated times computed in different ways.</summary>
-    public const double TimeEpsilon = 1e-9;
+    public const double TimeEpsilon = Tolerance.Epsilon;
+
+    /// <summary>
+    /// The rules of engagement <paramref name="unit"/> fights by: its own, except that a member of a squad fired on while
+    /// reconnoitring returns fire even if told to hold it (backlog 0006 A2d, RC2b, Q12). Null for a non-combatant.
+    /// </summary>
+    public static RulesOfEngagement? RulesOf(Simulation simulation, Unit unit) =>
+        unit.Combatant?.Rules is RulesOfEngagement.HoldFire && simulation.SquadOf(unit.Id) is { FiredOn: true }
+            ? RulesOfEngagement.ReturnFire
+            : unit.Combatant?.Rules;
 
     private static readonly UnitActivity[] CombatActivities =
         [UnitActivity.Suppressed, UnitActivity.Pinned, UnitActivity.OutOfAction, UnitActivity.ChangingPosture];
 
-    /// <summary>The sight line from the observer's eye to the target's aim point.</summary>
+    /// <summary>The sight line from the observer's eye to the target's aim point (reused while neither end moves).</summary>
     public static SightLine Sight(Simulation simulation, Unit observer, Unit target) =>
         simulation.Terrain is IWorldQuery world
-            ? LineOfSight.Between(world, observer.EyePosition, target.AimPoint, simulation.Config.Combat)
+            ? simulation.SightLines.Between(world, observer, target, simulation.Config.Combat)
             : new SightLine(false, 0);
 
     /// <summary>
@@ -523,6 +602,7 @@ internal static class CombatQueries
             Health.Pinned => UnitActivity.Pinned,
             _ when unit.IsSuppressed => UnitActivity.Suppressed,
             _ when unit.PostureChangeUntil is not null => UnitActivity.ChangingPosture,
+            Health.Unhurt or Health.Wounded => null,
             _ => null,
         };
 
