@@ -41,10 +41,13 @@ after they land, or rebases onto them.
 
 ### R1. Keyed random streams
 1. The same scenario and seed give the same event log and state hash (determinism, as today).
-2. Adding an agent that never fires, far from a fire fight, does not change the fight's hit rolls: the same events for
-   the fighters, with and without it.
-3. A stream is stable across processes: `RandomFor(id, purpose)` for a given seed gives pinned first values in a test.
-4. Two purposes of one entity are independent: drawing from one does not change the other's values.
+2. A second fire fight far away (out of weapon range) does not change the first fight's hits. (An agent that never
+   fires would not do: it draws nothing, so it changes nothing even with one shared generator.)
+3. A stream is stable across processes. Its seed is `Mix(Mix(runSeed ^ Fnv1a64(Utf8(entityId))) ^ (ulong)purpose)`,
+   `Mix` one SplitMix64 step and the world stream's entity id empty, and tests pin its first values. The purposes keep
+   their numbers: `World` 0, `Fire` 1, `FiredUponError` 2, `ReportError` 3. (Decided 2026-12-08: pin the formula.)
+4. Two purposes of one entity, and the same purpose of two entities, are independent: drawing from one does not change
+   the other's values. Only the world draws with `World`.
 5. `Simulation.Random` is gone, and the architecture tests fail on any draw in `src/Twin.Sim` other than through
    `RandomFor`.
 6. `ComputeStateHash` differs when only a stream's state differs.
