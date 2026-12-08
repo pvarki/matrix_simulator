@@ -3,7 +3,7 @@
 **Status:** decided (2026-12-07); P1 specified, reviewed and implemented (2026-12-07); P2 decided, specified, reviewed
 and implemented (2026-12-07); P3 decided and implemented (2026-12-07), with no new tests; the developer watched the
 replay and found the digging in works well (2026-12-07). The review of PR #73 found gaps (2026-12-08); the fixes are
-specified as tests and wait for the developer's review. The points under "Decided" were confirmed by the developer.
+specified as tests and implemented (2026-12-08). The points under "Decided" were confirmed by the developer.
 Everything marked **[PROPOSAL]** is a starting value or a design to confirm. Builds on the hit model of
 [0002](0002-shooting.md), the position search of [0007](0007-defensive-position-single-fighter.md) and
 [0008](0008-improving-a-defensive-position.md), and, for its demo, on [0013](0013-exchange-and-backup-positions.md).
@@ -204,7 +204,7 @@ In the replay I see a small marker on the ground at every pit that protects by a
 
 ## Review of PR #73 (2026-12-08)
 Two reviews: xenial requested changes, Valdorama42 commented. Their points were checked against the code, the
-`st3-hilltop` log and runs of the demos. The fixes are specified as tests and wait for the developer's review.
+`st3-hilltop` log and runs of the demos. The fixes are specified as tests and implemented (findings below).
 - **A soldier on the move through a pit was protected by it.** The hit chance looked the pit up at the target's
   position, whatever the target did. **[PROPOSAL]** A pit protects a soldier standing still in it (zero velocity),
   whatever else it does: idle, firing, suppressed, pinned or changing posture. A soldier on the move through a pit is
@@ -246,6 +246,40 @@ Two reviews: xenial requested changes, Valdorama42 commented. Their points were 
 - **Settled without a change:** the base branch (0013's PR #72 is merged); a pit protects enemies too (intended: anyone
   can use one); the conflict with #71 is in the golden log, where this ticket's lines follow 0013's at t = 118 and 119,
   so whichever PR merges second re-times its lines.
+
+## Findings while implementing the review fixes (2026-12-08)
+- **Standing still is zero velocity.** The hit chance takes the target's pit only while its velocity is zero. Every way
+  a soldier stops sets it to zero: arriving, an order ending, the contact drill, a follower at its slot, a leader held
+  by its squad, and each combat state (suppressed, pinned, changing posture: `CombatQueries.UpdateActivity`, each tick
+  before anyone moves or fires). So stopping in a pit already kept the protection, and only the walk through a pit
+  needed the fix. A member moved by `FiringPositionSystem` moves after `FireSystem`, so a shot sees its velocity of the
+  tick before (ADR 0013). Two older gaps, found in review, are an open question below.
+- **Which paths set the primary pits aside** (`DefencePreparation.PitsSetAside`): the squad's own, as for the crossing
+  permits: a following member's choice of a position the squad gave (`DefendPositionMovement.Begin`), its looks for a
+  better one (`DefendPositionImprovement`), and the leader's estimate of a place (`SquadDefending`, asked once a tick
+  for the leader). An operator's `DefendPosition` sets none aside, nor does a member detached from its squad. A pit set
+  aside still protects whoever stands still in it; it only scores nothing. As a soldier is in the nearest pit only, a
+  pit set aside also hides another pit that overlaps it, so criterion 14 ("the same events") holds where no other pit
+  lies within 2 m of a primary pit, as in its test.
+- **The grid index:** cells two pit radii across (2 m), each holding its pits in the order they were made; the pit at a
+  point is still the nearest within the radius, the first made of equals (P1's tests of which pit a soldier is in
+  straddle a cell edge). A lookup looks at the cells around the point only, so its cost no longer grows with the pits
+  made: 160 to 190 ns at the 138 pits `st3-hilltop` ends with (a Release build; about 0.6 µs before), about 3 µs a
+  tick for every soldier once (about 10 µs before). The review found that a point far off the map gave cell numbers at
+  the end of the integer range, where the loop over the cells never ended; the cell numbers now stop far beyond any
+  map (`PitIndexTests`).
+- **`SpotsLooked`** counts a pit on a grid point once, and neither the lattice nor its halving looks at it again (the
+  halving was found in review).
+- **The demos.** `st3-forest` is byte-identical. In `st3-hilltop` the left exchange step is the first to change
+  (266.5 s on): the primary pits no longer add to the members' scores there (before: 0.03 to 0.08), and no remembered
+  exchange spot lies in a primary pit (before: rj's left one was vj's pit). The rehearsals take 80 s longer, so the
+  squad is prepared at 1930 s (was 1850 s), its pits are dug in at 3896.5 s and red comes 80 s later. The fight is the
+  same, 80 s later: 1720 shots, the same five hits, nobody out of action; the run ends at 7122 s. The other built-in
+  demos (`st1-combat`, `st1-ambush`, `st1-patrol`, `st1-hill`, `st1-contact`, `st3-defend`, `st3-contact`,
+  `st3-attack`, `st3-squad`) are byte-identical: no hit draw in them comes out differently.
+- **C17 under load:** in one `./dev test` run (Debug, the test projects in parallel) C17's slowest tick passed its 1 s
+  limit. Alone it takes about half a second, before and after the change (three runs each: 474 to 519 ms before, 515
+  to 565 ms after), and `./dev check` passed.
 
 ## Stages (each a small pull request, tests first)
 | Stage | Content |
@@ -301,6 +335,7 @@ Review of PR #73 (2026-12-08):
     pits dug for two hours there gives the same events (`DefencePreparationPitTests`).
 15. A pit protection outside 0 to 1 is an error in the hit model (`PitProtectionRangeTests`).
 16. A pit placed already dug in is never logged, though a soldier digs it deeper (`PlacedPitLogTests`).
+    Added while implementing: a point far off the map is in no pit, and the lookup answers at once (`PitIndexTests`).
 
 ## Risks and known limits
 - **Every demo and acceptance run changes.** Digging is on by default, so any run with soldiers idle for minutes has
@@ -325,6 +360,12 @@ Review of PR #73 (2026-12-08):
   it. Decided for P3: leave it, as only tests place pits; a scenario file that places pits would need it.
 - **One soldier to a pit?** A deep pit draws teammates to its edge (review of PR #73). Should a pit count for one
   soldier only, or the spacing term weigh more against a deep pit?
+- **A soldier stopped with a velocity** (older than this ticket, found in the review of the fixes for PR #73). A member
+  whose firing route is dropped halfway (`FiringPositionSystem`, or the end of a fire distribution) keeps the velocity
+  of its last step until something moves it again, and a leader held by its squad on the way to its own
+  `DefendPosition` keeps it too. Such a soldier stands still but neither digs (since P1) nor, now, has the protection of
+  a pit it stands in. Setting the velocity to zero wherever a route is dropped would close both; it needs a test of its
+  own. In this PR or later?
 
 Open points for a later ticket (Valdorama42, review of PR #73):
 - **Reuse before digging.** An idle soldier should not start a pit where it stands when a pit with some protection lies
