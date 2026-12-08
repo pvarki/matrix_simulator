@@ -1,0 +1,224 @@
+# 0019. Agents decide on belief, not on truth
+
+- Status: Accepted
+- Date: 2026-12-08
+- Builds on [0018](0018-keyed-random-streams.md) (keyed random streams) and decides the question that
+  [0017](0017-behaviour-model-and-interrupt-priority.md) leaves to its own ADR
+
+## Context
+The simulation holds the true state of the world: every unit's position, posture and health. An agent should act only
+on what it has perceived. If decision code can read the true state, an agent reacts to threats it never perceived. The
+behaviour looks smart and no test fails, so the error goes unnoticed while results become too optimistic. Only a
+boundary that the build enforces prevents it; a convention does not, as the leaks below show.
+
+Today the boundary is only half there ([ADR 0017](0017-behaviour-model-and-interrupt-priority.md), Consequences, names
+the same gap):
+- Knowledge decides *which* enemies an agent may engage (`Unit.KnownEnemies`, `CombatQueries.Knows`), and aimed fire
+  needs the shooter to have spotted the target and to see it now (`FireSystem`, `Engageable`).
+- But decision code reads the true positions of enemies:
+  - the drill under fire and its cover search judge against `attacker.Position` (`ContactDrillSystem`, `CoverSearch`),
+    and the contact report carries it (`ContactReported`);
+  - in a drill, the watch direction turns toward the true nearest attacker (`SpottingSystem.WatchToward`);
+  - the firing-position search reads the true shooter position from `ShotHeard` events and counts enemies in sight
+    whether they are spotted or not (`FiringPositionSystem`, `CanFireAt`).
+- `Unit.KnownEnemies` holds a position only: no time, no source, no uncertainty. The squad systems read it
+  (`SquadAdvancing`, `SquadDefending`, `SquadWatch`, `SquadSystem`, `OrderSystem`), as do `CombatSystems` and
+  `FiringPositionSystem`. The event log (`KnownEnemySnapshot`) and the replay client show it.
+- **Knowledge has two paths.** With observation on (the default) a fighter knows the enemies it has spotted or been told
+  of (`KnownEnemies`). With `ObservationRules.Off`, which the scenario tests use through `SpecShooting.Rules`, a fighter
+  knows every enemy it sees, at once and all round, and `KnownEnemies` stays empty. `CombatQueries.Knows` covers both,
+  but code that reads `KnownEnemies` directly behaves differently in the two modes (backlog 0013 found this in
+  `SquadDefending.KnowsOfAnEnemy`).
+- Every system receives the whole `Simulation`, so nothing stops new code from reading the truth.
+
+Whether behaviour stays hand-written rules or becomes a hybrid or a planner is still open (ADR 0017, Alternatives). The
+boundary is needed for all of them, so it is decided first.
+
+## Decision
+
+### Three sides
+| Side | What it is | Who writes it | Who reads it |
+|---|---|---|---|
+| **Truth** | `Simulation`, `Unit`, `Squad`, the world raster | engine systems | engine and perception |
+| **Belief** | one `AgentBelief` per agent: its contacts | perception only | decision code, through `IAgentView` |
+| **Decision** | code that chooses what an agent does | — | belief, own state, the issued map |
+
+Perception is the only path from truth to belief. Decisions change no state: they return what the agent wants (a route,
+a posture, a target, a watch direction, or for a leader, orders to its subordinates), and the engine system that owns
+that state applies it or refuses it. Orders a decision returns go through the same validation as a person's orders.
+State a decision keeps between ticks (the drill's stage today, a plan later) is the agent's own state: decision code
+reads it through the view and changes it only through what it returns.
+
+**What is true and what is believed in v1.** Only enemies are believed. The agent's own position and state, its own
+side (squad mates and subordinates) and the map are read through the view but are exact in v1. Each can later get error
+in one place, behind the view, without changing decision code (see Consequences).
+
+### Belief in v1: contacts
+A contact is what an agent believes about one enemy. `AgentBelief` replaces `Unit.KnownEnemies`.
+
+| Field | Meaning |
+|---|---|
+| `EnemyId` | the enemy; identity is exact in v1 |
+| `Position` | the believed position, local meters |
+| `TimeSeconds` | when the belief was last refreshed |
+| `Source` | `Observed`, `LastSeen`, `FiredUpon` or `Reported` |
+| `Radius` | how uncertain the position is, in meters; grows while the contact ages |
+
+How each source sets the position:
+- **Observed:** the agent has spotted the enemy and sees it now. The position is the true position, moved whenever the
+  enemy has gone more than `ObservationRules.TrackStepMeters` from it (backlog 0006 ET1), so it is never further off
+  than that. `TimeSeconds` is refreshed every tick. This keeps today's tracking.
+- **LastSeen:** the agent has lost sight of an observed enemy. The position stays where the enemy was last seen, and the
+  contact ages; the enemy may have moved.
+- **FiredUpon:** the agent is shot at by an enemy it does not observe. The position is the shooter's true position plus
+  a random error, drawn as a bearing error and a range error from the agent.
+- **Reported:** a report from another agent: today a squad mate in voice range, later also reports up the chain of
+  command. The position is the reporter's believed position plus a random report error, so errors add up along the
+  chain.
+
+A heard shot (`ShotHeard`) creates no contact in v1, as today.
+
+**Error is drawn once per event** that creates or refreshes a contact (a shot received, a report sent), never per tick,
+so a believed position stays put until new information arrives. Each kind of error has its own stream
+([ADR 0018](0018-keyed-random-streams.md)), so a draw of one kind never shifts the draws of another:
+- fired-upon error: the agent that is shot at draws from `RandomFor(agentId, RandomPurpose.FiredUponError)`;
+- report error: the reporter draws once, when it sends the report, from `RandomFor(reporterId,
+  RandomPurpose.ReportError)`. Every squad mate who hears the report gets the same position, as from one radio message;
+- later sources, such as detection, get a purpose of their own.
+
+The stream gives only the random number; a parameter sets its scale. The error sizes are new values in the existing
+`ObservationRules` (`src/Twin.Sim/Combat/Observation.cs`), one set per source, each marked **[PROPOSAL]** with its unit
+and source, like the record's other values. Error is on by default.
+
+**Ageing and forgetting.** The radius starts at the size of the error of the event that set it (0 for an observed
+contact) and grows while no new information arrives, at a rate from `ObservationRules`. When it passes the forget
+radius, also from `ObservationRules`, the contact is forgotten. A new observation, shot or report resets it. Growth
+needs no random draw.
+
+**Observation off.** With `ObservationRules.Off`, perception still writes contacts: every enemy the agent sees now is an
+observed contact, and nothing is spotted, reported or halted for. Contacts and `CombatQueries.Knows` then agree in both
+modes, and decision code has one path.
+
+**Exact belief.** With every error size 0 and no forgetting, every contact is set at the enemy's true position each
+time it is set or refreshed. Decisions then come out as they do before this ADR, still through the view, except where
+today's code reads the live position of an enemy between two refreshes: a fired-upon contact stays where the last shot
+came from while the shooter moves, a last-seen contact stays where the enemy was last seen, and an observed contact lags
+by up to `TrackStepMeters`. Exact belief is the baseline for tests of other mechanisms and for comparing a scenario with
+and without uncertainty. A truth view in which decision code reads `Simulation` directly is not offered: it would bypass
+the boundary.
+
+### What uses the truth and what uses belief
+- **Aimed fire** stays as it is: only at an enemy the shooter observes, resolved against the truth. That agrees with the
+  rule for observed contacts.
+- **Decisions** use believed positions: cover and firing-position search, the drill's choice of attacker, movement away
+  from or around enemies, watch direction, the squad halt and the leader's decisions on a new enemy, defence placement
+  against known enemies, and what goes into a report.
+- **Fire at an unseen believed position** (suppressive or area fire on a contact) is decided as a concept: decision code
+  may choose it from a contact, and the engine resolves the rounds against the truth around that spot. When and how it
+  is built is open (Q4).
+
+### Where the code goes
+- `src/Twin.Sim/Belief/`: `AgentBelief`, `Contact`, `ContactSource`. Contacts are held in a `SortedDictionary` by enemy
+  id, and `ComputeStateHash` includes them.
+- `src/Twin.Sim/Perception/`: the code that writes belief. `SpottingSystem` moves here, and so do the fired-upon and
+  report steps, which today live in `FireSystem` and `SpotReportSystem`.
+- `src/Twin.Sim/Decisions/`: decision code, starting with cover search and the drill's choices. It reads only
+  `IAgentView`:
+  - the agent's own state: id, `OwnPosition`, posture, health, weapon, rounds, current order, and what it was told to
+    remember (such as `RememberedPositions`);
+  - its contacts;
+  - its own side: its squad mates and, for a leader, its subordinate units, with their state as reported (exact in v1),
+    through view types, never `Unit` or `Squad`;
+  - the issued map, the existing `IWorldQuery`: terrain, classes and cliffs, and sight lines over it
+    (`LineOfSight.Between`) through terrain and forest but not units;
+  - the time and the rules (`CombatRules`, `Doctrine`, `ObservationRules`).
+
+### Enforcement
+A new test in `tests/Twin.Architecture.Tests` checks every type in the `Twin.Sim.Decisions` namespace:
+- by reflection: no field, property, parameter or return type is `Simulation`, `Unit`, `Squad`, `EventLog` or another
+  truth type;
+- by a source scan, in the style of the determinism bans: no file under `src/Twin.Sim/Decisions/` names those types,
+  matched as whole identifiers, so `SquadDoctrine` and the `Twin.Sim.Units` namespace still pass.
+
+The same test checks that only types in `Twin.Sim.Perception` write `AgentBelief`.
+
+### Tick order
+The system order of [ADR 0013](0013-system-order.md) stays. The drill still runs before spotting, so an agent that has
+just gone prone or moved to cover spots from its new place in the same tick. The drill's decisions therefore read
+contacts as perception left them at the end of the previous tick. A fired-upon contact is written where `FireSystem`
+runs, so the drill sees it on the next tick, just as it sees its attackers today: no new lag. A contact from spotting
+reaches the drill one tick later than today's live read: 50 ms at the default 20 Hz, 500 ms at the 2 Hz of scenario
+files and spec tests (ADR 0005). Both are accepted: even 500 ms is below the base spotting times the contact itself took
+(1 to 1.5 s, `ObservationRules`). A spec test that shows the lag matters at 2 Hz reopens this. The fired-upon and report
+steps move into perception code but keep the places of `FireSystem` and `SpotReportSystem` in the order. The priority
+rules P1–P15 of ADR 0017 keep their meaning; only their inputs change from true to believed positions.
+
+### Event log
+Existing position fields keep their meaning ([ADR 0014](0014-event-log-compatibility.md)).
+`ContactReported.AttackerPosition` stays the true position and gains an optional `believed`.
+`SpotReceived.EnemyPosition` is already the reported position, the belief; it gains an optional `actual`, the enemy's
+true position at that moment. `KnownEnemySnapshot` keeps its position (it is already the known position) and gains
+optional `source`, `time` and `radius` fields. None of this bumps the version (ADR 0014, rule 2); the golden log gets
+lines for the new fields. The replay client can then show truth and belief side by side.
+
+### Order of work
+Each step is a part of one backlog item, with spec tests first:
+1. Belief types, `IAgentView`, the empty `Decisions` namespace and the architecture test. No behaviour change.
+2. `KnownEnemies` becomes `AgentBelief` contacts with time and source, in every system that reads it and in the event
+   log snapshot; observation off writes observed contacts. No behaviour change with observation on. Tests with
+   observation off whose outcome changes (code that read only `KnownEnemies`) are reviewed by a person.
+3. Fired-upon contacts with error. The drill and cover search move to `Decisions` and use believed positions. This
+   changes behaviour.
+4. Reports carry the report error.
+5. The remaining decisions move behind `IAgentView`: target choice, watch direction, the squad halt and the leader's
+   decisions, defence placement, and the firing-position search (its `ShotHeard` reads and its sight check of unspotted
+   enemies).
+
+## Alternatives considered
+- **A separate assembly for decisions.** The compiler would enforce the boundary, but it needs new projects and solution
+  edits, and a large move of internals while the interface is still changing. Revisit when a planner arrives: one
+  planner behind one interface is easy to move into its own assembly.
+- **Convention and review only.** This is how the current leaks got in.
+- **No position error in v1** (exact positions that only go stale). Simpler and independent of the seed, but it hides
+  the cases where agents act on wrong information. With keyed streams the error costs little and disturbs no other
+  draw; exact belief stays available as a setting.
+- **Error drawn every tick.** Believed positions would jitter, and decisions could flip back and forth.
+- **Observed contacts moved every tick** instead of by `TrackStepMeters`. Exact, but it changes today's tracking
+  (backlog 0006 ET1) and its tests for no gain in v1.
+- **A switch that lets decisions read the truth.** It would keep today's behaviour without the view, but every decision
+  would need two code paths and the boundary could not be enforced. Exact belief gives nearly the same baseline.
+- **Uncertain identity and probabilistic tracks now.** Recommended in the long term, but too large for one step.
+
+## Consequences
+- Agents can be wrong about where an enemy is, so behaviour is more realistic and less optimistic.
+- **Seeded results change once more:** drill and cover outcomes, contact report positions and the recorded replay. Each
+  changed test is reviewed by a person (golden rule 5). Landing this right after ADR 0018 means one review of the
+  changed seeded tests instead of two. Open pull requests that touch the same systems land first or are rebased.
+- New decision code cannot read the truth by accident: the architecture test fails first.
+- Tests that depend on believed positions are checked over several seeds, not one.
+- **Known simplifications in v1**, each a later decision:
+  - contact identity is exact;
+  - the agent's own position is exact (read as `OwnPosition`, so navigation error can be added in one place);
+  - friendly positions are exact;
+  - the issued map is the true terrain;
+  - a heard shot creates no contact.
+- The view is the natural input for a planner if the team chooses one. The boundary does not depend on that choice.
+
+## Open questions
+Recorded only; the values they need are **[PROPOSAL]** values until decided.
+
+- **Q1: error sizes** per source (bearing, range, report), and the source behind each value.
+- **Q2: growth rate and forget radius**: one general value, or one per enemy type? One option: the radius grows at the
+  enemy type's top speed, so one common forget radius still forgets fast vehicles sooner than infantry.
+- **Q3: heard shots**: should a heard shot create a contact, with a larger error than a shot received, and when?
+- **Q4: fire at an unseen believed position**: when it is built, and how: who decides it, how large the target area is,
+  how rounds and hits are resolved against the truth, its ammunition cost, and whether the contact's radius must be
+  under a limit to fire at it.
+- **Q5: dug pits** (backlog 0014, in review at the time of writing) change the terrain during a run. Are they on the
+  issued map: all pits, only the own side's, or the enemy's only once seen?
+- **Q6: routing on belief**, later. v1 routes on the true terrain through `IWorldQuery`, so any of these can replace it
+  in one place: (a) random error on the issued map, drawn once per run and smooth over space; (b) an issued map that is
+  older or coarser than the truth; (c) learning while moving: when the engine refuses a move (an unmapped cliff), the
+  agent adds it to its map and plans again. (b) needs (c).
+- Refused orders with a reason, and orders from a planner during a drill, are ADR 0017's open points 10 and 9. They are
+  not needed in v1, but are needed before a planner can plan again.

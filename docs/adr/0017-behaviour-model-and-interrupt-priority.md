@@ -14,13 +14,13 @@ The next steps (natural-language orders, more squad behaviour, a second leader l
 team should agree on it explicitly, or replace it knowingly. This ADR records the model **as it is implemented** on
 `main` (599d9c9) and the open points. It changes no behaviour.
 
-**What this ADR does not decide.** Two questions are being prepared separately, outside this repository, and will get
-ADRs of their own:
+**What this ADR does not decide.** Two questions are left to ADRs of their own:
 - whether agents should decide on what they *believe* rather than on the true state (today some decision rules read
-  the true positions of enemies; see Consequences), and how randomness is split into streams;
+  the true positions of enemies; see Consequences), and how randomness is split into streams: decided in
+  [ADR 0019](0019-agents-decide-on-belief.md) and [ADR 0018](0018-keyed-random-streams.md);
 - what decides behaviour in future: hand-written rules only (today), a **hybrid** (rules for the fighter's reflexes, a
   planner for the squad leader's goals that gives orders through the existing order path), or a planner for
-  everything.
+  everything. Still open.
 
 Whatever is chosen, the priority rules in section 3 are today's behaviour, pinned by scenario tests. A new model keeps
 each of them or changes it knowingly, with its changed tests reviewed by a person (golden rule 5).
@@ -39,8 +39,9 @@ points there for the details.
 - The numbers the rules use are data: doctrine records (`Doctrine`, `SquadDoctrine`, `AdvanceRules`,
   `ObservationRules`, `FiringPositionRules`, `ContactDrillRules`, `SuppressionRules`, `PermissionRules`), one set per
   simulation, reached from `SimulationConfig`.
-- Rules are deterministic ([ADR 0005](0005-determinism.md)); any chance goes through `Simulation.Random`. Today the
-  only draw is the hit roll (`FireSystem`); no decision rule draws.
+- Rules are deterministic ([ADR 0005](0005-determinism.md)); any chance goes through `Simulation.Random`, to be
+  replaced by streams keyed by entity and purpose ([ADR 0018](0018-keyed-random-streams.md)). Today the only draw is
+  the hit roll (`FireSystem`); no decision rule draws.
 - The squad leader is an ordinary `Unit` with a squad role. Its decisions (halt, strike, hold, advance, place the squad
   in an area, distribute fire, report) live in the squad systems and helpers (`SquadSystem`,
   `SquadAdvanceSystem`/`SquadAdvancing`, `SquadDefending`, `SquadAlerts` in `SpottingSystems.cs`, `SpotReportSystem`).
