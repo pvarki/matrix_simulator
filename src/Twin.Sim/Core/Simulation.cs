@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using Twin.Sim.Combat;
 using Twin.Sim.Events;
 using Twin.Sim.Geometry;
@@ -28,6 +29,14 @@ public sealed class Simulation
     private readonly SortedDictionary<string, AgentSnapshot> _logged = new(StringComparer.Ordinal);
     private readonly SortedDictionary<string, WatchSnapshot> _loggedWatch = new(StringComparer.Ordinal);
     private readonly SortedDictionary<string, Squad> _squads = new(StringComparer.Ordinal);
+    private readonly List<Pit> _pits = [];
+
+    // The pits by the cell (PitCell) their centre lies in, as indices into _pits in the order they were made, so that
+    // finding the pit at a point looks only at the pits near it (backlog 0014, review of PR #73).
+    private readonly SortedDictionary<(int I, int J), List<int>> _pitCells = [];
+
+    // The largest cell number of the pit index, either way (PitCell).
+    private const double PitCellLimit = 1 << 30;
     private readonly SortedDictionary<string, Squad> _squadOfUnit = new(StringComparer.Ordinal);
     private int _lastCommandId;
 
@@ -51,6 +60,7 @@ public sealed class Simulation
             _orders, new CombatStatusSystem(), new SquadFollowSystem(), new SquadCohesionSystem(), new MovementSystem(),
             new CorridorMovementSystem(), new ContactDrillSystem(), new SpottingSystem(), new SpotReportSystem(),
             new FireSystem(), new SquadSystem(), new SquadAdvanceSystem(), new FiringPositionSystem(), new ObservationSystem(),
+            new DiggingSystem(),
         ];
     }
 
@@ -219,6 +229,145 @@ public sealed class Simulation
         return Destination(FiringPositionSearch.Best(this, GetUnit(agentId), [new FiringPositionSearch.Target(enemy, enemy.Position.Xy)], radiusMeters));
     }
 
+    /// <summary>Every pit on the map, dug or placed by the scenario (backlog 0014), in the order they were made.</summary>
+    public IReadOnlyList<Pit> Pits => _pits;
+
+    /// <summary>
+    /// Places a pit at <paramref name="centre"/>, already dug for <paramref name="dugSeconds"/> (backlog 0014): one a
+    /// scenario starts with. It is not logged, even when it is dug in.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="centre"/> is off the map, or <paramref name="dugSeconds"/> is negative or not finite.
+    /// </exception>
+    public Pit AddPit(Vec2 centre, double dugSeconds)
+    {
+        if (!Terrain.Contains(centre))
+        {
+            throw new ArgumentOutOfRangeException(nameof(centre), centre, "A pit must be on the map.");
+        }
+
+        if (!double.IsFinite(dugSeconds) || dugSeconds < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(dugSeconds), dugSeconds, "The time dug must be finite and not negative.");
+        }
+
+        return NewPit(centre, dugSeconds);
+    }
+
+    /// <summary>The pit <paramref name="unitId"/> stands in (backlog 0014), or null.</summary>
+    /// <exception cref="KeyNotFoundException">There is no unit <paramref name="unitId"/>.</exception>
+    public Pit? PitOf(string unitId) => PitAt(GetUnit(unitId).Position.Xy);
+
+    /// <summary>
+    /// The chance that an aimed shot <paramref name="shooterId"/> fires at <paramref name="targetId"/> now would hit
+    /// (backlog 0002, with the pit of backlog 0014 the target stands still in); 0 for a unit without a weapon.
+    /// </summary>
+    /// <exception cref="KeyNotFoundException">There is no unit with one of the ids.</exception>
+    public double HitChance(string shooterId, string targetId)
+    {
+        var shooter = GetUnit(shooterId);
+        var target = GetUnit(targetId);
+        return shooter.Combatant is { } combatant
+            ? CombatQueries.HitProbability(this, shooter, combatant, target, CombatQueries.Sight(this, shooter, target), FireMode.Aimed)
+            : 0;
+    }
+
+    /// <summary>The pit a soldier at <paramref name="point"/> is in: the nearest within the pit radius, the first made of equals.</summary>
+    internal Pit? PitAt(Vec2 point)
+    {
+        var radius = Config.Digging.PitRadiusMeters;
+        var (from, to) = PitCellsAround(point);
+        Pit? nearest = null;
+        var best = radius;
+        var first = int.MaxValue;
+        for (var i = from.I; i <= to.I; i++)
+        {
+            for (var j = from.J; j <= to.J; j++)
+            {
+                if (!_pitCells.TryGetValue((i, j), out var cell))
+                {
+                    continue;
+                }
+
+                foreach (var index in cell)
+                {
+                    var distance = _pits[index].Centre.DistanceTo(point);
+                    if (distance < best || (distance == best && index < first))
+                    {
+                        nearest = _pits[index];
+                        best = distance;
+                        first = index;
+                    }
+                }
+            }
+        }
+
+        return nearest;
+    }
+
+    /// <summary>
+    /// Every pit a soldier at <paramref name="point"/> could be in: those whose centre lies within the pit radius of it, in
+    /// the order they were made. <see cref="PitAt"/> is the nearest of them.
+    /// </summary>
+    internal List<Pit> PitsAt(Vec2 point)
+    {
+        var radius = Config.Digging.PitRadiusMeters;
+        var (from, to) = PitCellsAround(point);
+        var indices = new List<int>();
+        for (var i = from.I; i <= to.I; i++)
+        {
+            for (var j = from.J; j <= to.J; j++)
+            {
+                if (_pitCells.TryGetValue((i, j), out var cell))
+                {
+                    indices.AddRange(cell.Where(index => _pits[index].Centre.DistanceTo(point) <= radius));
+                }
+            }
+        }
+
+        indices.Sort();
+        return [.. indices.Select(index => _pits[index])];
+    }
+
+    /// <summary>Makes a pit at <paramref name="centre"/>, dug for <paramref name="dugSeconds"/>, with the next id.</summary>
+    internal Pit NewPit(Vec2 centre, double dugSeconds)
+    {
+        var pit = new Pit(string.Create(CultureInfo.InvariantCulture, $"pit-{_pits.Count + 1}"), centre, dugSeconds, Config.Digging);
+        var key = PitCell(centre);
+        if (!_pitCells.TryGetValue(key, out var cell))
+        {
+            cell = [];
+            _pitCells[key] = cell;
+        }
+
+        cell.Add(_pits.Count);
+        _pits.Add(pit);
+        return pit;
+    }
+
+    /// <summary>
+    /// The first and the last cell of the pit index that a pit within the pit radius of <paramref name="point"/> can lie
+    /// in: at most two cells each way, as a cell is twice the radius across.
+    /// </summary>
+    private ((int I, int J) From, (int I, int J) To) PitCellsAround(Vec2 point)
+    {
+        var radius = new Vec2(Config.Digging.PitRadiusMeters, Config.Digging.PitRadiusMeters);
+        return (PitCell(point - radius), PitCell(point + radius));
+    }
+
+    /// <summary>
+    /// The cell of the pit index that <paramref name="point"/> lies in. A cell is twice the pit radius across, at least
+    /// 1 m. Its numbers stop at ±<see cref="PitCellLimit"/>, far beyond any map, so that the loops over the cells around a
+    /// point off the map (even an infinite one, or one that is not a number) end at once.
+    /// </summary>
+    private (int I, int J) PitCell(Vec2 point)
+    {
+        var size = Math.Max(2 * Config.Digging.PitRadiusMeters, 1);
+        return (Cell(point.X / size), Cell(point.Y / size));
+
+        static int Cell(double x) => (int)Math.Clamp(Math.Floor(x), -PitCellLimit, PitCellLimit);
+    }
+
     /// <summary>
     /// Every agent's position, activity, health, posture, suppression and drill stage now, ordered by id: what a live
     /// viewer shows.
@@ -352,6 +501,7 @@ public sealed class Simulation
         hash.Add(_lastCommandId);
         hash.AddAll(_units.Values, unit => unit.AddTo(hash));
         hash.AddAll(_squads.Values, squad => squad.AddTo(hash));
+        hash.AddAll(_pits, pit => pit.AddTo(hash));
         return hash.Value;
     }
 }

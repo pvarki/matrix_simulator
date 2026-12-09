@@ -287,6 +287,7 @@ public partial class ReplayHost : Node2D
         PositionChosen p => string.Create(CultureInfo.InvariantCulture, $"chooses a position ({p.Score.Total:0.00})"),
         PositionNotFound n => $"finds no position: {n.Reason}",
         PositionImproved i => string.Create(CultureInfo.InvariantCulture, $"moves to a better position ({i.Before.Total:0.00} -> {i.After.Total:0.00})"),
+        PitDug d => $"{d.PitId} dug in",
         _ => e.GetType().Name,
     };
 

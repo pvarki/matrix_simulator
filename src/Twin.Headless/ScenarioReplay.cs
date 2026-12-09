@@ -26,7 +26,8 @@ internal static class ScenarioReplay
         "  st3-defend a single fighter chooses a defensive position on st1 against a threat sector (backlog 0007).\n" +
         "  st3-squad a squad takes a defensive position on st1, then turns it a quarter turn on a new order (backlog 0009).\n" +
         "  st3-forest a squad defends a forest block on st1, moves to a second one, and a red squad attacks it there (backlog 0009).\n" +
-        "  st3-hilltop a squad defends a wooded hilltop on st1, rehearses its exchange and backup positions, then a red squad attacks (backlog 0013).\n" +
+        "  st3-hilltop a squad defends a wooded hilltop on st1, rehearses its exchange and backup positions, digs in, then a red squad attacks\n" +
+        "  (backlogs 0013 and 0014). Its --max-seconds defaults to 10800.\n" +
         "  A squad scenario (e.g. st1-ambush) runs until its leader arrives or is blocked, one side has nobody in action, or nobody\n" +
         "  has fired for 120 s after the first shot.\n" +
         "  Exit code 2: the run was not over (agent idle or blocked, fight decided) when --max-seconds ran out.";
@@ -160,7 +161,8 @@ internal static class ScenarioReplay
             return RunAndReplay(
                 hilltop, () => St3HilltopDemo.IsOver(hilltop), St3HilltopDemo.Name,
                 options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{St3HilltopDemo.Name}.jsonl"),
-                () => St3HilltopDemo.Outcome(hilltop), every, maxSeconds, St3HilltopDemo.Script(hilltop));
+                () => St3HilltopDemo.Outcome(hilltop), every,
+                options.ContainsKey("--max-seconds") ? maxSeconds : St3HilltopDemo.MaxRunSeconds, St3HilltopDemo.Script(hilltop));
         }
 
         if (target == St3ContactDemo.Name)

@@ -14,7 +14,7 @@ public class SystemOrderTests
         [
             "OrderSystem", "CombatStatusSystem", "SquadFollowSystem", "SquadCohesionSystem", "MovementSystem",
             "CorridorMovementSystem", "ContactDrillSystem", "SpottingSystem", "SpotReportSystem", "FireSystem",
-            "SquadSystem", "SquadAdvanceSystem", "FiringPositionSystem", "ObservationSystem",
+            "SquadSystem", "SquadAdvanceSystem", "FiringPositionSystem", "ObservationSystem", "DiggingSystem",
         ];
         var actual = sim.Systems.Select(s => s.GetType().Name).ToArray();
 

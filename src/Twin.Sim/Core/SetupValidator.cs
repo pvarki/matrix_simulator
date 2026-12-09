@@ -11,7 +11,7 @@ namespace Twin.Sim;
 /// </summary>
 internal static class SetupValidator
 {
-    /// <summary>Checks the tick rate, the scripted leader and the permission rules.</summary>
+    /// <summary>Checks the tick rate, the scripted leader, the permission rules and the digging rules (backlog 0014).</summary>
     public static void Validate(SimulationConfig config)
     {
         if (config.TickRateHz <= 0)
@@ -28,6 +28,23 @@ internal static class SetupValidator
 
         NotNegative(nameof(config.Permission.Threshold), config.Permission.Threshold);
         NotNegative(nameof(config.Permission.TimeoutSeconds), config.Permission.TimeoutSeconds);
+
+        var digging = config.Digging ?? throw new ArgumentNullException(nameof(config), "The digging rules are missing.");
+        if (!double.IsFinite(digging.MaxProtection) || digging.MaxProtection < 0 || digging.MaxProtection > 1)
+        {
+            throw Invalid(nameof(digging.MaxProtection), digging.MaxProtection, "must be between 0 and 1");
+        }
+
+        Positive(nameof(digging.HalfGapSeconds), digging.HalfGapSeconds);
+        NotNegative(nameof(digging.PitRadiusMeters), digging.PitRadiusMeters);
+        NotNegative(nameof(digging.QuietAfterShotSeconds), digging.QuietAfterShotSeconds);
+        if (!(digging.MarkerProtection > 0 && digging.MarkerProtection < digging.MaxProtection))
+        {
+            // At 0 or at the maximum and above, no pit ever crosses the level and PitDug is never logged.
+            throw Invalid(nameof(digging.MarkerProtection), digging.MarkerProtection, "must be above 0 and below MaxProtection");
+        }
+
+        NotNegative(nameof(digging.ScoreWeight), digging.ScoreWeight);
     }
 
     /// <summary>Checks the maximum speed of a unit without a movement profile.</summary>

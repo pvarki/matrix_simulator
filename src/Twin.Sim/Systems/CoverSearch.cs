@@ -142,6 +142,9 @@ internal static class CoverSearch
 
         public Vec2 Start { get; }
 
+        /// <summary>The distance between neighbouring grid points.</summary>
+        public double Spacing => _spacing;
+
         public Vec2 Point(int node) => Start + new Vec2(I(node) * _spacing, J(node) * _spacing);
 
         /// <summary>Visits every point reachable from the start within the radius.</summary>
@@ -225,6 +228,30 @@ internal static class CoverSearch
                 return false;
             }
 
+            return MayCross(a, b);
+        }
+
+        /// <summary>
+        /// True if the agent may step from the grid point <paramref name="from"/> straight onto <paramref name="to"/>, a
+        /// point off the grid a step or so away (backlog 0014: a pit's centre), by the rules of a step on the grid: onto
+        /// passable ground, cutting no corner of an impassable cell, out of forest only with a permit, no steeper than the
+        /// agent's slope limit, over no cliff and no boundary.
+        /// </summary>
+        public bool CanStepOff(int from, Vec2 to)
+        {
+            var a = Point(from);
+            var d = to - a;
+            if (!Passable(to) || (d.X != 0 && d.Y != 0 && (!Passable(a + new Vec2(d.X, 0)) || !Passable(a + new Vec2(0, d.Y)))))
+            {
+                return false;
+            }
+
+            return MayCross(a, to);
+        }
+
+        /// <summary>The rules of a step from <paramref name="a"/> to <paramref name="b"/> past the ground itself.</summary>
+        private bool MayCross(Vec2 a, Vec2 b)
+        {
             // ADR 0009: leaving forest crosses a hard boundary, and the drill has no permit for it.
             if (_world.ClassAt(a.X, a.Y) == TerrainClass.Forest && _world.ClassAt(b.X, b.Y) != TerrainClass.Forest &&
                 !_permits.Any(p => p.Covers(Corridors.HardBoundary.ForestEdgeId, b)))
