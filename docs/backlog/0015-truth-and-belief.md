@@ -117,6 +117,10 @@ The questions of ADR 0019 (Q1–Q6). For this item:
 - **Error sizes, growth rate and forget radius** (Q1, Q2): B3 starts with **[PROPOSAL]** values, read by the spec tests
   from one place in `tests/Twin.Testing`, so calibrating them later does not change what a test checks.
 - **Heard shots, fire at believed positions, dug pits, routing on belief** (Q3–Q6): not in this item.
+- **Squad and unit ids share one key space in `RandomFor`** (review of #76). `SquadValidator` checks a new squad id
+  only against other squads, so squad `a1` and unit `a1` can both exist and would draw from the same stream. No group
+  draws yet. Decide before the first part that keys a draw to a squad; one option is to refuse a squad id that is also
+  a unit id, and the other way round.
 
 ## Done when
 - [ ] R1 and B1–B5 merged, each with its acceptance criteria covered by tests a person reviewed before implementation.
