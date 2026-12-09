@@ -10,9 +10,9 @@ namespace Twin.Sim.Tests.Core;
 /// <summary>
 /// Run metadata (backlog 0022): every simulation's event log starts with one <see cref="RunStarted"/> line at time 0
 /// that says which run and which code produced it, so an odd replay can be rerun exactly. The seed, the tick rate and
-/// the terrain checksum come from the simulation itself; the scenario, the variant and the commit come from whoever
-/// starts the run, through <see cref="RunInfo"/>, because the simulation never reads git or files for them. None of it
-/// is part of the state hash.
+/// the terrain checksum come from the simulation itself; the scenario, the variant, the engine version and the commit
+/// come from whoever starts the run, through <see cref="RunInfo"/>, because the simulation never reads git or files for
+/// them. None of it is part of the state hash.
 /// </summary>
 public class RunStartedTests
 {
@@ -79,6 +79,24 @@ public class RunStartedTests
     }
 
     [Fact]
+    public void The_engine_version_the_caller_gives_is_logged()
+    {
+        var simulation = new Simulation(Terrain, Config(new RunInfo("st1-ambush", "Grant", "0123abc-dirty", EngineVersion: "1.0.0")));
+
+        var run = Assert.IsType<RunStarted>(simulation.EventLog[0]);
+        Assert.Equal("1.0.0", run.EngineVersion);
+        Assert.Equal("0123abc-dirty", run.Commit);
+    }
+
+    [Fact]
+    public void Without_run_information_the_engine_version_is_unknown()
+    {
+        var run = Assert.IsType<RunStarted>(new Simulation(Terrain).EventLog[0]);
+
+        Assert.Equal("unknown", run.EngineVersion);
+    }
+
+    [Fact]
     public void Run_information_does_not_change_the_state_hash()
     {
         static Simulation Create(RunInfo run)
@@ -89,8 +107,8 @@ public class RunStartedTests
             return simulation;
         }
 
-        var a = Create(new RunInfo("st1", "Grant", "aaaaaaa"));
-        var b = Create(new RunInfo("st1-ambush", "Deny", "bbbbbbb-dirty"));
+        var a = Create(new RunInfo("st1", "Grant", "aaaaaaa", EngineVersion: "1.0.0"));
+        var b = Create(new RunInfo("st1-ambush", "Deny", "bbbbbbb-dirty", EngineVersion: "2.0.0"));
         for (var tick = 0; tick < 20; tick++)
         {
             Assert.Equal(a.ComputeStateHash(), b.ComputeStateHash());
@@ -109,5 +127,15 @@ public class RunStartedTests
         var run = Assert.IsType<RunStarted>(simulation.EventLog[0]);
         Assert.Equal("scenario", run.Scenario);
         Assert.Equal("Deny", run.Variant);
+    }
+
+    [Fact]
+    public void A_scenario_file_logs_the_engine_version_and_commit_its_caller_gives()
+    {
+        var simulation = TestScenarioFolder.Load(AgentScenario).CreateSimulation(LeaderAnswer.Grant, "0123abc", engineVersion: "1.0.0");
+
+        var run = Assert.IsType<RunStarted>(simulation.EventLog[0]);
+        Assert.Equal("1.0.0", run.EngineVersion);
+        Assert.Equal("0123abc", run.Commit);
     }
 }

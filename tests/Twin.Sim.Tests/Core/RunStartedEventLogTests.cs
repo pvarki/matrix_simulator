@@ -12,9 +12,10 @@ public class RunStartedEventLogTests
 {
     private const string Line =
         "{\"v\":1,\"type\":\"RunStarted\",\"time\":0,\"agent\":\"\",\"seed\":7,\"tickRateHz\":2," +
-        "\"terrain\":\"00112233445566ff\",\"scenario\":\"st1-ambush\",\"variant\":\"Grant\",\"commit\":\"0123abc-dirty\"}\n";
+        "\"terrain\":\"00112233445566ff\",\"scenario\":\"st1-ambush\",\"variant\":\"Grant\",\"engineVersion\":\"1.0.0\"," +
+        "\"commit\":\"0123abc-dirty\"}\n";
 
-    private static readonly RunStarted Run = new(0, 7, 2, "00112233445566ff", "st1-ambush", "Grant", "0123abc-dirty");
+    private static readonly RunStarted Run = new(0, 7, 2, "00112233445566ff", "st1-ambush", "Grant", "1.0.0", "0123abc-dirty");
 
     [Fact]
     public void RunStarted_writes_one_line_with_the_run_fields_in_a_fixed_order()

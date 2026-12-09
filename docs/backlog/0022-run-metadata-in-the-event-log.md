@@ -29,12 +29,16 @@ reproduces a run only on the same code, so the seed alone is not enough.
   | `terrain` | checksum of the loaded terrain (heights, classes, cliffs), hex | the simulation, from the raster it uses |
   | `scenario` | scenario id, for example `st1-ambush`; empty if built in code | the caller |
   | `variant` | run variant, for example the leader's answer `Grant`; empty if none | the caller |
+  | `engineVersion` | the build's version number, for example `1.0.0`; `unknown` if not known | the caller (from the build) |
   | `commit` | git commit, with `-dirty` if there were uncommitted changes; `unknown` if not known | the caller (from the build) |
 
-- **The simulation never reads git or files for this.** The caller passes a `RunInfo(Scenario, Variant, Commit)` in
-  `SimulationConfig`; with none given, the defaults are empty and `unknown`. The build puts the commit
-  into the assembly's informational version (MSBuild, from `git rev-parse` and `git status`), and `Twin.Headless`
-  reads it from there.
+- **The simulation never reads git or files for this.** The caller passes a
+  `RunInfo(Scenario, Variant, Commit, EngineVersion)` in `SimulationConfig`; with none given, the defaults are empty
+  and `unknown`. The build puts the version and the commit into the assembly's informational version
+  (`<version>+<commit>`; MSBuild, from `git rev-parse` and `git status`), and `Twin.Headless` reads both from there.
+- **Engine version:** the project has no numbered releases yet, so it reads the .NET default `1.0.0` for now. It is
+  logged anyway, so that logs carry it from the start: once the team sets a version for its releases, the field
+  shows it with no change to the log format.
 - **Terrain checksum from the raster, not the files:** the same terrain gives the same checksum whether it was loaded
   from `world/` or built by a test, and it checks what the simulation actually used. A stable hash (for example
   FNV-1a 64 over the raster values in a fixed order); not `GetHashCode`.
@@ -48,7 +52,9 @@ reproduces a run only on the same code, so the seed alone is not enough.
 1. The first event of every simulation's log is `RunStarted` at time 0, with the seed and tick rate of its config.
 2. A scenario run with `./dev replay st1-ambush` writes `scenario: st1-ambush` and its variant.
 3. Two simulations on the same terrain have the same `terrain` checksum; changing one height cell changes it.
-4. Without `RunInfo`, `scenario` and `variant` are empty and `commit` is `unknown`.
+4. Without `RunInfo`, `scenario` and `variant` are empty, and `engineVersion` and `commit` are `unknown`.
+4a. The engine version the caller gives is logged, before the commit; a scenario file logs the engine version and
+   commit its caller gives.
 5. Two runs that differ only in `RunInfo` have identical state-hash sequences.
 6. A log without `RunStarted` (an existing replay in `replays/`) still reads and replays as before.
 7. The golden log gets a `RunStarted` line (ADR 0014 rule 5) and the type-coverage test passes.
@@ -70,8 +76,9 @@ reproduces a run only on the same code, so the seed alone is not enough.
   config exists.
 
 ## Open questions
-- **Decided 2026-12-08:** the code is identified by the commit alone (no separate engine version until there are
-  releases); a rules checksum is a later ticket.
+- **Decided 2026-12-08:** a rules checksum is a later ticket.
+- **Decided 2026-12-09:** the line carries an engine version next to the commit, so that logs carry a release
+  version from the start, once the team numbers its releases. (On 2026-12-08 it was the commit alone.)
 - **Golden log order.** ADR 0014 rule 5 says additive lines are appended with a time after 100 s, but `RunStarted` is
   always at time 0 in a real log. Append it at the end of the golden log anyway (the golden log tests the format, not
   the order), or does the rule need a note for this case?
