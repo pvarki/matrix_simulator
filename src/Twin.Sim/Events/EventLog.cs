@@ -87,7 +87,8 @@ public static class EventLog
         switch (e)
         {
             case RunStarted run:
-                w.WriteNumber("seed", run.Seed);
+                // A decimal string: a JSON number above 2^53 is not exact in JavaScript (backlog 0022, criterion 9).
+                w.WriteString("seed", run.Seed.ToString(CultureInfo.InvariantCulture));
                 w.WriteNumber("tickRateHz", run.TickRateHz);
                 w.WriteString("terrain", run.Terrain);
                 w.WriteString("scenario", run.Scenario);
@@ -411,7 +412,8 @@ public static class EventLog
         var type = j.GetProperty("type").GetString();
         return type switch
         {
-            Tags.RunStarted => new RunStarted(time, j.GetProperty("seed").GetUInt64(), j.GetProperty("tickRateHz").GetInt32(),
+            Tags.RunStarted => new RunStarted(time, ulong.Parse(Text(j, "seed"), NumberStyles.None, CultureInfo.InvariantCulture),
+                j.GetProperty("tickRateHz").GetInt32(),
                 Text(j, "terrain"), Text(j, "scenario"), Text(j, "variant"), Text(j, "engineVersion"), Text(j, "commit")),
             Tags.AgentPlaced => new AgentPlaced(time, agent, Point3(j.GetProperty("position")),
                 j.TryGetProperty("side", out var side) ? Enum.Parse<Side>(side.GetString() ?? string.Empty) : null),

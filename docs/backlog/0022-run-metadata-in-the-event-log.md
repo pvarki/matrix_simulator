@@ -86,10 +86,10 @@ reproduces a run only on the same code, so the seed alone is not enough.
   version from the start, once the team numbers its releases. (On 2026-12-08 it was the commit alone.)
 - **Decided 2026-12-08, golden log order:** `RunStarted` is always at time 0 in a real log, but the golden log gets its
   line at the end (t = 118), as ADR 0014 rule 5 asks: the golden log tests the format, not a realistic order.
-- **Proposed 2026-12-09, seed as a string (criterion 9):** a JSON number above 2^53 loses precision in JavaScript,
+- **Decided 2026-12-09, seed as a string (criterion 9):** a JSON number above 2^53 loses precision in JavaScript,
   and ADR 0015 proposes the event log as the data contract for any client, a web client included. Only the string
-  form is read: no released log has a `RunStarted` line yet. Needs the spec phase (two existing test lines change)
-  and Hugo's review with the golden log line.
+  form is read: no released log has a `RunStarted` line yet. Agreed with the reviewer of pull request #78, who reviews
+  it with the golden log line.
 - **Docs drift:** the ADR index lists 0014 as "Accepted, new-type rule open", but ADR 0014 rule 2 records the new-type
   rule as decided on 2026-11-22. Which is current?
 
