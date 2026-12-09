@@ -231,7 +231,7 @@ internal static class ScenarioReplay
         }
 
         var answer = given ?? scenario.Leader.Answer;
-        var simulation = scenario.CreateSimulation(answer, BuildInfo.Commit, BuildInfo.EngineVersion);
+        var simulation = scenario.CreateSimulation(answer, commit: BuildInfo.Commit, engineVersion: BuildInfo.EngineVersion);
         var outFile = options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{name}-{answer}.jsonl");
         if (scenario.Squad is not null)
         {
