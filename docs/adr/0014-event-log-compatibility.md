@@ -24,7 +24,7 @@ The format grew inside v1 without a rule: new optional fields (`mode`/`rounds`, 
      a line for it (rule 5). Decided 2026-11-22 (review follow-up, pvarki/markdown-projectmatrix-pm#83);
    - a new enum member, as `SquadFormation.OpenLine` (backlog 0011 O1, T2). Enums are written by name, so old logs
      never contain it and read as before; the golden log gets a line with it (rule 5). Renaming or removing a member
-     stays rule 3. **Proposed** 2026-12-07 with the open-line PR; the team confirms it in that PR's review.
+     stays rule 3. Proposed 2026-12-07 with the open-line PR; confirmed by the team in its review (PR 71, 2026-12-08).
 3. **Bump `v` and add a reader branch** for anything else: renaming or removing a field or a type tag; changing
    a field's type, unit, frame or meaning; renaming an enum member (enums are written by name); changing how
    numbers are formatted.

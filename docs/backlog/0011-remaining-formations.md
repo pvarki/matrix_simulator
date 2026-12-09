@@ -161,15 +161,24 @@ accepted. The product owner has not confirmed them yet.
   edge are tucked in onto its path: in a 100 m corridor the open line's right wing becomes a short file behind the RJ.
   File and wedge are affected the same way, the open line most. A fix (plan the RJ's route in a zone narrowed by the
   formation's half-width) changes every formation's route, so it is left out of O1 and needs its own spec.
-- **T2** (event-log version for the new enum member): proposed as an amendment to ADR 0014 rule 2, a new enum member
-  needs no version bump; the golden log gets an `OpenLine` line. The team confirms it in the implementation PR.
+- **T2** (event-log version for the new enum member): an amendment to ADR 0014 rule 2, a new enum member needs no
+  version bump; the golden log gets an `OpenLine` line. Confirmed by the team in the review of PR 71 (2026-12-08).
 - **The line's ends are fixed by role (noted 2026-12-07):** the watch rule takes the first and last in the line order
   (t1 and k2) as the ends. If one is out of action, nobody watches that flank; file and wedge work the same way. Left
   for T1 (what happens to the slots when members are out of action).
 - **Smoothing (implementation, 2026-12-07):** a member in the open line is level with the RJ, so its slot swings with
   the path's direction more than in a wedge. The direction is smoothed over the open line's farthest slot from the RJ (40 m: the
   line reaches 24 m to the left and 40 m to the right) instead of S2e's 15 m while anyone moves in it, also members
-  still in file or wedge during a change; otherwise file and wedge are unchanged.
+  still in file or wedge during a change; otherwise file and wedge are unchanged. Members out of action do not count
+  (review of PR 71): they never act on a change of formation, so they would hold the wide span after the squad left the
+  open line.
+- **Lay-off point at bends (review of PR 71, decided 2026-12-09):** a side slot is laid off from the path smoothed over
+  at most 25 m, not the direction's 40 m. The middle of the 40 m chord sits about 15 m inside a 45° bend of the RJ's
+  route, so the RJ's neighbour's slot came up to 23 m from it. The review proposed S2e's 15 m, but under about 25 m the
+  point and the 40 m direction disagree so much round a bend that a wing steps back (against OL1). At 25 m the neighbour
+  stays within 18 m. The rest is left for the open route question above.
+- **Scenario start (review of PR 71):** a squad in a scenario file starts compressed to fit the corridor's inner zone,
+  or as a file, as on the move (OL3). Before, an open line started uncompressed and could start outside the inner zone.
 
 ### O1 acceptance criteria
 - **OL1 slots:** on flat open ground, each member's slot is level with the RJ (along 0) and `(k − i) · 8 m` across, where
