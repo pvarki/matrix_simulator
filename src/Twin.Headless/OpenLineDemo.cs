@@ -152,22 +152,45 @@ internal static class OpenLineDemo
         };
     }
 
-    /// <summary>The narrow demo's script: the wide corridor once the leader has arrived at the end of the narrow one.</summary>
-    public static Action NarrowScript(Simulation simulation)
+    /// <summary>
+    /// The narrow demo's script and end. The script gives the wide corridor once the leader has arrived at the end of the
+    /// narrow one; the demo is over when the leader has arrived at the end of the wide corridor and everyone has stopped.
+    /// Both count the leader's arrivals as the event log grows, so neither scans the whole log on every tick.
+    /// </summary>
+    public static (Action Script, Func<bool> IsOver) Narrow(Simulation simulation)
     {
+        var scanned = 0;
+        var arrivals = 0;
         var widened = false;
-        return () =>
+
+        void Count()
         {
-            if (!widened && simulation.EventLog.OfType<Arrived>().Any(e => e.AgentId == Leader))
+            var log = simulation.EventLog;
+            for (; scanned < log.Count; scanned++)
+            {
+                if (log[scanned] is Arrived arrived && arrived.AgentId == Leader)
+                {
+                    arrivals++;
+                }
+            }
+        }
+
+        void Script()
+        {
+            Count();
+            if (!widened && arrivals >= 1)
             {
                 widened = true;
                 simulation.Issue(Leader, new MoveThroughCorridor(WideRoute));
             }
-        };
-    }
+        }
 
-    /// <summary>The narrow demo is over when the leader has arrived at the end of the wide corridor and everyone has stopped.</summary>
-    public static bool NarrowIsOver(Simulation simulation) =>
-        simulation.EventLog.OfType<Arrived>().Count(e => e.AgentId == Leader) >= 2
-        && PatrolDemo.Blue.All(b => simulation.GetUnit(b.Id).IsIdle);
+        bool IsOver()
+        {
+            Count();
+            return arrivals >= 2 && PatrolDemo.Blue.All(b => simulation.GetUnit(b.Id).IsIdle);
+        }
+
+        return (Script, IsOver);
+    }
 }

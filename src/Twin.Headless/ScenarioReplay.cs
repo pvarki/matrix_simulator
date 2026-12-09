@@ -101,10 +101,10 @@ internal static class ScenarioReplay
             var front = target == OpenLineDemo.FrontName;
             var demo = front ? OpenLineDemo.CreateFront("scenarios") : OpenLineDemo.CreateNarrow("scenarios");
             var end = RunEnd.ForSquad(demo);
+            var (script, isOver) = front ? (OpenLineDemo.FrontScript(demo), (Func<bool>)end.IsOver) : OpenLineDemo.Narrow(demo);
             return RunAndReplay(
-                demo, front ? end.IsOver : () => OpenLineDemo.NarrowIsOver(demo), target,
-                options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{target}.jsonl"),
-                () => SquadOutcome(demo), every, maxSeconds, front ? OpenLineDemo.FrontScript(demo) : OpenLineDemo.NarrowScript(demo));
+                demo, isOver, target, options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{target}.jsonl"),
+                () => SquadOutcome(demo), every, maxSeconds, script);
         }
 
         if (target == St3DefendDemo.Name)
