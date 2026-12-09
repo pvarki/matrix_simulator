@@ -30,7 +30,7 @@ reproduces a run only on the same code, so the seed alone is not enough.
   | `scenario` | scenario id, for example `st1-ambush`; empty if built in code | the caller |
   | `variant` | run variant, for example the leader's answer `Grant`; empty if none | the caller |
   | `engineVersion` | the build's version number, for example `1.0.0`; `unknown` if not known | the caller (from the build) |
-  | `commit` | git commit, with `-dirty` if there were uncommitted changes; `unknown` if not known | the caller (from the build) |
+  | `commit` | git commit, with `-dirty` if the code or scenarios had uncommitted changes; `unknown` if not known | the caller (from the build) |
 
 - **The simulation never reads git or files for this.** The caller passes a
   `RunInfo(Scenario, Variant, Commit, EngineVersion)` in `SimulationConfig`; with none given, the defaults are empty
@@ -57,8 +57,9 @@ reproduces a run only on the same code, so the seed alone is not enough.
 5. Two runs that differ only in `RunInfo` have identical state-hash sequences.
 6. A log without `RunStarted` (an existing replay in `replays/`) still reads and replays as before.
 7. The golden log gets a `RunStarted` line (ADR 0014 rule 5) and the type-coverage test passes.
-8. The headless build records the commit; a build with uncommitted changes records it with `-dirty`. (Checked once by
-   hand or in CI, not in a unit test: tests must not depend on the state of the working tree.)
+8. The headless build records the commit; a build with uncommitted changes in `src/` or `scenarios/` records it
+   with `-dirty`. (Checked once by hand or in CI, not in a unit test: tests must not depend on the state of the
+   working tree.)
 
 ## Notes
 - Format and golden log tests in `tests/Twin.Sim.Tests/Core` (`EventLogContractTests`); criteria 1, 3–5 as tests in
@@ -71,8 +72,9 @@ reproduces a run only on the same code, so the seed alone is not enough.
 ## Out of scope
 - Showing run information in the Godot client.
 - A database or index of runs (later).
-- A checksum of the rule set (`CombatRules`, doctrine): a later ticket (decided 2026-12-08), once a stable hash of the
-  config exists.
+- A checksum of the rules and the scenario (`CombatRules`, doctrine, `scenario.json`): a later ticket (decided
+  2026-12-08, the scenario added 2026-12-09), once a stable hash of the config exists. Until then `-dirty` covers
+  uncommitted scenario edits in this repository, but not scenario folders kept elsewhere.
 
 ## Open questions
 - **Decided 2026-12-08:** a rules checksum is a later ticket.
