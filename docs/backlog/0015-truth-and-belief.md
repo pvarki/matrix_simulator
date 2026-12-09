@@ -1,0 +1,121 @@
+# 0015. Truth and belief: keyed random streams, and agents that decide on what they believe
+
+**Status:** draft (2026-12-08). The decisions are made in [ADR 0018](../adr/0018-keyed-random-streams.md) and
+[ADR 0019](../adr/0019-agents-decide-on-belief.md); this item splits their work into parts. No tests yet. Each part
+starts with spec tests that a person reviews before implementation. Everything marked **[PROPOSAL]** is a starting
+value to confirm. Run metadata in the event log is a separate item, not part of this one.
+
+## Story
+As a trainer using the twin, I want agents to act on what they have perceived, not on the true positions of enemies,
+so that they can be wrong as real soldiers are and the training is not too optimistic. As a developer, I want each
+random draw to come from its own stream, so that adding an agent or a draw does not change unrelated outcomes.
+
+## What exists (on `main`, 2026-12-08)
+- One shared generator, `Simulation.Random`; the only draw is the hit roll (`FireSystem`, `HitModel.Roll`).
+- `Unit.KnownEnemies`: enemy id to last known position, written by spotting and spot reports, read by the squad
+  systems and logged as `KnownEnemySnapshot`. With `ObservationRules.Off` it stays empty and `CombatQueries.Knows`
+  falls back to sight.
+- Decision code that reads true enemy positions: `ContactDrillSystem` and `CoverSearch` (`attacker.Position`),
+  `SpottingSystem.WatchToward`, `FiringPositionSystem` (`ShotHeard` positions, `CanFireAt`). The full list is in
+  ADR 0019, Context.
+
+## Parts
+Each part is its own pull request, in this order. R1 and B3 both change seeded results: do them back to back, so the
+changed seeded tests and demos are reviewed once.
+
+| Part | What | Behaviour change |
+|---|---|---|
+| R1 | Keyed random streams (ADR 0018) | Seeded results change once |
+| B1 | Belief types, `IAgentView`, the empty `Decisions` namespace, the architecture test (ADR 0019 step 1) | None |
+| B2 | `KnownEnemies` becomes `AgentBelief` contacts with time and source (step 2) | Only in tests with observation off |
+| B3 | Fired-upon contacts with error; the drill and cover search decide on belief (step 3) | Yes |
+| B4 | Reports carry the report error (step 4) | Yes |
+| B5 | The remaining decisions behind `IAgentView` (step 5) | Yes, small |
+
+**Merge order.** The parts touch files that open pull requests change (2026-12-08: #73, digging in, in `CoverSearch`,
+`CombatSystems`, `Unit` and the event log; #49, the sight cache, in `SpottingSystems` and `CombatSystems`, and it
+changes the seed-dependent `EngagementOnSt1Tests`). Code work starts
+after they land, or rebases onto them.
+
+## Acceptance criteria (draft)
+
+### R1. Keyed random streams
+1. The same scenario and seed give the same event log and state hash (determinism, as today).
+2. Adding an agent that never fires, far from a fire fight, does not change the fight's hit rolls: the same events for
+   the fighters, with and without it.
+3. A stream is stable across processes: `RandomFor(id, purpose)` for a given seed gives pinned first values in a test.
+4. Two purposes of one entity are independent: drawing from one does not change the other's values.
+5. `Simulation.Random` is gone, and the architecture tests fail on any draw in `src/Twin.Sim` other than through
+   `RandomFor`.
+6. `ComputeStateHash` differs when only a stream's state differs.
+7. Every seed-dependent test whose expected value changes is listed in the pull request and reviewed by a person (golden
+   rule 5). The `./dev replay st1-combat` demo is regenerated and watched once.
+
+### B1. The boundary
+1. `AgentBelief`, `Contact`, `ContactSource` and `IAgentView` exist, with XML doc comments; `IAgentView` gives the
+   issued map as the existing `IWorldQuery`.
+2. The architecture test checks the `Twin.Sim.Decisions` namespace by reflection and by source scan, and that only
+   `Twin.Sim.Perception` writes `AgentBelief`. A deliberate violation makes it fail (shown in the pull request).
+3. No behaviour change: every existing test and the golden log pass unchanged.
+
+### B2. Contacts with time and source
+1. A spotted enemy in sight is an `Observed` contact; its position follows the enemy by `TrackStepMeters`, as today,
+   and its time is the current time.
+2. An enemy that goes out of sight becomes `LastSeen`: the position stays where it was last seen.
+3. A spot report from a squad mate gives a `Reported` contact at the reported position.
+4. With observation off, every enemy the agent sees is an `Observed` contact; `CombatQueries.Knows` and the contacts
+   agree.
+5. When a halt ends, each member gets the leader's contacts it does not already know, as today, as `Reported` contacts,
+   logged as `SpotReceived`; its own contacts stay. When the squad breaks contact, the contacts of that contact are
+   forgotten. Both are written by perception and pass the architecture test.
+6. `KnownEnemySnapshot` carries the optional `source`, `time` and `radius`; the golden log gets a line with them, and an
+   old log still reads.
+7. With observation on, every existing test passes unchanged. Tests with observation off whose outcome changes are
+   listed in the pull request and reviewed.
+
+### B3. Fired-upon contacts with error
+1. A fighter shot at by an enemy it does not observe gets a `FiredUpon` contact, within the bearing and range error of
+   the shooter's true position (sizes **[PROPOSAL]**, ADR 0019 Q1).
+2. The error is drawn once per shot received, from the fighter's `FiredUponError` stream: between shots the believed
+   position does not move.
+3. With error sizes 0 the contact is at the shooter's true position when each shot is received (exact belief).
+   `ObservationRules.Off` has error sizes 0 and no forgetting, so the existing drill and cover tests, which use it
+   through `SpecShooting.Rules`, run with exact belief and pass unchanged, except where an attacker moves between its
+   shots; each such test is listed in the pull request and reviewed.
+4. The drill's choice of attacker and its cover search use the believed position: with a contact far from the truth,
+   the fighter takes cover against the believed direction.
+5. The radius starts at the error size, grows at the growth rate while nothing new arrives, and the contact is
+   forgotten past the forget radius (values **[PROPOSAL]**, ADR 0019 Q2).
+6. `ContactReported` gets the optional `believed` field; the golden log gets a line with it.
+7. The drill and cover search live in `Twin.Sim.Decisions` and pass the architecture test.
+8. Tests on believed positions hold over several seeds (**[PROPOSAL]** 10).
+
+### B4. Report error
+1. The reporter draws the report error once, from its `ReportError` stream, when it sends the report.
+2. Every squad mate who hears the report gets the same position.
+3. The report starts from the reporter's believed position, so errors add up along the chain.
+4. The leader's briefing at the end of a halt is a report too: it draws the report error once per enemy, and every
+   member that did not already know the enemy gets the same position.
+5. `SpotReceived.EnemyPosition` stays the reported position; `SpotReceived` gets the optional `actual` field, the
+   enemy's true position. The golden log gets a line with it.
+
+### B5. The remaining decisions
+1. In a drill, the watch turns toward the believed nearest attacker.
+2. The firing-position search no longer reads `ShotHeard` positions or counts unspotted enemies in sight; it uses
+   contacts.
+3. Target choice, the squad halt, the leader's decisions on a new enemy and defence placement read contacts through
+   `IAgentView`.
+4. With exact belief, the existing tests pass unchanged, except where an enemy moves while the agent does not observe
+   it; each such test is listed in the pull request and reviewed.
+5. These decisions live in `Twin.Sim.Decisions` and pass the architecture test.
+
+## Open questions
+The questions of ADR 0019 (Q1–Q6). For this item:
+- **Error sizes, growth rate and forget radius** (Q1, Q2): B3 starts with **[PROPOSAL]** values, read by the spec tests
+  from one place in `tests/Twin.Testing`, so calibrating them later does not change what a test checks.
+- **Heard shots, fire at believed positions, dug pits, routing on belief** (Q3–Q6): not in this item.
+
+## Done when
+- [ ] R1 and B1–B5 merged, each with its acceptance criteria covered by tests a person reviewed before implementation.
+- [ ] ADR 0013's table updated where a part moves a system's reads or writes.
+- [ ] `docs/squad-behaviour.md` says where the squad leader's decisions read believed positions.
