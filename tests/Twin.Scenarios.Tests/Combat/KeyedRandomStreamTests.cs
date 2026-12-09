@@ -41,6 +41,7 @@ public class KeyedRandomStreamTests
         var alone = Duels(withSecondDuel: false);
         var withOther = Duels(withSecondDuel: true);
 
+        Assert.True(alone.ShotsBy("blue").Count + alone.ShotsBy("red").Count > 0, "precondition: the first duel fires");
         Assert.True(withOther.ShotsBy("blue2").Count + withOther.ShotsBy("red2").Count > 0, "precondition: the second duel fires");
         Assert.Equal(Shots(alone, "blue"), Shots(withOther, "blue"));
         Assert.Equal(Shots(alone, "red"), Shots(withOther, "red"));
