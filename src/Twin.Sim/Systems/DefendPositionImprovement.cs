@@ -90,7 +90,8 @@ internal static class DefendPositionImprovement
             return;
         }
 
-        var choice = DefendPositionSearch.Improve(simulation, unit, order.Area, order.Threat, defence.FailedLooks);
+        var permits = defence.FromSquad ? DefencePreparation.Permits(simulation, unit) : [];
+        var choice = DefendPositionSearch.Improve(simulation, unit, order.Area, order.Threat, permits, defence.FailedLooks);
         if (choice is not { Route: { Count: > 1 } route, Score: { } better } || (!blind && better.Total < here.Total + MinGain))
         {
             defence.FailedLooks++;
@@ -120,7 +121,7 @@ internal static class DefendPositionImprovement
     }
 
     /// <summary>True if the fighter knows of a live enemy, as <see cref="Simulation.KnowsOf"/> has it.</summary>
-    private static bool KnowsOfAnEnemy(Simulation simulation, Unit unit) =>
+    internal static bool KnowsOfAnEnemy(Simulation simulation, Unit unit) =>
         unit.Combatant is { } own && simulation.Units.Any(other =>
             other.Combatant is { } theirs && theirs.Side != own.Side && other.Health != Combat.Health.OutOfAction &&
             CombatQueries.Knows(simulation, unit, other));

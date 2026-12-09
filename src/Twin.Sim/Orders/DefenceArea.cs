@@ -21,6 +21,15 @@ public abstract record DefenceArea
     /// <summary>A rectangle between its south-west and north-east corners (edges included).</summary>
     public static DefenceArea Rectangle(Vec2 southWest, Vec2 northEast) => new RectangleArea(southWest, northEast);
 
+    /// <summary>
+    /// A rectangle laid along the unit vector <paramref name="forward"/>, measured from <paramref name="origin"/>: from
+    /// <paramref name="acrossFrom"/> to <paramref name="acrossTo"/> metres across it (positive to the left, facing
+    /// <paramref name="forward"/>) and from <paramref name="alongFrom"/> to <paramref name="alongTo"/> metres along it. A
+    /// squad's backup band behind its primary positions (backlog 0013); not an order's area.
+    /// </summary>
+    internal static DefenceArea Band(Vec2 origin, Vec2 forward, double acrossFrom, double acrossTo, double alongFrom, double alongTo) =>
+        new BandArea(origin, forward, acrossFrom, acrossTo, alongFrom, alongTo);
+
     /// <summary>True if <paramref name="point"/> lies in the area, its edge included.</summary>
     public abstract bool Contains(Vec2 point);
 
@@ -104,6 +113,70 @@ public abstract record DefenceArea
             hash.Add(nameof(RectangleArea));
             hash.Add(SouthWest);
             hash.Add(NorthEast);
+        }
+    }
+
+    private sealed record BandArea(Vec2 Origin, Vec2 Forward, double AcrossFrom, double AcrossTo, double AlongFrom, double AlongTo) : DefenceArea
+    {
+        private Vec2 Left => new(-Forward.Y, Forward.X);
+
+        public override Vec2 Centre => Origin + (Left * ((AcrossFrom + AcrossTo) / 2)) + (Forward * ((AlongFrom + AlongTo) / 2));
+
+        internal override bool IsValid =>
+            Finite(Origin) && Finite(Forward) && Math.Abs(Forward.Length - 1) <= Tolerance.Epsilon &&
+            double.IsFinite(AcrossFrom) && double.IsFinite(AcrossTo) && double.IsFinite(AlongFrom) && double.IsFinite(AlongTo) &&
+            AcrossTo > AcrossFrom && AlongTo > AlongFrom;
+
+        internal override (Vec2 SouthWest, Vec2 NorthEast) Bounds
+        {
+            get
+            {
+                Vec2[] corners =
+                [
+                    At(AcrossFrom, AlongFrom), At(AcrossTo, AlongFrom), At(AcrossTo, AlongTo), At(AcrossFrom, AlongTo),
+                ];
+                return (new Vec2(corners.Min(c => c.X), corners.Min(c => c.Y)), new Vec2(corners.Max(c => c.X), corners.Max(c => c.Y)));
+            }
+        }
+
+        public override bool Contains(Vec2 point)
+        {
+            var (across, along) = Local(point);
+            return across >= AcrossFrom - Tolerance.Epsilon && across <= AcrossTo + Tolerance.Epsilon &&
+                   along >= AlongFrom - Tolerance.Epsilon && along <= AlongTo + Tolerance.Epsilon;
+        }
+
+        internal override double DistanceOutside(Vec2 point)
+        {
+            var (across, along) = Local(point);
+            var outsideAcross = Math.Max(0, Math.Max(AcrossFrom - across, across - AcrossTo));
+            var outsideAlong = Math.Max(0, Math.Max(AlongFrom - along, along - AlongTo));
+            return Math.Sqrt((outsideAcross * outsideAcross) + (outsideAlong * outsideAlong));
+        }
+
+        internal override (double From, double To) Extent(Vec2 direction)
+        {
+            var half = (Math.Abs(direction.Dot(Left)) * (AcrossTo - AcrossFrom) / 2) + (Math.Abs(direction.Dot(Forward)) * (AlongTo - AlongFrom) / 2);
+            return (-half, half);
+        }
+
+        internal override void AddTo(StateHasher hash)
+        {
+            hash.Add(nameof(BandArea));
+            hash.Add(Origin);
+            hash.Add(Forward);
+            hash.Add(AcrossFrom);
+            hash.Add(AcrossTo);
+            hash.Add(AlongFrom);
+            hash.Add(AlongTo);
+        }
+
+        private Vec2 At(double across, double along) => Origin + (Left * across) + (Forward * along);
+
+        private (double Across, double Along) Local(Vec2 point)
+        {
+            var offset = point - Origin;
+            return (offset.Dot(Left), offset.Dot(Forward));
         }
     }
 

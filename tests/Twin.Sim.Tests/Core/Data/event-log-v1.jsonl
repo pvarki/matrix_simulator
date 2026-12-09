@@ -57,4 +57,9 @@
 {"v":1,"type":"SquadDefenceAssigned","time":110,"agent":"blue2","squad":"s1","centre":[10,20],"threat":[1,0,90],"slices":[{"team":"a","from":0,"to":15,"sector":[1,0,60]},{"team":"b","from":-15,"to":0,"sector":[1,0,60]}]}
 {"v":1,"type":"SquadDefenceReady","time":111,"agent":"blue2","squad":"s1","place":[-15,15,-20,20],"score":{"combined":0.25,"sight":0.5,"total":0.5},"members":[{"agent":"blue2","score":0.25,"sight":0.5,"weight":3}],"goodEnough":false}
 {"v":1,"type":"SquadDefenceAssigned","time":112,"agent":"blue2","squad":"s1","centre":[10,20],"threat":[1,0,90],"slices":[{"team":"a","from":-15,"to":15,"sector":[1,0,90]}],"place":[-15,15,20,60],"estimate":{"combined":0.25,"sight":0.75,"total":0.625},"alternatives":[{"place":[-15,15,-20,20],"score":{"combined":0.125,"sight":0.25,"total":0.25}}]}
-{"v":1,"type":"FormationChanged","time":113,"agent":"blue2","squad":"s1","formation":"OpenLine"}
+{"v":1,"type":"SquadPositionsRemembered","time":113,"agent":"blue2","squad":"s1","kind":"Primary","members":[{"agent":"blue2","spot":[12,20],"sector":[1,0,60]}]}
+{"v":1,"type":"SquadDefenceAssigned","time":114,"agent":"blue2","squad":"s1","centre":[10,20],"threat":[0,1,90],"slices":[{"team":"a","from":-15,"to":15,"sector":[0,1,90]}],"kind":"LeftExchange"}
+{"v":1,"type":"SquadDefenceReady","time":115,"agent":"blue2","squad":"s1","place":[-15,15,-20,20],"score":{"combined":0.25,"sight":0.75,"total":0.875},"members":[{"agent":"blue2","score":0.25,"sight":0.75,"weight":3}],"goodEnough":true,"kind":"LeftExchange"}
+{"v":1,"type":"SquadExchangeSkipped","time":116,"agent":"blue2","squad":"s1","kind":"RightExchange","heldBy":"blue1"}
+{"v":1,"type":"SquadDefencePrepared","time":117,"agent":"blue2","squad":"s1","kinds":["Primary","LeftExchange","Backup"]}
+{"v":1,"type":"FormationChanged","time":118,"agent":"blue2","squad":"s1","formation":"OpenLine"}

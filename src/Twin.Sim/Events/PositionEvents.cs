@@ -1,4 +1,5 @@
 using Twin.Sim.Geometry;
+using Twin.Sim.Squads;
 using Twin.Sim.Units;
 
 namespace Twin.Sim.Events;
@@ -115,6 +116,8 @@ public sealed record DefenceSlice(string Team, double FromMeters, double ToMeter
 /// <param name="Place">The place in the area the leader chose (stage D3); null in logs written before it was recorded.</param>
 /// <param name="Estimate">The leader's estimate of <paramref name="Place"/>; null in older logs.</param>
 /// <param name="Alternatives">The other places the leader estimated, in the order it looked at them; null in older logs.</param>
+/// <param name="Kind">Which of the squad's positions the placement is for (backlog 0013): the primary positions on the order
+/// itself, exchange or backup positions while the squad prepares its defence. Primary in older logs.</param>
 /// <remarks>
 /// Record equality compares <paramref name="Slices"/> and <paramref name="Alternatives"/> by reference; compare them with
 /// <c>SequenceEqual</c>.
@@ -128,7 +131,8 @@ public sealed record SquadDefenceAssigned(
     IReadOnlyList<DefenceSlice> Slices,
     DefencePlace? Place = null,
     SquadPlaceScore? Estimate = null,
-    IReadOnlyList<ScoredPlace>? Alternatives = null)
+    IReadOnlyList<ScoredPlace>? Alternatives = null,
+    PositionKind Kind = PositionKind.Primary)
     : SimEvent(Time, AgentId);
 
 /// <summary>
@@ -178,8 +182,55 @@ public sealed record MemberPlaceScore(string AgentId, double Score, double Sight
 /// <param name="Score">What the squad achieved there.</param>
 /// <param name="Members">Each member in action, in squad order.</param>
 /// <param name="GoodEnough">True if the leader is content with the place.</param>
+/// <param name="Kind">Which of the squad's positions the place is for (backlog 0013); primary in older logs.</param>
 /// <remarks>Record equality compares <paramref name="Members"/> by reference; compare them with <c>SequenceEqual</c>.</remarks>
 public sealed record SquadDefenceReady(
     double Time, string AgentId, string SquadId, DefencePlace Place, SquadPlaceScore Score, IReadOnlyList<MemberPlaceScore> Members,
-    bool GoodEnough)
+    bool GoodEnough,
+    PositionKind Kind = PositionKind.Primary)
+    : SimEvent(Time, AgentId);
+
+/// <summary>One member's position in <see cref="SquadPositionsRemembered"/> (backlog 0013).</summary>
+/// <param name="AgentId">The member.</param>
+/// <param name="Spot">Where it stands.</param>
+/// <param name="Sector">The sector it observes there: its team's share of the threat sector.</param>
+public sealed record RememberedSpot(string AgentId, Vec2 Spot, ObservationSector Sector);
+
+/// <summary>
+/// A squad leader, happy with the positions its squad holds, told the members to remember them (backlog 0013). Each member
+/// stores its own when the command reaches it.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The squad leader.</param>
+/// <param name="SquadId">The squad.</param>
+/// <param name="Kind">Which positions they are.</param>
+/// <param name="Members">Each member in action, in squad order, where it stands.</param>
+/// <remarks>Record equality compares <paramref name="Members"/> by reference; compare them with <c>SequenceEqual</c>.</remarks>
+public sealed record SquadPositionsRemembered(double Time, string AgentId, string SquadId, PositionKind Kind, IReadOnlyList<RememberedSpot> Members)
+    : SimEvent(Time, AgentId);
+
+/// <summary>
+/// A squad leader preparing its defence skipped the exchange positions on one flank because friendly troops already hold
+/// it (backlog 0013).
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The squad leader.</param>
+/// <param name="SquadId">The squad.</param>
+/// <param name="Kind">The exchange positions skipped: <see cref="PositionKind.LeftExchange"/> or
+/// <see cref="PositionKind.RightExchange"/>.</param>
+/// <param name="HeldBy">The friendly unit nearest the area's centre on that flank.</param>
+public sealed record SquadExchangeSkipped(double Time, string AgentId, string SquadId, PositionKind Kind, string HeldBy)
+    : SimEvent(Time, AgentId);
+
+/// <summary>
+/// A squad leader's squad is ready to defend (backlog 0013): it has prepared its defence and is back in its primary
+/// positions after the last step, the backup positions. Logged once per order.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The leader.</param>
+/// <param name="SquadId">The squad.</param>
+/// <param name="Kinds">The kinds of positions the squad remembered, in the order it remembered them: the primary positions
+/// first, the backup positions last, an exchange position between them unless its flank was held.</param>
+/// <remarks>Record equality compares <paramref name="Kinds"/> by reference; compare it with <c>SequenceEqual</c>.</remarks>
+public sealed record SquadDefencePrepared(double Time, string AgentId, string SquadId, IReadOnlyList<PositionKind> Kinds)
     : SimEvent(Time, AgentId);

@@ -35,6 +35,12 @@ internal sealed class DefenceState(ObservationSector threat, List<Vec2> route, d
     /// <summary>Looks in a row that found nothing better since the last move; each looks at a shifted set of spots.</summary>
     public int FailedLooks { get; set; }
 
+    /// <summary>
+    /// True when the fighter's squad gave the order (backlog 0009's positions in a slice, 0013's walks back), not the
+    /// operator: its calm looks then take the crossing permits of its squad's defence (backlog 0013's backup positions).
+    /// </summary>
+    public bool FromSquad { get; init; }
+
     /// <summary>Sets the fighter off along a new route to a better position.</summary>
     public void MoveTo(List<Vec2> route)
     {
@@ -56,5 +62,6 @@ internal sealed class DefenceState(ObservationSector threat, List<Vec2> route, d
         hash.Add(NextLookAt);
         hash.Add(Settled);
         hash.Add(FailedLooks);
+        hash.Add(FromSquad);
     }
 }
