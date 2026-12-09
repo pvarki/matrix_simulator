@@ -24,6 +24,12 @@ the same gap):
 - `Unit.KnownEnemies` holds a position only: no time, no source, no uncertainty. The squad systems read it
   (`SquadAdvancing`, `SquadDefending`, `SquadWatch`, `SquadSystem`, `OrderSystem`), as do `CombatSystems` and
   `FiringPositionSystem`. The event log (`KnownEnemySnapshot`) and the replay client show it.
+- `Unit.KnownEnemies` is written by spotting and spot reports (`SpottingSystem`, `SpotReportSystem`), and by two squad
+  steps besides:
+  - when a halt ends, `SquadAlerts.Resume` copies the leader's known enemies to every member and logs `SpotReceived`
+    (called from `OrderSystem` and `SquadAdvancing`);
+  - when the squad breaks contact, `SquadAlerts.DropContact` removes the enemies of that contact (called from
+    `SquadAdvancing`).
 - **Knowledge has two paths.** With observation on (the default) a fighter knows the enemies it has spotted or been told
   of (`KnownEnemies`). With `ObservationRules.Off`, which the scenario tests use through `SpecShooting.Rules`, a fighter
   knows every enemy it sees, at once and all round, and `KnownEnemies` stays empty. `CombatQueries.Knows` covers both,
@@ -95,9 +101,21 @@ contact) and grows while no new information arrives, at a rate from `Observation
 radius, also from `ObservationRules`, the contact is forgotten. A new observation, shot or report resets it. Growth
 needs no random draw.
 
+**The two squad writers.** Both go through perception, so perception stays the only writer:
+- **Briefing at resume.** The leader's copy to its members when a halt ends is a report: for each enemy a member does
+  not already know, as today, it gets a `Reported` contact, as from a spot report. A member's own contacts stay. The
+  leader draws the report error once per briefed enemy from its `ReportError` stream, and every member gets the same
+  position.
+- **Dropping a contact.** Breaking contact is a decision. It returns the enemies to forget, and perception removes those
+  contacts. The leader's memory of the broken contact (`Squad.LastBrokenContact`) is squad state, not belief, and stays
+  where it is.
+
 **Observation off.** With `ObservationRules.Off`, perception still writes contacts: every enemy the agent sees now is an
-observed contact, and nothing is spotted, reported or halted for. Contacts and `CombatQueries.Knows` then agree in both
-modes, and decision code has one path.
+observed contact, and nothing is spotted, reported or halted for. Fire taken from an unseen enemy still gives a
+`FiredUpon` contact, as fire taken counts in both modes today. `Off` is also exact belief: its error sizes are 0 and
+nothing is forgotten. Contacts and `CombatQueries.Knows` then agree in both modes, decision code has one path, and the
+scenario tests that use `Off` through `SpecShooting.Rules` run with exact belief without any test change. Tests of
+error and ageing use observation on, with rules of their own.
 
 **Exact belief.** With every error size 0 and no forgetting, every contact is set at the enemy's true position each
 time it is set or refreshed. Decisions then come out as they do before this ADR, still through the view, except where
@@ -140,7 +158,8 @@ A new test in `tests/Twin.Architecture.Tests` checks every type in the `Twin.Sim
 - by a source scan, in the style of the determinism bans: no file under `src/Twin.Sim/Decisions/` names those types,
   matched as whole identifiers, so `SquadDoctrine` and the `Twin.Sim.Units` namespace still pass.
 
-The same test checks that only types in `Twin.Sim.Perception` write `AgentBelief`.
+The same test checks that only types in `Twin.Sim.Perception` write `AgentBelief`. Squad code that changes belief (the
+briefing at resume, dropping a contact) calls perception for it.
 
 ### Tick order
 The system order of [ADR 0013](0013-system-order.md) stays. The drill still runs before spotting, so an agent that has
@@ -165,11 +184,12 @@ lines for the new fields. The replay client can then show truth and belief side 
 Each step is a part of one backlog item, with spec tests first:
 1. Belief types, `IAgentView`, the empty `Decisions` namespace and the architecture test. No behaviour change.
 2. `KnownEnemies` becomes `AgentBelief` contacts with time and source, in every system that reads it and in the event
-   log snapshot; observation off writes observed contacts. No behaviour change with observation on. Tests with
-   observation off whose outcome changes (code that read only `KnownEnemies`) are reviewed by a person.
+   log snapshot; observation off writes observed contacts. The briefing at resume and dropping a contact go through
+   perception. No behaviour change with observation on. Tests with observation off whose outcome changes (code that read
+   only `KnownEnemies`) are reviewed by a person.
 3. Fired-upon contacts with error. The drill and cover search move to `Decisions` and use believed positions. This
    changes behaviour.
-4. Reports carry the report error.
+4. Reports carry the report error, the briefing at resume too.
 5. The remaining decisions move behind `IAgentView`: target choice, watch direction, the squad halt and the leader's
    decisions, defence placement, and the firing-position search (its `ShotHeard` reads and its sight check of unspotted
    enemies).
