@@ -48,7 +48,7 @@ public sealed class Simulation
 
         // The first line of every log says which run and which code produced it (backlog 0022). Not in the state hash.
         var run = Config.Run;
-        _events.Add(new RunStarted(0, Config.Seed, Config.TickRateHz, TerrainChecksum.Of(terrain), run.Scenario, run.Variant, run.Commit));
+        _events.Add(new RunStarted(0, Config.Seed, Config.TickRateHz, TerrainChecksum.Of(terrain), run.Scenario, run.Variant, run.EngineVersion, run.Commit));
 
         // System order is part of the simulation's behaviour (ADR 0013, pinned by SystemOrderTests). Change it
         // deliberately. Orders apply first: _orders is the instance Issue queues to.

@@ -19,7 +19,8 @@ internal static class ScenarioReplay
     public const string Usage =
         "Usage: ./dev replay <scenario | log.jsonl> [--answer Grant|Deny|NoAnswer] [--every 60] [--out file.jsonl] [--max-seconds 7200]\n" +
         "  <scenario> is a directory or a name under scenarios/ (e.g. st1). The log goes to replays/<scenario>-<answer>.jsonl.\n" +
-        "  Every log starts with a RunStarted line: scenario, variant (the answer), seed, tick rate, terrain checksum, git commit.\n" +
+        "  Every log starts with a RunStarted line: scenario, variant (the answer), seed, tick rate, terrain checksum, engine version,\n" +
+        "  git commit.\n" +
         "  --answer defaults to the scenario's leader.answer.\n" +
         "  st1-combat runs a built-in fire fight on st1 (two fire teams of three) to replays/st1-combat.jsonl.\n" +
         "  st1-patrol runs a built-in patrol on st1 (file, then wedge, then an ambush from the flank) to replays/st1-patrol.jsonl;\n" +
@@ -230,7 +231,7 @@ internal static class ScenarioReplay
         }
 
         var answer = given ?? scenario.Leader.Answer;
-        var simulation = scenario.CreateSimulation(answer, BuildInfo.Commit);
+        var simulation = scenario.CreateSimulation(answer, BuildInfo.Commit, BuildInfo.EngineVersion);
         var outFile = options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{name}-{answer}.jsonl");
         if (scenario.Squad is not null)
         {
@@ -289,7 +290,7 @@ internal static class ScenarioReplay
         if (events.OfType<RunStarted>().FirstOrDefault() is { } run)
         {
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"Run: scenario '{run.Scenario}', variant '{run.Variant}', seed {run.Seed}, {run.TickRateHz} Hz, terrain {run.Terrain}, commit {run.Commit}"));
+                $"Run: scenario '{run.Scenario}', variant '{run.Variant}', seed {run.Seed}, {run.TickRateHz} Hz, terrain {run.Terrain}, version {run.EngineVersion}, commit {run.Commit}"));
         }
 
         var steps = (long)Math.Floor((endSeconds / every) + EventReplay.TimeTolerance);

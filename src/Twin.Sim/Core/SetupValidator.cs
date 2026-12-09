@@ -24,6 +24,7 @@ internal static class SetupValidator
         ArgumentNullException.ThrowIfNull(config.Run.Scenario, nameof(config.Run.Scenario));
         ArgumentNullException.ThrowIfNull(config.Run.Variant, nameof(config.Run.Variant));
         ArgumentNullException.ThrowIfNull(config.Run.Commit, nameof(config.Run.Commit));
+        ArgumentNullException.ThrowIfNull(config.Run.EngineVersion, nameof(config.Run.EngineVersion));
 
         if (config.Leader is { } leader)
         {

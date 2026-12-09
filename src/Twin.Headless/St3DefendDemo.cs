@@ -43,7 +43,7 @@ internal static class St3DefendDemo
     public static Simulation Create(string scenariosRoot)
     {
         var map = ScenarioDefinition.Load(MapDirectory(scenariosRoot));
-        var config = new SimulationConfig(map.TickRateHz, map.Seed) { Run = new RunInfo(Name, Commit: BuildInfo.Commit), Combat = CombatRules.Default with { Doctrine = map.Doctrine } };
+        var config = new SimulationConfig(map.TickRateHz, map.Seed) { Run = BuildInfo.Run(Name), Combat = CombatRules.Default with { Doctrine = map.Doctrine } };
         var simulation = new Simulation(map.World.World, config);
         var blue = map.World.Origin.ToLocal(new EtrsPoint(BlueEasting, BlueNorthing));
         var red = map.World.Origin.ToLocal(new EtrsPoint(RedEasting, RedNorthing));

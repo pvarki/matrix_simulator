@@ -382,15 +382,18 @@ public sealed class ScenarioDefinition
     /// <summary>
     /// Creates the simulation with the agent placed at A and its corridor order issued, the leader answering
     /// <paramref name="answer"/> after the scenario's delay. No ticks have run yet. The log's <see cref="Events.RunStarted"/>
-    /// names this scenario (<see cref="Id"/>), the answer as the variant, and <paramref name="commit"/>.
+    /// names this scenario (<see cref="Id"/>), the answer as the variant, <paramref name="engineVersion"/> and
+    /// <paramref name="commit"/>.
     /// </summary>
     /// <param name="answer">The scripted leader's answer: the run's variant.</param>
     /// <param name="commit">The git commit of the code, if the caller knows it (backlog 0022).</param>
-    public Simulation CreateSimulation(LeaderAnswer answer, string commit = RunInfo.UnknownCommit)
+    /// <param name="engineVersion">The build's version number, if the caller knows it (backlog 0022).</param>
+    public Simulation CreateSimulation(
+        LeaderAnswer answer, string commit = RunInfo.UnknownCommit, string engineVersion = RunInfo.UnknownEngineVersion)
     {
         var config = new SimulationConfig(TickRateHz, Seed)
         {
-            Run = new RunInfo(Id, answer.ToString(), commit),
+            Run = new RunInfo(Id, answer.ToString(), commit, engineVersion),
             Leader = Leader with { Answer = answer },
             Permission = Permission,
             Combat = CombatRules.Default with { Doctrine = Doctrine },

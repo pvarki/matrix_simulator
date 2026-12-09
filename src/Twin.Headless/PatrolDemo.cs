@@ -118,7 +118,7 @@ internal static class PatrolDemo
         var map = ScenarioDefinition.Load(MapDirectory(scenariosRoot));
         var config = new SimulationConfig(map.TickRateHz, map.Seed)
         {
-            Run = new RunInfo(runName, Commit: BuildInfo.Commit),
+            Run = BuildInfo.Run(runName),
             Leader = new ScriptedLeader(LeaderAnswer.Grant, DelaySeconds: 10, PermitRadiusMeters: 25), // short, to keep the demo moving
             Permission = map.Permission,
             Combat = CombatRules.Default with { Doctrine = map.Doctrine },

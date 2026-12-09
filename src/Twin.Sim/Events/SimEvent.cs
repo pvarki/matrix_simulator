@@ -26,9 +26,11 @@ public abstract record SimEvent(double Time, string AgentId);
 /// <param name="Terrain">The terrain's checksum (<see cref="Sim.Terrain.TerrainChecksum"/>): 16 lowercase hex digits.</param>
 /// <param name="Scenario">The scenario id, for example <c>st1-ambush</c>; empty for a simulation built in code.</param>
 /// <param name="Variant">The run variant, for example the leader's answer <c>Grant</c>; empty if none.</param>
+/// <param name="EngineVersion">The build's version number, for example <c>1.0.0</c>; <c>unknown</c> if not known.</param>
 /// <param name="Commit">The git commit of the code, with <c>-dirty</c> for uncommitted changes; <c>unknown</c> if not known.</param>
 public sealed record RunStarted(
-    double Time, ulong Seed, int TickRateHz, string Terrain, string Scenario, string Variant, string Commit) : SimEvent(Time, "");
+    double Time, ulong Seed, int TickRateHz, string Terrain, string Scenario, string Variant, string EngineVersion, string Commit)
+    : SimEvent(Time, "");
 
 /// <summary>An agent was placed on the map, idle.</summary>
 /// <param name="Time">Simulated time.</param>
