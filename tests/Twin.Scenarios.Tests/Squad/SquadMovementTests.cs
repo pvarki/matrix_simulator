@@ -24,7 +24,8 @@ public class SquadMovementTests
 
     // Open flat ground, 500 × 200 m. The squad stands in a row on the corridor's centerline (y = 101, a row of cell
     // centers), the leader rj at its west end (x = 80), the others 3 m apart eastward. The corridor runs east to
-    // B = (420, 101); 80 m wide, so even the wedge (21.2 m left and 35.4 m right of rj) fits without compression.
+    // B = (420, 101); 80 m wide, so even the wedge (21.2 m left and 35.4 m right of rj) and the open line (24 m left and
+    // 40 m right, backlog 0011) fit without compression.
     private static readonly Vec2 Start = new(80, 101);
     private static readonly Vec2 B = new(420, 101);
 
@@ -43,7 +44,7 @@ public class SquadMovementTests
     }
 
     private static FormationSlot SlotOf(SquadFormation formation, string unitId) =>
-        FormationSlots.For(formation, SpecSquad.Reference().Definition, SpecSquad.IntervalMeters).Single(s => s.UnitId == unitId);
+        FormationSlots.For(formation, SpecSquad.Reference().Definition, SpecSquad.IntervalOf(formation)).Single(s => s.UnitId == unitId);
 
     private static double DistanceToSlot(ScenarioRun sim, string unitId) =>
         sim.Unit(unitId).Position.Xy.DistanceTo(sim.Simulation.SlotOf(unitId) ?? throw new InvalidOperationException($"{unitId} has no slot"));
@@ -53,6 +54,7 @@ public class SquadMovementTests
     [Theory]
     [InlineData(SquadFormation.File)]
     [InlineData(SquadFormation.Wedge)]
+    [InlineData(SquadFormation.OpenLine)]
     public void SM1_ordering_only_the_leader_moves_the_whole_squad_to_the_destination(SquadFormation formation)
     {
         var sim = SquadOnOpenGround(formation);

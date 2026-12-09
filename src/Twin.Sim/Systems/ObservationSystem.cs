@@ -12,7 +12,8 @@ namespace Twin.Sim.Systems;
 /// <item>On the move (directions along the leader's path at its slot): the point observes ahead and the others their own
 /// side. In a file the point is the first and the others alternate, odd places left and even places right; in a wedge
 /// the point is the apex and each arm observes its own side. The two at the back (the last two of a file, the ends of a
-/// wedge's arms) also observe the rear and the air.</item>
+/// wedge's arms) also observe the rear and the air. In the open line everyone observes ahead, and the two ends also
+/// observe their own flank, the rear and the air (backlog 0011 O1).</item>
 /// <item>Deployed at the forest edge: everyone observes out of the forest; the two ends of the first line also observe
 /// their flank, the rear and the air.</item>
 /// </list>
@@ -90,6 +91,14 @@ internal sealed class ObservationSystem : ISimSystem
         var left = Left(forward);
         Vec2 own;
         bool back;
+        if (formation == SquadFormation.OpenLine)
+        {
+            // Everyone ahead; the two ends of the line also their own flank, the rear and the air (backlog 0011 O1, Q13).
+            return i == 0 ? ([forward, left, forward * -1], true)
+                : i == n - 1 ? ([forward, left * -1, forward * -1], true)
+                : ([forward], false);
+        }
+
         if (formation == SquadFormation.File)
         {
             own = i == 0 ? forward : i % 2 == 1 ? left : left * -1;

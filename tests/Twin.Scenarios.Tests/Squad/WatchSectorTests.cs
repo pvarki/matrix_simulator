@@ -21,6 +21,7 @@ public class WatchSectorTests
     [Theory]
     [InlineData(SquadFormation.File)]
     [InlineData(SquadFormation.Wedge)]
+    [InlineData(SquadFormation.OpenLine)]
     public void SP7_each_member_on_the_move_watches_the_centre_of_its_first_observation_sector(SquadFormation formation)
     {
         var sim = Scenario.ForSquadSpotting()

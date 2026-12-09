@@ -46,6 +46,7 @@ internal static class SquadSlots
         var doctrine = simulation.Config.SquadDoctrine;
         var corridor = squad.Corridor;
         var tables = new SortedDictionary<SquadFormation, (SortedDictionary<string, (double Along, double Across)> Slots, SquadFormation Effective)>();
+        var inAction = new SortedSet<SquadFormation>();
         foreach (var member in squad.Members)
         {
             var formation = squad.FormationOf(member.UnitId);
@@ -54,9 +55,18 @@ internal static class SquadSlots
                 var table = Table(squad.Definition, formation, doctrine, corridor, out var effective);
                 tables.Add(formation, (table, effective));
             }
+
+            // Only the formations of the leader and those who follow it in action set the span: a member out of action
+            // never acts on a change of formation, so its own would otherwise keep, for example, the open line's (O1).
+            // It keeps its slot in that formation all the same.
+            if (member.UnitId == leaderId || FollowsInAction(simulation, squad, member.UnitId))
+            {
+                inAction.Add(formation);
+            }
         }
 
-        var halfSpan = SmoothingHalfSpan(doctrine);
+        var halfSpan = SmoothingHalfSpan(doctrine, inAction.Select(f => tables[f]).Where(t => t.Effective == SquadFormation.OpenLine)
+            .SelectMany(t => t.Slots.Values).Select(s => Math.Abs(s.Across)).DefaultIfEmpty(0).Max());
         var ahead = tables.Values.SelectMany(t => t.Slots.Values).Max(s => s.Along) + halfSpan + doctrine.IntervalMeters;
         var path = LeaderPath(squad, leader, ahead, out var leaderAt);
         var line = ActiveLine(squad, leader);
@@ -90,7 +100,7 @@ internal static class SquadSlots
             }
 
             // A slot to the side is laid off from the path smoothed like its direction, not from the path's own jogs (S2e).
-            var from = across == 0 ? onPath : SmoothedPointAt(path, at, halfSpan);
+            var from = across == 0 ? onPath : SmoothedPointAt(path, at, LayOffHalfSpan(doctrine, halfSpan));
             var slot = TuckIn(simulation, squad, onPath, from + (Left(direction) * across));
             layout.Slots.Add(member.UnitId, Usable(simulation, unit, corridor, slot, onPath));
         }
@@ -143,15 +153,19 @@ internal static class SquadSlots
         squad.LeaderId is { } leaderId && simulation.GetUnit(leaderId) is { CorridorProgress: { } progress } leader &&
         ReferenceEquals(leader.CurrentOrder, progress.Order) && (progress.EdgeCrossing is not null || progress.Deployment is not null);
 
+    /// <summary>True if <paramref name="unitId"/> follows the squad's leader and is not out of action.</summary>
+    private static bool FollowsInAction(Simulation simulation, Squad squad, string unitId) =>
+        squad.IsFollowing(unitId) && simulation.GetUnit(unitId).Health != Health.OutOfAction;
+
     /// <summary>
     /// The formation's slots after compression to the corridor's inner zone; a file if the lateral gap between neighbours
-    /// would fall below the minimum (<paramref name="effective"/> says which).
+    /// would fall below the minimum (<paramref name="effective"/> says which). Also where a scenario's squad starts.
     /// </summary>
-    private static SortedDictionary<string, (double Along, double Across)> Table(
+    internal static SortedDictionary<string, (double Along, double Across)> Table(
         SquadDefinition definition, SquadFormation formation, SquadDoctrine doctrine, Corridor? corridor, out SquadFormation effective)
     {
         effective = formation;
-        var slots = FormationSlots.For(formation, definition, doctrine.IntervalMeters);
+        var slots = FormationSlots.For(formation, definition, doctrine.IntervalFor(formation));
         var maxAcross = slots.Max(s => Math.Abs(s.Across));
         var scale = 1.0;
         if (corridor is not null && maxAcross > corridor.Width / 2)
@@ -353,8 +367,32 @@ internal static class SquadSlots
         return 0;
     }
 
-    /// <summary>How far behind and ahead along the path the formation's direction is taken from (S2e).</summary>
-    private static double SmoothingHalfSpan(SquadDoctrine doctrine) => 1.5 * doctrine.IntervalMeters;
+    /// <summary>
+    /// How far behind and ahead along the path the formation's direction is taken from (S2e): one and a half intervals,
+    /// or the open line's farthest slot from the leader if a member moves in it and that is more (backlog 0011 O1; 40 m
+    /// for the reference squad, whose line reaches 24 m to the left and 40 m to the right). Everyone in the open line is
+    /// level with the leader, so a slot far to the side swings with the direction in proportion to its distance from the
+    /// path. The span is the squad's, so while anyone moves in the open line (also during a change to or from it) every
+    /// member's direction uses it; otherwise file and wedge keep S2e's 15 m.
+    /// </summary>
+    /// <param name="doctrine">The squad doctrine.</param>
+    /// <param name="openLineFarthestSlot">
+    /// The open line's farthest slot from the leader, across, after compression; 0 if nobody moves in it.
+    /// </param>
+    private static double SmoothingHalfSpan(SquadDoctrine doctrine, double openLineFarthestSlot) =>
+        Math.Max(1.5 * doctrine.IntervalMeters, openLineFarthestSlot);
+
+    /// <summary>
+    /// How far behind and ahead along the path the point a side slot is laid off from is smoothed: the direction's span,
+    /// but at most two and a half intervals (25 m for the reference squad; backlog 0011 O1, review of PR 71). The middle of
+    /// the open line's 40 m chord sits up to 15 m inside a 45° bend of the leader's route, so the line was laid off from a
+    /// point well away from the leader: its neighbour's slot came up to 23 m from it. A shorter span keeps the line nearer
+    /// the leader, but under about 25 m the point and the 40 m direction disagree so much round a bend that the line moves
+    /// sideways and back, and a member at a wing steps back. At 25 m the neighbour's slot stays within 18 m and no one
+    /// steps back. File and wedge are unchanged while nobody moves in the open line: their span is 15 m.
+    /// </summary>
+    private static double LayOffHalfSpan(SquadDoctrine doctrine, double halfSpan) =>
+        Math.Min(halfSpan, 2.5 * doctrine.IntervalMeters);
 
     /// <summary>
     /// The formation's direction at <paramref name="at"/> metres along the path (S2e): from the point
