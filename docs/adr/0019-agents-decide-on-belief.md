@@ -102,9 +102,10 @@ radius, also from `ObservationRules`, the contact is forgotten. A new observatio
 needs no random draw.
 
 **The two squad writers.** Both go through perception, so perception stays the only writer:
-- **Briefing at resume.** The leader's copy to its members when a halt ends is a report: each member gets a `Reported`
-  contact, as from a spot report. The leader draws the report error once per briefed enemy from its `ReportError`
-  stream, and every member gets the same position.
+- **Briefing at resume.** The leader's copy to its members when a halt ends is a report: for each enemy a member does
+  not already know, as today, it gets a `Reported` contact, as from a spot report. A member's own contacts stay. The
+  leader draws the report error once per briefed enemy from its `ReportError` stream, and every member gets the same
+  position.
 - **Dropping a contact.** Breaking contact is a decision. It returns the enemies to forget, and perception removes those
   contacts. The leader's memory of the broken contact (`Squad.LastBrokenContact`) is squad state, not belief, and stays
   where it is.
@@ -184,8 +185,8 @@ Each step is a part of one backlog item, with spec tests first:
 1. Belief types, `IAgentView`, the empty `Decisions` namespace and the architecture test. No behaviour change.
 2. `KnownEnemies` becomes `AgentBelief` contacts with time and source, in every system that reads it and in the event
    log snapshot; observation off writes observed contacts. The briefing at resume and dropping a contact go through
-   perception. No behaviour change with observation on. Tests with
-   observation off whose outcome changes (code that read only `KnownEnemies`) are reviewed by a person.
+   perception. No behaviour change with observation on. Tests with observation off whose outcome changes (code that read
+   only `KnownEnemies`) are reviewed by a person.
 3. Fired-upon contacts with error. The drill and cover search move to `Decisions` and use believed positions. This
    changes behaviour.
 4. Reports carry the report error, the briefing at resume too.

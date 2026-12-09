@@ -65,9 +65,9 @@ after they land, or rebases onto them.
 3. A spot report from a squad mate gives a `Reported` contact at the reported position.
 4. With observation off, every enemy the agent sees is an `Observed` contact; `CombatQueries.Knows` and the contacts
    agree.
-5. When a halt ends, each member gets the leader's contacts as `Reported` contacts, logged as `SpotReceived`. When the
-   squad breaks contact, the contacts of that contact are forgotten. Both are written by perception and pass the
-   architecture test.
+5. When a halt ends, each member gets the leader's contacts it does not already know, as today, as `Reported` contacts,
+   logged as `SpotReceived`; its own contacts stay. When the squad breaks contact, the contacts of that contact are
+   forgotten. Both are written by perception and pass the architecture test.
 6. `KnownEnemySnapshot` carries the optional `source`, `time` and `radius`; the golden log gets a line with them, and an
    old log still reads.
 7. With observation on, every existing test passes unchanged. Tests with observation off whose outcome changes are
@@ -80,8 +80,8 @@ after they land, or rebases onto them.
    position does not move.
 3. With error sizes 0 the contact is at the shooter's true position when each shot is received (exact belief).
    `ObservationRules.Off` has error sizes 0 and no forgetting, so the existing drill and cover tests, which use it
-   through `SpecShooting.Rules`, run with exact belief and pass unchanged, except where an attacker moves between its shots; each such test is
-   listed in the pull request and reviewed.
+   through `SpecShooting.Rules`, run with exact belief and pass unchanged, except where an attacker moves between its
+   shots; each such test is listed in the pull request and reviewed.
 4. The drill's choice of attacker and its cover search use the believed position: with a contact far from the truth,
    the fighter takes cover against the believed direction.
 5. The radius starts at the error size, grows at the growth rate while nothing new arrives, and the contact is
@@ -95,7 +95,7 @@ after they land, or rebases onto them.
 2. Every squad mate who hears the report gets the same position.
 3. The report starts from the reporter's believed position, so errors add up along the chain.
 4. The leader's briefing at the end of a halt is a report too: it draws the report error once per enemy, and every
-   member gets the same position.
+   member that did not already know the enemy gets the same position.
 5. `SpotReceived.EnemyPosition` stays the reported position; `SpotReceived` gets the optional `actual` field, the
    enemy's true position. The golden log gets a line with it.
 
