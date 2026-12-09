@@ -1,9 +1,9 @@
 # 0022. Run metadata in the event log (`RunStarted`)
 
-**Status:** draft (2026-12-08). From the simulator-vs-research handoff (step 3 of its plan) and the data requirements
+**Status:** implemented, in review (2026-12-09); drafted 2026-12-08. From the simulator-vs-research handoff (step 3 of its plan) and the data requirements
 research (a log should record how its run was set up, such as its parameters and seed). Small; no new ADR needed: a new
-event type is allowed without a version bump by [ADR 0014](../adr/0014-event-log-compatibility.md), rule 2. Everything
-marked **[PROPOSAL]** is to confirm in the test review. Independent of the belief work (0014–0017).
+event type is allowed without a version bump by [ADR 0014](../adr/0014-event-log-compatibility.md), rule 2. The model
+below was proposed for the test review and confirmed there. Independent of the belief work.
 
 ## Story
 As a developer or tester looking at an odd replay, I can read from the log itself which run and which code produced
@@ -18,7 +18,7 @@ reproduces a run only on the same code, so the seed alone is not enough.
   The Godot client and the tests build simulations in code.
 - No terrain checksum exists, and the build does not record the git commit.
 
-## Model **[PROPOSAL]**
+## Model
 - **New event `RunStarted`**, type tag `RunStarted`, logged by `Simulation` when it is created, at time 0, so it is
   the first line of every log, whoever runs the simulation (headless runner, client, tests). Fields:
 
@@ -52,9 +52,8 @@ reproduces a run only on the same code, so the seed alone is not enough.
 1. The first event of every simulation's log is `RunStarted` at time 0, with the seed and tick rate of its config.
 2. A scenario run with `./dev replay st1-ambush` writes `scenario: st1-ambush` and its variant.
 3. Two simulations on the same terrain have the same `terrain` checksum; changing one height cell changes it.
-4. Without `RunInfo`, `scenario` and `variant` are empty, and `engineVersion` and `commit` are `unknown`.
-4a. The engine version the caller gives is logged, before the commit; a scenario file logs the engine version and
-   commit its caller gives.
+4. Without `RunInfo`, `scenario` and `variant` are empty, and `engineVersion` and `commit` are `unknown`. The engine
+   version and commit the caller gives, directly or through a scenario file, are logged, the version before the commit.
 5. Two runs that differ only in `RunInfo` have identical state-hash sequences.
 6. A log without `RunStarted` (an existing replay in `replays/`) still reads and replays as before.
 7. The golden log gets a `RunStarted` line (ADR 0014 rule 5) and the type-coverage test passes.
@@ -79,9 +78,8 @@ reproduces a run only on the same code, so the seed alone is not enough.
 - **Decided 2026-12-08:** a rules checksum is a later ticket.
 - **Decided 2026-12-09:** the line carries an engine version next to the commit, so that logs carry a release
   version from the start, once the team numbers its releases. (On 2026-12-08 it was the commit alone.)
-- **Golden log order.** ADR 0014 rule 5 says additive lines are appended with a time after 100 s, but `RunStarted` is
-  always at time 0 in a real log. Append it at the end of the golden log anyway (the golden log tests the format, not
-  the order), or does the rule need a note for this case?
+- **Decided 2026-12-08, golden log order:** `RunStarted` is always at time 0 in a real log, but the golden log gets its
+  line at the end (t = 118), as ADR 0014 rule 5 asks: the golden log tests the format, not a realistic order.
 - **Docs drift:** the ADR index lists 0014 as "Accepted, new-type rule open", but ADR 0014 rule 2 records the new-type
   rule as decided on 2026-11-22. Which is current?
 
