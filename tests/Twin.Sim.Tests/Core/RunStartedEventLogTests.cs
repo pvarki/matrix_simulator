@@ -5,13 +5,13 @@ namespace Twin.Sim.Tests.Core;
 
 /// <summary>
 /// The <see cref="RunStarted"/> line in the v1 event log (backlog 0022): a new event type, so no version bump (ADR 0014,
-/// rule 2). It belongs to no agent, so its <c>agent</c> is empty. Replay skips it, and a log written before it existed
+/// rule 2). It belongs to no agent, so its <c>agent</c> is empty. Its seed is a decimal string, exact in any reader. Replay skips it, and a log written before it existed
 /// still reads and replays as before.
 /// </summary>
 public class RunStartedEventLogTests
 {
     private const string Line =
-        "{\"v\":1,\"type\":\"RunStarted\",\"time\":0,\"agent\":\"\",\"seed\":7,\"tickRateHz\":2," +
+        "{\"v\":1,\"type\":\"RunStarted\",\"time\":0,\"agent\":\"\",\"seed\":\"7\",\"tickRateHz\":2," +
         "\"terrain\":\"00112233445566ff\",\"scenario\":\"st1-ambush\",\"variant\":\"Grant\",\"engineVersion\":\"1.0.0\"," +
         "\"commit\":\"0123abc-dirty\"}\n";
 
@@ -37,6 +37,20 @@ public class RunStartedEventLogTests
         var read = Assert.IsType<RunStarted>(Assert.Single(EventLog.FromJsonLines(EventLog.ToJsonLines([run]))));
 
         Assert.Equal(ulong.MaxValue, read.Seed);
+    }
+
+    /// <summary>
+    /// The seed is written as a decimal string (backlog 0022, criterion 9): a JSON number above 2^53 loses precision in
+    /// JavaScript, so a web client would read a different seed than the run used.
+    /// </summary>
+    [Fact]
+    public void The_seed_is_written_as_a_decimal_string_so_readers_without_64_bit_integers_get_it_exactly()
+    {
+        var run = Run with { Seed = ulong.MaxValue };
+
+        var line = EventLog.ToJsonLines([run]);
+
+        Assert.Contains("\"seed\":\"18446744073709551615\"", line, StringComparison.Ordinal);
     }
 
     [Fact]

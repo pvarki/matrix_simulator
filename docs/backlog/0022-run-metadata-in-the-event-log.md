@@ -24,7 +24,7 @@ reproduces a run only on the same code, so the seed alone is not enough.
 
   | Field | Meaning | Comes from |
   |---|---|---|
-  | `seed` | `SimulationConfig.Seed` | the simulation |
+  | `seed` | `SimulationConfig.Seed`, as a decimal string (for example `"7"`) | the simulation |
   | `tickRateHz` | `SimulationConfig.TickRateHz` | the simulation |
   | `terrain` | checksum of the loaded terrain (heights, classes, cliffs), hex | the simulation, from the raster it uses |
   | `scenario` | scenario id, for example `st1-ambush`; empty if built in code | the caller |
@@ -60,6 +60,10 @@ reproduces a run only on the same code, so the seed alone is not enough.
 8. The headless build records the commit; a build with uncommitted changes in `src/` or `scenarios/` records it
    with `-dirty`. (Checked once by hand or in CI, not in a unit test: tests must not depend on the state of the
    working tree.)
+9. The seed is written as a decimal string, so a reader without 64-bit integers (JavaScript, a web client) gets it
+   exactly: the largest seed, 18446744073709551615, appears in the line as `"seed":"18446744073709551615"` and reads
+   back as the same number. The golden log's `RunStarted` line and the line in `RunStartedEventLogTests` change from
+   `"seed":7` to `"seed":"7"`; neither is on `main` yet, so no released log has the number form.
 
 ## Notes
 - Format and golden log tests in `tests/Twin.Sim.Tests/Core` (`EventLogContractTests`); criteria 1, 3–5 as tests in
@@ -82,6 +86,10 @@ reproduces a run only on the same code, so the seed alone is not enough.
   version from the start, once the team numbers its releases. (On 2026-12-08 it was the commit alone.)
 - **Decided 2026-12-08, golden log order:** `RunStarted` is always at time 0 in a real log, but the golden log gets its
   line at the end (t = 118), as ADR 0014 rule 5 asks: the golden log tests the format, not a realistic order.
+- **Proposed 2026-12-09, seed as a string (criterion 9):** a JSON number above 2^53 loses precision in JavaScript,
+  and ADR 0015 proposes the event log as the data contract for any client, a web client included. Only the string
+  form is read: no released log has a `RunStarted` line yet. Needs the spec phase (two existing test lines change)
+  and Hugo's review with the golden log line.
 - **Docs drift:** the ADR index lists 0014 as "Accepted, new-type rule open", but ADR 0014 rule 2 records the new-type
   rule as decided on 2026-11-22. Which is current?
 
