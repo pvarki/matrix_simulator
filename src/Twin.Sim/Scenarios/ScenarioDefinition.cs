@@ -6,6 +6,7 @@ using Twin.Sim.Geometry;
 using Twin.Sim.Movement;
 using Twin.Sim.Orders;
 using Twin.Sim.Squads;
+using Twin.Sim.Systems;
 using Twin.Sim.World;
 
 namespace Twin.Sim.Scenarios;
@@ -322,14 +323,20 @@ public sealed class ScenarioDefinition
 
     /// <summary>
     /// Where each member starts: its slot of the starting formation around <paramref name="start"/>, laid out along the
-    /// corridor's first segment (the squad leader at the start).
+    /// corridor's first segment (the squad leader at the start), compressed to fit the corridor as on the move, or a file
+    /// if the formation cannot be compressed that far (backlog 0011 O1, OL3).
     /// </summary>
     private static IEnumerable<(string Id, Vec2 At)> StartingPositions(SquadDefinition squad, Vec2 start, Corridor corridor)
     {
         var forward = (corridor.Centerline[1] - corridor.Centerline[0]).Normalized();
         var left = new Vec2(-forward.Y, forward.X);
+        var table = SquadSlots.Table(squad, squad.Formation, SquadDoctrine.Default, corridor, out _);
         return FormationSlots.For(squad.Formation, squad, SquadDoctrine.Default.IntervalFor(squad.Formation))
-            .Select(slot => (slot.UnitId, start + (forward * slot.Along) + (left * slot.Across)));
+            .Select(slot =>
+            {
+                var (along, across) = table[slot.UnitId];
+                return (slot.UnitId, start + (forward * along) + (left * across));
+            });
     }
 
     /// <summary>One entry of <c>enemies</c> (backlog 0004 S2d).</summary>
