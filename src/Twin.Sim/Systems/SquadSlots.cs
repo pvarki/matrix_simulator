@@ -46,24 +46,26 @@ internal static class SquadSlots
         var doctrine = simulation.Config.SquadDoctrine;
         var corridor = squad.Corridor;
         var tables = new SortedDictionary<SquadFormation, (SortedDictionary<string, (double Along, double Across)> Slots, SquadFormation Effective)>();
+        var inAction = new SortedSet<SquadFormation>();
         foreach (var member in squad.Members)
         {
-            // Only the leader and those who follow it in action shape the layout: a member out of action never acts on a
-            // change of formation, so its own would otherwise keep, for example, the open line's wide span (O1).
-            if (member.UnitId != leaderId && !FollowsInAction(simulation, squad, member.UnitId))
-            {
-                continue;
-            }
-
             var formation = squad.FormationOf(member.UnitId);
             if (!tables.ContainsKey(formation))
             {
                 var table = Table(squad.Definition, formation, doctrine, corridor, out var effective);
                 tables.Add(formation, (table, effective));
             }
+
+            // Only the formations of the leader and those who follow it in action set the span: a member out of action
+            // never acts on a change of formation, so its own would otherwise keep, for example, the open line's (O1).
+            // It keeps its slot in that formation all the same.
+            if (member.UnitId == leaderId || FollowsInAction(simulation, squad, member.UnitId))
+            {
+                inAction.Add(formation);
+            }
         }
 
-        var halfSpan = SmoothingHalfSpan(doctrine, tables.Values.Where(t => t.Effective == SquadFormation.OpenLine)
+        var halfSpan = SmoothingHalfSpan(doctrine, inAction.Select(f => tables[f]).Where(t => t.Effective == SquadFormation.OpenLine)
             .SelectMany(t => t.Slots.Values).Select(s => Math.Abs(s.Across)).DefaultIfEmpty(0).Max());
         var ahead = tables.Values.SelectMany(t => t.Slots.Values).Max(s => s.Along) + halfSpan + doctrine.IntervalMeters;
         var path = LeaderPath(squad, leader, ahead, out var leaderAt);
@@ -80,13 +82,12 @@ internal static class SquadSlots
         layout.Effective.Add(leaderId, tables[squad.FormationOf(leaderId)].Effective);
         foreach (var member in squad.Members)
         {
-            if (member.UnitId == leaderId || !squad.IsFollowing(member.UnitId) ||
-                !tables.TryGetValue(squad.FormationOf(member.UnitId), out var shape))
+            if (member.UnitId == leaderId || !squad.IsFollowing(member.UnitId))
             {
                 continue;
             }
 
-            var (table, effective) = shape;
+            var (table, effective) = tables[squad.FormationOf(member.UnitId)];
             var (along, across) = table[member.UnitId];
             var unit = simulation.GetUnit(member.UnitId);
             var onPath = OnPathUsable(simulation, unit, corridor, path, leaderAt, along, halfSpan, out var direction, out var at);
@@ -388,7 +389,7 @@ internal static class SquadSlots
     /// point well away from the leader: its neighbour's slot came up to 23 m from it. A shorter span keeps the line nearer
     /// the leader, but under about 25 m the point and the 40 m direction disagree so much round a bend that the line moves
     /// sideways and back, and a member at a wing steps back. At 25 m the neighbour's slot stays within 18 m and no one
-    /// steps back. File and wedge are unchanged: their span is 15 m.
+    /// steps back. File and wedge are unchanged while nobody moves in the open line: their span is 15 m.
     /// </summary>
     private static double LayOffHalfSpan(SquadDoctrine doctrine, double halfSpan) =>
         Math.Min(halfSpan, 2.5 * doctrine.IntervalMeters);
