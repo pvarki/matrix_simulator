@@ -77,13 +77,14 @@ public class BeliefBoundaryTests
     [Fact]
     public void AgentBelief_public_surface_only_reads()
     {
-        // Writes are internal, so the write check below can find them; everything public only reads.
+        // Writes are internal, so the write check below can find them; everything public only reads. Reads go through
+        // properties: a public method could change the belief and still return a value, so none is allowed.
         var belief = RequiredType(BeliefNamespace + ".AgentBelief");
         const BindingFlags publicMembers = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
         var writes = belief.GetProperties(publicMembers).Where(p => p.SetMethod is { IsPublic: true }).Select(p => "set " + p.Name)
             .Concat(belief.GetFields(publicMembers).Select(f => "field " + f.Name))
-            .Concat(belief.GetMethods(publicMembers).Where(m => !m.IsSpecialName && m.ReturnType == typeof(void)).Select(m => "void " + m.Name))
+            .Concat(belief.GetMethods(publicMembers).Where(m => !m.IsSpecialName).Select(m => "method " + m.Name))
             .ToList();
 
         Assert.True(writes.Count == 0, "AgentBelief's public members must only read; make these internal: " + string.Join(", ", writes));
