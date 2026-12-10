@@ -13,6 +13,10 @@
     <Deterministic>true</Deterministic>
     <!-- NuGet vulnerability audit stays on; its warnings are errors like every other warning. -->
     <NuGetAudit>true</NuGetAudit>
+    <!-- Lock files pin the full restore graph; CI and Docker restore with locked mode. Twin.Client is excluded because
+         Godot.NET.Sdk adds packages only in Debug and the lock file cannot vary by configuration. File-based apps
+         (tools/*.cs) are excluded because they would share one tools/packages.lock.json. -->
+    <RestorePackagesWithLockFile Condition="'$(MSBuildProjectName)' != 'Twin.Client' and '$(FileBasedProgram)' != 'true'">true</RestorePackagesWithLockFile>
     <!-- Every project, the Godot client included: Godot's generated code builds clean (ADR 0006). -->
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
