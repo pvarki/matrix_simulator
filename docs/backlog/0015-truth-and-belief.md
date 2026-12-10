@@ -118,7 +118,21 @@ after they land, or rebases onto them.
 ## Open questions
 The questions of ADR 0019 (Q1–Q6). For this item:
 - **Error sizes, growth rate and forget radius** (Q1, Q2): B3 starts with **[PROPOSAL]** values, read by the spec tests
-  from one place in `tests/Twin.Testing`, so calibrating them later does not change what a test checks.
+  from one place in `tests/Twin.Testing`, so calibrating them later does not change what a test checks. Starting values
+  (2026-12-10, placeholders; ADR 0019 Q1 and Q2 give the details):
+
+  | Value | Starting value |
+  |---|---|
+  | Fired-upon error | bearing ±15°, range ±40 %, uniform |
+  | Report error | bearing ±10°, range ±20 %, uniform, from the reporter |
+  | Starting radius | the larger error extent: 0.4 · r under fire, 0.2 · r for a report, 0 when observed |
+  | Growth rate | 1.5 m/s, one value for all |
+  | Forget radius | 250 m |
+  | Seeds for belief tests | 10 |
+
+  They live in `ObservationRules` as properties with defaults, like `TrackStepMeters`; `ObservationRules.Off` sets the
+  errors to 0 and forgets nothing. Later the growth rate should depend on the enemy type (infantry or a tank) and on the
+  situation (faster when the enemy breaks away from the fight).
 - **Heard shots, fire at believed positions, dug pits, routing on belief** (Q3–Q6): not in this item.
 - **Squad and unit ids share one key space in `RandomFor`** (review of #76). `SquadValidator` checks a new squad id
   only against other squads, so squad `a1` and unit `a1` can both exist and would draw from the same stream. No group

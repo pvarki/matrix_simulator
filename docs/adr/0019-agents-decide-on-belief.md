@@ -228,9 +228,20 @@ Each step is a part of one backlog item, with spec tests first:
 ## Open questions
 Recorded only; the values they need are **[PROPOSAL]** values until decided.
 
-- **Q1: error sizes** per source (bearing, range, report), and the source behind each value.
+- **Q1: error sizes** per source (bearing, range, report), and the source behind each value. Starting values for
+  backlog 0015 B3 (2026-12-10), all **[PROPOSAL]** placeholders with no source yet. Each error is uniform within its
+  bounds, so tests can check "within the error":
+  - fired upon: bearing within ±15°, range within ±40 % of the true range;
+  - report: bearing within ±10°, range within ±20 % of the range from the reporter to its believed position;
+  - the starting radius is the larger error extent, `max(r · sin(bearing error), range error · r)`: 0.4 · r under
+    fire, 0.2 · r for a report.
 - **Q2: growth rate and forget radius**: one general value, or one per enemy type? One option: the radius grows at the
-  enemy type's top speed, so one common forget radius still forgets fast vehicles sooner than infantry.
+  enemy type's top speed, so one common forget radius still forgets fast vehicles sooner than infantry. Starting values
+  for B3 (2026-12-10), **[PROPOSAL]** placeholders: one growth rate for all, 1.5 m/s (walking infantry, the only enemy
+  type today), and a forget radius of 250 m. With these a last-seen contact is forgotten after about 2.8 min, and a
+  contact under fire from farther away sooner than one from near. Later the growth rate should depend on the enemy
+  type (infantry or a tank, for example) and on the situation (faster when the enemy breaks away from the fight, for
+  example); only the rate changes, not the decision code or the tests.
 - **Q3: heard shots**: should a heard shot create a contact, with a larger error than a shot received, and when?
 - **Q4: fire at an unseen believed position**: when it is built, and how: who decides it, how large the target area is,
   how rounds and hits are resolved against the truth, its ammunition cost, and whether the contact's radius must be
