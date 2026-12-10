@@ -36,6 +36,8 @@ public sealed class Simulation
     /// The configuration has a tick rate that is not positive, a scripted leader or permission rules with a negative or
     /// non-finite value, or an undefined leader answer.
     /// </exception>
+    /// <exception cref="ArgumentNullException">The configuration's run information or one of its fields is null.</exception>
+    /// <exception cref="NotSupportedException">The terrain is of a kind <see cref="TerrainChecksum"/> does not know.</exception>
     public Simulation(ITerrain terrain, SimulationConfig? config = null)
     {
         ArgumentNullException.ThrowIfNull(terrain);
@@ -43,6 +45,10 @@ public sealed class Simulation
         Config = config ?? new SimulationConfig();
         SetupValidator.Validate(Config);
         Random = new DeterministicRandom(Config.Seed);
+
+        // The first line of every log says which run and which code produced it (backlog 0022). Not in the state hash.
+        var run = Config.Run;
+        _events.Add(new RunStarted(0, Config.Seed, Config.TickRateHz, TerrainChecksum.Of(terrain), run.Scenario, run.Variant, run.EngineVersion, run.Commit));
 
         // System order is part of the simulation's behaviour (ADR 0013, pinned by SystemOrderTests). Change it
         // deliberately. Orders apply first: _orders is the instance Issue queues to.

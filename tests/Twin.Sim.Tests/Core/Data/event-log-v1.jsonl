@@ -62,3 +62,4 @@
 {"v":1,"type":"SquadDefenceReady","time":115,"agent":"blue2","squad":"s1","place":[-15,15,-20,20],"score":{"combined":0.25,"sight":0.75,"total":0.875},"members":[{"agent":"blue2","score":0.25,"sight":0.75,"weight":3}],"goodEnough":true,"kind":"LeftExchange"}
 {"v":1,"type":"SquadExchangeSkipped","time":116,"agent":"blue2","squad":"s1","kind":"RightExchange","heldBy":"blue1"}
 {"v":1,"type":"SquadDefencePrepared","time":117,"agent":"blue2","squad":"s1","kinds":["Primary","LeftExchange","Backup"]}
+{"v":1,"type":"RunStarted","time":118,"agent":"","seed":"7","tickRateHz":2,"terrain":"00112233445566ff","scenario":"st1-ambush","variant":"Grant","engineVersion":"1.0.0","commit":"0123abc-dirty"}

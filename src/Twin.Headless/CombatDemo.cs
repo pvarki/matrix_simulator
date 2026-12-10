@@ -36,7 +36,7 @@ internal static class CombatDemo
     public static Simulation Create(string scenariosRoot)
     {
         var map = ScenarioDefinition.Load(MapDirectory(scenariosRoot));
-        var config = new SimulationConfig(map.TickRateHz, map.Seed) { Combat = CombatRules.Default with { Doctrine = map.Doctrine } };
+        var config = new SimulationConfig(map.TickRateHz, map.Seed) { Run = BuildInfo.Run(Name), Combat = CombatRules.Default with { Doctrine = map.Doctrine } };
         var simulation = new Simulation(map.World.World, config);
         var leaders = Teams.Select(t => map.World.Origin.ToLocal(new EtrsPoint(t.Easting, t.Northing))).ToList();
         for (var t = 0; t < Teams.Length; t++)
