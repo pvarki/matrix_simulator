@@ -73,15 +73,39 @@ public sealed record ObservationRules(
     /// <summary>A contact whose radius grows past this many meters is forgotten (ADR 0019 Q2). **[PROPOSAL]** 250.</summary>
     public double ForgetRadiusMeters { get; init; } = 250;
 
+    /// <summary>
+    /// A fired-upon contact is remembered at least this many seconds after the last shot, however large its radius: fire
+    /// is never ignored, however far it comes from (ADR 0019 Q2, decision 2026-12-10). **[PROPOSAL]** 60.
+    /// </summary>
+    public double FiredUponMemorySeconds { get; init; } = 60;
+
+    /// <summary>
+    /// Over an open line to the shooter, one along which the agent would see its muzzle flash, both fired-upon errors are
+    /// this fraction of their bounds (ADR 0019 Q1, decision 2026-12-10). **[PROPOSAL]** 0.5.
+    /// </summary>
+    public double OpenLineErrorFactor { get; init; } = 0.5;
+
     /// <summary>True for <see cref="Off"/>: spotting is switched off.</summary>
     public bool IsOff { get; private init; }
 
     /// <summary>
     /// The radius a fired-upon contact starts with at <paramref name="rangeMeters"/>: the larger of the bearing error's
-    /// sideways reach and the range error.
+    /// sideways reach and the range error, each scaled by <paramref name="errorFactor"/>.
     /// </summary>
-    public double FiredUponRadius(double rangeMeters) =>
-        Math.Max(rangeMeters * Math.Sin(FiredUponBearingErrorDegrees * Math.PI / 180), FiredUponRangeErrorFraction * rangeMeters);
+    public double FiredUponRadius(double rangeMeters, double errorFactor = 1) =>
+        Math.Max(rangeMeters * Math.Sin(errorFactor * FiredUponBearingErrorDegrees * Math.PI / 180),
+            errorFactor * FiredUponRangeErrorFraction * rangeMeters);
+
+    /// <summary>
+    /// True if <paramref name="contact"/> is forgotten at <paramref name="timeSeconds"/>: a fired-upon contact whose
+    /// radius has grown past <see cref="ForgetRadiusMeters"/>, at least <see cref="FiredUponMemorySeconds"/> after it was set.
+    /// </summary>
+    public bool Forgets(Belief.Contact contact, double timeSeconds)
+    {
+        ArgumentNullException.ThrowIfNull(contact);
+        return contact.Source == Belief.ContactSource.FiredUpon && RadiusAt(contact, timeSeconds) > ForgetRadiusMeters &&
+            timeSeconds - contact.TimeSeconds >= FiredUponMemorySeconds - Tolerance.Epsilon;
+    }
 
     /// <summary>
     /// The radius of <paramref name="contact"/> at <paramref name="timeSeconds"/>: its radius when last refreshed, grown at
