@@ -14,7 +14,7 @@ namespace Twin.Scenarios.Tests.Combat;
 /// fighter's <c>FiredUponError</c> random stream; the contact's radius starts at the error size, grows while
 /// nothing new arrives, and the contact is forgotten past the forget radius (values: <see cref="SpecBelief"/>).
 /// <para>
-/// Open ground 120 m × 100 m. A wall 1.2 m high along x = 88, y 10–80, hides red, standing just east of it on x = 91,
+/// Open ground 120 m × 100 m. A wall 1.2 m high along x = 88–90 (the cells centred on x = 89), y 10–80, hides red, standing just east of it on x = 91,
 /// from blue at (41, 21) in any posture, while red, standing, sees blue over it: the wall is near red and far from blue.
 /// Red starts at <see cref="A"/>, 50 m due east of blue.
 /// </para>
@@ -30,7 +30,7 @@ public class FiredUponContactTests
     public static TheoryData<ulong> Seeds => [.. SpecBelief.Seeds];
 
     private static TestMap Ground() => TestMap.Create(widthMeters: 120, heightMeters: 100)
-        .WithMound(fromX: 88, fromY: 10, toX: 88, toY: 80, height: 1.2);
+        .WithMound(fromX: 87, fromY: 10, toX: 89, toY: 80, height: 1.2);
 
     private static Vec3 At(RasterWorld world, Vec2 p, double above) => p.WithZ(world.GroundHeight(p.X, p.Y) + above);
 
@@ -125,7 +125,7 @@ public class FiredUponContactTests
     {
         var sim = HiddenShooter(SpecBelief.Rules);
         var shot = NextShot(sim);
-        sim.Order("red", new SetPosture(Posture.Standing)); // a new order: red stops firing
+        sim.Order("red", new CeaseFire()); // red stops firing
         var contact = SpecTracking.Contact(sim, "blue", "red")!;
         var forgetAt = shot.Time + ((SpecBelief.ForgetRadiusMeters - contact.Radius!.Value) / SpecBelief.RadiusGrowthMetersPerSecond);
 
@@ -154,7 +154,7 @@ public class FiredUponContactTests
             live.Add(sim.Simulation.Snapshot());
         }
 
-        sim.Order("red", new SetPosture(Posture.Standing));
+        sim.Order("red", new CeaseFire());
         sim.RunUntil(s =>
         {
             live.Add(s.Simulation.Snapshot());
