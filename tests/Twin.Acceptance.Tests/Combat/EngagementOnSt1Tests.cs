@@ -15,11 +15,11 @@ namespace Twin.Acceptance.Tests.Combat;
 /// Shooting on the real MML area <c>scenarios/st1</c> (backlog 0002, K). The points were chosen from the elevation
 /// model: K1 has a hill about 20 m above the sight line between the two agents, and K2 is a clear line over a field.
 /// </summary>
-[Collection(TimedCollection.Name)]
+[Collection(TimedTests.Name)]
 public class EngagementOnSt1Tests(ITestOutputHelper output)
 {
     // K3: ≈10× the fastest of 3 runs per build configuration, measured on 2026-11-29 (Apple M5 Max, load
-    // average ≈4), rounded to two digits; see TimedCollection for why 10×.
+    // average ≈4), rounded to two digits; see TimedTests for why 10×.
 #if DEBUG
     private const double SightQueryBudgetMs = 3200; // measured 316.2 ms
 #else

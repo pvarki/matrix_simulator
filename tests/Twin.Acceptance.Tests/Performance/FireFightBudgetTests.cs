@@ -16,11 +16,11 @@ namespace Twin.Acceptance.Tests.Performance;
 /// apart, with spotting on, each side watching the other. Wall-clock time is fine here: this is a measurement in a
 /// test, not simulation logic. See the output with <c>./dev smoke</c>.
 /// </summary>
-[Collection(TimedCollection.Name)]
+[Collection(TimedTests.Name)]
 public class FireFightBudgetTests(ITestOutputHelper output)
 {
     // ≈10× the fastest of 3 runs per build configuration, measured on 2026-11-29 (Apple M5 Max, load average ≈4),
-    // rounded to two digits; see TimedCollection for why 10×. Neither limit catches losing the sight-line cache
+    // rounded to two digits; see TimedTests for why 10×. Neither limit catches losing the sight-line cache
     // (uncached: Debug 1115.7, Release 61.9–63.2 ms/tick); the replays and the state hash guard its exactness.
 #if DEBUG
     private const double BudgetMsPerTick = 1700; // measured 167.3 ms/tick

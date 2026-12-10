@@ -15,11 +15,11 @@ namespace Twin.Acceptance.Tests.SmokeTest1;
 /// three red fighters on the st1 map, shared from <c>scenarios/st1/world</c>), and SM10, the time a squad takes to run
 /// through the st1 corridor.
 /// </summary>
-[Collection(TimedCollection.Name)]
+[Collection(TimedTests.Name)]
 public class St1AmbushTests(ITestOutputHelper output)
 {
     // SM10: ≈10× the fastest of 3 runs per build configuration, measured on 2026-11-29 (Apple M5 Max, load
-    // average ≈4), rounded to two digits; see TimedCollection for why 10×.
+    // average ≈4), rounded to two digits; see TimedTests for why 10×.
 #if DEBUG
     private const double Sm10BudgetSeconds = 17; // measured 1.66 s
 #else

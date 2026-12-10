@@ -50,5 +50,5 @@ The format grew inside v1 without a rule: new optional fields (`mode`/`rounds`, 
 - The reader grows one branch per version; retiring a version takes an ADR.
 
 ## Future work
-ADR 0015 proposes a three-stream model: an input log, a derived state stream and fact events. This ADR governs
-the v1 fact-event log only; the streams that ADR adds will need their own compatibility rules.
+A three-stream model (an input log, a derived state stream and fact events) has been suggested but not decided. This
+ADR governs the v1 fact-event log only; any further stream will need its own compatibility rules.

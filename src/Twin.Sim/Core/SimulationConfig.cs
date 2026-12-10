@@ -26,4 +26,7 @@ public sealed record SimulationConfig(int TickRateHz = 20, ulong Seed = 1)
 
     /// <summary>How commands travel in a squad: reaction, relay and takeover times (backlog 0004).</summary>
     public SquadDoctrine SquadDoctrine { get; init; } = SquadDoctrine.Default;
+
+    /// <summary>The scenario, variant and commit logged in <see cref="Events.RunStarted"/> (backlog 0022).</summary>
+    public RunInfo Run { get; init; } = RunInfo.None;
 }
