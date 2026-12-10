@@ -112,7 +112,10 @@ internal static class PatrolDemo
 
     /// <summary>Creates the simulation with both sides placed and the squad ordered off in file. No ticks have run yet.</summary>
     /// <param name="scenariosRoot">The scenarios directory.</param>
-    /// <param name="runName">The name the log's RunStarted line gives the run: the variant being run (backlog 0022).</param>
+    /// <param name="runName">
+    /// The name of the patrol variant being run (for example st1-hill). The log's RunStarted line gives it as the
+    /// scenario, like the other built-in demos' names; its variant stays empty (backlog 0022).
+    /// </param>
     public static Simulation Create(string scenariosRoot, string runName = Name)
     {
         var map = ScenarioDefinition.Load(MapDirectory(scenariosRoot));

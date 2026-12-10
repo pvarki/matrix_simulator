@@ -95,10 +95,11 @@ Relative paths are relative to the repository root. The code is `src/Twin.Headle
 
 Every log starts with a `RunStarted` line at time 0 (backlog 0022) that says which run and which code produced it:
 `seed` (a decimal string, so JavaScript reads it exactly), `tickRateHz`, `terrain` (a checksum of the terrain the
-simulation loaded), `scenario` (for example `st1-ambush`), `variant` (the leader's answer, or the demo's name), `engineVersion` (the build's version number,
-`1.0.0` until the project numbers its releases) and `commit` (the git commit, with `-dirty` for uncommitted changes
-in `src/` or `scenarios/`). A field the runner does not know reads `unknown` (version, commit) or is empty (scenario,
-variant). `./dev replay` prints it as its first line. Replay skips it, and logs recorded before it existed still read.
+simulation loaded), `scenario` (a scenario file's folder name such as `st1-ambush`, or a built-in demo's name such as
+`st1-combat`), `variant` (the leader's answer; empty for the built-in demos), `engineVersion` (the build's version
+number, `1.0.0` until the project numbers its releases) and `commit` (the git commit, with `-dirty` for uncommitted
+changes in `src/`, `scenarios/`, `Directory.Build.props`, `Directory.Packages.props` or `global.json`). A field the
+runner does not know reads `unknown` (version, commit) or is empty (scenario, variant). `./dev replay` prints it as its first line. Replay skips it, and logs recorded before it existed still read.
 
 Add `--godot` to watch the run on the map: `./dev replay st1 --godot` (or `./dev replay replays/st1-Grant.jsonl --godot`)
 builds the client and opens `src/Twin.Client/Replay.tscn` in Godot (found through `GODOT`, `PATH` or

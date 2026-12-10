@@ -27,10 +27,10 @@ reproduces a run only on the same code, so the seed alone is not enough.
   | `seed` | `SimulationConfig.Seed`, as a decimal string (for example `"7"`) | the simulation |
   | `tickRateHz` | `SimulationConfig.TickRateHz` | the simulation |
   | `terrain` | checksum of the loaded terrain (heights, classes, cliffs), hex | the simulation, from the raster it uses |
-  | `scenario` | scenario id, for example `st1-ambush`; empty if built in code | the caller |
-  | `variant` | run variant, for example the leader's answer `Grant`; empty if none | the caller |
+  | `scenario` | scenario id, for example `st1-ambush`, or a built-in demo's name such as `st1-combat`; empty if none is given | the caller |
+  | `variant` | run variant, for example the leader's answer `Grant`; empty if none (the built-in demos) | the caller |
   | `engineVersion` | the build's version number, for example `1.0.0`; `unknown` if not known | the caller (from the build) |
-  | `commit` | git commit, with `-dirty` if the code or scenarios had uncommitted changes; `unknown` if not known | the caller (from the build) |
+  | `commit` | git commit, with `-dirty` if the code, scenarios or root build files had uncommitted changes; `unknown` if not known | the caller (from the build) |
 
 - **The simulation never reads git or files for this.** The caller passes a
   `RunInfo(Scenario, Variant, Commit, EngineVersion)` in `SimulationConfig`; with none given, the defaults are empty
@@ -57,8 +57,8 @@ reproduces a run only on the same code, so the seed alone is not enough.
 5. Two runs that differ only in `RunInfo` have identical state-hash sequences.
 6. A log without `RunStarted` (an existing replay in `replays/`) still reads and replays as before.
 7. The golden log gets a `RunStarted` line (ADR 0014 rule 5) and the type-coverage test passes.
-8. The headless build records the commit; a build with uncommitted changes in `src/` or `scenarios/` records it
-   with `-dirty`. (Checked once by hand or in CI, not in a unit test: tests must not depend on the state of the
+8. The headless build records the commit; a build with uncommitted changes in `src/`, `scenarios/` or a root build
+   file (`Directory.Build.props`, `Directory.Packages.props`, `global.json`) records it with `-dirty`. (Checked once by hand or in CI, not in a unit test: tests must not depend on the state of the
    working tree.)
 9. The seed is written as a decimal string, so a reader without 64-bit integers (JavaScript, a web client) gets it
    exactly: the largest seed, 18446744073709551615, appears in the line as `"seed":"18446744073709551615"` and reads
@@ -79,6 +79,8 @@ reproduces a run only on the same code, so the seed alone is not enough.
 - A checksum of the rules and the scenario (`CombatRules`, doctrine, `scenario.json`): a later ticket (decided
   2026-12-08, the scenario added 2026-12-09), once a stable hash of the config exists. Until then `-dirty` covers
   uncommitted scenario edits in this repository, but not scenario folders kept elsewhere.
+- Where the map lies: the terrain checksum covers the grid and its values, not the map's ETRS origin, so the same
+  grid placed elsewhere gives the same checksum. A scenario checksum would cover it.
 
 ## Open questions
 - **Decided 2026-12-08:** a rules checksum is a later ticket.
