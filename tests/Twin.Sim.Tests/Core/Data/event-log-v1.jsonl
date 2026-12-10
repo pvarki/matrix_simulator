@@ -63,3 +63,4 @@
 {"v":1,"type":"SquadExchangeSkipped","time":116,"agent":"blue2","squad":"s1","kind":"RightExchange","heldBy":"blue1"}
 {"v":1,"type":"SquadDefencePrepared","time":117,"agent":"blue2","squad":"s1","kinds":["Primary","LeftExchange","Backup"]}
 {"v":1,"type":"RunStarted","time":118,"agent":"","seed":"7","tickRateHz":2,"terrain":"00112233445566ff","scenario":"st1-ambush","variant":"Grant","engineVersion":"1.0.0","commit":"0123abc-dirty"}
+{"v":1,"type":"ContactLost","time":118,"agent":"blue1","enemy":"red1"}
