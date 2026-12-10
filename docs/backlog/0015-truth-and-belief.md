@@ -125,11 +125,11 @@ The questions of ADR 0019 (Q1–Q6). For this item:
 
   | Value | Starting value |
   |---|---|
-  | Fired-upon error | bearing ±15°, range ±40 %, uniform |
+  | Fired-upon error | bearing ±15°, range ±40 %, uniform; half that over an open line to the shooter |
   | Report error | bearing ±10°, range ±20 %, uniform, from the reporter |
   | Starting radius | the larger error extent: 0.4 · r under fire, 0.2 · r for a report, 0 when observed |
   | Growth rate | 1.5 m/s, one value for all |
-  | Forget radius | 250 m |
+  | Forget radius | 250 m, but a fired-upon contact is kept at least 60 s after the last shot |
   | Seeds for belief tests | 10 |
 
   They live in `ObservationRules` as properties with defaults, like `TrackStepMeters`; `ObservationRules.Off` sets the

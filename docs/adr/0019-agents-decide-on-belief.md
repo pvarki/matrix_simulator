@@ -240,7 +240,9 @@ Recorded only; the values they need are **[PROPOSAL]** values until decided.
 - **Q1: error sizes** per source (bearing, range, report), and the source behind each value. Starting values for
   backlog 0015 B3 (2026-12-10), all **[PROPOSAL]** placeholders with no source yet. Each error is uniform within its
   bounds, so tests can check "within the error":
-  - fired upon: bearing within ±15°, range within ±40 % of the true range;
+  - fired upon: bearing within ±15°, range within ±40 % of the true range; half that over an open line to the shooter
+    (one along which it would see the muzzle flash, as across a lake), as flash and dust give a better guess than sound
+    through forest (decision 2026-12-10);
   - report: bearing within ±10°, range within ±20 % of the range from the reporter to its believed position;
   - the starting radius is the larger error extent, `max(r · sin(bearing error), range error · r)`: 0.4 · r under
     fire, 0.2 · r for a report.
@@ -249,7 +251,9 @@ Recorded only; the values they need are **[PROPOSAL]** values until decided.
   for B3 (2026-12-10), **[PROPOSAL]** placeholders: one growth rate for all, 1.5 m/s (walking infantry, the only enemy
   type today), and a forget radius of 250 m. With these a fired-upon contact from near is forgotten after about
   2.8 min, and one from farther away sooner: one from beyond about 625 m starts past the forget radius (0.4 × range) and
-  is forgotten at once, so fire from that far leaves the agent no contact (open, B3 review). Later the growth rate should depend on the enemy
+  would be forgotten at once. So a fired-upon contact is remembered at least 60 s after the last shot, **[PROPOSAL]**:
+  fire is never ignored, however far it comes from, and a sniper who keeps firing stays a contact (decision
+  2026-12-10). Later the growth rate should depend on the enemy
   type (infantry or a tank, for example) and on the situation (faster when the enemy breaks away from the fight, for
   example); only the rate changes, not the decision code or the tests.
 - **Q3: heard shots**: should a heard shot create a contact, with a larger error than a shot received, and when?
