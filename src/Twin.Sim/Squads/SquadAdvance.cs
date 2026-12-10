@@ -69,6 +69,12 @@ internal sealed class SquadAdvance(
     public BoundToPosition? Bound { get; set; }
 
     /// <summary>
+    /// The teams the squad leader has ordered a bound in this advance (until contact is broken). Such a team gets no new
+    /// bound while each of its members in action is pinned, heavily suppressed or still on its route (AD2).
+    /// </summary>
+    public SortedSet<string> Bounded { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// True once the front team is at assault distance: within <see cref="AdvanceRules.AssaultDistanceMeters"/> plus
     /// <see cref="AdvanceRules.BoundMinAheadMeters"/> of a known enemy, so no bound past it could stay outside assault
     /// distance (AB5). No team bounds beyond it; the others come level.
@@ -165,6 +171,7 @@ internal sealed class SquadAdvance(
         hash.AddAll(Turns, hash.Add);
         hash.Add(NextTurn);
         hash.Add(Bound);
+        hash.AddAll(Bounded, hash.Add);
         hash.Add(AtAssaultDistance);
         hash.Add(Holding);
         hash.Add(ClosedUp);

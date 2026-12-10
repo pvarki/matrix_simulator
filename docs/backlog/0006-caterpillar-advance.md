@@ -652,6 +652,15 @@ API the A2e tests need:
   known (AD1).
 - When no team has anywhere to go, the squad holds and fires, and the RJ looks again after `RetrySeconds`.
 - A member unable to move (pinned, out of action, heavily suppressed) does not hold the next bound up (AD2).
+- A team that has bounded in this advance gets no new bound while each of its members in action is pinned, heavily
+  suppressed or still on its route; its turn passes as in AD5, and it bounds again at the RJ's next look once a member
+  is free (able to move, no route left) (bug fix, developer, 2026-12-10). Before, its bound counted as done at once
+  (AD2) and the RJ ordered it a bound every tick: seen on `scenarios/st1`, where an acting squad leader alone in its
+  team could not move while breaking contact. A team's first bound, and any bound to a team with a member free, is still
+  ordered whatever the fire situation (AD6); a new advance, or a broken contact, starts afresh. At assault distance the
+  squad waits for such a team behind to come level instead of ending the advance (AD7). Not handled: a team some of
+  whose members have arrived while one unable to move keeps it short of the objective or level (the same bound may
+  still be ordered again and again).
 - A completed `MoveTo` now logs `Arrived`, as a corridor move does (AD1's test waits for it). A squad run whose leader
   has a `MoveTo` now ends when the leader arrives (`RunEnd`), as corridor runs already did.
 
