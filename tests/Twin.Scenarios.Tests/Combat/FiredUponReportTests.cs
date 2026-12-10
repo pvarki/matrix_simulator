@@ -8,8 +8,9 @@ using Twin.Testing;
 namespace Twin.Scenarios.Tests.Combat;
 
 /// <summary>
-/// The drill's contact report on belief (backlog 0015 B3.4): it reports the attacker the agent believes nearest, where it
-/// believes it; with no contact of any attacker left, it places none. Edge cases found in the review of B3.
+/// Fire received, from the review of backlog 0015 B3: the drill reports the attacker the agent believes nearest, where it
+/// believes it (B3.4); fire is never ignored, however far it comes from (the memory time); and over an open line the
+/// guess is better (the open-line factor). Values: <see cref="SpecBelief"/>.
 /// <para>
 /// A wall 1.2 m high, the cells x = 88–90 (or, far east, 738–740), hides a standing shooter just east of it from blue
 /// at (41, 21), while the shooter sees blue over it (the layout of <see cref="FiredUponContactTests"/>).
@@ -55,11 +56,11 @@ public class FiredUponReportTests
     }
 
     [Fact]
-    public void A_contact_forgotten_before_the_report_leaves_no_belief_and_the_replay_still_matches()
+    public void Fire_from_far_away_is_remembered_for_the_memory_time_so_the_drill_reports_it_where_it_believes_it()
     {
-        // Observation on. Red fires one round from 700 m: the contact starts at 0.4 × 700 = 280 m, past the forget radius,
-        // and is forgotten in the next tick, before the drill reports. The report places no attacker, and blue gets no
-        // contact that the log does not show.
+        // Observation on. Red, hidden, fires one round from 700 m: the contact starts at 0.4 × 700 = 280 m, past the forget
+        // radius, but fire is never ignored: blue remembers it for the memory time after the shot, reports red where it
+        // believes it, and forgets it only then. The replay follows it all.
         var red = new Vec2(741, 21);
         var world = TestMap.Create(widthMeters: 800, heightMeters: 100)
             .WithMound(fromX: 737, fromY: 10, toX: 739, toY: 80, height: 1.2).Build();
@@ -79,11 +80,26 @@ public class FiredUponReportTests
             live.Add(s.Simulation.Snapshot());
             return s.Events.OfType<ContactReported>().Any();
         }, OneMinute, "blue reports contact");
-        sim.Step();
-        live.Add(sim.Simulation.Snapshot());
+        var shot = sim.ShotsBy("red").Single();
+        var contact = SpecTracking.Contact(sim, "blue", "red");
+        Assert.NotNull(contact);
+        Assert.Equal(ContactSource.FiredUpon, contact.Source);
+        Assert.Equal(contact.Position, sim.Events.OfType<ContactReported>().Single().Believed);
 
-        Assert.Null(sim.Events.OfType<ContactReported>().Single().Believed);
-        Assert.Null(SpecTracking.Contact(sim, "blue", "red"));
+        sim.RunUntil(s =>
+        {
+            live.Add(s.Simulation.Snapshot());
+            return s.TimeSeconds >= shot.Time + SpecBelief.FiredUponMemorySeconds - 5;
+        }, TimeSpan.FromMinutes(2), "shortly before the memory time ends");
+        Assert.NotNull(SpecTracking.Contact(sim, "blue", "red"));
+        sim.RunUntil(s =>
+        {
+            live.Add(s.Simulation.Snapshot());
+            return SpecTracking.Contact(s, "blue", "red") is null;
+        }, TimeSpan.FromSeconds(10), "blue forgets red");
+
+        Assert.InRange(sim.TimeSeconds, shot.Time + SpecBelief.FiredUponMemorySeconds,
+            shot.Time + SpecBelief.FiredUponMemorySeconds + SpecV01.DtSeconds + 1e-9);
         var log = EventLog.FromJsonLines(EventLog.ToJsonLines(sim.Events));
         foreach (var expected in live)
         {
@@ -91,7 +107,43 @@ public class FiredUponReportTests
             Assert.True(expected.KnownEnemies.SequenceEqual(replayed.KnownEnemies),
                 $"At t={expected.TimeSeconds} s live {string.Join("; ", expected.KnownEnemies)} but replayed {string.Join("; ", replayed.KnownEnemies)}");
         }
+    }
 
-        Assert.DoesNotContain(live, snapshot => snapshot.KnownEnemies.Any(k => k.AgentId == "blue" && k.Source != ContactSource.FiredUpon));
+    /// <summary>The seeds of <see cref="SpecBelief.Seeds"/>, for the theories.</summary>
+    public static TheoryData<ulong> Seeds => [.. SpecBelief.Seeds];
+
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public void Over_an_open_line_the_error_is_smaller(ulong seed)
+    {
+        // Observation on. Open flat ground, as across a lake: red fires from 1200 m with nothing in between, so blue would
+        // see the muzzle flash. Blue faces away, so it does not spot red: its contact is from the fire alone, with the
+        // errors scaled by the open-line factor.
+        var red = new Vec2(1241, 21);
+        var world = TestMap.Create(widthMeters: 1300, heightMeters: 100).Build();
+        var sim = Scenario.ForCombat().WithCombatRules(SpecBelief.Rules).WithSeed(seed).WithTerrain(world)
+            .WithFighter("blue", Blue, Side.Blue, RulesOfEngagement.HoldFire)
+            .WithFighter("red", red, Side.Red, RulesOfEngagement.HoldFire,
+                SpecSuppression.NeverHits(SpecShooting.Rifle) with { MaxRangeMeters = 1300 })
+            .Build()
+            .Order("blue", new Watch(new Vec2(-1, 0)))
+            .Order("red", new Watch(Blue - red));
+        var rules = SpecBelief.Rules;
+        Assert.True(LineOfSight.Between(world, sim.Unit("blue").EyePosition, sim.Unit("red").AimPoint, rules)
+            .IsVisible(rules, muzzleFlash: true), "the layout: an open line from blue to red");
+        sim.RunUntil(s => s.Simulation.KnowsOf("red", "blue"), TimeSpan.FromMinutes(5), "red spots blue");
+        sim.Order("red", new FireAt("blue"));
+
+        sim.RunUntil(s => s.ShotsBy("red").Any(), OneMinute, "red fires");
+
+        var contact = SpecTracking.Contact(sim, "blue", "red");
+        Assert.NotNull(contact);
+        Assert.Equal(ContactSource.FiredUpon, contact.Source);
+        var range = red.DistanceTo(Blue);
+        var factor = SpecBelief.OpenLineErrorFactor;
+        Assert.InRange(SpecBelief.BearingErrorDegrees(Blue, contact.Position, red), 0, (factor * SpecBelief.FiredUponBearingErrorDegrees) + 1e-6);
+        Assert.InRange(contact.Position.DistanceTo(Blue), range * (1 - (factor * SpecBelief.FiredUponRangeErrorFraction)) - 1e-6,
+            range * (1 + (factor * SpecBelief.FiredUponRangeErrorFraction)) + 1e-6);
+        Assert.Equal(SpecBelief.FiredUponRadius(range, openLine: true), contact.Radius!.Value, 6);
     }
 }

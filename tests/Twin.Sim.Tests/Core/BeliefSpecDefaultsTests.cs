@@ -19,6 +19,8 @@ public class BeliefSpecDefaultsTests
         Assert.Equal(SpecBelief.FiredUponRangeErrorFraction, rules.FiredUponRangeErrorFraction);
         Assert.Equal(SpecBelief.RadiusGrowthMetersPerSecond, rules.RadiusGrowthMetersPerSecond);
         Assert.Equal(SpecBelief.ForgetRadiusMeters, rules.ForgetRadiusMeters);
+        Assert.Equal(SpecBelief.FiredUponMemorySeconds, rules.FiredUponMemorySeconds);
+        Assert.Equal(SpecBelief.OpenLineErrorFactor, rules.OpenLineErrorFactor);
     }
 
     [Fact]

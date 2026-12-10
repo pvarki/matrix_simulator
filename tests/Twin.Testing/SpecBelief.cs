@@ -13,7 +13,9 @@ namespace Twin.Testing;
 /// A fighter shot at by an enemy it does not observe believes the shooter at a bearing and range from itself, each with
 /// a uniform error within the bounds below, drawn once per shot received. The contact's radius starts at the larger
 /// error extent, <c>max(r · sin(bearing error), range error · r)</c>, grows while nothing new arrives, and the contact
-/// is forgotten once the radius passes the forget radius.
+/// is forgotten once the radius passes the forget radius, but never sooner than the memory time after the last shot:
+/// fire is never ignored, however far it comes from. Over an open line to the shooter (it would see the muzzle flash)
+/// both errors are smaller, by the open-line factor.
 /// </para>
 /// </summary>
 public static class SpecBelief
@@ -30,6 +32,15 @@ public static class SpecBelief
     /// <summary>A contact whose radius passes this is forgotten, in meters. [PROPOSAL]</summary>
     public const double ForgetRadiusMeters = 250;
 
+    /// <summary>A fired-upon contact is remembered at least this long after the last shot, in seconds. [PROPOSAL]</summary>
+    public const double FiredUponMemorySeconds = 60;
+
+    /// <summary>
+    /// Over an open line to the shooter, both errors are this fraction of the bounds above (a better guess from the
+    /// muzzle flash and dust than from sound alone). [PROPOSAL]
+    /// </summary>
+    public const double OpenLineErrorFactor = 0.5;
+
     /// <summary>Tests on believed positions hold for each of these seeds (backlog 0015 B3.8). [PROPOSAL]</summary>
     public static IReadOnlyList<ulong> Seeds { get; } = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
@@ -42,9 +53,16 @@ public static class SpecBelief
         Observation = Rules.Observation with { FiredUponBearingErrorDegrees = 0, FiredUponRangeErrorFraction = 0 },
     };
 
-    /// <summary>The starting radius of a fired-upon contact set from <paramref name="rangeMeters"/> away.</summary>
-    public static double FiredUponRadius(double rangeMeters) =>
-        Math.Max(rangeMeters * Math.Sin(FiredUponBearingErrorDegrees * Math.PI / 180), FiredUponRangeErrorFraction * rangeMeters);
+    /// <summary>
+    /// The starting radius of a fired-upon contact set from <paramref name="rangeMeters"/> away; smaller over an
+    /// <paramref name="openLine"/>.
+    /// </summary>
+    public static double FiredUponRadius(double rangeMeters, bool openLine = false)
+    {
+        var factor = openLine ? OpenLineErrorFactor : 1;
+        return Math.Max(rangeMeters * Math.Sin(factor * FiredUponBearingErrorDegrees * Math.PI / 180),
+            factor * FiredUponRangeErrorFraction * rangeMeters);
+    }
 
     /// <summary>The radius of <paramref name="contact"/> at <paramref name="timeSeconds"/>: grown since it was last set.</summary>
     public static double RadiusAt(KnownEnemySnapshot contact, double timeSeconds)
