@@ -251,14 +251,18 @@ public sealed class Simulation
     /// prone. Null if there is none.
     /// </summary>
     public Vec2? FindCover(string agentId, params string[] attackerIds) =>
-        Destination(CoverSearch.Cover(this, GetUnit(agentId), Fighters(attackerIds)));
+        Destination(Decisions.CoverSearch.Cover(new Perception.UnitView(this, GetUnit(agentId)), PositionsOf(attackerIds)));
 
     /// <summary>
     /// The nearest firing position for an agent against the given attackers (backlog 0003), forward first: cover from
     /// which it sees an attacker when crouching, in range, with a clear fire sector. Null if there is none.
     /// </summary>
     public Vec2? FindFiringPosition(string agentId, params string[] attackerIds) =>
-        Destination(CoverSearch.FiringPosition(this, GetUnit(agentId), Fighters(attackerIds)));
+        Destination(Decisions.CoverSearch.FiringPosition(new Perception.UnitView(this, GetUnit(agentId)), PositionsOf(attackerIds)));
+
+    /// <summary>Where the given fighters are, in the order of their ids: the drill's searches with exact belief.</summary>
+    private List<Vec2> PositionsOf(string[] attackerIds) =>
+        [.. Fighters(attackerIds).OrderBy(a => a.Id, StringComparer.Ordinal).Select(a => a.Position.Xy)];
 
     /// <summary>
     /// The best firing position for an agent against an enemy within <paramref name="radiusMeters"/> (backlog 0005): the

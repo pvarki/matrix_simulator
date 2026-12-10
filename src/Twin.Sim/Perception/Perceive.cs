@@ -6,9 +6,10 @@ namespace Twin.Sim.Perception;
 
 /// <summary>
 /// The only writer of <see cref="AgentBelief"/> (docs/adr/0019-agents-decide-on-belief.md, "Three sides"): spotting,
-/// tracking, spot reports, the briefing at resume and dropping a contact all set or remove contacts here. In v1 every
-/// contact is exact when it is set: radius 0. Observation outranks hearsay: a report or fire about an enemy the unit
-/// observes moves the contact's position, as before contacts had a source, but it stays observed.
+/// tracking, spot reports, the briefing at resume, fire received, ageing and dropping a contact all set or remove contacts
+/// here. A contact is exact when it is set (radius 0), except one from fire received (backlog 0015 B3). Observation
+/// outranks hearsay: a report about an enemy the unit observes moves the contact's position, as before contacts had a
+/// source, but it stays observed; fire from an enemy the unit observes changes nothing.
 /// </summary>
 internal static class Perceive
 {
@@ -41,12 +42,33 @@ internal static class Perceive
     public static void Reported(Unit unit, string enemyId, Vec2 position, double now) =>
         unit.Belief.Set(new Contact(enemyId, position, now, KeepObserved(unit, enemyId, ContactSource.Reported), 0));
 
-    /// <summary>The unit is fired on by <paramref name="enemyId"/>, which it places at <paramref name="position"/>.</summary>
-    public static void FiredUpon(Unit unit, string enemyId, Vec2 position, double now) =>
-        unit.Belief.Set(new Contact(enemyId, position, now, KeepObserved(unit, enemyId, ContactSource.FiredUpon), 0));
+    /// <summary>
+    /// The unit is fired on by <paramref name="enemyId"/>, which it does not observe, and believes it at
+    /// <paramref name="believed"/>, <paramref name="radius"/> uncertain (backlog 0015 B3). A contact it had not before is
+    /// one it knows only from fire until <see cref="Noticed"/>.
+    /// </summary>
+    public static void FiredUpon(Unit unit, string enemyId, Vec2 believed, double radius, double now)
+    {
+        if (!unit.Belief.ByEnemy.ContainsKey(enemyId))
+        {
+            unit.KnownOnlyFromFire.Add(enemyId);
+        }
+
+        unit.Belief.Set(new Contact(enemyId, believed, now, ContactSource.FiredUpon, radius));
+    }
+
+    /// <summary>
+    /// The unit's squad alert has taken in its contact of <paramref name="enemyId"/> (<c>SquadAlerts.Learn</c>). True if
+    /// the unit knew of the enemy only from fire received until now, so the contact is new to it as a squad member.
+    /// </summary>
+    public static bool Noticed(Unit unit, string enemyId) => unit.KnownOnlyFromFire.Remove(enemyId);
 
     /// <summary>The unit forgets its contact of <paramref name="enemyId"/>.</summary>
-    public static void Dropped(Unit unit, string enemyId) => unit.Belief.Forget(enemyId);
+    public static void Dropped(Unit unit, string enemyId)
+    {
+        unit.Belief.Forget(enemyId);
+        unit.KnownOnlyFromFire.Remove(enemyId);
+    }
 
     /// <summary><see cref="ContactSource.Observed"/> if the unit observes the enemy now, else <paramref name="source"/>.</summary>
     private static ContactSource KeepObserved(Unit unit, string enemyId, ContactSource source) =>

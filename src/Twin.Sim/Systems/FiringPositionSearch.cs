@@ -36,7 +36,7 @@ internal static class FiringPositionSearch
         }
 
         var squad = simulation.SquadOf(agent.Id);
-        var grid = new CoverSearch.Grid(world, agent, simulation.Config.Combat.Doctrine.Drill.SearchGridMeters, radius,
+        var grid = new SearchGrid(world, agent.Position.Xy, agent.Profile, simulation.Config.Combat.Doctrine.Drill.SearchGridMeters, radius,
             BoundariesOf(agent, squad), squad?.Permits ?? []);
         grid.Explore();
         List<Vec2>? best = null;

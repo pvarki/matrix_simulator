@@ -35,9 +35,17 @@ public sealed record ObservationRules(
 
     /// <summary>
     /// No spotting model, as in backlogs 0002 and 0003: a fighter knows every enemy it can see, at once and all round,
-    /// and nothing is spotted, reported or halted for.
+    /// and nothing is spotted, reported or halted for. Belief is exact: no error when fired upon, and no contact ages or
+    /// is forgotten (backlog 0015 B3.3).
     /// </summary>
-    public static ObservationRules Off { get; } = Default with { IsOff = true };
+    public static ObservationRules Off { get; } = Default with
+    {
+        IsOff = true,
+        FiredUponBearingErrorDegrees = 0,
+        FiredUponRangeErrorFraction = 0,
+        RadiusGrowthMetersPerSecond = 0,
+        ForgetRadiusMeters = double.PositiveInfinity,
+    };
 
     /// <summary>
     /// A fighter follows an enemy it has spotted while it sees it (backlog 0006 A2c, ET1): its known position is updated
@@ -45,8 +53,47 @@ public sealed record ObservationRules(
     /// </summary>
     public double TrackStepMeters { get; init; } = 2;
 
+    /// <summary>
+    /// A fighter fired upon by an enemy it does not observe believes it within this many degrees either side of its true
+    /// bearing, uniformly (ADR 0019 Q1). **[PROPOSAL]** 15.
+    /// </summary>
+    public double FiredUponBearingErrorDegrees { get; init; } = 15;
+
+    /// <summary>
+    /// ... and within this fraction of its true range either way, uniformly (ADR 0019 Q1). **[PROPOSAL]** 0.4.
+    /// </summary>
+    public double FiredUponRangeErrorFraction { get; init; } = 0.4;
+
+    /// <summary>
+    /// How fast a contact's radius grows while nothing new arrives, in meters a second; one value for every enemy for now
+    /// (ADR 0019 Q2). **[PROPOSAL]** 1.5.
+    /// </summary>
+    public double RadiusGrowthMetersPerSecond { get; init; } = 1.5;
+
+    /// <summary>A contact whose radius grows past this many meters is forgotten (ADR 0019 Q2). **[PROPOSAL]** 250.</summary>
+    public double ForgetRadiusMeters { get; init; } = 250;
+
     /// <summary>True for <see cref="Off"/>: spotting is switched off.</summary>
     public bool IsOff { get; private init; }
+
+    /// <summary>
+    /// The radius a fired-upon contact starts with at <paramref name="rangeMeters"/>: the larger of the bearing error's
+    /// sideways reach and the range error.
+    /// </summary>
+    public double FiredUponRadius(double rangeMeters) =>
+        Math.Max(rangeMeters * Math.Sin(FiredUponBearingErrorDegrees * Math.PI / 180), FiredUponRangeErrorFraction * rangeMeters);
+
+    /// <summary>
+    /// The radius of <paramref name="contact"/> at <paramref name="timeSeconds"/>: its radius when last refreshed, grown at
+    /// <see cref="RadiusGrowthMetersPerSecond"/> since. An observed contact does not age.
+    /// </summary>
+    public double RadiusAt(Belief.Contact contact, double timeSeconds)
+    {
+        ArgumentNullException.ThrowIfNull(contact);
+        return contact.Source == Belief.ContactSource.Observed
+            ? contact.Radius
+            : contact.Radius + (RadiusGrowthMetersPerSecond * Math.Max(0, timeSeconds - contact.TimeSeconds));
+    }
 
     /// <summary>The base spotting time of an observer with the given experience.</summary>
     public double BaseSeconds(Experience experience) => experience switch

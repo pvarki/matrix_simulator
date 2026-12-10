@@ -228,6 +228,11 @@ public static class EventLog
             case ContactReported report:
                 w.WriteString("attacker", report.AttackerId);
                 WritePoint(w, "attackerPosition", report.AttackerPosition);
+                if (report.Believed is { } believed)
+                {
+                    WritePoint(w, "believed", believed);
+                }
+
                 break;
             case EnemySpotted spotted:
                 w.WriteString("enemy", spotted.EnemyId);
@@ -239,6 +244,14 @@ public static class EventLog
                 break;
             case ContactLost lost:
                 w.WriteString("enemy", lost.EnemyId);
+                break;
+            case FiredUpon fired:
+                w.WriteString("enemy", fired.EnemyId);
+                WritePoint(w, "believed", fired.Believed);
+                w.WriteNumber("radius", Finite(fired.Radius, "radius"));
+                break;
+            case ContactForgotten forgotten:
+                w.WriteString("enemy", forgotten.EnemyId);
                 break;
             case SpotReported spot:
                 w.WriteString("enemy", spot.EnemyId);
@@ -457,10 +470,15 @@ public static class EventLog
             Tags.LeaderChanged => new LeaderChanged(time, agent, Text(j, "squad")),
             Tags.TeamLeaderChanged => new TeamLeaderChanged(time, agent, Text(j, "squad"), Text(j, "team")),
             Tags.ContactDrillStageChanged => new ContactDrillStageChanged(time, agent, Enum.Parse<ContactDrillStage>(Text(j, "stage"))),
-            Tags.ContactReported => new ContactReported(time, agent, Text(j, "attacker"), Point2(j.GetProperty("attackerPosition"))),
+            Tags.ContactReported => new ContactReported(time, agent, Text(j, "attacker"), Point2(j.GetProperty("attackerPosition")))
+            {
+                Believed = j.TryGetProperty("believed", out var believed) ? Point2(believed) : null,
+            },
             Tags.EnemySpotted => new EnemySpotted(time, agent, Text(j, "enemy"), Point2(j.GetProperty("enemyPosition"))),
             Tags.EnemyTracked => new EnemyTracked(time, agent, Text(j, "enemy"), Point2(j.GetProperty("enemyPosition"))),
             Tags.ContactLost => new ContactLost(time, agent, Text(j, "enemy")),
+            Tags.FiredUpon => new FiredUpon(time, agent, Text(j, "enemy"), Point2(j.GetProperty("believed")), j.GetProperty("radius").GetDouble()),
+            Tags.ContactForgotten => new ContactForgotten(time, agent, Text(j, "enemy")),
             Tags.SpotReported => new SpotReported(time, agent, Text(j, "enemy"), Point2(j.GetProperty("enemyPosition")),
                 Enum.Parse<ReportMethod>(Text(j, "method"))),
             Tags.SpotReceived => new SpotReceived(time, agent, Text(j, "reporter"), Text(j, "enemy"), Point2(j.GetProperty("enemyPosition"))),
@@ -544,6 +562,8 @@ public static class EventLog
         EnemySpotted => Tags.EnemySpotted,
         EnemyTracked => Tags.EnemyTracked,
         ContactLost => Tags.ContactLost,
+        FiredUpon => Tags.FiredUpon,
+        ContactForgotten => Tags.ContactForgotten,
         SpotReported => Tags.SpotReported,
         SpotReceived => Tags.SpotReceived,
         SquadHalted => Tags.SquadHalted,
@@ -767,6 +787,8 @@ public static class EventLog
         public const string EnemyTracked = "EnemyTracked";
 
         public const string ContactLost = "ContactLost";
+        public const string FiredUpon = "FiredUpon";
+        public const string ContactForgotten = "ContactForgotten";
 
         public const string SpotReported = "SpotReported";
 
@@ -838,6 +860,13 @@ public static class EventReplay
                 case ContactLost lost when known.TryGetValue(e.AgentId, out var enemies) && enemies.TryGetValue(lost.EnemyId, out var contact):
                     enemies[lost.EnemyId] = contact with { Source = ContactSource.LastSeen, TimeSeconds = e.Time };
                     break;
+                case FiredUpon fired:
+                    // Not logged for fire from an enemy the agent observes: that sets no contact (Perceive).
+                    Know(known, e, fired.EnemyId, fired.Believed, ContactSource.FiredUpon, fired.Radius);
+                    break;
+                case ContactForgotten forgotten when known.TryGetValue(e.AgentId, out var forgetting):
+                    forgetting.Remove(forgotten.EnemyId);
+                    break;
                 case AgentPlaced placed:
                     agents[e.AgentId] = new AgentSnapshot(e.AgentId, placed.Position, UnitActivity.Idle, Side: placed.Side);
                     watches[e.AgentId] = new WatchSnapshot(e.AgentId, Units.Unit.InitialWatchDirection, [], false);
@@ -889,7 +918,8 @@ public static class EventReplay
 
     /// <summary>The agent of <paramref name="e"/> knows <paramref name="enemyId"/> at a position from a source, from the event's time.</summary>
     private static void Know(
-        SortedDictionary<string, SortedDictionary<string, KnownEnemySnapshot>> known, SimEvent e, string enemyId, Vec2 position, ContactSource source)
+        SortedDictionary<string, SortedDictionary<string, KnownEnemySnapshot>> known, SimEvent e, string enemyId, Vec2 position, ContactSource source,
+        double radius = 0)
     {
         if (!known.TryGetValue(e.AgentId, out var enemies))
         {
@@ -897,7 +927,7 @@ public static class EventReplay
             known.Add(e.AgentId, enemies);
         }
 
-        enemies[enemyId] = new KnownEnemySnapshot(e.AgentId, enemyId, position) { Source = source, TimeSeconds = e.Time, Radius = 0 };
+        enemies[enemyId] = new KnownEnemySnapshot(e.AgentId, enemyId, position) { Source = source, TimeSeconds = e.Time, Radius = radius };
     }
 
     private static void ApplySquadEvent(
