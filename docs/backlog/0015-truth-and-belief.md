@@ -138,8 +138,9 @@ The questions of ADR 0019 (Q1–Q6). For this item:
 - **Last-seen and reported contacts must age too** (2026-12-10). In B3 only fired-upon contacts age. With every contact
   ageing, two squad tests failed (AW13, ET3; cause not traced yet): forgetting a contact erases the enemy, so a squad
   can act as if an enemy it lost track of were gone. Forgetting a position should not erase the enemy: past the forget
-  radius a contact could become "position unknown" while the squad still knows the enemy exists. Plan: reported
-  contacts age from B4, which gives them a starting radius; last-seen ageing and "position unknown" come with B5, which
+  radius a contact could become "position unknown" while the squad still knows the enemy exists. Plan: in B4 a
+  reported contact gets a starting radius that grows, but is not forgotten (decision 2026-12-10). When and how
+  last-seen and reported contacts are forgotten, and "position unknown", stay open for the next sprint, with B5, which
   moves the decisions that read contacts onto belief and rechecks AW13 and ET3.
 - **Heard shots, fire at believed positions, dug pits, routing on belief** (Q3–Q6): not in this item.
 - **Squad and unit ids share one key space in `RandomFor`** (review of #76). `SquadValidator` checks a new squad id
