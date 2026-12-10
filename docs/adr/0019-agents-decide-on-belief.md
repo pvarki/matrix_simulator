@@ -111,9 +111,10 @@ needs no random draw.
   where it is.
 
 **Observation off.** With `ObservationRules.Off`, perception still writes contacts: every enemy the agent sees now is an
-observed contact, and nothing is spotted, reported or halted for. Fire taken from an unseen enemy still gives a
-`FiredUpon` contact, as fire taken counts in both modes today. `Off` is also exact belief: its error sizes are 0 and
-nothing is forgotten. Contacts and `CombatQueries.Knows` then agree in both modes, decision code has one path, and the
+observed contact, and nothing is spotted, reported or halted for. An enemy it no longer sees is no observed contact
+any more: it is dropped, not kept as last seen (review decision, 2026-12-10, backlog 0015 B2). Fire taken from an unseen enemy still gives a
+`FiredUpon` contact, as fire taken counts in both modes today (from backlog 0015 B3). `Off` is also exact belief: its
+error sizes are 0 and no contact ages or is forgotten for its age. Contacts and `CombatQueries.Knows` then agree in both modes, decision code has one path, and the
 scenario tests that use `Off` through `SpecShooting.Rules` run with exact belief without any test change. Tests of
 error and ageing use observation on, with rules of their own.
 

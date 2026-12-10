@@ -249,6 +249,15 @@ public sealed record EnemySpotted(double Time, string AgentId, string EnemyId, V
 public sealed record EnemyTracked(double Time, string AgentId, string EnemyId, Vec2 EnemyPosition) : SimEvent(Time, AgentId);
 
 /// <summary>
+/// An agent has lost sight of an enemy it observed (backlog 0015 B2): its contact is last seen from now on, where it last
+/// knew it, until it sees it again (<see cref="EnemyTracked"/>). Not logged with observation off.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The observer.</param>
+/// <param name="EnemyId">The enemy.</param>
+public sealed record ContactLost(double Time, string AgentId, string EnemyId) : SimEvent(Time, AgentId);
+
+/// <summary>
 /// A squad member spoke a spot report (backlog 0004 S5a1): its own spotting, or a relay toward its leader. Squad mates in
 /// range who did not know of the enemy log <see cref="SpotReceived"/>.
 /// </summary>
@@ -357,11 +366,21 @@ public sealed record SquadSnapshot(
     string Id, string? LeaderId, IReadOnlyList<string?> TeamLeaderIds, SquadFormation Formation = SquadFormation.File,
     bool Halted = false);
 
-/// <summary>An enemy an agent knows of, in a <see cref="WorldSnapshot"/> (backlog 0004 S5a1).</summary>
+/// <summary>An enemy an agent knows of, in a <see cref="WorldSnapshot"/> (backlog 0004 S5a1): its contact (backlog 0015 B2).</summary>
 /// <param name="AgentId">The agent.</param>
 /// <param name="EnemyId">The enemy.</param>
 /// <param name="Position">Its last known position: where it was spotted or reported.</param>
-public sealed record KnownEnemySnapshot(string AgentId, string EnemyId, Vec2 Position);
+public sealed record KnownEnemySnapshot(string AgentId, string EnemyId, Vec2 Position)
+{
+    /// <summary>Where the contact came from; null if not known.</summary>
+    public Belief.ContactSource? Source { get; init; }
+
+    /// <summary>When the contact was last refreshed, in simulated seconds; an observed contact's is now. Null if not known.</summary>
+    public double? TimeSeconds { get; init; }
+
+    /// <summary>How uncertain the position is, in meters; null if not known.</summary>
+    public double? Radius { get; init; }
+}
 
 /// <summary>One agent in a <see cref="WorldSnapshot"/>.</summary>
 /// <param name="Id">The agent.</param>

@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Twin.Sim.Belief;
 using Twin.Sim.Combat;
 using Twin.Sim.Events;
 using Twin.Sim.Geometry;
@@ -283,7 +284,13 @@ public sealed class Simulation
             Squads = _squads.Values
                 .Select(s => new SquadSnapshot(s.Id, s.LeaderId, [.. s.TeamLeaderIds], s.Formation, s.IsHalted)).ToList(),
             KnownEnemies = _units.Values
-                .SelectMany(u => u.KnownEnemies.Select(k => new KnownEnemySnapshot(u.Id, k.Key, k.Value))).ToList(),
+                .SelectMany(u => u.Belief.Contacts.Select(c => new KnownEnemySnapshot(u.Id, c.EnemyId, c.Position)
+                {
+                    Source = c.Source,
+                    // An observed contact is refreshed every tick (ADR 0019), so it is current, as the replay has it.
+                    TimeSeconds = c.Source == ContactSource.Observed ? TimeSeconds : c.TimeSeconds,
+                    Radius = c.Radius,
+                })).ToList(),
             Watches = _units.Values.Select(Watch).ToList(),
         };
 

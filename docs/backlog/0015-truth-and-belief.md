@@ -1,7 +1,7 @@
 # 0015. Truth and belief: keyed random streams, and agents that decide on what they believe
 
 **Status:** draft (2026-12-08). The decisions are made in [ADR 0018](../adr/0018-keyed-random-streams.md) and
-[ADR 0019](../adr/0019-agents-decide-on-belief.md); this item splits their work into parts. B1 has reviewed spec tests (`BeliefBoundaryTests`). Each part
+[ADR 0019](../adr/0019-agents-decide-on-belief.md); this item splits their work into parts. B1 has reviewed spec tests (`BeliefBoundaryTests`); B2 has reviewed spec tests (2026-12-10) and an implementation in review. Each part
 starts with spec tests that a person reviews before implementation. Everything marked **[PROPOSAL]** is a starting
 value to confirm. Run metadata in the event log is a separate item, not part of this one.
 
@@ -66,13 +66,16 @@ after they land, or rebases onto them.
    and its time is the current time.
 2. An enemy that goes out of sight becomes `LastSeen`: the position stays where it was last seen.
 3. A spot report from a squad mate gives a `Reported` contact at the reported position.
-4. With observation off, every enemy the agent sees is an `Observed` contact; `CombatQueries.Knows` and the contacts
-   agree.
+4. With observation off, every enemy the agent sees is an `Observed` contact, and an enemy it no longer sees is none
+   (review decision, 2026-12-10); `CombatQueries.Knows` and the contacts agree. These contacts are not logged, and, as
+   ADR 0019 says, nothing is halted for.
 5. When a halt ends, each member gets the leader's contacts it does not already know, as today, as `Reported` contacts,
    logged as `SpotReceived`; its own contacts stay. When the squad breaks contact, the contacts of that contact are
    forgotten. Both are written by perception and pass the architecture test.
 6. `KnownEnemySnapshot` carries the optional `source`, `time` and `radius`; the golden log gets a line with them, and an
-   old log still reads.
+   old log still reads. The replay rebuilds them from the events (review decision, 2026-12-10): `EnemySpotted` and
+   `EnemyTracked` give an observed contact, whose time is the snapshot's; `SpotReceived` a reported one; a new event,
+   `ContactLost`, a last-seen one from its time. Seeing the enemy again logs `EnemyTracked`. Radius is 0 until B3.
 7. With observation on, every existing test passes unchanged. Tests with observation off whose outcome changes are
    listed in the pull request and reviewed.
 
