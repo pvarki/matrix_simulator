@@ -276,7 +276,7 @@ public sealed record FiredUpon(double Time, string AgentId, string EnemyId, Vec2
 
 /// <summary>
 /// An agent forgot its contact of an enemy (backlog 0015 B3): the contact aged past the forget radius, or the agent's
-/// squad broke contact.
+/// squad broke contact, or, with observation off, the enemy or the agent itself went out of action.
 /// </summary>
 /// <param name="Time">Simulated time.</param>
 /// <param name="AgentId">The agent.</param>

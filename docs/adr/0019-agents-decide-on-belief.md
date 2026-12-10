@@ -116,9 +116,12 @@ any more: it is dropped, not kept as last seen (review decision, 2026-12-10, bac
 the agent: an attacker's contact stays where the fire placed it or where it was last seen, so the drill can take cover
 from it. Fire taken from an unseen enemy still gives a `FiredUpon` contact, as fire taken counts in both modes today
 (backlog 0015 B3). `Off` is also exact belief: its
-error sizes are 0 and no contact ages or is forgotten for its age. Contacts and `CombatQueries.Knows` then agree in both modes, decision code has one path, and the
+error sizes are 0 and no contact ages or is forgotten for its age. Contacts and `CombatQueries.Knows` then agree in both
+modes, except for an attacker out of sight, which the agent places but does not `Know` (`Knows` is sight with
+observation off). Decision code has one path, and the
 scenario tests that use `Off` through `SpecShooting.Rules` run with exact belief without any test change. Tests of
-error and ageing use observation on, with rules of their own.
+error and ageing use observation on, with rules of their own. Known gap: observed contacts are not logged with
+observation off, so a fired-upon contact that is later seen and then dropped stays in the replay.
 
 **Exact belief.** With every error size 0 and no forgetting, every contact is set at the enemy's true position each
 time it is set or refreshed. Decisions then come out as they do before this ADR, still through the view, except where
@@ -152,7 +155,11 @@ the boundary.
     through view types, never `Unit` or `Squad`;
   - the issued map, the existing `IWorldQuery`: terrain, classes and cliffs, and sight lines over it
     (`LineOfSight.Between`) through terrain and forest but not units;
-  - the time and the rules (`CombatRules`, `Doctrine`, `ObservationRules`).
+  - the time and the rules (`CombatRules`, `Doctrine`, `ObservationRules`);
+  - which enemies in action have fired on it (its attackers), exact in v1; where they are is only what its contacts say.
+
+  A contact carries no posture, so decisions take a believed enemy to stand (its eye and aim heights), whatever its true
+  posture (backlog 0015 B3). `Simulation.FindCover` and `FindFiringPosition` judge the same way.
 
 ### Enforcement
 A new test in `tests/Twin.Architecture.Tests` checks every type in the `Twin.Sim.Decisions` namespace:
@@ -240,8 +247,9 @@ Recorded only; the values they need are **[PROPOSAL]** values until decided.
 - **Q2: growth rate and forget radius**: one general value, or one per enemy type? One option: the radius grows at the
   enemy type's top speed, so one common forget radius still forgets fast vehicles sooner than infantry. Starting values
   for B3 (2026-12-10), **[PROPOSAL]** placeholders: one growth rate for all, 1.5 m/s (walking infantry, the only enemy
-  type today), and a forget radius of 250 m. With these a last-seen contact is forgotten after about 2.8 min, and a
-  contact under fire from farther away sooner than one from near. Later the growth rate should depend on the enemy
+  type today), and a forget radius of 250 m. With these a fired-upon contact from near is forgotten after about
+  2.8 min, and one from farther away sooner: one from beyond about 625 m starts past the forget radius (0.4 × range) and
+  is forgotten at once, so fire from that far leaves the agent no contact (open, B3 review). Later the growth rate should depend on the enemy
   type (infantry or a tank, for example) and on the situation (faster when the enemy breaks away from the fight, for
   example); only the rate changes, not the decision code or the tests.
 - **Q3: heard shots**: should a heard shot create a contact, with a larger error than a shot received, and when?

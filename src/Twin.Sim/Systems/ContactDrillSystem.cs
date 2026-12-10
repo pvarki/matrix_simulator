@@ -43,7 +43,10 @@ internal sealed class ContactDrillSystem : ISimSystem
                     TakeCover(simulation, unit, drill);
                     var contact = ReportContact(simulation, unit);
                     simulation.Log(contact);
-                    SquadAlerts.ContactReported(simulation, unit, contact.AttackerId, contact.Believed ?? contact.AttackerPosition);
+                    if (contact.Believed is { } believed)
+                    {
+                        SquadAlerts.ContactReported(simulation, unit, contact.AttackerId, believed);
+                    }
                     break;
                 case ContactDrillStage.MovingToCover when Move(simulation, unit, drill, dtSeconds):
                     TakeFiringPosition(simulation, unit, drill);
@@ -115,8 +118,9 @@ internal sealed class ContactDrillSystem : ISimSystem
     }
 
     /// <summary>
-    /// The contact report: the attacker the agent believes nearest, where it believes it (backlog 0015 B3.4); if it places
-    /// no attacker, its first.
+    /// The contact report: the attacker the agent believes nearest, where it believes it (backlog 0015 B3.4). If it places
+    /// no attacker (its contacts were forgotten), it reports its first, with no believed position, and its squad mates hear
+    /// nothing: there is nothing to tell them.
     /// </summary>
     private static ContactReported ReportContact(Simulation simulation, Unit unit)
     {

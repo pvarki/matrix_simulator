@@ -553,6 +553,7 @@ internal static class SquadAlerts
     /// </summary>
     public static void Learn(Simulation simulation, Unit unit, string enemyId, Vec2 position, ContactSource source)
     {
+        // Not ||: Noticed must always run, as it marks the enemy as taken in.
         var isNew = !unit.Belief.ByEnemy.ContainsKey(enemyId) | Perceive.Noticed(unit, enemyId);
         var spotted = source == ContactSource.Observed;
         var now = simulation.TimeSeconds;
@@ -561,11 +562,8 @@ internal static class SquadAlerts
             case ContactSource.Observed:
                 Perceive.Observed(unit, enemyId, position, now);
                 break;
-            case ContactSource.FiredUpon when !unit.Belief.ByEnemy.ContainsKey(enemyId):
-                Perceive.FiredUpon(unit, enemyId, position, 0, now);
-                break;
             case ContactSource.FiredUpon:
-                break; // the fire set the contact as it was received (B3)
+                break; // the fire set the contact as it was received, and logged it (B3); the report only tells of it
             default:
                 Perceive.Reported(unit, enemyId, position, now);
                 break;

@@ -248,14 +248,16 @@ public sealed class Simulation
     /// <summary>
     /// The nearest cover for an agent against the given attackers (backlog 0003): a point within the drill's search
     /// distance, reachable without crossing a hard boundary of its corridor order, where no attacker can see it lying
-    /// prone. Null if there is none.
+    /// prone. Each attacker is taken to stand where it is, as the drill takes a believed enemy (backlog 0015 B3). Null if
+    /// there is none.
     /// </summary>
     public Vec2? FindCover(string agentId, params string[] attackerIds) =>
         Destination(Decisions.CoverSearch.Cover(new Perception.UnitView(this, GetUnit(agentId)), PositionsOf(attackerIds)));
 
     /// <summary>
     /// The nearest firing position for an agent against the given attackers (backlog 0003), forward first: cover from
-    /// which it sees an attacker when crouching, in range, with a clear fire sector. Null if there is none.
+    /// which it sees an attacker when crouching, in range, with a clear fire sector. Each attacker is taken to stand where
+    /// it is, as in <see cref="FindCover"/>. Null if there is none.
     /// </summary>
     public Vec2? FindFiringPosition(string agentId, params string[] attackerIds) =>
         Destination(Decisions.CoverSearch.FiringPosition(new Perception.UnitView(this, GetUnit(agentId)), PositionsOf(attackerIds)));
