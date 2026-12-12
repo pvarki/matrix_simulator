@@ -1,6 +1,6 @@
 # 0007. Finding a firing / defensive position: single fighter (Smoke test III, part 1)
 
-**Status:** implemented (PR #57, merged 2026-12-04; updated 2026-12-03). The points under "Decided" were confirmed by the
+**Status:** implemented (PR #57, merged 2026-12-04). The points under "Decided" were confirmed by the
 developer; the pair reviewed the ticket in the pull request. Everything marked **[PROPOSAL]** is a starting value to
 confirm or calibrate.
 
