@@ -111,8 +111,12 @@ public class EventLogContractTests
 
         Assert.Equal(
             [
-                // line 19; an observed contact is refreshed every tick, so its time is the snapshot's (backlog 0015 B2)
-                new KnownEnemySnapshot("blue1", "red1", new Vec2(60, 80)) { Source = ContactSource.Observed, TimeSeconds = 100, Radius = 0 },
+                // line 19; an observed contact is refreshed every tick, so its time is the snapshot's (backlog 0015 B2), and its
+                // posture is the one blue1 sees: line 46 (B3)
+                new KnownEnemySnapshot("blue1", "red1", new Vec2(60, 80))
+                {
+                    Source = ContactSource.Observed, TimeSeconds = 100, Radius = 0, Posture = Posture.Crouching,
+                },
                 new KnownEnemySnapshot("blue2", "red1", new Vec2(61, 79)) { Source = ContactSource.Reported, TimeSeconds = 11, Radius = 0 }, // line 21
             ],
             snapshot.KnownEnemies);
