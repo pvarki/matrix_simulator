@@ -248,17 +248,27 @@ public sealed class Simulation
     /// <summary>
     /// The nearest cover for an agent against the given attackers (backlog 0003): a point within the drill's search
     /// distance, reachable without crossing a hard boundary of its corridor order, where no attacker can see it lying
-    /// prone. Null if there is none.
+    /// prone. Each attacker is taken to stand where it is, as the drill takes a believed enemy (backlog 0015 B3). Null if
+    /// there is none.
     /// </summary>
     public Vec2? FindCover(string agentId, params string[] attackerIds) =>
-        Destination(CoverSearch.Cover(this, GetUnit(agentId), Fighters(attackerIds)));
+        Destination(Decisions.CoverSearch.Cover(new Perception.UnitView(this, GetUnit(agentId)), StandingContactsOf(attackerIds)));
 
     /// <summary>
     /// The nearest firing position for an agent against the given attackers (backlog 0003), forward first: cover from
-    /// which it sees an attacker when crouching, in range, with a clear fire sector. Null if there is none.
+    /// which it sees an attacker when crouching, in range, with a clear fire sector. Each attacker is taken to stand where
+    /// it is, as in <see cref="FindCover"/>. Null if there is none.
     /// </summary>
     public Vec2? FindFiringPosition(string agentId, params string[] attackerIds) =>
-        Destination(CoverSearch.FiringPosition(this, GetUnit(agentId), Fighters(attackerIds)));
+        Destination(Decisions.CoverSearch.FiringPosition(new Perception.UnitView(this, GetUnit(agentId)), StandingContactsOf(attackerIds)));
+
+    /// <summary>
+    /// The given fighters as contacts where they are, standing, in the order of their ids: the drill's searches with exact
+    /// belief.
+    /// </summary>
+    private List<Contact> StandingContactsOf(string[] attackerIds) =>
+        [.. Fighters(attackerIds).OrderBy(a => a.Id, StringComparer.Ordinal)
+            .Select(a => new Contact(a.Id, a.Position.Xy, TimeSeconds, ContactSource.Observed, 0) { Posture = Posture.Standing })];
 
     /// <summary>
     /// The best firing position for an agent against an enemy within <paramref name="radiusMeters"/> (backlog 0005): the
@@ -290,6 +300,9 @@ public sealed class Simulation
                     // An observed contact is refreshed every tick (ADR 0019), so it is current, as the replay has it.
                     TimeSeconds = c.Source == ContactSource.Observed ? TimeSeconds : c.TimeSeconds,
                     Radius = c.Radius,
+                    // Its posture too: the enemy's now, which differs from the belief only for a tick after a change late in
+                    // it (a hit forcing the enemy prone), as the replay has it from PostureChanged.
+                    Posture = c.Source == ContactSource.Observed ? GetUnit(c.EnemyId).Posture : c.Posture,
                 })).ToList(),
             Watches = _units.Values.Select(Watch).ToList(),
         };

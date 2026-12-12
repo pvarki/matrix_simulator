@@ -180,7 +180,13 @@ public sealed record ContactDrillStageChanged(double Time, string AgentId, Conta
 /// <param name="AgentId">The agent.</param>
 /// <param name="AttackerId">The enemy it reports.</param>
 /// <param name="AttackerPosition">Where that enemy is.</param>
-public sealed record ContactReported(double Time, string AgentId, string AttackerId, Vec2 AttackerPosition) : SimEvent(Time, AgentId);
+public sealed record ContactReported(double Time, string AgentId, string AttackerId, Vec2 AttackerPosition) : SimEvent(Time, AgentId)
+{
+    /// <summary>
+    /// Where the agent believes that enemy is, which it reports (backlog 0015 B3.6); null in logs written before.
+    /// </summary>
+    public Vec2? Believed { get; init; }
+}
 
 /// <summary>A squad was formed (backlog 0004).</summary>
 /// <param name="Time">Simulated time.</param>
@@ -256,6 +262,26 @@ public sealed record EnemyTracked(double Time, string AgentId, string EnemyId, V
 /// <param name="AgentId">The observer.</param>
 /// <param name="EnemyId">The enemy.</param>
 public sealed record ContactLost(double Time, string AgentId, string EnemyId) : SimEvent(Time, AgentId);
+
+/// <summary>
+/// An agent was fired upon by an enemy it does not observe (backlog 0015 B3): its contact of that enemy is set where it
+/// believes the shooter, the shooter's true position plus an error drawn for this shot, with the starting radius.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The agent fired upon.</param>
+/// <param name="EnemyId">The shooter.</param>
+/// <param name="Believed">Where the agent believes the shooter is.</param>
+/// <param name="Radius">How uncertain that is, in meters.</param>
+public sealed record FiredUpon(double Time, string AgentId, string EnemyId, Vec2 Believed, double Radius) : SimEvent(Time, AgentId);
+
+/// <summary>
+/// An agent forgot its contact of an enemy (backlog 0015 B3): the contact aged past the forget radius, or the agent's
+/// squad broke contact, or, with observation off, the enemy or the agent itself went out of action.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The agent.</param>
+/// <param name="EnemyId">The enemy.</param>
+public sealed record ContactForgotten(double Time, string AgentId, string EnemyId) : SimEvent(Time, AgentId);
 
 /// <summary>
 /// A squad member spoke a spot report (backlog 0004 S5a1): its own spotting, or a relay toward its leader. Squad mates in
@@ -380,6 +406,9 @@ public sealed record KnownEnemySnapshot(string AgentId, string EnemyId, Vec2 Pos
 
     /// <summary>How uncertain the position is, in meters; null if not known.</summary>
     public double? Radius { get; init; }
+
+    /// <summary>The posture the agent believes the enemy in; null if unknown (backlog 0015 B3).</summary>
+    public Combat.Posture? Posture { get; init; }
 }
 
 /// <summary>One agent in a <see cref="WorldSnapshot"/>.</summary>

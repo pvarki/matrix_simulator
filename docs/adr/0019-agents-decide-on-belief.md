@@ -110,13 +110,32 @@ needs no random draw.
   contacts. The leader's memory of the broken contact (`Squad.LastBrokenContact`) is squad state, not belief, and stays
   where it is.
 
-**Observation off.** With `ObservationRules.Off`, perception still writes contacts: every enemy the agent sees now is an
-observed contact, and nothing is spotted, reported or halted for. An enemy it no longer sees is no observed contact
-any more: it is dropped, not kept as last seen (review decision, 2026-12-10, backlog 0015 B2). Fire taken from an unseen enemy still gives a
-`FiredUpon` contact, as fire taken counts in both modes today (from backlog 0015 B3). `Off` is also exact belief: its
-error sizes are 0 and no contact ages or is forgotten for its age. Contacts and `CombatQueries.Knows` then agree in both modes, decision code has one path, and the
-scenario tests that use `Off` through `SpecShooting.Rules` run with exact belief without any test change. Tests of
-error and ageing use observation on, with rules of their own.
+**Observation off.** `ObservationRules.Off` is a tool to isolate tests, and it stays: the scenario tests of firing,
+the drill, cover and squads test behaviour, not spotting, so they keep instant all-round sight (product owner,
+2026-11-18, backlog 0004). It is the default of `Scenario.ForCombat()` and `ForSquad()`, used by most scenario tests
+(about 470 of 760 in 2026-12); no demo, scenario file or replay uses it. One rule says what the agent believes in it:
+*an agent has a contact of every enemy it sees or that has fired on it, exact when it was perceived.* So perception
+still writes contacts: every enemy the agent sees now is an observed contact, and nothing is spotted, reported or halted
+for. An enemy it no longer sees is dropped, not kept as last seen (review decision, 2026-12-10, backlog 0015 B2),
+unless it has fired on the agent: an attacker's contact stays where the fire placed it or where it was last seen, so
+the drill can take cover from it. Fire taken from an unseen enemy still gives a `FiredUpon` contact, as fire taken
+counts in both modes (backlog 0015 B3). `Off` is also exact belief: its error sizes are 0 and no contact ages or is
+forgotten for its age. Contacts and `CombatQueries.Knows` then agree in both modes, except for an attacker out of
+sight, which the agent places but does not `Know` (`Knows` is sight with observation off). Decision code has one path,
+and the scenario tests that use `Off` through `SpecShooting.Rules` run with exact belief without any test change.
+Tests of error and ageing use observation on, with rules of their own.
+
+Decided in the review of backlog 0015 B3 (2026-12-12): with observation off, decision code reads contacts, never the
+truth, so the tests run the same decision code as real runs; reading the truth with observation off was rejected, as
+it would give decisions a second path, which real runs never take, and need an exception to the belief boundary.
+- When later parts (B5) move decisions onto belief, any new need of observation off is met within the rule above,
+  not by an exception in decision code. When target choice reads contacts, `Knows` with observation off should read
+  contacts too, so the two agree for an attacker out of sight.
+- An all-knowing agent (a baseline of "what if it knew everything"), if ever wanted, is a mode of perception that sets
+  a contact of every enemy at its true position each tick, not a path in decision code.
+- Known gap: observed contacts are not logged with observation off, so a fired-upon contact that is later seen and then
+  dropped stays in the replay. No replay runs with observation off; if one does, log `ContactForgotten` when such a
+  contact is dropped.
 
 **Exact belief.** With every error size 0 and no forgetting, every contact is set at the enemy's true position each
 time it is set or refreshed. Decisions then come out as they do before this ADR, still through the view, except where
@@ -150,7 +169,15 @@ the boundary.
     through view types, never `Unit` or `Squad`;
   - the issued map, the existing `IWorldQuery`: terrain, classes and cliffs, and sight lines over it
     (`LineOfSight.Between`) through terrain and forest but not units;
-  - the time and the rules (`CombatRules`, `Doctrine`, `ObservationRules`).
+  - the time and the rules (`CombatRules`, `Doctrine`, `ObservationRules`);
+  - which enemies in action have fired on it (its attackers), exact in v1; where they are is only what its contacts say.
+
+  A contact carries a posture only while the agent observes the enemy: the one it sees, refreshed every tick. Once the
+  enemy is out of sight, or known only from fire or a report, the posture is unknown, as the enemy may change it unseen
+  (review decision, 2026-12-12, backlog 0015 B3). Decisions take an unknown posture at its worst for the question:
+  standing eyes when judging cover (they see the most), a prone target when judging a firing position (the hardest to
+  hit). The replay rebuilds an observed contact's posture from `PostureChanged`, with no new log fields.
+  `Simulation.FindCover` and `FindFiringPosition` take each attacker to stand where it is.
 
 ### Enforcement
 A new test in `tests/Twin.Architecture.Tests` checks every type in the `Twin.Sim.Decisions` namespace:
@@ -228,9 +255,25 @@ Each step is a part of one backlog item, with spec tests first:
 ## Open questions
 Recorded only; the values they need are **[PROPOSAL]** values until decided.
 
-- **Q1: error sizes** per source (bearing, range, report), and the source behind each value.
+- **Q1: error sizes** per source (bearing, range, report), and the source behind each value. Starting values for
+  backlog 0015 B3 (2026-12-10), all **[PROPOSAL]** placeholders with no source yet. Each error is uniform within its
+  bounds, so tests can check "within the error":
+  - fired upon: bearing within ±15°, range within ±40 % of the true range; half that over an open line to the shooter
+    (one along which it would see the muzzle flash, as across a lake), as flash and dust give a better guess than sound
+    through forest (decision 2026-12-10);
+  - report: bearing within ±10°, range within ±20 % of the range from the reporter to its believed position;
+  - the starting radius is the larger error extent, `max(r · sin(bearing error), range error · r)`: 0.4 · r under
+    fire, 0.2 · r for a report.
 - **Q2: growth rate and forget radius**: one general value, or one per enemy type? One option: the radius grows at the
-  enemy type's top speed, so one common forget radius still forgets fast vehicles sooner than infantry.
+  enemy type's top speed, so one common forget radius still forgets fast vehicles sooner than infantry. Starting values
+  for B3 (2026-12-10), **[PROPOSAL]** placeholders: one growth rate for all, 1.5 m/s (walking infantry, the only enemy
+  type today), and a forget radius of 250 m. With these a fired-upon contact from near is forgotten after about
+  2.8 min, and one from farther away sooner: one from beyond about 625 m starts past the forget radius (0.4 × range) and
+  would be forgotten at once. So a fired-upon contact is remembered at least 60 s after the last shot, **[PROPOSAL]**:
+  fire is never ignored, however far it comes from, and a sniper who keeps firing stays a contact (decision
+  2026-12-10). Later the growth rate should depend on the enemy
+  type (infantry or a tank, for example) and on the situation (faster when the enemy breaks away from the fight, for
+  example); only the rate changes, not the decision code or the tests.
 - **Q3: heard shots**: should a heard shot create a contact, with a larger error than a shot received, and when?
 - **Q4: fire at an unseen believed position**: when it is built, and how: who decides it, how large the target area is,
   how rounds and hits are resolved against the truth, its ammunition cost, and whether the contact's radius must be

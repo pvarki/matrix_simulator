@@ -1,7 +1,9 @@
 # 0015. Truth and belief: keyed random streams, and agents that decide on what they believe
 
 **Status:** draft (2026-12-08). The decisions are made in [ADR 0018](../adr/0018-keyed-random-streams.md) and
-[ADR 0019](../adr/0019-agents-decide-on-belief.md); this item splits their work into parts. B1 has reviewed spec tests (`BeliefBoundaryTests`); B2 has reviewed spec tests (2026-12-10) and an implementation in review. Each part
+[ADR 0019](../adr/0019-agents-decide-on-belief.md); this item splits their work into parts. B1 has reviewed spec tests (`BeliefBoundaryTests`); B2 has reviewed spec tests (2026-12-10) and an implementation in review; B3 has reviewed spec tests (2026-12-10) and an implementation in review. In B3 only fired-upon contacts age; last-seen and reported contacts keep their exact position until a later part. An
+enemy known only from fire received is not news to the squad (no halt, no squad alert) until the drill reports it, as
+before B3 (SP10). A contact carries the posture seen only while the enemy is observed; decisions take an unknown posture at its worst (ADR 0019). Each part
 starts with spec tests that a person reviews before implementation. Everything marked **[PROPOSAL]** is a starting
 value to confirm. Run metadata in the event log is a separate item, not part of this one.
 
@@ -118,7 +120,28 @@ after they land, or rebases onto them.
 ## Open questions
 The questions of ADR 0019 (Q1–Q6). For this item:
 - **Error sizes, growth rate and forget radius** (Q1, Q2): B3 starts with **[PROPOSAL]** values, read by the spec tests
-  from one place in `tests/Twin.Testing`, so calibrating them later does not change what a test checks.
+  from one place in `tests/Twin.Testing`, so calibrating them later does not change what a test checks. Starting values
+  (2026-12-10, placeholders; ADR 0019 Q1 and Q2 give the details):
+
+  | Value | Starting value |
+  |---|---|
+  | Fired-upon error | bearing ±15°, range ±40 %, uniform; half that over an open line to the shooter |
+  | Report error | bearing ±10°, range ±20 %, uniform, from the reporter |
+  | Starting radius | the larger error extent: 0.4 · r under fire, 0.2 · r for a report, 0 when observed |
+  | Growth rate | 1.5 m/s, one value for all |
+  | Forget radius | 250 m, but a fired-upon contact is kept at least 60 s after the last shot |
+  | Seeds for belief tests | 10 |
+
+  They live in `ObservationRules` as properties with defaults, like `TrackStepMeters`; `ObservationRules.Off` sets the
+  errors to 0 and forgets nothing. Later the growth rate should depend on the enemy type (infantry or a tank) and on the
+  situation (faster when the enemy breaks away from the fight).
+- **Last-seen and reported contacts must age too** (2026-12-10). In B3 only fired-upon contacts age. With every contact
+  ageing, two squad tests failed (AW13, ET3; cause not traced yet): forgetting a contact erases the enemy, so a squad
+  can act as if an enemy it lost track of were gone. Forgetting a position should not erase the enemy: past the forget
+  radius a contact could become "position unknown" while the squad still knows the enemy exists. Plan: in B4 a
+  reported contact gets a starting radius that grows, but is not forgotten (decision 2026-12-10). When and how
+  last-seen and reported contacts are forgotten, and "position unknown", stay open for the next sprint, with B5, which
+  moves the decisions that read contacts onto belief and rechecks AW13 and ET3.
 - **Heard shots, fire at believed positions, dug pits, routing on belief** (Q3–Q6): not in this item.
 - **Squad and unit ids share one key space in `RandomFor`** (review of #76). `SquadValidator` checks a new squad id
   only against other squads, so squad `a1` and unit `a1` can both exist and would draw from the same stream. No group

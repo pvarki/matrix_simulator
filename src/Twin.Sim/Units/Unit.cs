@@ -277,6 +277,12 @@ public sealed class Unit
     /// </summary>
     internal SortedDictionary<string, Vec2> ReportedAt { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Enemies the unit knows of only from fire it received, which its squad alert has not taken in yet (backlog 0015
+    /// B3): spotting or hearing of one of them, or reporting contact with it, is still news. Written by perception.
+    /// </summary>
+    internal SortedSet<string> KnownOnlyFromFire { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Enemies the unit has reported or relayed: a member reports a new enemy once.</summary>
     internal SortedSet<string> Reported { get; } = new(StringComparer.Ordinal);
 
@@ -392,6 +398,7 @@ public sealed class Unit
             hash.Add(contact.TimeSeconds);
             hash.Add((long)contact.Source);
             hash.Add(contact.Radius);
+            hash.Add(contact.Posture is { } posture ? (long)posture : -1);
         });
         hash.AddAll(ReportedAt, entry =>
         {
@@ -410,6 +417,7 @@ public sealed class Unit
         hash.Add(FlashUntil);
         hash.AddAll(Attackers, hash.Add);
         hash.AddAll(KnownAttackers, hash.Add);
+        hash.AddAll(KnownOnlyFromFire, hash.Add);
         hash.Add(UnderFireAt);
         hash.Add(Drill is not null);
         Drill?.AddTo(hash);
