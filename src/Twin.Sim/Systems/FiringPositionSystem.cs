@@ -102,7 +102,7 @@ internal sealed class FiringPositionSystem : ISimSystem
             return;
         }
 
-        var picture = (unit.KnownEnemies.Count, (object?)unit.FireArea);
+        var picture = (unit.Belief.Count, (object?)unit.FireArea);
         if (unit.ReportedCannotFire == picture)
         {
             return; // told its leader already; nothing has changed since
@@ -457,9 +457,9 @@ internal sealed class FiringPositionSystem : ISimSystem
     private static List<FiringPositionSearch.Target> ShouldFireAt(Simulation simulation, Unit unit)
     {
         var here = unit.Position.Xy;
-        return [.. unit.KnownEnemies
-            .Where(e => unit.FireArea is not { } area || area.Covers(e.Value - here))
-            .Select(e => new FiringPositionSearch.Target(simulation.GetUnit(e.Key), e.Value))
+        return [.. unit.Belief.Contacts
+            .Where(c => unit.FireArea is not { } area || area.Covers(c.Position - here))
+            .Select(c => new FiringPositionSearch.Target(simulation.GetUnit(c.EnemyId), c.Position))
             .Where(t => t.Enemy.Health != Health.OutOfAction)];
     }
 
@@ -478,7 +478,7 @@ internal sealed class FiringPositionSystem : ISimSystem
     /// firing, which a fire area a step behind the enemy picture must not skew.
     /// </summary>
     private static bool CanFireNow(Simulation simulation, Unit unit) =>
-        unit.KnownEnemies.Keys.Any(id => CanFireAt(simulation, unit, simulation.GetUnit(id)));
+        unit.Belief.EnemyIds.Any(id => CanFireAt(simulation, unit, simulation.GetUnit(id)));
 
     private static List<Unit> TeamMembers(Simulation simulation, Squad squad, string team) =>
         [.. squad.Members.Where(m => m.Team == team).Select(m => simulation.GetUnit(m.UnitId)).Where(u => u.Health != Health.OutOfAction)];

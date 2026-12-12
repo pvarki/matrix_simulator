@@ -1,3 +1,4 @@
+using Twin.Sim.Belief;
 using Twin.Sim.Combat;
 using Twin.Sim.Events;
 using Twin.Sim.Geometry;
@@ -54,6 +55,12 @@ public class EnemyTrackingTests
         Assert.NotNull(known);
         Assert.True(known.Value.DistanceTo(to) <= SpecTracking.TrackStepMeters + 1e-6,
             $"{spotter} should know red within {SpecTracking.TrackStepMeters} m of {to}, but knows it at {known}");
+
+        // Backlog 0015 B2.1: an observed contact, refreshed now, with no uncertainty.
+        var contact = SpecTracking.Contact(sim, spotter, "red")!;
+        Assert.Equal(ContactSource.Observed, contact.Source);
+        Assert.Equal(sim.TimeSeconds, contact.TimeSeconds);
+        Assert.Equal(0, contact.Radius);
     }
 
     [Fact]
@@ -66,11 +73,51 @@ public class EnemyTrackingTests
         var spotter = UntilKnown(sim);
 
         WalkTo(sim, hidden);
+        var hiddenAt = sim.TimeSeconds;
         sim.RunFor(TimeSpan.FromSeconds(10));
 
         var known = SpecTracking.KnownPosition(sim, spotter, "red")!.Value;
         Assert.True(known.DistanceTo(start) > SpecTracking.TrackReportMeters, $"{spotter} should have followed red away from {start}; knows {known}");
         Assert.True(known.DistanceTo(hidden) > SpecTracking.TrackReportMeters, $"{spotter} cannot see red at {hidden}; knows {known}");
+
+        // Backlog 0015 B2.2: the contact is last seen, from before red got there, and the loss of sight is logged.
+        var contact = SpecTracking.Contact(sim, spotter, "red")!;
+        Assert.Equal(ContactSource.LastSeen, contact.Source);
+        Assert.True(contact.TimeSeconds <= hiddenAt, $"{spotter} last saw red before {hiddenAt} s, not at {contact.TimeSeconds} s");
+        var lost = sim.Events.OfType<ContactLost>().Last(e => e.AgentId == spotter && e.EnemyId == "red");
+        Assert.Equal(lost.Time, contact.TimeSeconds); // the time it noticed red was gone
+    }
+
+    [Fact]
+    public void Contacts_rebuilt_from_the_log_match_the_live_state_while_an_enemy_leaves_sight_and_comes_back()
+    {
+        // Backlog 0015 B2.2 and B2.6: red walks behind the wall, out of everyone's sight, and back into view. At every
+        // tick the contacts replayed from the written log (source, time and radius too) equal the live ones.
+        var sim = Squad(new Vec2(150, 181));
+        var spotter = UntilKnown(sim);
+        var live = new List<WorldSnapshot> { sim.Simulation.Snapshot() };
+        foreach (var to in new[] { new Vec2(190, 141), new Vec2(150, 181) })
+        {
+            sim.Order("red", new MoveTo(to));
+            sim.RunUntil(s =>
+            {
+                live.Add(s.Simulation.Snapshot());
+                return s.Unit("red").Position.Xy.DistanceTo(to) <= 0.5;
+            }, TwoMinutes, $"red gets to {to}");
+        }
+
+        sim.RunFor(TimeSpan.FromSeconds(5));
+        live.Add(sim.Simulation.Snapshot());
+
+        Assert.Contains(sim.Events.OfType<ContactLost>(), e => e.AgentId == spotter && e.EnemyId == "red");
+        Assert.Equal(ContactSource.Observed, SpecTracking.Contact(sim, spotter, "red")!.Source);
+        var log = EventLog.FromJsonLines(EventLog.ToJsonLines(sim.Events));
+        foreach (var expected in live)
+        {
+            var replayed = EventReplay.SnapshotAt(log, expected.TimeSeconds);
+            Assert.True(expected.KnownEnemies.SequenceEqual(replayed.KnownEnemies),
+                $"At t={expected.TimeSeconds} s live {string.Join("; ", expected.KnownEnemies)} but replayed {string.Join("; ", replayed.KnownEnemies)}");
+        }
     }
 
     [Fact]

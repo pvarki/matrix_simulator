@@ -93,7 +93,7 @@ internal sealed class OrderSystem : ISimSystem
                 // A move ordered in contact follows the same rules as one that meets the enemy (A2d, AW16b): the leader
                 // decides its reaction time later whether to strike or to go on by bounds.
                 if (order is MoveTo or MoveThroughCorridor && unit.Combatant is { } combatant &&
-                    unit.KnownEnemies.Keys.Any(id => simulation.GetUnit(id).Health != Combat.Health.OutOfAction))
+                    unit.Belief.EnemyIds.Any(id => simulation.GetUnit(id).Health != Combat.Health.OutOfAction))
                 {
                     ordered.StrikeDecisionAt = simulation.TimeSeconds + simulation.Config.SquadDoctrine.ReactionSeconds(combatant.Experience);
                     var destination = order switch

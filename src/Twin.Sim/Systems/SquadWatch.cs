@@ -23,7 +23,7 @@ internal static class SquadWatch
     /// </summary>
     public static void Reconnaissance(Simulation simulation, Squad squad, Unit leader)
     {
-        var known = leader.KnownEnemies.Where(e => simulation.GetUnit(e.Key).Health != Health.OutOfAction).Select(e => e.Value).ToList();
+        var known = leader.Belief.Contacts.Where(c => simulation.GetUnit(c.EnemyId).Health != Health.OutOfAction).Select(c => c.Position).ToList();
         if (known.Count == 0)
         {
             return;

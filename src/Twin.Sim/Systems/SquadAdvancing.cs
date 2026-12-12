@@ -1118,8 +1118,8 @@ internal static class SquadAdvancing
     }
 
     private static List<FiringPositionSearch.Target> KnownEnemies(Simulation simulation, Unit leader) =>
-        [.. leader.KnownEnemies
-            .Select(e => new FiringPositionSearch.Target(simulation.GetUnit(e.Key), e.Value))
+        [.. leader.Belief.Contacts
+            .Select(c => new FiringPositionSearch.Target(simulation.GetUnit(c.EnemyId), c.Position))
             .Where(t => t.Enemy.Health != Health.OutOfAction)];
 
     /// <summary>

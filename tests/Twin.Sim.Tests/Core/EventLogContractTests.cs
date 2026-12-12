@@ -1,3 +1,4 @@
+using Twin.Sim.Belief;
 using Twin.Sim.Combat;
 using Twin.Sim.Events;
 using Twin.Sim.Geometry;
@@ -43,6 +44,8 @@ namespace Twin.Sim.Tests.Core;
 /// the kind is optional and not written for primary positions: lines 57 to 59 have none); and skips the right exchange
 /// positions, the flank held by blue1 (63). Its stage E2 appends: blue2 logs that its squad is prepared, having remembered
 /// its primary, left exchange and backup positions, in that order (64).
+/// Backlog 0022 appends the run's metadata (65). Backlog 0015 B2 appends: blue1 loses sight of red1 (66), so its contact
+/// is last seen from then on.
 /// </para>
 /// </summary>
 public class EventLogContractTests
@@ -105,8 +108,9 @@ public class EventLogContractTests
 
         Assert.Equal(
             [
-                new KnownEnemySnapshot("blue1", "red1", new Vec2(60, 80)), // line 19
-                new KnownEnemySnapshot("blue2", "red1", new Vec2(61, 79)), // line 21
+                // line 19; an observed contact is refreshed every tick, so its time is the snapshot's (backlog 0015 B2)
+                new KnownEnemySnapshot("blue1", "red1", new Vec2(60, 80)) { Source = ContactSource.Observed, TimeSeconds = 100, Radius = 0 },
+                new KnownEnemySnapshot("blue2", "red1", new Vec2(61, 79)) { Source = ContactSource.Reported, TimeSeconds = 11, Radius = 0 }, // line 21
             ],
             snapshot.KnownEnemies);
 
@@ -124,6 +128,21 @@ public class EventLogContractTests
         Assert.Equal(Unit.InitialWatchDirection, red1.Direction);                            // line 3, never changed
         Assert.Empty(red1.Sectors);
         Assert.False(red1.WatchesAir);
+    }
+
+    [Fact]
+    public void The_golden_v1_log_replays_contact_sources_and_times()
+    {
+        // Backlog 0015 B2.6: after line 66 blue1's contact of red1 is last seen where line 55 tracked it, from the time it
+        // lost sight; blue2's stays the report of line 21.
+        var snapshot = EventReplay.SnapshotAt(EventLog.FromJsonLines(GoldenV1), 120);
+
+        Assert.Equal(
+            [
+                new KnownEnemySnapshot("blue1", "red1", new Vec2(62, 80)) { Source = ContactSource.LastSeen, TimeSeconds = 118, Radius = 0 },
+                new KnownEnemySnapshot("blue2", "red1", new Vec2(61, 79)) { Source = ContactSource.Reported, TimeSeconds = 11, Radius = 0 },
+            ],
+            snapshot.KnownEnemies);
     }
 
     [Fact]

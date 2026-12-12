@@ -1,3 +1,4 @@
+using Twin.Sim.Belief;
 using Twin.Sim.Combat;
 using Twin.Sim.Squads;
 using Twin.Testing;
@@ -70,6 +71,12 @@ public class SpotReportTests
             Assert.Equal("red", received.EnemyId);
             Assert.Equal(report.EnemyPosition, received.EnemyPosition);
             Assert.True(sim.Simulation.KnowsOf(id, "red"), $"{id} should know of red");
+
+            // Backlog 0015 B2.3: a reported contact at the reported position, from the time of the report.
+            var contact = SpecTracking.Contact(sim, id, "red")!;
+            Assert.Equal(ContactSource.Reported, contact.Source);
+            Assert.Equal(report.EnemyPosition, contact.Position);
+            Assert.Equal(report.Time, contact.TimeSeconds);
         }
     }
 

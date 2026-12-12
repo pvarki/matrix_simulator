@@ -1,3 +1,4 @@
+using Twin.Sim.Events;
 using Twin.Sim.Geometry;
 
 namespace Twin.Testing;
@@ -25,5 +26,15 @@ public static class SpecTracking
             .Where(k => k.AgentId == agentId && k.EnemyId == enemyId)
             .Select(k => (Vec2?)k.Position)
             .FirstOrDefault();
+    }
+
+    /// <summary>
+    /// <paramref name="agentId"/>'s contact of <paramref name="enemyId"/> in the live snapshot, with its source, time and
+    /// radius (backlog 0015 B2); null if it has none.
+    /// </summary>
+    public static KnownEnemySnapshot? Contact(ScenarioRun sim, string agentId, string enemyId)
+    {
+        ArgumentNullException.ThrowIfNull(sim);
+        return sim.Simulation.Snapshot().KnownEnemies.FirstOrDefault(k => k.AgentId == agentId && k.EnemyId == enemyId);
     }
 }

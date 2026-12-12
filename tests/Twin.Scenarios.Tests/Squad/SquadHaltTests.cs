@@ -1,3 +1,4 @@
+using Twin.Sim.Belief;
 using Twin.Sim.Combat;
 using Twin.Sim.Events;
 using Twin.Sim.Geometry;
@@ -131,6 +132,47 @@ public class SquadHaltTests
         foreach (var id in SpottingLayouts.Members)
         {
             sim.Unit(id).Should().BeIn(Posture.Standing);
+        }
+    }
+
+    [Fact]
+    public void SP10_at_resume_members_who_did_not_know_of_the_enemy_get_the_leaders_contact_as_a_report_and_the_others_keep_theirs()
+    {
+        // Backlog 0015 B2.5 (ADR 0019, "The two squad writers"). The squad at rest of SpottingLayouts.FlankAtRest: j2 spots
+        // red and reports it; vj and t1 are out of voice range and do not learn of it; k2 spots red itself.
+        var sim = SpottingLayouts.FlankAtRest().RedStandsUp().RunUntilKnows("rj", "red", OneMinute);
+        sim.RunFor(TimeSpan.FromSeconds(10));
+        Assert.True(sim.Squad("r1").IsHalted, "the layout: the squad halts when rj learns of red");
+        var before = SpottingLayouts.Members.ToDictionary(id => id, id => SpecTracking.Contact(sim, id, "red"));
+        var unaware = before.Where(b => b.Value is null).Select(b => b.Key).ToList();
+        Assert.NotEmpty(unaware);
+        var leaders = SpecTracking.Contact(sim, "rj", "red")!;
+
+        sim.Order("rj", new ResumeMovement()).Step();
+
+        var resumedAt = sim.Events.OfType<SquadResumed>().Single().Time;
+        foreach (var id in unaware)
+        {
+            var received = sim.ReceivedFrom(id, "rj");
+            Assert.True(received is not null, $"{id} should be told of red by rj at resume");
+            Assert.Equal(resumedAt, received.Time);
+            Assert.Equal(leaders.Position, received.EnemyPosition);
+            var contact = SpecTracking.Contact(sim, id, "red")!;
+            Assert.Equal(ContactSource.Reported, contact.Source);
+            Assert.Equal(leaders.Position, contact.Position);
+            Assert.Equal(resumedAt, contact.TimeSeconds);
+        }
+
+        foreach (var id in before.Keys.Where(id => id != "rj" && !unaware.Contains(id)))
+        {
+            Assert.DoesNotContain(sim.Events.OfType<SpotReceived>(), e => e.AgentId == id && e.ReporterId == "rj" && e.Time == resumedAt);
+            var own = before[id]!;
+            var contact = SpecTracking.Contact(sim, id, "red")!;
+            if (own.Source != ContactSource.Observed)
+            {
+                Assert.Equal(own.Position, contact.Position); // its own contact stays, not the leader's
+                Assert.Equal(own.Source, contact.Source);
+            }
         }
     }
 
