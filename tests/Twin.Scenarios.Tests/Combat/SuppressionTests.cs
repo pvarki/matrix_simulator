@@ -179,8 +179,8 @@ public class SuppressionTests
     [Fact]
     public void SU11_suppression_draws_no_random_numbers()
     {
-        // Blue lies prone and holds fire; red fires real rounds at it until it is out of action. Only shots draw from
-        // Simulation.Random, one number each, so a fresh generator with the same seed reproduces every hit.
+        // Blue lies prone and holds fire; red fires real rounds at it until it is out of action. Only shots draw, one
+        // number each from the shooter's Fire stream (ADR 0018), so a fresh copy of red's stream reproduces every hit.
         var sim = Scenario.ForCombat()
             .WithTerrain(TestMap.Create(widthMeters: 100, heightMeters: 140).Build())
             .WithFighter("blue", BlueStart, Side.Blue, RulesOfEngagement.HoldFire)
@@ -192,7 +192,7 @@ public class SuppressionTests
 
         var distance = sim.Unit("red").EyePosition.DistanceTo(sim.Unit("blue").AimPoint);
         var probability = SpecShooting.RangeProbability(distance) * SpecShooting.Prone.SizeFactor;
-        var random = new Twin.Sim.DeterministicRandom(sim.Simulation.Config.Seed);
+        var random = Twin.Sim.RandomStreams.Create(sim.Simulation.Config.Seed, "red", Twin.Sim.RandomPurpose.Fire);
         var shots = sim.ShotsBy("red");
         Assert.True(shots.Count >= 2, "precondition: red fired");
         Assert.Equal(shots.Select(_ => random.NextDouble() < probability), shots.Select(s => s.Hit));

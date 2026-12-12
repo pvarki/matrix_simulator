@@ -29,6 +29,15 @@ public sealed class Simulation
     private readonly SortedDictionary<string, WatchSnapshot> _loggedWatch = new(StringComparer.Ordinal);
     private readonly SortedDictionary<string, Squad> _squads = new(StringComparer.Ordinal);
     private readonly SortedDictionary<string, Squad> _squadOfUnit = new(StringComparer.Ordinal);
+
+    /// <summary>The random streams drawn from so far, by entity id (ordinal) and purpose (ADR 0018).</summary>
+    private readonly SortedDictionary<(string Entity, RandomPurpose Purpose), DeterministicRandom> _streams =
+        new(Comparer<(string Entity, RandomPurpose Purpose)>.Create((a, b) =>
+        {
+            var byEntity = string.CompareOrdinal(a.Entity, b.Entity);
+            return byEntity != 0 ? byEntity : a.Purpose.CompareTo(b.Purpose);
+        }));
+
     private int _lastCommandId;
 
     /// <summary>Creates a simulation over the given terrain.</summary>
@@ -44,7 +53,6 @@ public sealed class Simulation
         Terrain = terrain;
         Config = config ?? new SimulationConfig();
         SetupValidator.Validate(Config);
-        Random = new DeterministicRandom(Config.Seed);
 
         // The first line of every log says which run and which code produced it (backlog 0022). Not in the state hash.
         var run = Config.Run;
@@ -69,8 +77,45 @@ public sealed class Simulation
     /// <summary>Sight lines reused while neither end moves; a memo, not state (not in the state hash).</summary>
     internal SightCache SightLines { get; } = new();
 
-    /// <summary>The only source of randomness systems may use.</summary>
-    public DeterministicRandom Random { get; }
+    /// <summary>
+    /// The random stream of an entity (an agent or a group) for one purpose: the only source of randomness systems may
+    /// use, besides the world stream (ADR 0018). Created on first use from <see cref="SimulationConfig.Seed"/> and the
+    /// key (<see cref="RandomStreams.Seed"/>), then held, so each draw continues the stream.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="purpose"/> is <see cref="RandomPurpose.World"/>.</exception>
+    public DeterministicRandom RandomFor(string entityId, RandomPurpose purpose)
+    {
+        ArgumentNullException.ThrowIfNull(entityId);
+        if (purpose == RandomPurpose.World)
+        {
+            throw new ArgumentException("The World purpose belongs to the world stream: use RandomFor(RandomPurpose.World).", nameof(purpose));
+        }
+
+        return Stream(entityId, purpose);
+    }
+
+    /// <summary>The world stream, for draws that belong to no entity (ADR 0018).</summary>
+    /// <exception cref="ArgumentException"><paramref name="purpose"/> is not <see cref="RandomPurpose.World"/>.</exception>
+    public DeterministicRandom RandomFor(RandomPurpose purpose)
+    {
+        if (purpose != RandomPurpose.World)
+        {
+            throw new ArgumentException("Only the world stream has no entity: use RandomFor(entityId, purpose).", nameof(purpose));
+        }
+
+        return Stream(RandomStreams.WorldEntity, purpose);
+    }
+
+    private DeterministicRandom Stream(string entityId, RandomPurpose purpose)
+    {
+        if (!_streams.TryGetValue((entityId, purpose), out var stream))
+        {
+            stream = RandomStreams.Create(Config.Seed, entityId, purpose); // determinism-ok: the stream table itself
+            _streams.Add((entityId, purpose), stream);
+        }
+
+        return stream;
+    }
 
     /// <summary>Number of ticks completed.</summary>
     public long Tick { get; private set; }
@@ -354,7 +399,12 @@ public sealed class Simulation
         // and squad adds its own fields; configuration and the event log are not state.
         var hash = new StateHasher();
         hash.Add(Tick);
-        hash.Add((long)Random.State);
+        hash.AddAll(_streams, stream =>
+        {
+            hash.Add(stream.Key.Entity);
+            hash.Add((long)stream.Key.Purpose);
+            hash.Add((long)stream.Value.State);
+        });
         hash.Add(_lastCommandId);
         hash.AddAll(_units.Values, unit => unit.AddTo(hash));
         hash.AddAll(_squads.Values, squad => squad.AddTo(hash));

@@ -5,8 +5,8 @@ namespace Twin.Architecture.Tests;
 
 /// <summary>
 /// Turns the most important architecture rules into failing tests, so they hold no matter
-/// who (or what) writes the code. Rules: docs/adr/0002-simulation-presentation-separation.md
-/// and docs/adr/0005-determinism.md.
+/// who (or what) writes the code. Rules: docs/adr/0002-simulation-presentation-separation.md,
+/// docs/adr/0005-determinism.md and docs/adr/0018-keyed-random-streams.md.
 /// </summary>
 public class SimulationBoundaryTests
 {
@@ -82,12 +82,35 @@ public class SimulationBoundaryTests
         }
     }
 
+    [Fact]
+    public void Simulation_holds_no_shared_random_generator()
+    {
+        // ADR 0018 (backlog 0015 R1): randomness comes from streams keyed by entity and purpose, Simulation.RandomFor.
+        // A field or property holding one generator would let new code draw from a shared sequence again.
+        const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+        var simulation = typeof(Twin.Sim.Simulation);
+        var shared = simulation.GetFields(all).Select(f => (f.Name, Type: f.FieldType))
+            .Concat(simulation.GetProperties(all).Select(p => (p.Name, Type: p.PropertyType)))
+            .Where(m => m.Type == typeof(Twin.Sim.DeterministicRandom))
+            .Select(m => m.Name)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        if (shared.Count > 0)
+        {
+            Assert.Fail("Simulation must not hold a shared DeterministicRandom (docs/adr/0018), but has: " +
+                        string.Join(", ", shared) + ". Draw from Simulation.RandomFor(entityId, purpose).");
+        }
+    }
+
     private static readonly (Regex Pattern, string Reason)[] BannedApis =
     [
         (new Regex(@"\bDateTime(Offset)?\.(Now|UtcNow|Today)\b"), "wall-clock time; use Simulation.TimeSeconds"),
         (new Regex(@"\bStopwatch\b"), "wall-clock time; use Simulation.TimeSeconds"),
         (new Regex(@"\bEnvironment\.TickCount"), "wall-clock time; use Simulation.TimeSeconds"),
-        (new Regex(@"\bnew\s+Random\s*\(|\bRandom\.Shared\b"), "System.Random; use Simulation.Random"),
+        (new Regex(@"\bnew\s+Random\s*\(|\bRandom\.Shared\b"), "System.Random; use Simulation.RandomFor (docs/adr/0018)"),
+        (new Regex(@"\bnew\s+DeterministicRandom\s*\("),
+            "an unkeyed generator; use Simulation.RandomFor (docs/adr/0018); only the stream factory creates one, marked determinism-ok"),
         (new Regex(@"\bGuid\.NewGuid\b"), "random ids; derive ids from inputs"),
         (new Regex(@"\b(Task\.Run|Parallel\.|ThreadPool\.|new\s+Thread\s*\()"), "threads make ordering non-deterministic"),
         (new Regex(@"\bHashSet<|\bDictionary<"), "unordered iteration; use SortedDictionary/List, or justify with // determinism-ok"),

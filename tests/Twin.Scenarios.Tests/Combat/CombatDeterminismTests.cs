@@ -67,8 +67,9 @@ public class CombatDeterminismTests
     public void D4_suppression_drill_stage_and_waiting_rebuilt_from_the_log_match_the_live_state()
     {
         // Backlog 0003: both duellists come under fire and run the drill. The snapshot carries heavy suppression, the
-        // drill stage and waiting for orders, and the log alone must rebuild them.
-        var sim = Duel(seed: 1);
+        // drill stage and waiting for orders, and the log alone must rebuild them. Seed 2: with keyed random streams
+        // (ADR 0018) seed 1's first shot pins red, which then never fires back.
+        var sim = Duel(seed: 2);
         var live = new List<WorldSnapshot> { sim.Simulation.Snapshot() };
         var steps = (int)(FiveMinutes.TotalSeconds * SpecV01.TickRateHz);
         for (var i = 0; i < steps; i++)
