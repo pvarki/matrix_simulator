@@ -110,18 +110,32 @@ needs no random draw.
   contacts. The leader's memory of the broken contact (`Squad.LastBrokenContact`) is squad state, not belief, and stays
   where it is.
 
-**Observation off.** With `ObservationRules.Off`, perception still writes contacts: every enemy the agent sees now is an
-observed contact, and nothing is spotted, reported or halted for. An enemy it no longer sees is no observed contact
-any more: it is dropped, not kept as last seen (review decision, 2026-12-10, backlog 0015 B2), unless it has fired on
-the agent: an attacker's contact stays where the fire placed it or where it was last seen, so the drill can take cover
-from it. Fire taken from an unseen enemy still gives a `FiredUpon` contact, as fire taken counts in both modes today
-(backlog 0015 B3). `Off` is also exact belief: its
-error sizes are 0 and no contact ages or is forgotten for its age. Contacts and `CombatQueries.Knows` then agree in both
-modes, except for an attacker out of sight, which the agent places but does not `Know` (`Knows` is sight with
-observation off). Decision code has one path, and the
-scenario tests that use `Off` through `SpecShooting.Rules` run with exact belief without any test change. Tests of
-error and ageing use observation on, with rules of their own. Known gap: observed contacts are not logged with
-observation off, so a fired-upon contact that is later seen and then dropped stays in the replay.
+**Observation off.** `ObservationRules.Off` is a tool to isolate tests, and it stays: the scenario tests of firing,
+the drill, cover and squads test behaviour, not spotting, so they keep instant all-round sight (product owner,
+2026-11-18, backlog 0004). It is the default of `Scenario.ForCombat()` and `ForSquad()`, used by most scenario tests
+(about 470 of 760 in 2026-12); no demo, scenario file or replay uses it. One rule says what the agent believes in it:
+*an agent has a contact of every enemy it sees or that has fired on it, exact when it was perceived.* So perception
+still writes contacts: every enemy the agent sees now is an observed contact, and nothing is spotted, reported or halted
+for. An enemy it no longer sees is dropped, not kept as last seen (review decision, 2026-12-10, backlog 0015 B2),
+unless it has fired on the agent: an attacker's contact stays where the fire placed it or where it was last seen, so
+the drill can take cover from it. Fire taken from an unseen enemy still gives a `FiredUpon` contact, as fire taken
+counts in both modes (backlog 0015 B3). `Off` is also exact belief: its error sizes are 0 and no contact ages or is
+forgotten for its age. Contacts and `CombatQueries.Knows` then agree in both modes, except for an attacker out of
+sight, which the agent places but does not `Know` (`Knows` is sight with observation off). Decision code has one path,
+and the scenario tests that use `Off` through `SpecShooting.Rules` run with exact belief without any test change.
+Tests of error and ageing use observation on, with rules of their own.
+
+Decided in the review of backlog 0015 B3 (2026-12-12): with observation off, decision code reads contacts, never the
+truth, so the tests run the same decision code as real runs; reading the truth with observation off was rejected, as
+it would give decisions a second path, which real runs never take, and need an exception to the belief boundary.
+- When later parts (B5) move decisions onto belief, any new need of observation off is met within the rule above,
+  not by an exception in decision code. When target choice reads contacts, `Knows` with observation off should read
+  contacts too, so the two agree for an attacker out of sight.
+- An all-knowing agent (a baseline of "what if it knew everything"), if ever wanted, is a mode of perception that sets
+  a contact of every enemy at its true position each tick, not a path in decision code.
+- Known gap: observed contacts are not logged with observation off, so a fired-upon contact that is later seen and then
+  dropped stays in the replay. No replay runs with observation off; if one does, log `ContactForgotten` when such a
+  contact is dropped.
 
 **Exact belief.** With every error size 0 and no forgetting, every contact is set at the enemy's true position each
 time it is set or refreshed. Decisions then come out as they do before this ADR, still through the view, except where
