@@ -3,7 +3,7 @@
 **Status:** draft (2026-12-08). The decisions are made in [ADR 0018](../adr/0018-keyed-random-streams.md) and
 [ADR 0019](../adr/0019-agents-decide-on-belief.md); this item splits their work into parts. B1 has reviewed spec tests (`BeliefBoundaryTests`); B2 has reviewed spec tests (2026-12-10) and an implementation in review; B3 has reviewed spec tests (2026-12-10) and an implementation in review. In B3 only fired-upon contacts age; last-seen and reported contacts keep their exact position until a later part. An
 enemy known only from fire received is not news to the squad (no halt, no squad alert) until the drill reports it, as
-before B3 (SP10). Decisions take a believed enemy to stand, as a contact carries no posture. Each part
+before B3 (SP10). A contact carries the posture seen only while the enemy is observed; decisions take an unknown posture at its worst (ADR 0019). Each part
 starts with spec tests that a person reviews before implementation. Everything marked **[PROPOSAL]** is a starting
 value to confirm. Run metadata in the event log is a separate item, not part of this one.
 

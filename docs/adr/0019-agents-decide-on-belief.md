@@ -172,8 +172,12 @@ the boundary.
   - the time and the rules (`CombatRules`, `Doctrine`, `ObservationRules`);
   - which enemies in action have fired on it (its attackers), exact in v1; where they are is only what its contacts say.
 
-  A contact carries no posture, so decisions take a believed enemy to stand (its eye and aim heights), whatever its true
-  posture (backlog 0015 B3). `Simulation.FindCover` and `FindFiringPosition` judge the same way.
+  A contact carries a posture only while the agent observes the enemy: the one it sees, refreshed every tick. Once the
+  enemy is out of sight, or known only from fire or a report, the posture is unknown, as the enemy may change it unseen
+  (review decision, 2026-12-12, backlog 0015 B3). Decisions take an unknown posture at its worst for the question:
+  standing eyes when judging cover (they see the most), a prone target when judging a firing position (the hardest to
+  hit). The replay rebuilds an observed contact's posture from `PostureChanged`, with no new log fields.
+  `Simulation.FindCover` and `FindFiringPosition` take each attacker to stand where it is.
 
 ### Enforcement
 A new test in `tests/Twin.Architecture.Tests` checks every type in the `Twin.Sim.Decisions` namespace:
