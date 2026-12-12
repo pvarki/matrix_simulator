@@ -406,6 +406,9 @@ public sealed record KnownEnemySnapshot(string AgentId, string EnemyId, Vec2 Pos
 
     /// <summary>How uncertain the position is, in meters; null if not known.</summary>
     public double? Radius { get; init; }
+
+    /// <summary>The posture the agent believes the enemy in; null if unknown (backlog 0015 B3).</summary>
+    public Combat.Posture? Posture { get; init; }
 }
 
 /// <summary>One agent in a <see cref="WorldSnapshot"/>.</summary>

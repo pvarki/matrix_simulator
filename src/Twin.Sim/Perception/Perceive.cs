@@ -1,4 +1,5 @@
 using Twin.Sim.Belief;
+using Twin.Sim.Combat;
 using Twin.Sim.Geometry;
 using Twin.Sim.Units;
 
@@ -9,38 +10,50 @@ namespace Twin.Sim.Perception;
 /// tracking, spot reports, the briefing at resume, fire received, ageing and dropping a contact all set or remove contacts
 /// here. A contact is exact when it is set (radius 0), except one from fire received (backlog 0015 B3). Observation
 /// outranks hearsay: a report about an enemy the unit observes moves the contact's position, as before contacts had a
-/// source, but it stays observed; fire from an enemy the unit observes changes nothing.
+/// source, but it stays observed; fire from an enemy the unit observes changes nothing. A contact has a posture only
+/// while the unit observes the enemy: the one it sees (backlog 0015 B3).
 /// </summary>
 internal static class Perceive
 {
-    /// <summary>The unit observes <paramref name="enemyId"/> at <paramref name="position"/> now.</summary>
-    public static void Observed(Unit unit, string enemyId, Vec2 position, double now) =>
-        unit.Belief.Set(new Contact(enemyId, position, now, ContactSource.Observed, 0));
+    /// <summary>The unit observes <paramref name="enemyId"/> at <paramref name="position"/>, in <paramref name="posture"/>, now.</summary>
+    public static void Observed(Unit unit, string enemyId, Vec2 position, Posture posture, double now) =>
+        unit.Belief.Set(new Contact(enemyId, position, now, ContactSource.Observed, 0) { Posture = posture });
 
     /// <summary>
-    /// The unit still observes its contact of <paramref name="enemyId"/>, where it believes it: refreshed now. Every tick, so
-    /// the state hash sees the time; the snapshot shows an observed contact at the current time anyway.
+    /// The unit still observes its contact of <paramref name="enemyId"/>, where it believes it, and sees it in
+    /// <paramref name="posture"/>: refreshed now. Every tick, so the state hash sees the time; the snapshot shows an
+    /// observed contact at the current time anyway.
     /// </summary>
-    public static void StillObserved(Unit unit, string enemyId, double now)
+    public static void StillObserved(Unit unit, string enemyId, Posture posture, double now)
     {
-        if (unit.Belief.ByEnemy.GetValueOrDefault(enemyId) is { } contact && contact.TimeSeconds != now)
+        if (unit.Belief.ByEnemy.GetValueOrDefault(enemyId) is { } contact && (contact.TimeSeconds != now || contact.Posture != posture))
         {
-            unit.Belief.Set(contact with { Source = ContactSource.Observed, TimeSeconds = now });
+            unit.Belief.Set(contact with { Source = ContactSource.Observed, TimeSeconds = now, Posture = posture });
         }
     }
 
-    /// <summary>The unit has lost sight of <paramref name="enemyId"/>: its position stays where it was last seen.</summary>
+    /// <summary>
+    /// The unit has lost sight of <paramref name="enemyId"/>: its position stays where it was last seen; its posture is
+    /// unknown, as the enemy may change it unseen.
+    /// </summary>
     public static void LostSight(Unit unit, string enemyId, double now)
     {
         if (unit.Belief.ByEnemy.GetValueOrDefault(enemyId) is { } contact)
         {
-            unit.Belief.Set(contact with { Source = ContactSource.LastSeen, TimeSeconds = now });
+            unit.Belief.Set(contact with { Source = ContactSource.LastSeen, TimeSeconds = now, Posture = null });
         }
     }
 
-    /// <summary>The unit was told of <paramref name="enemyId"/> at <paramref name="position"/>.</summary>
-    public static void Reported(Unit unit, string enemyId, Vec2 position, double now) =>
-        unit.Belief.Set(new Contact(enemyId, position, now, KeepObserved(unit, enemyId, ContactSource.Reported), 0));
+    /// <summary>
+    /// The unit was told of <paramref name="enemyId"/> at <paramref name="position"/>. A report tells no posture; one about an
+    /// enemy the unit observes keeps the posture it sees.
+    /// </summary>
+    public static void Reported(Unit unit, string enemyId, Vec2 position, double now)
+    {
+        var source = KeepObserved(unit, enemyId, ContactSource.Reported);
+        var posture = source == ContactSource.Observed ? unit.Belief.ByEnemy[enemyId].Posture : null;
+        unit.Belief.Set(new Contact(enemyId, position, now, source, 0) { Posture = posture });
+    }
 
     /// <summary>
     /// The unit is fired on by <paramref name="enemyId"/>, which it does not observe, and believes it at

@@ -1,3 +1,4 @@
+using Twin.Sim.Belief;
 using Twin.Sim.Combat;
 using Twin.Sim.Geometry;
 using Twin.Sim.Systems;
@@ -7,7 +8,8 @@ namespace Twin.Sim.Decisions;
 
 /// <summary>
 /// Positions for the drill under fire (backlog 0003), judged against where the agent believes its attackers are (backlog
-/// 0015 B3.4), each taken to stand there:
+/// 0015 B3.4), each in the posture it believes it in; an unknown posture at its worst for the question (B3): standing
+/// eyes for cover, a prone target for firing:
 /// <list type="bullet">
 /// <item>Cover: no attacker can see the agent there lying prone.</item>
 /// <item>Firing position: cover, and from there the agent sees an attacker when crouching, in range, with a clear fire
@@ -22,18 +24,18 @@ namespace Twin.Sim.Decisions;
 /// </summary>
 internal static class CoverSearch
 {
-    // The attackers are given by where the agent believes them, in the order of the enemies' ids.
+    // The attackers are given by the agent's contacts of them, in the order of the enemies' ids.
 
     /// <summary>The route to the nearest cover, or null if there is none within reach.</summary>
-    public static List<Vec2>? Cover(IAgentView view, IReadOnlyList<Vec2> attackers) =>
+    public static List<Vec2>? Cover(IAgentView view, IReadOnlyList<Contact> attackers) =>
         Search(view, attackers, forward: false, (ctx, p) => ctx.Hidden(p));
 
     /// <summary>The route to the nearest firing position, forward first, or null if there is none within reach.</summary>
-    public static List<Vec2>? FiringPosition(IAgentView view, IReadOnlyList<Vec2> attackers) =>
+    public static List<Vec2>? FiringPosition(IAgentView view, IReadOnlyList<Contact> attackers) =>
         Search(view, attackers, forward: true, (ctx, p) => ctx.Hidden(p) && ctx.CanFireFrom(p, view.Rules.Crouching.EyeHeight));
 
     /// <summary>The route to the nearest point with a clear fire sector, cover or not, forward first; or null.</summary>
-    public static List<Vec2>? ClearSectorPosition(IAgentView view, IReadOnlyList<Vec2> attackers) =>
+    public static List<Vec2>? ClearSectorPosition(IAgentView view, IReadOnlyList<Contact> attackers) =>
         Search(view, attackers, forward: true, (ctx, p) => ctx.CanFireFrom(p, view.Rules.Prone.EyeHeight));
 
     /// <summary>
@@ -65,18 +67,24 @@ internal static class CoverSearch
     }
 
     /// <summary>
-    /// Where an attacker believed at <paramref name="position"/> has its eyes: standing, as the agent cannot tell how it
-    /// lies, on the ground there (or at the agent's own ground height off the map).
+    /// Where an attacker believed as <paramref name="contact"/> has its eyes, on the ground there (or at the agent's own
+    /// ground height off the map): at the height of the posture the agent believes it in, standing if unknown, as standing
+    /// eyes see the most.
     /// </summary>
-    public static Vec3 EyeOf(IAgentView view, Vec2 position) => At(view, position, view.Rules.Standing.EyeHeight);
+    public static Vec3 EyeOf(IAgentView view, Contact contact) =>
+        At(view, contact.Position, view.Rules.For(contact.Posture ?? Posture.Standing).EyeHeight);
 
-    /// <summary>Where the agent aims at an attacker believed at <paramref name="position"/>: standing, as <see cref="EyeOf"/>.</summary>
-    public static Vec3 AimAt(IAgentView view, Vec2 position) => At(view, position, view.Rules.Standing.AimHeight);
+    /// <summary>
+    /// Where the agent aims at an attacker believed as <paramref name="contact"/>: at the posture the agent believes it in,
+    /// prone if unknown, as a prone target is the hardest to hit.
+    /// </summary>
+    public static Vec3 AimAt(IAgentView view, Contact contact) =>
+        At(view, contact.Position, view.Rules.For(contact.Posture ?? Posture.Prone).AimHeight);
 
     private static Vec3 At(IAgentView view, Vec2 p, double above) =>
         p.WithZ((view.Map.IsInside(p.X, p.Y) ? view.Map.GroundHeight(p.X, p.Y) : view.OwnPosition.Z) + above);
 
-    private static List<Vec2>? Search(IAgentView view, IReadOnlyList<Vec2> attackers, bool forward, Func<Context, Vec2, bool> accept)
+    private static List<Vec2>? Search(IAgentView view, IReadOnlyList<Contact> attackers, bool forward, Func<Context, Vec2, bool> accept)
     {
         if (attackers.Count == 0 || view.Profile is not { } profile || view.Weapon is null)
         {
@@ -87,7 +95,7 @@ internal static class CoverSearch
         var grid = new SearchGrid(view.Map, view.OwnPosition.Xy, profile, drill.SearchGridMeters, drill.CoverSearchMeters, view.HardBoundaries);
         grid.Explore();
         var context = new Context(view, attackers);
-        var nearestAttacker = attackers.OrderBy(a => a.DistanceTo(grid.Start)).First(); // ties: the first given
+        var nearestAttacker = attackers.Select(a => a.Position).OrderBy(a => a.DistanceTo(grid.Start)).First(); // ties: the first given
         var here = grid.Start.DistanceTo(nearestAttacker);
 
         var candidates = grid.Reached().ToList();
@@ -107,7 +115,7 @@ internal static class CoverSearch
     }
 
     /// <summary>What a candidate point is judged by.</summary>
-    private sealed class Context(IAgentView view, IReadOnlyList<Vec2> attackers)
+    private sealed class Context(IAgentView view, IReadOnlyList<Contact> attackers)
     {
         private readonly CombatRules _rules = view.Rules;
         private readonly IWorldQuery _map = view.Map;
@@ -126,7 +134,7 @@ internal static class CoverSearch
             return attackers.Any(a =>
                 eye.DistanceTo(AimAt(view, a)) <= view.Weapon!.MaxRangeMeters &&
                 LineOfSight.Between(_map, eye, AimAt(view, a), _rules).IsVisible(_rules) &&
-                SectorClear(view, p, a));
+                SectorClear(view, p, a.Position));
         }
     }
 }

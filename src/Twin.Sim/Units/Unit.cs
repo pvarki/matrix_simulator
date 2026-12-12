@@ -398,6 +398,7 @@ public sealed class Unit
             hash.Add(contact.TimeSeconds);
             hash.Add((long)contact.Source);
             hash.Add(contact.Radius);
+            hash.Add(contact.Posture is { } posture ? (long)posture : -1);
         });
         hash.AddAll(ReportedAt, entry =>
         {

@@ -910,8 +910,11 @@ public static class EventReplay
         return new WorldSnapshot(timeSeconds, agents.Values.ToList())
         {
             Squads = squads.Values.ToList(),
-            // An observed contact is refreshed every tick (ADR 0019): its time is the snapshot's, as in the live state.
-            KnownEnemies = known.SelectMany(a => a.Value.Values.Select(k => k.Source == ContactSource.Observed ? k with { TimeSeconds = timeSeconds } : k)).ToList(),
+            // An observed contact is refreshed every tick (ADR 0019): its time is the snapshot's, as in the live state, and its
+            // posture the enemy's, from PostureChanged. Any other contact has no posture (backlog 0015 B3).
+            KnownEnemies = known.SelectMany(a => a.Value.Values.Select(k => k.Source == ContactSource.Observed
+                ? k with { TimeSeconds = timeSeconds, Posture = agents.TryGetValue(k.EnemyId, out var enemy) ? enemy.Posture : null }
+                : k)).ToList(),
             Watches = watches.Values.ToList(),
         };
     }

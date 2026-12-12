@@ -124,11 +124,11 @@ internal sealed class SpottingSystem : ISimSystem
                 }
                 else if (contact is not null && target.Position.Xy.DistanceTo(contact.Position) <= rules.TrackStepMeters)
                 {
-                    Perceive.StillObserved(observer, target.Id, now);
+                    Perceive.StillObserved(observer, target.Id, target.Posture, now);
                 }
                 else
                 {
-                    Perceive.Observed(observer, target.Id, target.Position.Xy, now);
+                    Perceive.Observed(observer, target.Id, target.Position.Xy, target.Posture, now);
                 }
             }
         }
@@ -228,19 +228,19 @@ internal sealed class SpottingSystem : ISimSystem
         {
             if (contact.Source == ContactSource.Observed)
             {
-                Perceive.StillObserved(observer, target.Id, now);
+                Perceive.StillObserved(observer, target.Id, target.Posture, now);
             }
             else
             {
                 // In sight again where it was believed: observed again, the position kept.
-                Perceive.Observed(observer, target.Id, contact.Position, now);
+                Perceive.Observed(observer, target.Id, contact.Position, target.Posture, now);
                 simulation.Log(new EnemyTracked(now, observer.Id, target.Id, contact.Position));
             }
 
             return;
         }
 
-        Perceive.Observed(observer, target.Id, position, now);
+        Perceive.Observed(observer, target.Id, position, target.Posture, now);
         simulation.Log(new EnemyTracked(now, observer.Id, target.Id, position));
         SquadAlerts.Moved(simulation, observer, position);
         SquadAlerts.ReportMove(simulation, observer, target.Id, position);
@@ -560,7 +560,7 @@ internal static class SquadAlerts
         switch (source)
         {
             case ContactSource.Observed:
-                Perceive.Observed(unit, enemyId, position, now);
+                Perceive.Observed(unit, enemyId, position, simulation.GetUnit(enemyId).Posture, now);
                 break;
             case ContactSource.FiredUpon:
                 break; // the fire set the contact as it was received, and logged it (B3); the report only tells of it

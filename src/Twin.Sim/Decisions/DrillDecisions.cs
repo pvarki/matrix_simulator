@@ -32,7 +32,7 @@ internal static class DrillDecisions
     /// </summary>
     public static List<Vec2>? CoverRoute(IAgentView view)
     {
-        var attackers = Positions(view);
+        var attackers = Attackers(view);
         var rules = view.Rules;
         var aim = view.OwnPosition + new Vec3(0, 0, rules.For(view.Posture).AimHeight);
         return attackers.Any(a => LineOfSight.Between(view.Map, CoverSearch.EyeOf(view, a), aim, rules).IsVisible(rules)) &&
@@ -47,20 +47,18 @@ internal static class DrillDecisions
     /// </summary>
     public static FiringChoice FiringPosition(IAgentView view)
     {
-        var attackers = Positions(view);
+        var attackers = Attackers(view);
         if (CoverSearch.FiringPosition(view, attackers) is { } covered)
         {
             return new FiringChoice(Leads(covered) ? covered : null, Covered: true);
         }
 
         var here = view.OwnPosition.Xy;
-        return !attackers.Any(a => CoverSearch.SectorClear(view, here, a)) &&
+        return !attackers.Any(a => CoverSearch.SectorClear(view, here, a.Position)) &&
             CoverSearch.ClearSectorPosition(view, attackers) is { } clear && Leads(clear)
                 ? new FiringChoice(clear, Covered: false)
                 : new FiringChoice(null, Covered: false);
     }
-
-    private static List<Vec2> Positions(IAgentView view) => [.. Attackers(view).Select(c => c.Position)];
 
     private static bool Leads(List<Vec2> route) => route.Count > 1;
 }
