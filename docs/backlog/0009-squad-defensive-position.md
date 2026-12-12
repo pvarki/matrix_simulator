@@ -1,6 +1,7 @@
 # 0009. A squad takes a defensive position: the leader divides the area, the fighters choose (Smoke test III, part 2)
 
-**Status:** draft (2026-12-05). The points under "Decided" were confirmed by the developer. Everything marked
+**Status:** D1, D3 and D3b implemented (PR #68, merged 2026-12-07). D2, D4, D5 and D6 not implemented; drafted
+2026-12-05. The points under "Decided" were confirmed by the developer. Everything marked
 **[PROPOSAL]** is a starting value or a design to confirm. Builds on
 [0007](0007-defensive-position-single-fighter.md) and [0008](0008-improving-a-defensive-position.md).
 
