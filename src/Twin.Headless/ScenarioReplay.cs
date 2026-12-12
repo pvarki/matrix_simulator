@@ -32,6 +32,9 @@ internal static class ScenarioReplay
         "  st3-forest a squad defends a forest block on st1, moves to a second one, and a red squad attacks it there (backlog 0009).\n" +
         "  st3-hilltop a squad defends a wooded hilltop on st1, rehearses its exchange and backup positions, digs in, then a red squad attacks\n" +
         "  (backlogs 0013 and 0014). Its --max-seconds defaults to 10800.\n" +
+        "  st1-contacts a red walker crosses a blue squad's view into a wood and out again: observed, last-seen and reported contacts (backlog 0015 B2).\n" +
+        "  st1-firedupon a hidden red rifle that never hits fires at two blue riflemen: fired-upon contacts with error, forgetting, the drill (B3).\n" +
+        "  Both print each agent's contacts at every step.\n" +
         "  A squad scenario (e.g. st1-ambush) runs until its leader arrives or is blocked, one side has nobody in action, or nobody\n" +
         "  has fired for 120 s after the first shot.\n" +
         "  Exit code 2: the run was not over (agent idle or blocked, fight decided) when --max-seconds ran out.";
@@ -200,6 +203,36 @@ internal static class ScenarioReplay
                 () => St3ContactDemo.Outcome(contact), every, maxSeconds, St3ContactDemo.Script(contact, "scenarios"));
         }
 
+        if (target == ContactsDemo.Name)
+        {
+            if (options.ContainsKey("--answer"))
+            {
+                Console.WriteLine("--answer does not apply to the contacts demo: it asks the platoon leader nothing.");
+                return 1;
+            }
+
+            var seen = ContactsDemo.Create("scenarios");
+            return RunAndReplay(
+                seen, () => ContactsDemo.IsOver(seen), ContactsDemo.Name,
+                options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{ContactsDemo.Name}.jsonl"),
+                () => ContactsDemo.Outcome(seen), every, maxSeconds, ContactsDemo.Script(seen), contacts: true);
+        }
+
+        if (target == FiredUponDemo.Name)
+        {
+            if (options.ContainsKey("--answer"))
+            {
+                Console.WriteLine("--answer does not apply to the fired-upon demo: it has no leader.");
+                return 1;
+            }
+
+            var fired = FiredUponDemo.Create("scenarios");
+            return RunAndReplay(
+                fired, () => FiredUponDemo.IsOver(fired), FiredUponDemo.Name,
+                options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{FiredUponDemo.Name}.jsonl"),
+                () => FiredUponDemo.Outcome(fired), every, maxSeconds, FiredUponDemo.Script(fired), contacts: true);
+        }
+
         if (target == CombatDemo.Name)
         {
             if (options.ContainsKey("--answer"))
@@ -267,7 +300,7 @@ internal static class ScenarioReplay
 
     private static int RunAndReplay(
         Simulation simulation, Func<bool> isDone, string title, string outFile, Func<string> outcome, double every, double maxSeconds,
-        Action? beforeStep = null)
+        Action? beforeStep = null, bool contacts = false)
     {
         do
         {
@@ -283,7 +316,7 @@ internal static class ScenarioReplay
             $"Ran {title} to t={simulation.TimeSeconds:0.0} s, {outcome()}; {simulation.EventLog.Count} events -> {file}"));
 
         // Replay from the file alone, not from the simulation in memory.
-        Print(EventLog.FromJsonLines(File.ReadAllText(file)), simulation.TimeSeconds, every);
+        Print(EventLog.FromJsonLines(File.ReadAllText(file)), simulation.TimeSeconds, every, contacts);
         if (!isDone())
         {
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"TIMED OUT: the run was not over after --max-seconds {maxSeconds:0.#}."));
@@ -304,7 +337,7 @@ internal static class ScenarioReplay
             $"out of action blue {OutOfAction(Side.Blue)}/{Total(Side.Blue)} red {OutOfAction(Side.Red)}/{Total(Side.Red)}";
     }
 
-    private static void Print(IReadOnlyList<SimEvent> events, double endSeconds, double every)
+    private static void Print(IReadOnlyList<SimEvent> events, double endSeconds, double every, bool contacts = false)
     {
         // Logs recorded before backlog 0022 have no run line.
         if (events.OfType<RunStarted>().FirstOrDefault() is { } run)
@@ -316,22 +349,37 @@ internal static class ScenarioReplay
         var steps = (long)Math.Floor((endSeconds / every) + EventReplay.TimeTolerance);
         for (long i = 0; i <= steps; i++)
         {
-            Show(EventReplay.SnapshotAt(events, i * every));
+            Show(EventReplay.SnapshotAt(events, i * every), contacts);
         }
 
         if (endSeconds - (steps * every) > EventReplay.TimeTolerance)
         {
-            Show(EventReplay.SnapshotAt(events, endSeconds));
+            Show(EventReplay.SnapshotAt(events, endSeconds), contacts);
         }
     }
 
-    private static void Show(WorldSnapshot snapshot)
+    private static void Show(WorldSnapshot snapshot, bool contacts)
     {
         foreach (var a in snapshot.Agents)
         {
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                 $"t={snapshot.TimeSeconds,7:0.0} s  {a.Id,-8} {a.Activity,-21} {a.Health,-10} {a.Posture,-9} " +
                 $"{(a.Suppressed ? "suppressed" : string.Empty),-10} x={a.Position.X,7:0.0} y={a.Position.Y,7:0.0} z={a.Position.Z,6:0.0}"));
+        }
+
+        if (!contacts)
+        {
+            return;
+        }
+
+        // What each agent believes (backlog 0015): where, from what, how old, and how far off the enemy's true position.
+        var truth = snapshot.Agents.Where(a => a.Health != Health.OutOfAction).ToDictionary(a => a.Id, a => a.Position.Xy, StringComparer.Ordinal);
+        foreach (var k in snapshot.KnownEnemies)
+        {
+            var off = truth.TryGetValue(k.EnemyId, out var at) ? string.Create(CultureInfo.InvariantCulture, $"{k.Position.DistanceTo(at),6:0.0} m off") : "enemy out of action";
+            var age = k.TimeSeconds is { } t ? string.Create(CultureInfo.InvariantCulture, $"{snapshot.TimeSeconds - t,5:0} s old") : "age ?";
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"            {k.AgentId,-8} believes {k.EnemyId,-8} {k.Source?.ToString() ?? "?",-9} x={k.Position.X,7:0.0} y={k.Position.Y,7:0.0} radius at refresh {k.Radius ?? 0,4:0} m, {age}, {off}"));
         }
     }
 

@@ -1,4 +1,6 @@
+using System.Globalization;
 using Godot;
+using Twin.Sim.Belief;
 using Twin.Sim.Combat;
 using Twin.Sim.Command;
 using Twin.Sim.Corridors;
@@ -71,6 +73,9 @@ public partial class ReplayLayer : Node2D
 
     /// <summary>The state to draw, rebuilt from the log by <see cref="EventReplay"/>.</summary>
     public WorldSnapshot? Snapshot { get; set; }
+
+    /// <summary>How much of what agents believe about enemies to draw (backlog 0015).</summary>
+    public BeliefView Beliefs { get; set; } = BeliefView.WithTruth;
 
     /// <inheritdoc />
     public override void _Draw()
@@ -410,25 +415,87 @@ public partial class ReplayLayer : Node2D
         return Mathf.Atan2(ahead.Y, ahead.X);
     }
 
-    /// <summary>Where each side believes an enemy is: a hollow diamond in the believing side's colour, with the enemy's id.</summary>
+    /// <summary>
+    /// What each agent believes about each enemy (backlog 0015), one marker per belief; agents that believe the same
+    /// thing share a marker. The shape gives the source: a diamond observed, a square last seen, a triangle reported, a
+    /// cross fired upon. A believed position with a radius gets a circle of that radius (its size at the last refresh; the
+    /// log does not carry the growth rate). The label names the enemy, the source, the belief's age and who holds it. In
+    /// <see cref="BeliefView.WithTruth"/> a dotted line runs from each belief that is not observed to where the enemy is.
+    /// </summary>
     private void DrawKnownEnemies(Dictionary<string, Side?> sides, Font font)
     {
-        var believed = new SortedDictionary<string, (Vec2 Position, Side? Side)>(StringComparer.Ordinal);
-        foreach (var known in Snapshot!.KnownEnemies)
+        if (Beliefs == BeliefView.Off)
         {
-            var side = sides.GetValueOrDefault(known.AgentId);
-            believed[$"{side}:{known.EnemyId}"] = (known.Position, side);
+            return;
         }
 
-        foreach (var (key, (position, side)) in believed)
+        var truth = Snapshot!.Agents.Where(a => a.Health != Health.OutOfAction)
+            .ToDictionary(a => a.Id, a => a.Position.Xy, StringComparer.Ordinal);
+        var shared = new SortedDictionary<string, (KnownEnemySnapshot Contact, List<string> Holders)>(StringComparer.Ordinal);
+        foreach (var known in Snapshot.KnownEnemies)
         {
-            var at = _mapper.ToScreen(position);
-            var color = SideColor(side);
-            Vector2[] diamond = [at + new Vector2(0, -9), at + new Vector2(9, 0), at + new Vector2(0, 9), at + new Vector2(-9, 0), at + new Vector2(0, -9)];
-            DrawPolyline(diamond, color, 1.5f);
-            DrawString(font, at + new Vector2(10, 14), $"? {key[(key.IndexOf(':') + 1)..]}", fontSize: 10, modulate: color);
+            var key = string.Create(CultureInfo.InvariantCulture,
+                $"{sides.GetValueOrDefault(known.AgentId)}|{known.EnemyId}|{known.Source}|{known.Position.X:0.0}|{known.Position.Y:0.0}|{known.TimeSeconds:0.0}");
+            if (!shared.TryGetValue(key, out var entry))
+            {
+                shared[key] = entry = (known, []);
+            }
+
+            entry.Holders.Add(known.AgentId);
+        }
+
+        foreach (var (contact, holders) in shared.Values)
+        {
+            var at = _mapper.ToScreen(contact.Position);
+            var color = SideColor(sides.GetValueOrDefault(contact.AgentId));
+            if (Beliefs == BeliefView.WithTruth && contact.Source != ContactSource.Observed && truth.TryGetValue(contact.EnemyId, out var actual))
+            {
+                DrawDashedLine(at, _mapper.ToScreen(actual), new Color(0.2f, 0.2f, 0.2f, 0.7f), 1f, 3f);
+            }
+
+            if (contact.Radius is > 0 and var radius)
+            {
+                DrawArc(at, _mapper.ToScreenLength(radius), 0, Mathf.Tau, 48, color with { A = 0.5f }, 1f);
+            }
+
+            DrawContactMarker(at, contact.Source, color);
+            var age = contact.TimeSeconds is { } t && contact.Source != ContactSource.Observed
+                ? string.Create(CultureInfo.InvariantCulture, $" {Snapshot.TimeSeconds - t:0} s")
+                : string.Empty;
+            DrawString(font, at + new Vector2(10, 14), $"? {contact.EnemyId} {SourceWord(contact.Source)}{age} ({string.Join(", ", holders)})",
+                fontSize: 10, modulate: color);
         }
     }
+
+    private void DrawContactMarker(Vector2 at, ContactSource? source, Color color)
+    {
+        const float S = 8f;
+        switch (source)
+        {
+            case ContactSource.LastSeen:
+                DrawPolyline([at + new Vector2(-S, -S), at + new Vector2(S, -S), at + new Vector2(S, S), at + new Vector2(-S, S), at + new Vector2(-S, -S)], color, 1.5f);
+                break;
+            case ContactSource.Reported:
+                DrawPolyline([at + new Vector2(0, -S), at + new Vector2(S, S), at + new Vector2(-S, S), at + new Vector2(0, -S)], color, 1.5f);
+                break;
+            case ContactSource.FiredUpon:
+                DrawLine(at - new Vector2(S, S), at + new Vector2(S, S), color, 2f);
+                DrawLine(at - new Vector2(S, -S), at + new Vector2(S, -S), color, 2f);
+                break;
+            default:
+                DrawPolyline([at + new Vector2(0, -S), at + new Vector2(S, 0), at + new Vector2(0, S), at + new Vector2(-S, 0), at + new Vector2(0, -S)], color, 1.5f);
+                break;
+        }
+    }
+
+    private static string SourceWord(ContactSource? source) => source switch
+    {
+        ContactSource.Observed => "seen",
+        ContactSource.LastSeen => "last seen",
+        ContactSource.Reported => "reported",
+        ContactSource.FiredUpon => "fired upon",
+        _ => string.Empty,
+    };
 
     private static void Settle(List<(string AgentId, string BoundaryId, Vec2 At, string State)> requests, string agentId, string boundaryId, string state)
     {
@@ -520,4 +587,17 @@ public partial class ReplayLayer : Node2D
         DrawArc(at, radius + 1, 0, Mathf.Tau, 24, ring, agent.Suppressed || agent.Health != Health.Unhurt ? 2.5f : 1f);
         DrawString(font, at + new Vector2(radius + 3, 4), agent.Id, fontSize: 11, modulate: Colors.Black);
     }
+}
+
+/// <summary>How much of what agents believe about enemies the replay draws (backlog 0015).</summary>
+public enum BeliefView
+{
+    /// <summary>Every belief, and a dotted line from each belief that is not observed to where the enemy is.</summary>
+    WithTruth,
+
+    /// <summary>Every belief, without the truth.</summary>
+    BeliefsOnly,
+
+    /// <summary>No beliefs.</summary>
+    Off,
 }

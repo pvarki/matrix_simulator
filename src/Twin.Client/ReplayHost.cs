@@ -17,7 +17,7 @@ namespace Twin.Client;
 public partial class ReplayHost : Node2D
 {
     private const string Help =
-        "space: play/pause   left/right: -/+1 s (shift: 10 s)   up/down: speed   home/end: start/end   wheel: zoom   drag: pan";
+        "space: play/pause   left/right: -/+1 s (shift: 10 s)   up/down: speed   home/end: start/end   b: beliefs   wheel: zoom   drag: pan";
 
     private const int EventLines = 14;
     private const float MinZoom = 0.05f;
@@ -114,7 +114,7 @@ public partial class ReplayHost : Node2D
         _updatingSlider = false;
 
         var text = new StringBuilder();
-        text.Append(CultureInfo.InvariantCulture, $"t = {_time:0.0} / {_end:0.0} s   {(_playing ? "playing" : "paused")} x{_speed:0.##}\n");
+        text.Append(CultureInfo.InvariantCulture, $"t = {_time:0.0} / {_end:0.0} s   {(_playing ? "playing" : "paused")} x{_speed:0.##}   beliefs: {BeliefWords(_layer.Beliefs)}\n");
         foreach (var a in snapshot.Agents)
         {
             text.Append(CultureInfo.InvariantCulture,
@@ -165,6 +165,15 @@ public partial class ReplayHost : Node2D
                         break;
                     case Key.End:
                         _time = _end;
+                        break;
+                    case Key.B:
+                        _layer.Beliefs = _layer.Beliefs switch
+                        {
+                            BeliefView.WithTruth => BeliefView.BeliefsOnly,
+                            BeliefView.BeliefsOnly => BeliefView.Off,
+                            BeliefView.Off => BeliefView.WithTruth,
+                            _ => BeliefView.WithTruth,
+                        };
                         break;
                 }
 
@@ -234,7 +243,7 @@ public partial class ReplayHost : Node2D
         for (var i = _events.Count - 1; i >= 0 && lines.Count < EventLines; i--)
         {
             var e = _events[i];
-            if (e.Time > _time + EventReplay.TimeTolerance || e is AgentMoved or WatchChanged or RunStarted)
+            if (e.Time > _time + EventReplay.TimeTolerance || e is AgentMoved or WatchChanged or RunStarted or EnemyTracked)
             {
                 continue;
             }
@@ -270,6 +279,9 @@ public partial class ReplayHost : Node2D
         SquadResumed r => $"squad {r.SquadId} moves on",
         EdgeDeployed d => $"squad {d.SquadId} deployed at the forest edge",
         ContactReported c => $"contact: {c.AttackerId}",
+        ContactLost l => $"loses sight of {l.EnemyId}",
+        FiredUpon f => string.Create(CultureInfo.InvariantCulture, $"fired upon by {f.EnemyId}, believes it within {f.Radius:0} m"),
+        ContactForgotten f => $"forgets {f.EnemyId}",
         EnemyEstimateChanged x => $"squad {x.SquadId} estimate: {x.Fighters} enemies{(x.HeavyMachineGun ? ", heavy machine gun" : string.Empty)}",
         CannotFireReported c => $"cannot fire: tells {c.LeaderId}",
         AdvanceEnded a => $"squad {a.SquadId} advance ended: {a.Reason}",
@@ -289,6 +301,14 @@ public partial class ReplayHost : Node2D
         PositionImproved i => string.Create(CultureInfo.InvariantCulture, $"moves to a better position ({i.Before.Total:0.00} -> {i.After.Total:0.00})"),
         PitDug d => $"{d.PitId} dug in",
         _ => e.GetType().Name,
+    };
+
+    private static string BeliefWords(BeliefView view) => view switch
+    {
+        BeliefView.WithTruth => "with truth",
+        BeliefView.BeliefsOnly => "only",
+        BeliefView.Off => "off",
+        _ => "off",
     };
 
     private static string For(PositionKind kind) => kind == PositionKind.Primary ? string.Empty : $" for the {PositionWords(kind)}";
