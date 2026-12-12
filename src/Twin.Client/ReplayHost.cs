@@ -17,7 +17,7 @@ namespace Twin.Client;
 public partial class ReplayHost : Node2D
 {
     private const string Help =
-        "space: play/pause   left/right: -/+1 s (shift: 10 s)   up/down: speed   home/end: start/end   b: beliefs   wheel: zoom   drag: pan";
+        "space: play/pause   left/right: -/+1 s (shift: 10 s)   up/down: speed   home/end: start/end   b: show beliefs   wheel: zoom   drag: pan";
 
     private const int EventLines = 14;
     private const float MinZoom = 0.05f;
@@ -32,6 +32,7 @@ public partial class ReplayHost : Node2D
     private Label _log = null!;
     private Label? _attribution;
     private HSlider _slider = null!;
+    private BeliefLegend _legend = null!;
     private double _time;
     private double _end;
     private double _speed = 10;
@@ -78,6 +79,8 @@ public partial class ReplayHost : Node2D
             }
         };
         hud.AddChild(_slider);
+        _legend = new BeliefLegend { Size = BeliefLegend.LegendSize, MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
+        hud.AddChild(_legend);
         if (attribution is not null)
         {
             // The map data's licence requires this text wherever the map is shown.
@@ -114,7 +117,7 @@ public partial class ReplayHost : Node2D
         _updatingSlider = false;
 
         var text = new StringBuilder();
-        text.Append(CultureInfo.InvariantCulture, $"t = {_time:0.0} / {_end:0.0} s   {(_playing ? "playing" : "paused")} x{_speed:0.##}   beliefs: {BeliefWords(_layer.Beliefs)}\n");
+        text.Append(CultureInfo.InvariantCulture, $"t = {_time:0.0} / {_end:0.0} s   {(_playing ? "playing" : "paused")} x{_speed:0.##}\n");
         foreach (var a in snapshot.Agents)
         {
             text.Append(CultureInfo.InvariantCulture,
@@ -169,11 +172,14 @@ public partial class ReplayHost : Node2D
                     case Key.B:
                         _layer.Beliefs = _layer.Beliefs switch
                         {
+                            BeliefView.Off => BeliefView.WithTruth,
                             BeliefView.WithTruth => BeliefView.BeliefsOnly,
                             BeliefView.BeliefsOnly => BeliefView.Off,
-                            BeliefView.Off => BeliefView.WithTruth,
-                            _ => BeliefView.WithTruth,
+                            _ => BeliefView.Off,
                         };
+                        _legend.View = _layer.Beliefs;
+                        _legend.Visible = _layer.Beliefs != BeliefView.Off;
+                        _legend.QueueRedraw();
                         break;
                 }
 
@@ -243,7 +249,8 @@ public partial class ReplayHost : Node2D
         for (var i = _events.Count - 1; i >= 0 && lines.Count < EventLines; i--)
         {
             var e = _events[i];
-            if (e.Time > _time + EventReplay.TimeTolerance || e is AgentMoved or WatchChanged or RunStarted or EnemyTracked)
+            if (e.Time > _time + EventReplay.TimeTolerance || e is AgentMoved or WatchChanged or RunStarted ||
+                (e is EnemyTracked && _layer.Beliefs != BeliefView.Off))
             {
                 continue;
             }
@@ -303,14 +310,6 @@ public partial class ReplayHost : Node2D
         _ => e.GetType().Name,
     };
 
-    private static string BeliefWords(BeliefView view) => view switch
-    {
-        BeliefView.WithTruth => "with truth",
-        BeliefView.BeliefsOnly => "only",
-        BeliefView.Off => "off",
-        _ => "off",
-    };
-
     private static string For(PositionKind kind) => kind == PositionKind.Primary ? string.Empty : $" for the {PositionWords(kind)}";
 
     /// <summary>A kind of position a squad prepares (backlog 0013), in words: "primary positions", "left exchange positions".</summary>
@@ -330,6 +329,8 @@ public partial class ReplayHost : Node2D
         _slider.Size = new Vector2(size.X - 24, 24);
         _log.Position = new Vector2(size.X - 432, 8);
         _log.Size = new Vector2(420, 0);
+        // Bottom right, above the timeline, leaving room for two lines of the map's attribution.
+        _legend.Position = new Vector2(size.X - BeliefLegend.LegendSize.X - 12, size.Y - BeliefLegend.LegendSize.Y - 84);
         if (_attribution is not null)
         {
             // Wraps to the window width. Its bottom edge is fixed just above the timeline and it grows upwards to fit its

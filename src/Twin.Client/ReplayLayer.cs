@@ -26,6 +26,9 @@ public partial class ReplayLayer : Node2D
     // A fresh sighting or spot report stays on screen this long.
     private const double SightingVisibleSeconds = 4.0;
 
+    // Beliefs whose markers lie within this many screen units of a block's corner share that label block.
+    private const float LabelClusterDistance = 40f;
+
     // How far a watch sector is drawn from its agent.
     private const double SectorMeters = 25;
 
@@ -75,7 +78,7 @@ public partial class ReplayLayer : Node2D
     public WorldSnapshot? Snapshot { get; set; }
 
     /// <summary>How much of what agents believe about enemies to draw (backlog 0015).</summary>
-    public BeliefView Beliefs { get; set; } = BeliefView.WithTruth;
+    public BeliefView Beliefs { get; set; } = BeliefView.Off;
 
     /// <inheritdoc />
     public override void _Draw()
@@ -416,11 +419,13 @@ public partial class ReplayLayer : Node2D
     }
 
     /// <summary>
-    /// What each agent believes about each enemy (backlog 0015), one marker per belief; agents that believe the same
-    /// thing share a marker. The shape gives the source: a diamond observed, a square last seen, a triangle reported, a
-    /// cross fired upon. A believed position with a radius gets a circle of that radius (its size at the last refresh; the
-    /// log does not carry the growth rate). The label names the enemy, the source, the belief's age and who holds it. In
-    /// <see cref="BeliefView.WithTruth"/> a dotted line runs from each belief that is not observed to where the enemy is.
+    /// What each agent believes about each enemy (backlog 0015), drawn only when <see cref="Beliefs"/> is not
+    /// <see cref="BeliefView.Off"/>: one marker per belief, shared by agents that believe the same thing, its shape
+    /// giving the source (<see cref="BeliefMarkers"/>). A believed position with a radius gets a circle of that radius (its
+    /// size at the last refresh; the log does not carry the growth rate). In <see cref="BeliefView.WithTruth"/> a dotted
+    /// line runs from each belief that is not observed to where the enemy is. Beliefs whose markers lie close together
+    /// share one label block above them, a heading per enemy and a line per belief (its shape, source, age and holders),
+    /// so their labels do not overlap.
     /// </summary>
     private void DrawKnownEnemies(Dictionary<string, Side?> sides, Font font)
     {
@@ -444,6 +449,8 @@ public partial class ReplayLayer : Node2D
             entry.Holders.Add(known.AgentId);
         }
 
+        // Markers first, then the label blocks on top of every marker.
+        var clusters = new List<(Vector2 Anchor, List<(KnownEnemySnapshot Contact, List<string> Holders, Color Color)> Beliefs)>();
         foreach (var (contact, holders) in shared.Values)
         {
             var at = _mapper.ToScreen(contact.Position);
@@ -458,33 +465,60 @@ public partial class ReplayLayer : Node2D
                 DrawArc(at, _mapper.ToScreenLength(radius), 0, Mathf.Tau, 48, color with { A = 0.5f }, 1f);
             }
 
-            DrawContactMarker(at, contact.Source, color);
-            var age = contact.TimeSeconds is { } t && contact.Source != ContactSource.Observed
-                ? string.Create(CultureInfo.InvariantCulture, $" {Snapshot.TimeSeconds - t:0} s")
-                : string.Empty;
-            DrawString(font, at + new Vector2(10, 14), $"? {contact.EnemyId} {SourceWord(contact.Source)}{age} ({string.Join(", ", holders)})",
-                fontSize: 10, modulate: color);
+            BeliefMarkers.Draw(this, at, contact.Source, color, 8f);
+            var cluster = clusters.FindIndex(c => c.Anchor.DistanceTo(at) <= LabelClusterDistance);
+            if (cluster < 0)
+            {
+                clusters.Add((at, [(contact, holders, color)]));
+            }
+            else
+            {
+                var (anchor, beliefs) = clusters[cluster];
+                beliefs.Add((contact, holders, color));
+                clusters[cluster] = (new Vector2(Math.Max(anchor.X, at.X), Math.Min(anchor.Y, at.Y)), beliefs);
+            }
+        }
+
+        foreach (var (anchor, beliefs) in clusters)
+        {
+            DrawLabelBlock(anchor, beliefs, font);
         }
     }
 
-    private void DrawContactMarker(Vector2 at, ContactSource? source, Color color)
+    /// <summary>
+    /// One label block for beliefs whose markers lie close together, its last line just above and right of
+    /// <paramref name="anchor"/>, the north-east corner of their markers.
+    /// </summary>
+    private void DrawLabelBlock(Vector2 anchor, List<(KnownEnemySnapshot Contact, List<string> Holders, Color Color)> beliefs, Font font)
     {
-        const float S = 8f;
-        switch (source)
+        const int FontSize = 10;
+        const float LineHeight = 12f;
+        var lines = new List<(string Text, Color Color, ContactSource? Shape)>();
+        foreach (var enemy in beliefs.GroupBy(b => b.Contact.EnemyId, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
-            case ContactSource.LastSeen:
-                DrawPolyline([at + new Vector2(-S, -S), at + new Vector2(S, -S), at + new Vector2(S, S), at + new Vector2(-S, S), at + new Vector2(-S, -S)], color, 1.5f);
-                break;
-            case ContactSource.Reported:
-                DrawPolyline([at + new Vector2(0, -S), at + new Vector2(S, S), at + new Vector2(-S, S), at + new Vector2(0, -S)], color, 1.5f);
-                break;
-            case ContactSource.FiredUpon:
-                DrawLine(at - new Vector2(S, S), at + new Vector2(S, S), color, 2f);
-                DrawLine(at - new Vector2(S, -S), at + new Vector2(S, -S), color, 2f);
-                break;
-            default:
-                DrawPolyline([at + new Vector2(0, -S), at + new Vector2(S, 0), at + new Vector2(0, S), at + new Vector2(-S, 0), at + new Vector2(0, -S)], color, 1.5f);
-                break;
+            lines.Add(($"? {enemy.Key}", enemy.First().Color, null));
+            foreach (var (contact, holders, color) in enemy.OrderBy(b => b.Contact.Source))
+            {
+                var age = contact.TimeSeconds is { } t && contact.Source != ContactSource.Observed
+                    ? string.Create(CultureInfo.InvariantCulture, $" {Snapshot!.TimeSeconds - t:0} s")
+                    : string.Empty;
+                lines.Add(($"{SourceWord(contact.Source)}{age}: {string.Join(", ", holders)}", color, contact.Source ?? ContactSource.Observed));
+            }
+        }
+
+        var origin = anchor + new Vector2(12, -12 - (LineHeight * (lines.Count - 1)));
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var (text, color, shape) = lines[i];
+            var textAt = origin + new Vector2(0, LineHeight * i);
+            if (shape is { } source)
+            {
+                BeliefMarkers.Draw(this, textAt + new Vector2(5, -4), source, color, 3.5f);
+                textAt += new Vector2(13, 0);
+            }
+
+            DrawStringOutline(font, textAt, text, fontSize: FontSize, size: 3, modulate: Colors.White);
+            DrawString(font, textAt, text, fontSize: FontSize, modulate: color);
         }
     }
 
@@ -589,15 +623,91 @@ public partial class ReplayLayer : Node2D
     }
 }
 
-/// <summary>How much of what agents believe about enemies the replay draws (backlog 0015).</summary>
+/// <summary>How much of what agents believe about enemies the replay draws (backlog 0015). Off by default.</summary>
 public enum BeliefView
 {
+    /// <summary>No beliefs: the replay as it was before beliefs were drawn per agent. The default.</summary>
+    Off,
+
     /// <summary>Every belief, and a dotted line from each belief that is not observed to where the enemy is.</summary>
     WithTruth,
 
     /// <summary>Every belief, without the truth.</summary>
     BeliefsOnly,
+}
 
-    /// <summary>No beliefs.</summary>
-    Off,
+/// <summary>The shapes that mark a belief by its source (backlog 0015), shared by the map and the legend.</summary>
+internal static class BeliefMarkers
+{
+    /// <summary>
+    /// Draws the marker of <paramref name="source"/> centred on <paramref name="at"/>, <paramref name="size"/> from centre
+    /// to edge: a diamond observed (or unknown), a square last seen, a triangle reported, a cross fired upon.
+    /// </summary>
+    public static void Draw(CanvasItem canvas, Vector2 at, ContactSource? source, Color color, float size)
+    {
+        var s = size;
+        var width = size >= 6 ? 1.5f : 1.2f;
+        switch (source)
+        {
+            case ContactSource.LastSeen:
+                canvas.DrawPolyline([at + new Vector2(-s, -s), at + new Vector2(s, -s), at + new Vector2(s, s), at + new Vector2(-s, s), at + new Vector2(-s, -s)], color, width);
+                break;
+            case ContactSource.Reported:
+                canvas.DrawPolyline([at + new Vector2(0, -s), at + new Vector2(s, s), at + new Vector2(-s, s), at + new Vector2(0, -s)], color, width);
+                break;
+            case ContactSource.FiredUpon:
+                canvas.DrawLine(at - new Vector2(s, s), at + new Vector2(s, s), color, width + 0.5f);
+                canvas.DrawLine(at - new Vector2(s, -s), at + new Vector2(s, -s), color, width + 0.5f);
+                break;
+            default:
+                canvas.DrawPolyline([at + new Vector2(0, -s), at + new Vector2(s, 0), at + new Vector2(0, s), at + new Vector2(-s, 0), at + new Vector2(0, -s)], color, width);
+                break;
+        }
+    }
+}
+
+/// <summary>
+/// A key to the belief markers in the corner of the replay (backlog 0015), shown only while beliefs are drawn: which
+/// <see cref="BeliefView"/> is on, how to change it, and what each shape, the circle and the dotted line mean.
+/// </summary>
+public partial class BeliefLegend : Control
+{
+    private static readonly (ContactSource Source, string Text)[] Shapes =
+    [
+        (ContactSource.Observed, "seen now"),
+        (ContactSource.LastSeen, "last seen (where it was)"),
+        (ContactSource.Reported, "reported by a squad mate"),
+        (ContactSource.FiredUpon, "fired upon (with error)"),
+    ];
+
+    /// <summary>The view the replay draws; the heading names it.</summary>
+    public BeliefView View { get; set; } = BeliefView.Off;
+
+    /// <summary>The legend's size: the heading, four shapes, the circle and the dotted line.</summary>
+    public static Vector2 LegendSize => new(260, 128);
+
+    /// <inheritdoc />
+    public override void _Draw()
+    {
+        var font = ThemeDB.FallbackFont;
+        var ink = new Color(0.15f, 0.15f, 0.15f);
+        DrawRect(new Rect2(Vector2.Zero, LegendSize), new Color(1f, 1f, 1f, 0.85f));
+        DrawRect(new Rect2(Vector2.Zero, LegendSize), ink, filled: false, width: 1f);
+        var heading = View == BeliefView.BeliefsOnly ? "Beliefs: shown, truth hidden" : "Beliefs: shown with truth";
+        DrawString(font, new Vector2(8, 18), $"{heading}   (b)", fontSize: 13, modulate: Colors.Black);
+        var y = 36f;
+        foreach (var (source, text) in Shapes)
+        {
+            BeliefMarkers.Draw(this, new Vector2(18, y - 4), source, ink, 5f);
+            DrawString(font, new Vector2(32, y), text, fontSize: 11, modulate: ink);
+            y += 15;
+        }
+
+        DrawArc(new Vector2(18, y - 4), 6, 0, Mathf.Tau, 24, ink with { A = 0.5f }, 1f);
+        DrawString(font, new Vector2(32, y), "radius at the last update", fontSize: 11, modulate: ink);
+        y += 15;
+        var truth = View == BeliefView.WithTruth ? 1f : 0.35f;
+        DrawDashedLine(new Vector2(10, y - 4), new Vector2(26, y - 4), ink with { A = 0.7f * truth }, 1f, 3f);
+        DrawString(font, new Vector2(32, y), "to where the enemy really is", fontSize: 11, modulate: ink with { A = truth });
+    }
 }

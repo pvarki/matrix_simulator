@@ -126,9 +126,10 @@ after they land, or rebases onto them.
 ## Watching belief
 Tests check single cases; two built-in demos show the behaviour on the st1 map, so a person can spot what no test asks
 about. Both print each agent's contacts at every step (where, source, radius at the last refresh, age, metres off the truth).
-In the Godot replay every contact is drawn: diamond observed, square last seen, triangle reported, cross fired upon, a
-circle for the radius at the last refresh (the log does not carry the growth rate), and a dotted line to where the enemy
-really is; `b` cycles that view (with truth, beliefs only, off).
+In the Godot replay beliefs are off by default, so every replay looks as plain as before; `b` shows them (with
+the truth, then beliefs only, then off again) with a key in the corner. Shapes: diamond seen, square last seen, triangle
+reported, cross fired upon; a circle for the radius at the last update (the log does not carry the growth rate) and a
+dotted line to where the enemy really is. Beliefs close together share one label block.
 
 | Demo | Shows |
 |---|---|
