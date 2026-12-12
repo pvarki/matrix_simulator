@@ -78,8 +78,8 @@ public sealed class Simulation
     internal SightCache SightLines { get; } = new();
 
     /// <summary>
-    /// The random stream of an entity (an agent or a group) for one purpose: the only source of randomness systems may
-    /// use, besides the world stream (ADR 0018). Created on first use from <see cref="SimulationConfig.Seed"/> and the
+    /// The random stream of a unit for one purpose: the only source of randomness systems may use, besides the world
+    /// stream (ADR 0018). A group's decision draws from its leader's stream, with a purpose of its own. Created on first use from <see cref="SimulationConfig.Seed"/> and the
     /// key (<see cref="RandomStreams.Seed"/>), then held, so each draw continues the stream.
     /// </summary>
     /// <exception cref="ArgumentException"><paramref name="purpose"/> is <see cref="RandomPurpose.World"/>.</exception>
