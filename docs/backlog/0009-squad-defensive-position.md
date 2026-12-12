@@ -276,6 +276,11 @@ with 29 % of the sector seen). The spacing ignored the size of the area.
 | **D5** | A demo and an acceptance test on `st1` against a real enemy at a stated distance |
 | **D6** | Roles: the machine gunner's place |
 
+**Status (2026-12-07, after pull request 68):** D1, D3 and D3b are in `main`. D2 (the fallback direction) and D4
+(contact and succession) are not: there is no `Fallback` field on `DefendArea`, `SquadDefence` or
+`SquadDefenceAssigned`, and no test for criteria 10, 11, 19 and 20. D5 and D6 have not been started. When D2 lands, the
+fallback goes into `SquadDefenceAssigned` as an optional trailing field (ADR 0014).
+
 ## Acceptance criteria (draft)
 D1:
 1. A squad ordered to defend an area with the threat to the east: every member in action ends in the area (within
@@ -316,6 +321,24 @@ D5:
 21. On `st1`, with a red squad coming from the threat direction at a stated distance: most of the blue squad sees red
     while hidden from it lying prone (0007's lesson: a real enemy, not the search's own convention).
 
+Follow-ups from the review of pull request 68 (2026-12-07) **[PROPOSAL]**, a small pull request of their own, tests
+first:
+22. A member given its own order (for example `MoveTo`) while the defence stands is detached from the squad: it no
+    longer keeps the leader from reconsidering, and `SquadDefenceReady` is logged once the members that follow the
+    squad hold their positions. (`Reconsider` in `SquadDefending.cs` checks every member in action; `Chain` already
+    filters on `IsFollowing`.)
+23. An assignment that is still in flight (reaction time, relay) when a member is detached does not replace the
+    member's own order: `TakePosition` checks `squad.IsFollowing`.
+24. The leader's estimate of a place uses one snapshot of the line-up and the member count, taken when the estimate
+    starts, so it does not pick a place with one team order and assign the teams in another.
+25. The two tick-time tests (`SquadDefendAreaPerformanceTests` C9, `SquadDefendAreaPlacePerformanceTests` C17) do not
+    fail at random on a busy runner. Their wall-clock limit is 1 s, the same kind of limit that C8 of 0007 had (raised
+    to 3 s on 2026-12-04 after the Windows runner took 1.02 s). On the Windows job of #67, which changed no code, C17
+    failed once at 1.46 s and C9 once at 1.29 s, each on the same tree, and the third attempt passed. Options: (a) keep
+    1 s for `./dev smoke` and run these two only on Linux in CI; (b) a looser limit in CI and 1 s as the target on a
+    developer machine; (c) assert something that does not depend on the machine (the sight lines of the slowest tick, as
+    0007's cap does) and keep the timed check out of CI. Changing a test limit needs a `Test-change-approved-by` line.
+
 ## Risks and known limits
 - **Cost.** Each member's choice costs up to 1500 sight lines (0.1 to 0.2 s on `st1`, 0007). The command delays spread
   the choices over several ticks; criterion 9 guards it.
@@ -323,6 +346,12 @@ D5:
   (`SquadDoctrine.VoiceRangeMeters`). Members on the flanks hear the leader only through their team leaders.
 - **Contact drops the order.** 0003's drill ends a fighter's `DefendPosition` and does not give it back (0007). Until
   D4 a squad that has been in contact is not placed again.
+- **Docker limit.** The core suite takes 65 to 68 s in Docker with 0008's and 0009's tests. The limit of Smoke test I
+  (criterion 4) and the CI timeout were raised from 60 s to 120 s on 2026-12-06 as a stopgap; ticket 0010 tracks making
+  the suite cheaper again.
+- **Flaky tick-time tests in CI.** C9 and C17 time the slowest tick against 1 s and fail at random on the shared Windows
+  runner (see criterion 25). Until they are fixed, a red Windows job with one of these two failing is a reason to
+  re-run it, and every open pull request can turn red without a cause of its own.
 - **Spacing against terrain.** Where good ground is narrow, 0008's spacing and line-of-fire terms pull against each
   other; narrower slices may make that worse.
 
