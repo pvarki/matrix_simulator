@@ -123,6 +123,29 @@ after they land, or rebases onto them.
    it; each such test is listed in the pull request and reviewed.
 5. These decisions live in `Twin.Sim.Decisions` and pass the architecture test.
 
+## Watching belief
+Tests check single cases; two built-in demos show the behaviour on the st1 map, so a person can spot what no test asks
+about. Both print each agent's contacts at every step (where, source, radius at the last refresh, age, metres off the truth).
+In the Godot replay every contact is drawn: diamond observed, square last seen, triangle reported, cross fired upon, a
+circle for the radius at the last refresh (the log does not carry the growth rate), and a dotted line to where the enemy
+really is; `b` cycles that view (with truth, beliefs only, off).
+
+| Demo | Shows |
+|---|---|
+| `./dev replay st1-contacts --godot` | B2: a red walker crosses a blue squad's view into a wood and out again. Observed, then last seen at the wood, then observed again; squad mates that never see red follow it by report. |
+| `./dev replay st1-firedupon --godot` | B3: a hidden red rifle that never hits fires at a blue rifleman holding fire: the believed position jumps per shot, then the contact stays put until it is forgotten. Red moves and fires at a second rifleman, whose drill reacts to the believed position. |
+
+Seen in the first runs (2026-12-12), for review, not yet decided:
+- Possible defect: a spotted enemy stays spotted for good: after `ContactLost`, seeing it again is `EnemyTracked` at once, with no new
+  spotting time, even well inside a wood.
+- A suppressed fighter goes prone in the same tick the shot arrives, so that shot's error is drawn as if the line were
+  not open (full error); the shot before it, standing, got half error.
+- Return fire gives the shooter a fired-upon contact that replaces its exact last-seen contact of the same enemy.
+- Possible defect: the second burst in `st1-firedupon` is one shot: the target drops prone in its drill and the shooter loses sight. The
+  target then stays in `ReturningFire` for over a minute without firing, until it spots the shooter.
+- Every member that sees the enemy repeats a voice report about every 7.5 s; a member that only hears reports lags
+  behind the enemy by up to that.
+
 ## Open questions
 The questions of ADR 0019 (Q1–Q6). For this item:
 - **Error sizes, growth rate and forget radius** (Q1, Q2): B3 starts with **[PROPOSAL]** values, read by the spec tests
