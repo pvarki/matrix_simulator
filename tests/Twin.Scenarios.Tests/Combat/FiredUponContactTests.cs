@@ -75,6 +75,7 @@ public class FiredUponContactTests
         Assert.InRange(contact.Position.DistanceTo(here), range * (1 - SpecBelief.FiredUponRangeErrorFraction) - 1e-6,
             range * (1 + SpecBelief.FiredUponRangeErrorFraction) + 1e-6);
         Assert.Equal(SpecBelief.FiredUponRadius(range), contact.Radius!.Value, 6);
+        Assert.Null(contact.Posture); // blue never saw red: fire tells no posture
         var logged = sim.Events.OfType<FiredUpon>().Last(e => e.AgentId == "blue");
         Assert.Equal("red", logged.EnemyId);
         Assert.Equal(contact.Position, logged.Believed);
