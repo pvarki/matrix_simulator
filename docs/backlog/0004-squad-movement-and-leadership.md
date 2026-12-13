@@ -612,6 +612,21 @@ Decided with the product owner.
   order, one interval apart, centred on the RJ's axis (k1 and k2 in the 14 m test corridor); a third line if needed,
   and so on. *Compressing the line is the
   alternative and may replace this.*
+- **Where no line fits** *(found in a review, 2026-12-13)*:
+  - *Which way the line faces:* the line faces the way the route leaves the forest (from the RJ toward the crossing)
+    where the edge near the crossing has no clear direction (round a small clearing, for example) or its fitted way
+    out points more than `45°` off the route. Before, the line at a 10 m clearing faced 90° off and never formed.
+  - *No spot:* lines are tried up to four behind the first. A member with no usable spot in any of them keeps its
+    formation slot; the RJ does not wait for it. Before, all such members were sent to one unchecked point 50 m behind
+    the RJ.
+  - *No deployment:* where no point of the route is 5 m inside the forest and the RJ is not standing in the forest
+    (a strip under about 10 m deep), the RJ walks to the last forest point of its route before the edge. Wherever it
+    deploys, if it has able members following and none of them has a spot, it commands nothing and asks at once; the
+    squad stays in formation. Before, it "deployed" where
+    it stood when it planned, however far from the forest, and asked at the 60 s limit.
+
+  The 45° limit and the straightness limit of the edge fit (0.2 on a scale where 1 is a straight edge) are the
+  developer's choice. Tests: `SquadEdgeDeploymentThinForestTests`.
 - **Asking:** the RJ asks (`PermissionRequested` for the forest edge, as v0.1) in the same step as the squad has
   deployed: every able (not out of action) member that follows the squad stands in its spot (`EdgeDeployed`, by the RJ).
   At the latest it asks `60 s` **[PROPOSAL]** after its command, without `EdgeDeployed`.
