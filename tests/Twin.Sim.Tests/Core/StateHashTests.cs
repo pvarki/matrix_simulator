@@ -63,7 +63,7 @@ public class StateHashTests
             ["Delivery.RelayTo"] = (
                 s => s.Squad("r1").Deliveries.Add(new Squad.Delivery("j1", 1, new SetPosture(Posture.Prone), 3, ["j2"])),
                 s => s.Squad("r1").Deliveries[0] = s.Squad("r1").Deliveries[0] with { RelayTo = ["k1"] }),
-            ["Random"] = (_ => { }, s => s.Simulation.Random.NextUInt64()),
+            ["RandomFor"] = (_ => { }, s => s.Simulation.RandomFor("rj", RandomPurpose.Fire).NextUInt64()),
             ["NextCommandId"] = (_ => { }, s => s.Simulation.NextCommandId()),
         };
 

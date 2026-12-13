@@ -19,6 +19,13 @@ internal static class SetupValidator
             throw Invalid(nameof(config.TickRateHz), config.TickRateHz, "must be positive");
         }
 
+        // Run information is logged as is (backlog 0022): null would not read back as written.
+        ArgumentNullException.ThrowIfNull(config.Run, nameof(config.Run));
+        ArgumentNullException.ThrowIfNull(config.Run.Scenario, nameof(config.Run.Scenario));
+        ArgumentNullException.ThrowIfNull(config.Run.Variant, nameof(config.Run.Variant));
+        ArgumentNullException.ThrowIfNull(config.Run.Commit, nameof(config.Run.Commit));
+        ArgumentNullException.ThrowIfNull(config.Run.EngineVersion, nameof(config.Run.EngineVersion));
+
         if (config.Leader is { } leader)
         {
             Defined(nameof(leader.Answer), leader.Answer);

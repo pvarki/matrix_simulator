@@ -234,7 +234,7 @@ public partial class ReplayHost : Node2D
         for (var i = _events.Count - 1; i >= 0 && lines.Count < EventLines; i--)
         {
             var e = _events[i];
-            if (e.Time > _time + EventReplay.TimeTolerance || e is AgentMoved or WatchChanged)
+            if (e.Time > _time + EventReplay.TimeTolerance || e is AgentMoved or WatchChanged or RunStarted)
             {
                 continue;
             }

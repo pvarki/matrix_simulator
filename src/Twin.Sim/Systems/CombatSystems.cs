@@ -298,7 +298,7 @@ internal sealed class FireSystem : ISimSystem
         var distance = shooter.EyePosition.DistanceTo(target.AimPoint);
         var probability = HitModel.Probability(weapon, rules, distance, sight.Transmission, target.Posture,
             shooter.IsSuppressed, shooter.Health == Health.Wounded, combatant.Experience, mode);
-        var hit = HitModel.Roll(simulation.Random, HitModel.BurstProbability(probability, rounds));
+        var hit = HitModel.Roll(simulation.RandomFor(shooter.Id, RandomPurpose.Fire), HitModel.BurstProbability(probability, rounds));
         simulation.Log(new ShotFired(now, shooter.Id, target.Id, hit, mode, rounds));
         Heard(simulation, shooter, combatant, weapon, now);
 

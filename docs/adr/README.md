@@ -22,3 +22,5 @@ New ADRs copy `0000-template.md` and take the next number. Superseded ADRs stay,
 | [0015](0015-client-web-or-game-engine.md) | Client: a web application, a game engine, or both | Proposed |
 | [0016](0016-simulation-language-csharp-rust-for-hotspots.md) | Simulation in C#; port proven hotspots to Rust | Accepted |
 | [0017](0017-behaviour-model-and-interrupt-priority.md) | Behaviour model: ordered rule systems, and how contact interrupts orders | Proposed |
+| [0018](0018-keyed-random-streams.md) | Keyed random streams per entity and purpose | Accepted |
+| [0019](0019-agents-decide-on-belief.md) | Agents decide on belief, not on truth | Accepted |
