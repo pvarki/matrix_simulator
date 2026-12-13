@@ -16,7 +16,14 @@ namespace Twin.Scenarios.Tests.Squad;
 /// brings kk nearer, 13.7 m at 15 m, but then the point and the 40 m direction disagree so much round a bend that the
 /// line moves sideways and back, and a member at a wing steps back (OpenLineTests, "the inside end never steps back").
 /// At 25 m kk's slot stays within 17.5 m. Keeping the line at its leader round a bend is left for the open route
-/// question of backlog 0011 (rj cuts every corner along the inner edge).
+/// question of backlog 0011 (rj cuts every corner along the inner edge). The reviewer accepted the 25 m span and this
+/// test's 18 m limit on 2026-12-12.
+/// </para>
+/// <para>
+/// The order across the line is not guaranteed round a bend: the lay-off point sits inside the turn, so rj's
+/// neighbours' slots can come level with rj or pass it. Measured on this corridor along the line's ends (t1 to k2), kk's
+/// slot came up to 2.2 m past rj, onto j1's side, and j1's up to 1.5 m past it, onto kk's side, in 91 of 734 ticks
+/// between t = 102 s and 300 s. This test bounds only the distance; the order is left for the same route question.
 /// </para>
 /// </summary>
 public class OpenLineBendLayOffTests
