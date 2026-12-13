@@ -247,7 +247,8 @@ internal sealed class SquadCohesionSystem : ISimSystem
 /// cliff. Members that cannot move (pinned, suppressed, changing posture, out of action) or are in the drill under fire
 /// stay, and so do members that know of an enemy and the whole squad while it is halted on one (S5a1). Runs before the
 /// leader moves: members head for their slots around where the leader is at the start of the step,
-/// and the leader's trail is recorded.
+/// and the leader's trail is recorded. The trail starts again at the leader when its movement order turns it about
+/// (<see cref="SquadSlots.TurnsAbout"/>).
 /// </summary>
 internal sealed class SquadFollowSystem : ISimSystem
 {
@@ -274,6 +275,11 @@ internal sealed class SquadFollowSystem : ISimSystem
             var leader = simulation.GetUnit(leaderId);
             if (leader.Drill is null && squad.TrailLeaderId == leaderId)
             {
+                if (SquadSlots.TurnsAbout(squad, leader))
+                {
+                    squad.LeaderTrail.Clear(); // an about turn: the squad re-forms behind the leader in the new direction
+                }
+
                 var keep = (squad.Members.Count * simulation.Config.SquadDoctrine.IntervalMeters) + TrailMarginMeters;
                 RecordTrail(squad, leader.Position.Xy, keep);
             }

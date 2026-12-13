@@ -11,7 +11,8 @@ namespace Twin.Sim.Systems;
 /// <summary>
 /// Where each member of a moving squad should be now (backlog 0004, S2a). A slot is <c>(along, across)</c> relative to
 /// the leader (<see cref="FormationSlots"/>), laid out along the leader's path: the path it has walked behind it, its
-/// planned route ahead, both extended straight beyond their ends. A formation wider than the corridor's inner zone is
+/// planned route ahead, both extended straight beyond their ends. After an about turn the walked path starts again at the
+/// leader, so the formation re-forms in the new direction (<see cref="TurnsAbout"/>). A formation wider than the corridor's inner zone is
 /// compressed evenly to fit, or becomes a file when the lateral gap between neighbours would fall below the minimum. A slot
 /// in impassable terrain or outside the corridor's outer limit moves toward the leader's path to the nearest usable point.
 /// </summary>
@@ -193,7 +194,8 @@ internal static class SquadSlots
 
     /// <summary>
     /// The leader's path: the trail it walked, its position, then its planned route ahead as far as the front slot needs
-    /// (<paramref name="aheadMeters"/>). <paramref name="leaderAt"/> is the leader's distance along it.
+    /// (<paramref name="aheadMeters"/>). <paramref name="leaderAt"/> is the leader's distance along it. The trail starts
+    /// where the leader last turned about (<see cref="TurnsAbout"/>): from there on the path runs in the new direction.
     /// </summary>
     private static List<Vec2> LeaderPath(Squad squad, Unit leader, double aheadMeters, out double leaderAt)
     {
@@ -218,7 +220,7 @@ internal static class SquadSlots
             }
 
             reach += path[^1].DistanceTo(point);
-            Append(path, point, maxDropMeters: JogMeters); // a leader turning back keeps its trail (A2e)
+            Append(path, point, maxDropMeters: JogMeters); // a step back too short for an about turn drops little of the trail (A2e)
         }
 
         return path;
@@ -252,11 +254,71 @@ internal static class SquadSlots
     private const double JogMeters = 3;
 
     /// <summary>
+    /// A leader whose movement order heads more than this many degrees away from the way it walked has turned about: its
+    /// squad re-forms behind it in the new direction instead of following the walked path round the turn. Up to this
+    /// angle the turn is a bend, and the rear follows the path round it. A developer's choice.
+    /// </summary>
+    private const double AboutTurnDegrees = 90;
+
+    /// <summary>
+    /// The way the leader walked and the way it is going are each taken over this many metres of its trail and of its
+    /// route ahead, so a route's jog round a cell center (<see cref="JogMeters"/>) is not taken for an about turn.
+    /// </summary>
+    private const double AboutTurnSpanMeters = 2 * JogMeters;
+
+    /// <summary>
+    /// True if the leader's own movement order now takes it back against the way it walked: the route ahead heads more
+    /// than <see cref="AboutTurnDegrees"/> away from the direction of its trail. <see cref="SquadFollowSystem"/> then
+    /// starts the trail again at the leader, so the path is extended straight back in the new direction, as for a leader
+    /// that has not walked yet. False while the leader has no route ahead or has not walked, and while either leads no
+    /// farther than a jog from the leader in a straight line (<see cref="JogMeters"/>): a leader walks past its route's
+    /// last cell center and steps back to the exact destination. A turn of exactly the limit, up to rounding, is a bend.
+    /// </summary>
+    internal static bool TurnsAbout(Squad squad, Unit leader)
+    {
+        var here = leader.Position.Xy;
+        var walked = here - FirstPointBeyond(here, NewestFirst(squad.LeaderTrail), AboutTurnSpanMeters);
+        var going = FirstPointBeyond(here, RouteAhead(leader, knowsDirection: true), AboutTurnSpanMeters) - here;
+        return walked.Length > JogMeters && going.Length > JogMeters &&
+            Dot(walked.Normalized(), going.Normalized()) < Math.Cos(AboutTurnDegrees * Math.PI / 180) - EqualDistanceMeters;
+    }
+
+    private static IEnumerable<Vec2> NewestFirst(List<Vec2> trail)
+    {
+        for (var i = trail.Count - 1; i >= 0; i--)
+        {
+            yield return trail[i];
+        }
+    }
+
+    /// <summary>
+    /// The first of <paramref name="points"/> at least <paramref name="spanMeters"/> along the polyline that starts at
+    /// <paramref name="from"/>; the last point if it is shorter, <paramref name="from"/> itself if there are none.
+    /// </summary>
+    private static Vec2 FirstPointBeyond(Vec2 from, IEnumerable<Vec2> points, double spanMeters)
+    {
+        var at = from;
+        var length = 0.0;
+        foreach (var point in points)
+        {
+            length += at.DistanceTo(point);
+            at = point;
+            if (length >= spanMeters)
+            {
+                break;
+            }
+        }
+
+        return at;
+    }
+
+    /// <summary>
     /// Adds a point to the path. A route through cell centers can jog back a little (past the last cell center to the
     /// exact destination, or from the start to its cell center); such a short step back would turn the path round, so
-    /// the point it steps back from is dropped. At most <paramref name="maxDropMeters"/> of the path is dropped: when the
-    /// leader turns back, its trail of short steps would otherwise be unwound one jog at a time, and the leader's place on
-    /// the path lost.
+    /// the point it steps back from is dropped. At most <paramref name="maxDropMeters"/> of the path is dropped: where a
+    /// route ahead leads back over the trail without being an about turn (<see cref="TurnsAbout"/>: a leader moved by
+    /// another rule, a route no longer than a jog), the trail of short steps would otherwise be unwound one jog at a
+    /// time, and the leader's place on the path lost.
     /// </summary>
     private static void Append(List<Vec2> path, Vec2 point, double maxDropMeters = double.PositiveInfinity)
     {
