@@ -59,16 +59,20 @@ internal static class OpenLineDemo
     private static readonly Vec2 NarrowStart = new(100, 850);
 
     /// <summary>Creates the demo with contact from the front: the squad in file, ordered east. No ticks have run yet.</summary>
-    public static Simulation CreateFront(string scenariosRoot) => Create(scenariosRoot, SquadFormation.File, FrontStart, FrontRoute);
+    public static Simulation CreateFront(string scenariosRoot) =>
+        Create(scenariosRoot, FrontName, SquadFormation.File, FrontStart, FrontRoute);
 
     /// <summary>Creates the narrow-corridor demo: the squad in the open line, ordered into the narrow corridor.</summary>
-    public static Simulation CreateNarrow(string scenariosRoot) => Create(scenariosRoot, SquadFormation.OpenLine, NarrowStart, NarrowRoute);
+    public static Simulation CreateNarrow(string scenariosRoot) =>
+        Create(scenariosRoot, NarrowName, SquadFormation.OpenLine, NarrowStart, NarrowRoute);
 
-    private static Simulation Create(string scenariosRoot, SquadFormation formation, Vec2 start, Corridor route)
+    // The demo's name is the scenario in the log's RunStarted line, as in the other built-in demos (backlog 0022).
+    private static Simulation Create(string scenariosRoot, string name, SquadFormation formation, Vec2 start, Corridor route)
     {
         var map = ScenarioDefinition.Load(Path.Combine(scenariosRoot, "st1"));
         var config = new SimulationConfig(map.TickRateHz, map.Seed)
         {
+            Run = BuildInfo.Run(name),
             Leader = new ScriptedLeader(LeaderAnswer.Grant, DelaySeconds: 10, PermitRadiusMeters: 25),
             Permission = map.Permission,
             Combat = CombatRules.Default with { Doctrine = map.Doctrine },

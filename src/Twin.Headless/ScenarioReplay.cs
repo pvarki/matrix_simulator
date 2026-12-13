@@ -102,8 +102,7 @@ internal static class ScenarioReplay
 
             var front = target == OpenLineDemo.FrontName;
             var demo = front ? OpenLineDemo.CreateFront("scenarios") : OpenLineDemo.CreateNarrow("scenarios");
-            var end = RunEnd.ForSquad(demo);
-            var (script, isOver) = front ? (OpenLineDemo.FrontScript(demo), (Func<bool>)end.IsOver) : OpenLineDemo.Narrow(demo);
+            var (script, isOver) = front ? (OpenLineDemo.FrontScript(demo), (Func<bool>)RunEnd.ForSquad(demo).IsOver) : OpenLineDemo.Narrow(demo);
             return RunAndReplay(
                 demo, isOver, target, options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{target}.jsonl"),
                 () => SquadOutcome(demo), every, maxSeconds, script);
