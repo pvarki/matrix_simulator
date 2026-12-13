@@ -177,7 +177,9 @@ accepted. The product owner has not confirmed them yet.
   route, so the RJ's neighbour's slot came up to 23 m from it. The review proposed S2e's 15 m, but under about 25 m the
   point and the 40 m direction disagree so much round a bend that a wing steps back (against OL1). At 25 m the neighbour
   stays within 18 m. File and wedge are unchanged while nobody moves in the open line. The rest is left for the open
-  route question above. The reviewer is asked to confirm this compromise in the PR.
+  route question above. The reviewer confirmed this compromise and the 18 m limit (2026-12-12).
+  The order across the line is not guaranteed round a bend: on the L corridor of `OpenLineBendLayOffTests` the RJ's
+  neighbours' slots come up to about 2 m past the RJ, kk onto j1's side and j1 onto kk's side.
 - **Scenario start (review of PR 71):** a squad in a scenario file starts compressed to fit the corridor's inner zone,
   or as a file, as on the move (OL3). Before, an open line started uncompressed and could start outside the inner zone.
 
