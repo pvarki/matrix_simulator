@@ -11,6 +11,7 @@ namespace Twin.Sim.Belief;
 public sealed class AgentBelief
 {
     private readonly SortedDictionary<string, Contact> _contacts = new(StringComparer.Ordinal);
+    private Contact[]? _items;
     private IReadOnlyList<Contact>? _list;
 
     /// <summary>Creates an empty belief.</summary>
@@ -19,8 +20,23 @@ public sealed class AgentBelief
     /// <summary>The agent's contacts by enemy id, ordered by it; a read-only view that follows the belief.</summary>
     public IReadOnlyDictionary<string, Contact> ByEnemy { get; }
 
-    /// <summary>The agent's contacts, ordered by enemy id.</summary>
-    public IReadOnlyList<Contact> Contacts => _list ??= _contacts.Values.ToList().AsReadOnly();
+    /// <summary>
+    /// The agent's contacts, ordered by enemy id. Built again only when a contact is added or forgotten; replacing one
+    /// (an observed contact is refreshed every tick) updates it in place.
+    /// </summary>
+    public IReadOnlyList<Contact> Contacts
+    {
+        get
+        {
+            if (_list is null)
+            {
+                _items = [.. _contacts.Values];
+                _list = Array.AsReadOnly(_items);
+            }
+
+            return _list;
+        }
+    }
 
     /// <summary>How many enemies the agent has a contact of.</summary>
     public int Count => _contacts.Count;
@@ -34,8 +50,18 @@ public sealed class AgentBelief
     /// <summary>Sets the contact of its enemy, replacing any it had. Perception only.</summary>
     internal void Set(Contact contact)
     {
+        var index = _items is null || !_contacts.ContainsKey(contact.EnemyId)
+            ? -1
+            : Array.FindIndex(_items, c => c.EnemyId == contact.EnemyId);
         _contacts[contact.EnemyId] = contact;
-        _list = null;
+        if (index >= 0)
+        {
+            _items![index] = contact;
+        }
+        else
+        {
+            Invalidate();
+        }
     }
 
     /// <summary>Forgets the contact of <paramref name="enemyId"/>, if any. Perception only.</summary>
@@ -43,7 +69,13 @@ public sealed class AgentBelief
     {
         if (_contacts.Remove(enemyId))
         {
-            _list = null;
+            Invalidate();
         }
+    }
+
+    private void Invalidate()
+    {
+        _items = null;
+        _list = null;
     }
 }
