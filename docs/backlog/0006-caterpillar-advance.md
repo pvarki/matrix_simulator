@@ -732,7 +732,7 @@ file never stalls.) Decided by the developer on 2026-12-15; for an advance by bo
   0003), the team stops its bound where it is and its team leader reports `BoundImpossible` to the RJ (0004 BO5). The
   RJ gives the turn to the next team (AD4) and orders this team no bound until one of its members can rush again. Its
   members still crawl to better firing positions where they can (0005), so they keep supporting the others' bounds.
-  **[To confirm]**: "nobody can move" is read as "nobody can rush", so crawling stays possible.
+  "Nobody can move" means nobody can rush, so crawling stays possible (developer, 2026-12-15).
 - **BF4 Every team has reported: the RJ reports to its platoon leader.** When every team with a member in action has
   reported BF3, one after another, and none can rush yet, the RJ looks again after `RetrySeconds`. If a team can rush
   by then, the bounds go on. Otherwise it reports to its platoon leader (`SquadCannotMoveReported`), once until a team
