@@ -2,7 +2,7 @@ using Twin.Sim.Geometry;
 using Twin.Sim.Movement;
 using Twin.Sim.World;
 
-namespace Twin.Sim.Systems;
+namespace Twin.Sim.Decisions;
 
 /// <summary>
 /// The square grid around a start point and a breadth-first walk over it, for an agent that moves with a

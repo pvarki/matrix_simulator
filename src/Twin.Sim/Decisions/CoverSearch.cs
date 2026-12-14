@@ -1,7 +1,6 @@
 using Twin.Sim.Belief;
 using Twin.Sim.Combat;
 using Twin.Sim.Geometry;
-using Twin.Sim.Systems;
 using Twin.Sim.World;
 
 namespace Twin.Sim.Decisions;
