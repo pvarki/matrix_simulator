@@ -14,6 +14,9 @@ namespace Twin.Sim.Systems;
 /// planned route ahead, both extended straight beyond their ends. A formation wider than the corridor's inner zone is
 /// compressed evenly to fit, or becomes a file when the lateral gap between neighbours would fall below the minimum. A slot
 /// in impassable terrain or outside the corridor's outer limit moves toward the leader's path to the nearest usable point.
+/// The open line's slots are all level with the leader, so there several would stop at one point: its slots beyond the
+/// outer limit are folded back along the path instead (<see cref="FoldedBack"/>), and those tucked in at a forest edge or
+/// a hard boundary fall in behind the end of the line (<see cref="FallInBehind"/>).
 /// </summary>
 internal static class SquadSlots
 {
@@ -77,6 +80,7 @@ internal static class SquadSlots
 
         leaderAt += ExtendEnds(path, 2 * doctrine.IntervalMeters);
         var layout = new SquadLayout(line);
+        var wings = new List<(Unit Member, double Across, bool TuckedIn)>();
         layout.Slots.Add(leaderId, leader.Position.Xy);
         layout.Forward.Add(leaderId, SmoothedDirectionAt(path, leaderAt, halfSpan));
         layout.Effective.Add(leaderId, tables[squad.FormationOf(leaderId)].Effective);
@@ -101,11 +105,126 @@ internal static class SquadSlots
 
             // A slot to the side is laid off from the path smoothed like its direction, not from the path's own jogs (S2e).
             var from = across == 0 ? onPath : SmoothedPointAt(path, at, LayOffHalfSpan(doctrine, halfSpan));
-            var slot = TuckIn(simulation, squad, onPath, from + (Left(direction) * across));
-            layout.Slots.Add(member.UnitId, Usable(simulation, unit, corridor, slot, onPath));
+            var nominal = from + (Left(direction) * across);
+            if (effective == SquadFormation.OpenLine && across != 0)
+            {
+                // The k-th slot outward on a side keeps k gaps, so two slots pushed back to their side stay apart.
+                var place = table.Values.Count(s => Math.Sign(s.Across) == Math.Sign(across) && Math.Abs(s.Across) <= Math.Abs(across));
+                nominal = OnItsOwnSide(nominal, leader.Position.Xy, Left(direction) * Math.Sign(across), place * doctrine.MinimumGapMeters);
+            }
+
+            var tucked = TuckIn(simulation, squad, onPath, nominal);
+            var slot = Usable(simulation, unit, corridor, tucked, onPath);
+            var tuckedIn = tucked.DistanceTo(nominal) > EqualDistanceMeters;
+            if (effective == SquadFormation.OpenLine && across != 0 && BeyondOuterLimit(corridor, tucked))
+            {
+                // The outer limit is what stops this slot, also where a forest edge lies beyond the limit: fold.
+                slot = FoldedBack(simulation, squad, unit, path, leaderAt, halfSpan, slot, nominal, onPath, ref direction);
+                layout.Forward[member.UnitId] = direction;
+                tuckedIn = false;
+            }
+
+            layout.Slots.Add(member.UnitId, slot);
+            if (effective == SquadFormation.OpenLine && across != 0)
+            {
+                wings.Add((unit, across, tuckedIn));
+            }
         }
 
+        FallInBehind(simulation, squad, layout, wings, leader.Position.Xy, path, leaderAt, halfSpan);
         return layout;
+    }
+
+    /// <summary>
+    /// Open-line members whose slots are tucked in (<see cref="TuckIn"/>: out of the forest sideways, or across an
+    /// unpermitted hard boundary) fall in behind the end of the line (backlog 0011 O1, review of PR 71). Every open-line
+    /// slot is level with the leader, so slots that are tucked in toward its path all stop at the same point at the edge.
+    /// On each side of the leader, outward from it, the first such member keeps that point, level with the line, and is
+    /// the end of the line; if that point is closer than the minimum gap to its inner neighbour's slot (the leader's, for
+    /// the leader's neighbour), the neighbour's slot is the end and the member is the first one behind it. Each further one
+    /// stands one open-line interval farther behind the end, against the line's direction, and is tucked in from there
+    /// toward its own point that far back on the leader's path: a file along the edge, as a wedge's arm makes there.
+    /// Slots that give way for the corridor's outer limit or impassable terrain (<see cref="Usable"/>) are not changed.
+    /// </summary>
+    private static void FallInBehind(
+        Simulation simulation, Squad squad, SquadLayout layout, List<(Unit Member, double Across, bool TuckedIn)> wings,
+        Vec2 leaderSlot, List<Vec2> path, double leaderAt, double halfSpan)
+    {
+        var doctrine = simulation.Config.SquadDoctrine;
+        foreach (var side in new[] { 1, -1 })
+        {
+            var behind = 0;
+            Vec2? end = null;
+            var back = default(Vec2);
+            var inner = leaderSlot;
+            foreach (var (member, _, tuckedIn) in wings.Where(w => Math.Sign(w.Across) == side).OrderBy(w => Math.Abs(w.Across))
+                .ThenBy(w => w.Member.Id, StringComparer.Ordinal))
+            {
+                var own = layout.Slots[member.Id];
+                if (!tuckedIn)
+                {
+                    inner = own;
+                    continue;
+                }
+
+                if (end is null)
+                {
+                    back = layout.Forward[member.Id] * -1;
+                    if (own.DistanceTo(inner) >= doctrine.MinimumGapMeters)
+                    {
+                        end = own;
+                        behind = 1;
+                        continue;
+                    }
+
+                    end = inner;
+                    behind = 1;
+                }
+
+                var along = -behind * doctrine.OpenLineIntervalMeters;
+                var onPath = OnPathUsable(simulation, member, squad.Corridor, path, leaderAt, along, halfSpan, out var direction, out _);
+                var slot = TuckIn(simulation, squad, onPath, end.Value + (back * -along));
+                layout.Slots[member.Id] = Usable(simulation, member, squad.Corridor, slot, onPath);
+                layout.Forward[member.Id] = direction;
+                behind++;
+            }
+        }
+    }
+
+    /// <summary>
+    /// An open-line slot kept on its own side of the leader (backlog 0011 O1, review of PR 71). Round a bend the line is
+    /// laid off from the smoothed path, not from the leader, so the slot of the leader's neighbour could pass the leader's
+    /// own position onto the other side. The slot is moved along the line, <paramref name="outward"/>, until it is at
+    /// least <paramref name="gap"/> to its side of <paramref name="leaderAt"/>.
+    /// </summary>
+    private static Vec2 OnItsOwnSide(Vec2 slot, Vec2 leaderAt, Vec2 outward, double gap)
+    {
+        var toItsSide = Dot(slot - leaderAt, outward);
+        return toItsSide >= gap ? slot : slot + (outward * (gap - toItsSide));
+    }
+
+    /// <summary>True if <paramref name="point"/> is farther from the corridor's centerline than its outer limit.</summary>
+    private static bool BeyondOuterLimit(Corridor? corridor, Vec2 point) =>
+        corridor is not null && Segments.DistanceToPolyline(point, corridor.Centerline) > corridor.OuterLimit;
+
+    /// <summary>
+    /// The slot of an open-line member whose slot <paramref name="nominal"/> lies beyond the corridor's outer limit
+    /// (backlog 0011 O1, review of PR 71). Such slots all move toward the leader's path to the same first point inside the
+    /// limit, <paramref name="edge"/>. The line is folded back there instead, along the path the leader walked: the
+    /// member's slot is as far back on that path as its slot lay beyond <paramref name="edge"/>, and as far to the side of
+    /// it as <paramref name="edge"/> is from <paramref name="abreast"/>, its point on the path level with the leader.
+    /// Neighbours keep their distance, and a slot only just beyond the limit hardly moves, so nobody's slot jumps as the
+    /// leader's route nears the limit (stepping the members back one interval each made the inside wing turn back).
+    /// The folded slot is tucked in like any other, and <paramref name="direction"/> becomes the path's direction there.
+    /// </summary>
+    private static Vec2 FoldedBack(
+        Simulation simulation, Squad squad, Unit member, List<Vec2> path, double leaderAt, double halfSpan, Vec2 edge,
+        Vec2 nominal, Vec2 abreast, ref Vec2 direction)
+    {
+        var beyond = nominal.DistanceTo(edge);
+        var onPath = OnPathUsable(simulation, member, squad.Corridor, path, leaderAt, -beyond, halfSpan, out direction, out _);
+        var slot = TuckIn(simulation, squad, onPath, onPath + (edge - abreast));
+        return Usable(simulation, member, squad.Corridor, slot, onPath);
     }
 
     /// <summary>
