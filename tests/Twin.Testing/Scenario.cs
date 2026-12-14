@@ -29,6 +29,7 @@ public sealed class Scenario
     private readonly List<SquadDefinition> _squads = [];
     private ITerrain _terrain = TestTerrain.Flat(1000);
     private SimulationConfig _config = new();
+    private ScriptedAnswer? _exposedBound;
 
     private Scenario()
     {
@@ -133,8 +134,14 @@ public sealed class Scenario
     /// <summary>
     /// Starts a squad scenario (backlog 0004): <see cref="ForCombat"/> plus the <see cref="SpecSquad.Doctrine"/> command
     /// delays. dt = 0.5 s, so every spec delay is a whole number of ticks.
+    /// <para>
+    /// Its platoon leader grants a squad leader's request to bound into the enemy's sight at once (backlog 0006 A2g, EW5),
+    /// so a squad advances across open ground as it did before A2g. It answers no other request. Tests of EW5 set their
+    /// own answer with <see cref="WithExposedBoundAnswer"/>; <see cref="WithLeader"/> leaves this answer as it is.
+    /// </para>
     /// </summary>
-    public static Scenario ForSquad() => ForCombat().WithSquadDoctrine(SpecSquad.Doctrine);
+    public static Scenario ForSquad() =>
+        ForCombat().WithSquadDoctrine(SpecSquad.Doctrine).WithExposedBoundAnswer(LeaderAnswer.Grant, TimeSpan.Zero);
 
     /// <summary>
     /// Starts a spotting scenario (backlog 0004 S5a1): <see cref="ForCombat"/> with <see cref="SpecSpotting.Rules"/>, so
@@ -198,6 +205,18 @@ public sealed class Scenario
     }
 
     /// <summary>
+    /// Sets how the platoon leader answers a squad leader's request to bound into the enemy's sight when no team has a
+    /// concealed bound (backlog 0006 A2g, EW5): after <paramref name="after"/> of simulated time it grants, denies or never
+    /// answers. Every other request is answered as <see cref="WithLeader"/> says (no leader: never). The order of the two
+    /// calls does not matter.
+    /// </summary>
+    public Scenario WithExposedBoundAnswer(LeaderAnswer answer, TimeSpan after)
+    {
+        _exposedBound = new ScriptedAnswer(answer, after.TotalSeconds);
+        return this;
+    }
+
+    /// <summary>
     /// Sets when an agent asks for permission (the respecting route costs more than <paramref name="threshold"/> times
     /// the reference route) and how long it waits for an answer.
     /// </summary>
@@ -224,7 +243,13 @@ public sealed class Scenario
     /// <summary>Creates the simulation, ready to receive orders. No ticks have run yet.</summary>
     public ScenarioRun Build()
     {
-        var simulation = new Simulation(_terrain, _config);
+        var config = _exposedBound is null
+            ? _config
+            : _config with
+            {
+                Leader = (_config.Leader ?? new ScriptedLeader(LeaderAnswer.NoAnswer, 0, 0)) with { ExposedBound = _exposedBound },
+            };
+        var simulation = new Simulation(_terrain, config);
         foreach (var (id, at, speed, profile, combatant) in _units)
         {
             if (profile is null)

@@ -42,7 +42,9 @@ namespace Twin.Sim.Tests.Core;
 /// places the squad for its left exchange positions against a threat to the north (61) and finds them good enough (62;
 /// the kind is optional and not written for primary positions: lines 57 to 59 have none); and skips the right exchange
 /// positions, the flank held by blue1 (63). Its stage E2 appends: blue2 logs that its squad is prepared, having remembered
-/// its primary, left exchange and backup positions, in that order (64).
+/// its primary, left exchange and backup positions, in that order (64). Backlog 0022 appends the run's start (65).
+/// Backlog 0006's part A2g appends: blue2 asks its platoon leader for leave to bound into the enemy's sight (66) and is
+/// denied (67).
 /// </para>
 /// </summary>
 public class EventLogContractTests
