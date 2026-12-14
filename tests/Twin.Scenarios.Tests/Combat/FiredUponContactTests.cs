@@ -49,20 +49,13 @@ public class FiredUponContactTests
         return sim.Order("red", new FireAt("blue"));
     }
 
-    private static ShotFired NextShot(ScenarioRun sim)
-    {
-        var before = sim.ShotsBy("red").Count;
-        sim.RunUntil(s => s.ShotsBy("red").Count > before, OneMinute, "red fires");
-        return sim.ShotsBy("red")[^1];
-    }
-
     [Theory]
     [MemberData(nameof(Seeds))]
     public void B3_1_a_fighter_shot_at_by_an_enemy_it_does_not_observe_believes_it_within_the_error_of_where_it_is(ulong seed)
     {
         var sim = HiddenShooter(SpecBelief.Rules, seed);
 
-        var shot = NextShot(sim);
+        var shot = sim.RunUntilNextShot("red");
 
         var contact = SpecTracking.Contact(sim, "blue", "red");
         Assert.NotNull(contact);
@@ -85,7 +78,7 @@ public class FiredUponContactTests
     public void B3_2_the_error_is_drawn_once_per_shot_received_so_between_shots_the_believed_position_stays()
     {
         var sim = HiddenShooter(SpecBelief.Rules);
-        NextShot(sim);
+        sim.RunUntilNextShot("red");
         var first = SpecTracking.Contact(sim, "blue", "red")!;
         var before = sim.ShotsBy("red").Count;
 
@@ -112,7 +105,7 @@ public class FiredUponContactTests
 
         for (var i = 0; i < 3; i++)
         {
-            NextShot(sim);
+            sim.RunUntilNextShot("red");
             var contact = SpecTracking.Contact(sim, "blue", "red")!;
             Assert.Equal(ContactSource.FiredUpon, contact.Source);
             Assert.True(contact.Position.DistanceTo(sim.Unit("red").Position.Xy) <= 1e-6,
@@ -125,7 +118,7 @@ public class FiredUponContactTests
     public void B3_5_the_radius_grows_while_nothing_new_arrives_and_the_contact_is_forgotten_past_the_forget_radius()
     {
         var sim = HiddenShooter(SpecBelief.Rules);
-        var shot = NextShot(sim);
+        var shot = sim.RunUntilNextShot("red");
         sim.Order("red", new CeaseFire()); // red stops firing
         var contact = SpecTracking.Contact(sim, "blue", "red")!;
         var forgetAt = shot.Time + ((SpecBelief.ForgetRadiusMeters - contact.Radius!.Value) / SpecBelief.RadiusGrowthMetersPerSecond);
@@ -151,7 +144,7 @@ public class FiredUponContactTests
         var live = new List<WorldSnapshot>();
         for (var i = 0; i < 3; i++)
         {
-            NextShot(sim);
+            sim.RunUntilNextShot("red");
             live.Add(sim.Simulation.Snapshot());
         }
 

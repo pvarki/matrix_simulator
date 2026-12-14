@@ -17,13 +17,6 @@ public class FiredUponSpottingTests
 {
     private static readonly TimeSpan OneMinute = TimeSpan.FromMinutes(1);
 
-    private static ShotFired NextShot(ScenarioRun sim, string shooterId)
-    {
-        var before = sim.ShotsBy(shooterId).Count;
-        sim.RunUntil(s => s.ShotsBy(shooterId).Count > before, OneMinute, shooterId + " fires");
-        return sim.ShotsBy(shooterId)[^1];
-    }
-
     /// <summary>
     /// The ground of <see cref="FiredUponContactTests"/>: a wall along x = 88–90 hides red at (91, 21) from blue at (41, 21),
     /// while red, standing, sees blue over it. Red starts west of the wall at (80, 21), in blue's sight.
@@ -50,7 +43,7 @@ public class FiredUponSpottingTests
         sim.Order("red", new Watch(blue - hidden));
         sim.RunUntil(s => SpecTracking.Contact(s, "red", "blue")?.Source == ContactSource.Observed, OneMinute, "red sees blue");
         sim.Order("red", new FireAt("blue"));
-        NextShot(sim, "red");
+        sim.RunUntilNextShot("red");
         sim.Order("red", new CeaseFire());
         Assert.Equal(ContactSource.FiredUpon, SpecTracking.Contact(sim, "blue", "red")?.Source);
 
@@ -88,7 +81,7 @@ public class FiredUponSpottingTests
 
         // The first shot: blue spots red by its flash; then it loses sight of it.
         sim.Order("red", new FireAt("bravo"));
-        NextShot(sim, "red");
+        sim.RunUntilNextShot("red");
         sim.Order("red", new CeaseFire());
         sim.RunUntil(s => SpecTracking.Contact(s, "blue", "red")?.Source == ContactSource.Observed, TimeSpan.FromSeconds(2),
             "blue sees red's flash");
@@ -97,9 +90,11 @@ public class FiredUponSpottingTests
 
         // The second shot: fire gives blue a guess with an error, and the flash shows red where it is.
         sim.Order("red", new FireAt("bravo"));
-        NextShot(sim, "red");
+        var shot = sim.RunUntilNextShot("red");
         sim.Order("red", new CeaseFire());
-        sim.RunFor(TimeSpan.FromSeconds(1));
+        Assert.Contains(sim.Events.OfType<FiredUpon>(), e => e.AgentId == "blue" && e.EnemyId == "red" && e.Time >= shot.Time);
+        sim.RunUntil(s => s.Events.OfType<EnemyTracked>().Any(e => e.AgentId == "blue" && e.EnemyId == "red" && e.Time >= shot.Time),
+            TimeSpan.FromSeconds(2), "blue sees red's flash again");
 
         var contact = SpecTracking.Contact(sim, "blue", "red");
         Assert.NotNull(contact);
