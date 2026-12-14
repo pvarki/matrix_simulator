@@ -48,7 +48,7 @@ public sealed class AgentBelief
     public IEnumerable<Vec2> Positions => _contacts.Values.Select(c => c.Position);
 
     /// <summary>Sets the contact of its enemy, replacing any it had. Perception only.</summary>
-    internal void Set(Contact contact)
+    internal void SetContact(Contact contact)
     {
         var index = _items is null || !_contacts.ContainsKey(contact.EnemyId)
             ? -1
@@ -65,7 +65,7 @@ public sealed class AgentBelief
     }
 
     /// <summary>Forgets the contact of <paramref name="enemyId"/>, if any. Perception only.</summary>
-    internal void Forget(string enemyId)
+    internal void ForgetContact(string enemyId)
     {
         if (_contacts.Remove(enemyId))
         {
