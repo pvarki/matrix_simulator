@@ -69,8 +69,8 @@ internal sealed class SquadAdvance(
     public BoundToPosition? Bound { get; set; }
 
     /// <summary>
-    /// The teams the squad leader has ordered a bound in this advance (until contact is broken). Such a team gets no new
-    /// bound while each of its members in action is pinned, heavily suppressed or still on its route (AD2).
+    /// The teams the squad leader has ordered a bound in this advance (until contact is broken). Such a team gets no bound
+    /// that would move none of its members (AD2).
     /// </summary>
     public SortedSet<string> Bounded { get; } = new(StringComparer.Ordinal);
 

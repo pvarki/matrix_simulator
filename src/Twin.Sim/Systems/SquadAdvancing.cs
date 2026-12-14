@@ -170,15 +170,18 @@ internal static class SquadAdvancing
     private static bool Immobile(Unit unit) => unit.Health == Health.Pinned || unit.IsHeavilySuppressed;
 
     /// <summary>
-    /// True if <paramref name="team"/> has bounded in this advance and each of its members in action is still on its route
-    /// or <see cref="Immobile"/>, so none is free to take a new bound. Members unable to move do not hold a bound up (AD2),
-    /// so a new bound would count as done at once and the leader would order one every tick. The team bounds again once a
-    /// member is free (able to move, no route left: arrived, or pinned and its route dropped); the other teams bound
-    /// meanwhile, each whatever the fire situation (AD6).
+    /// True if a bound to <paramref name="spots"/> would move none of the members of <paramref name="team"/>, a team that
+    /// has bounded in this advance: each member in action is <see cref="Immobile"/>, still on its way from its last bound,
+    /// or already at its spot. Members unable to move do not hold a bound up (AD2), so such a bound would count as done at
+    /// once, and the leader would order it again and again: every tick for a team none of whose members can move, at every
+    /// delivery for one kept short of the objective (or of level) by a member that cannot. A bound that moves a member is
+    /// ordered whatever the fire situation (AD6), and so is a team's first bound.
     /// </summary>
-    private static bool Stalled(Simulation simulation, Squad squad, SquadAdvance advance, string team) =>
+    private static bool MovesNobody(
+        Simulation simulation, Squad squad, SquadAdvance advance, string team, SortedDictionary<string, Vec2> spots) =>
         advance.Bounded.Contains(team) &&
-        TeamMembers(simulation, squad, team).All(m => m.FiringRoute is not null || Immobile(m));
+        TeamMembers(simulation, squad, team).All(m => Immobile(m) || m.FiringRoute is not null ||
+            (spots.TryGetValue(m.Id, out var spot) && m.Position.Xy.DistanceTo(spot) <= 1e-6));
 
     /// <summary>
     /// True if the way from <paramref name="leader"/> to <paramref name="destination"/> lies 90° or more off the bearing to
@@ -538,19 +541,15 @@ internal static class SquadAdvancing
             {
                 var index = (advance.NextTurn + k) % advance.Turns.Count;
                 var team = advance.Turns[index];
-                if (!places.TryGetValue(team, out var place))
+                if (!places.TryGetValue(team, out var place) ||
+                    Search(simulation, squad, advance, team, place, front, atObjective, enemies, requireFire) is not { } found)
                 {
                     continue;
                 }
 
-                if (Stalled(simulation, squad, advance, team))
+                if (MovesNobody(simulation, squad, advance, team, found.Spots))
                 {
                     waitForTeamBehind |= front - advance.Progress(place) > rules.InLineDepthMeters + 1e-6;
-                    continue;
-                }
-
-                if (Search(simulation, squad, advance, team, place, front, atObjective, enemies, requireFire) is not { } found)
-                {
                     continue;
                 }
 
@@ -612,8 +611,9 @@ internal static class SquadAdvancing
             for (var k = 0; k < advance.Turns.Count; k++)
             {
                 var team = advance.Turns[(advance.NextTurn + k) % advance.Turns.Count];
-                if (!places.TryGetValue(team, out var place) || Stalled(simulation, squad, advance, team) ||
-                    Search(simulation, squad, open, team, place, front, atObjective, enemies, requireFire) is not { } found)
+                if (!places.TryGetValue(team, out var place) ||
+                    Search(simulation, squad, open, team, place, front, atObjective, enemies, requireFire) is not { } found ||
+                    MovesNobody(simulation, squad, advance, team, found.Spots))
                 {
                     continue;
                 }
