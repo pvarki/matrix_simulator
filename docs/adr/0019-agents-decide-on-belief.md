@@ -178,8 +178,10 @@ Existing position fields keep their meaning ([ADR 0014](0014-event-log-compatibi
 `ContactReported.AttackerPosition` stays the true position and gains an optional `believed`.
 `SpotReceived.EnemyPosition` is already the reported position, the belief; it gains an optional `actual`, the enemy's
 true position at that moment. `KnownEnemySnapshot` keeps its position (it is already the known position) and gains
-optional `source`, `time` and `radius` fields. None of this bumps the version (ADR 0014, rule 2); the golden log gets
-lines for the new fields. The replay client can then show truth and belief side by side.
+optional `source`, `time` and `radius` fields. A new `ContactLost` event marks an observed contact becoming last
+seen (out of sight, or either side out of action); seeing the enemy again logs `EnemyTracked`, so the replay rebuilds
+every contact. None of this bumps the version (ADR 0014, rule 2); the golden log gets lines for the new fields. The
+replay client can then show truth and belief side by side.
 
 ### Order of work
 Each step is a part of one backlog item, with spec tests first:
