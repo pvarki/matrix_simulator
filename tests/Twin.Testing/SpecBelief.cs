@@ -79,6 +79,18 @@ public static class SpecBelief
         Math.Max(rangeMeters * Math.Sin(ReportBearingErrorDegrees * Math.PI / 180), ReportRangeErrorFraction * rangeMeters);
 
     /// <summary>
+    /// The farthest a first-hand report can put an enemy from where the reporter believed it, <paramref name="rangeMeters"/>
+    /// away: the bearing error and the range error both at their largest (backlog 0015 B4). A test that measures from what a
+    /// squad believes checks the belief against the truth with this.
+    /// </summary>
+    public static double ReportErrorBound(double rangeMeters)
+    {
+        var stretch = 1 + ReportRangeErrorFraction;
+        var turn = ReportBearingErrorDegrees * Math.PI / 180;
+        return rangeMeters * Math.Sqrt((stretch * stretch) + 1 - (2 * stretch * Math.Cos(turn)));
+    }
+
+    /// <summary>
     /// The starting radius of a fired-upon contact set from <paramref name="rangeMeters"/> away; smaller over an
     /// <paramref name="openLine"/>.
     /// </summary>

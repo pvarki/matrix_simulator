@@ -79,9 +79,6 @@ public class CaterpillarAdvanceRouteTests
     private static bool AllWithin(ScenarioRun sim, Vec2 point, double meters) =>
         InAction(sim).All(id => sim.Unit(id).Position.Xy.DistanceTo(point) <= meters);
 
-    private static Vec2 MiddleOf(ScenarioRun sim, params string[] ids) => new(
-        ids.Average(id => sim.Unit(id).Position.X), ids.Average(id => sim.Unit(id).Position.Y));
-
     // ---- AW14, AW15: a movement order meets an enemy ----
 
     [Fact]
@@ -238,8 +235,28 @@ public class CaterpillarAdvanceRouteTests
         // it goes (A2c).
         sim.RunUntil(s => withdrawn.All(r => s.Unit(r.Id).Position.Xy.DistanceTo(r.At) <= 1), Long, "the pair has withdrawn");
 
-        sim.RunUntil(s => AllWithin(s, MiddleOf(s, "red-a", "red-b"), SpecAdvance.ObjectiveRadiusMeters), Long,
-            "the whole squad on the enemy's new positions");
+        // The squad strikes where its leader believes the pair is (backlog 0015 B4: reports carry an error), so the test
+        // measures from that belief, and checks the belief is within the report error of the truth (Arttu, 2026-12-14).
+        sim.RunUntil(s => BelievedMiddleOf(s, "rj", "red-a", "red-b") is { } believed &&
+                          AllWithin(s, believed, SpecAdvance.ObjectiveRadiusMeters), Long,
+            "the whole squad on where rj believes the enemy's new positions are");
+        foreach (var (id, _) in withdrawn)
+        {
+            var truth = sim.Unit(id).Position.Xy;
+            var range = InAction(sim).Max(m => sim.Unit(m).Position.Xy.DistanceTo(truth));
+            var believed = SpecTracking.KnownPosition(sim, "rj", id)!.Value;
+            Assert.True(believed.DistanceTo(truth) <= SpecBelief.ReportErrorBound(range) + 1e-6,
+                $"rj believes {id} at {believed}, {believed.DistanceTo(truth):0.#} m from where it is: more than a report's error");
+        }
+    }
+
+    /// <summary>The middle of where <paramref name="agentId"/> believes the enemies are; null if it knows any of them not.</summary>
+    private static Vec2? BelievedMiddleOf(ScenarioRun sim, string agentId, params string[] enemyIds)
+    {
+        var known = enemyIds.Select(id => SpecTracking.KnownPosition(sim, agentId, id)).ToList();
+        return known.Any(p => p is null)
+            ? null
+            : new Vec2(known.Average(p => p!.Value.X), known.Average(p => p!.Value.Y));
     }
 
     // ---- AW18: hold fire stops the squad leader's own strike ----
