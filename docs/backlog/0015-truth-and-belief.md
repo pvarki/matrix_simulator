@@ -116,14 +116,14 @@ passed on word for word.
 4. A heard report's radius is at least the speaker's own: the report error size (`0.2 · r`) for a first-hand report,
    the speaker's contact radius for a relayed or fired-upon one.
 5. The leader's briefing at the end of a halt is a report too: every member that did not already know the enemy gets
-   the same position. **[PROPOSAL, to confirm]** It draws the report error only for an enemy the leader observes itself.
+   the same position. It draws the report error only for an enemy the leader observes itself.
 6. A report about an enemy the hearer observes changes nothing: seeing beats hearing.
 7. A relay stops once the leader has heard this report or a newer one of that enemy, or observes it; the relaying member
    is the nearest one with a contact of the enemy.
 8. A report carries no posture: a reported contact's posture is unknown (decision 2026-12-14).
 9. `SpotReceived.EnemyPosition` stays the reported position; `SpotReceived` gets the optional `radius` field and the
    optional `actual` field, the enemy's true position. The golden log gets a line with them.
-10. **[PROPOSAL, to confirm]** A spotter's belief changes, for a new draw, when it makes a new move report (the enemy
+10. A spotter's belief changes, for a new draw, when it makes a new move report (the enemy
     moved more than `TrackReportMeters`, 10 m, ET2).
 
 ### B5. The remaining decisions

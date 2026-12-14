@@ -111,7 +111,7 @@ position follows only a clear view (backlog 0006, ET1); once reports carry an er
 - **Briefing at resume.** The leader's copy to its members when a halt ends is a report: for each enemy a member does
   not already know, as today, it gets a `Reported` contact, as from a spot report. A member's own contacts stay. Every
   member gets the same position. The leader draws the report error only for an enemy it observes itself; an enemy it
-  knows from a report or from fire is passed on as it is (backlog 0015 B4, **[PROPOSAL]** to confirm).
+  knows from a report or from fire is passed on as it is (backlog 0015 B4, Hugo, 2026-12-14).
 - **Dropping a contact.** Breaking contact is a decision. It returns the enemies to forget, and perception removes those
   contacts. The leader's memory of the broken contact (`Squad.LastBrokenContact`) is squad state, not belief, and stays
   where it is.
