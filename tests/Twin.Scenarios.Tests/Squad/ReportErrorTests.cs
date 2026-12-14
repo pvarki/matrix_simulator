@@ -92,10 +92,12 @@ public class ReportErrorTests
     }
 
     [Fact]
-    public void B4_3_a_relay_passes_the_report_on_word_for_word_with_the_relays_own_radius()
+    public void B4_3_a_relay_passes_the_report_on_word_for_word_with_at_least_the_relays_own_radius()
     {
-        // t1 reports red; vj relays it, then j1, and rj hears j1 (SpottingLayouts.BesideTheFileTail; SP9). Neither relay
-        // sees red itself.
+        // t1 reports red; vj relays it, then j1, and rj hears j1 (SpottingLayouts.BesideTheFileTail; SP9). A relay may see
+        // red itself (vj does here) and still passes the report on word for word. Its hearers' radius is never smaller
+        // than the report's first radius or the relay's own (Hugo, 2026-12-14: a report is never more precise than the
+        // speaker's belief).
         var sim = SpottingLayouts.BesideTheFileTail();
         sim.RedStandsUp().RunUntil(s => s.ReportsOf("red").Count > 0, OneMinute, "a report of red");
         var relays = new List<(SpotReported Relay, KnownEnemySnapshot Own)>();
@@ -113,15 +115,20 @@ public class ReportErrorTests
         Assert.Equal(["t1", "vj", "j1"], reports.Select(r => r.AgentId).ToArray());
         Assert.All(reports, r => Assert.Equal(reports[0].EnemyPosition, r.EnemyPosition)); // no new error on a relay
         Assert.Equal(2, relays.Count);
+        var firstHeard = Heard(sim, reports[0]);
+        Assert.NotEmpty(firstHeard);
+        var firstRadius = firstHeard[0].Radius!.Value;
         foreach (var (relay, own) in relays)
         {
-            Assert.Equal(ContactSource.Reported, own.Source);
             var heard = Heard(sim, relay);
             Assert.NotEmpty(heard);
             Assert.All(heard, received =>
             {
                 Assert.Equal(reports[0].EnemyPosition, received.EnemyPosition);
-                Assert.Equal(SpecBelief.RadiusAt(own, relay.Time), received.Radius!.Value, 6); // the relay's own radius, grown
+                Assert.True(received.Radius!.Value >= firstRadius - 1e-6,
+                    $"{relay.AgentId}'s relay radius {received.Radius:0.##} is smaller than the first report's {firstRadius:0.##}");
+                Assert.True(received.Radius!.Value >= SpecBelief.RadiusAt(own, relay.Time) - 1e-6,
+                    $"{relay.AgentId}'s relay radius {received.Radius:0.##} is smaller than its own contact's");
             });
         }
 
@@ -207,7 +214,8 @@ public class ReportErrorTests
     {
         // The row of ContactReportTests: blue cannot spot red in time, so the squad learns of red only from contact reports.
         // The reporter's contact is a guess from fire (B3); the report adds no error to it, and its hearers get the guess
-        // with the reporter's own radius, grown to the time of the report.
+        // the reporter held when it spoke, with its radius grown to the time of the report. (The reporter can be fired on
+        // again in the same step, after it speaks, so the test keeps the contact it held at the end of the step before.)
         var sim = Scenario.ForSquadSpotting()
             .WithCombatRules(ContactReportTests.BlindBlue)
             .WithSquadDoctrine(SpecSpotting.Doctrine with { VoiceRangeMeters = 10 })
@@ -218,12 +226,28 @@ public class ReportErrorTests
             .Build()
             .Order("red", new Watch(new Vec2(0, 1)));
 
-        sim.RunUntil(s => s.Events.OfType<ContactReported>().Any(e => e.AgentId != "red"), OneMinute, "a member reports contact");
-        var contact = sim.Events.OfType<ContactReported>().First(e => e.AgentId != "red");
-        sim.RunUntil(s => s.ReportsOf("red").Any(r => r.AgentId == contact.AgentId), OneMinute, "the contact report is spoken");
+        var held = new SortedDictionary<string, KnownEnemySnapshot>(StringComparer.Ordinal); // contacts of red, step before
+        sim.RunUntil(s =>
+        {
+            var reported = s.Events.OfType<ContactReported>().FirstOrDefault(e => e.AgentId != "red");
+            if (reported is not null && s.ReportsOf("red").Any(r => r.AgentId == reported.AgentId))
+            {
+                return true;
+            }
 
+            held.Clear();
+            foreach (var known in s.Simulation.Snapshot().KnownEnemies.Where(k => k.EnemyId == "red"))
+            {
+                held[known.AgentId] = known;
+            }
+
+            return false;
+        }, OneMinute, "a member's contact report is spoken");
+
+        var contact = sim.Events.OfType<ContactReported>().First(e => e.AgentId != "red");
         var spoken = sim.ReportsOf("red").First(r => r.AgentId == contact.AgentId);
-        var own = SpecTracking.Contact(sim, contact.AgentId, "red")!;
+        Assert.True(held.ContainsKey(contact.AgentId), $"{contact.AgentId} had no contact of red before it spoke");
+        var own = held[contact.AgentId];
         Assert.Equal(ContactSource.FiredUpon, own.Source);
         Assert.Equal(own.Position, spoken.EnemyPosition); // the guess as it is, no report error on top
         var heard = Heard(sim, spoken);
