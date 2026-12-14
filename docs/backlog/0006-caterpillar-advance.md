@@ -4,7 +4,7 @@
 implemented 2026-12-03, tests reviewed by the developer with A2e2; refined 2026-12-04 (A2e2, BC3b, BC4b, BC8, BC9;
 specified, tests reviewed and implemented 2026-12-04); A2f decided, not yet specified; A2g (findings of the
 `st3-forest` demo) decided 2026-12-07; its EW1–EW3 with EW5 and EW6 specified 2026-12-14, implemented 2026-12-15; A4
-(a bound under fire, BF1–BF4) decided 2026-12-15, not yet specified. Model
+(a bound under fire, BF1–BF4) decided and specified 2026-12-15. Model
 described by the product owner on 2026-12-02. Builds on [0004](0004-squad-movement-and-leadership.md) (squad, chain of command, S5b fire
 control) and [0005](0005-firing-positions-in-contact.md) (firing positions, the team position search). It replaces
 0004's part **S6a** (bounding forward), and breaking contact on the platoon leader's order (A2e) takes over that part
@@ -64,7 +64,7 @@ Each part is its own spec → review → implement cycle and pull request.
 | **A2f** | Moving concealed: a move back in contact breaks contact and moves by a concealed route when there is one; the platoon leader chooses how a move in contact is made (CM1–CM3; decided, not yet specified) |
 | **A2g** | Found in the `st3-forest` demo: in contact the teams behind come level all at once, on fixed sides for now; a bound's way keeps out of the enemy's sight and takes a concealed route; open field is heavily avoided; an objective order approaches concealed before contact (CL1, CL2, EW1–EW4; decided 2026-12-07); with no concealed bound the RJ asks its platoon leader, breaking contact goes anyway (EW5, EW6; EW1–EW3, EW5, EW6 specified 2026-12-14, implemented 2026-12-15) |
 | **A3** | The finer choice of team: in line, the team nearest the best intermediate point; bringing a team level to support another (the "weighty reason") |
-| **A4** | A bound under fire: the team leader judges whether its team can go and the RJ urges the others to fire harder (open question Q1); an inexperienced team's bound ends on its team leader's word (0004 BO3); a suppressed member stays and follows (BO4); a team that cannot bound reports it and the next one goes (BO5); BF1–BF4 decided 2026-12-15 |
+| **A4** | A bound under fire: the team leader judges whether its team can go and the RJ urges the others to fire harder (open question Q1); an inexperienced team's bound ends on its team leader's word (0004 BO3); a suppressed member stays and follows (BO4); a team that cannot bound reports it and the next one goes (BO5); BF1–BF4 decided and specified 2026-12-15 |
 | **A5** | The st1 ambush and patrol demos advance; the Godot replay shows the objective, the bounding team and its intermediate point |
 
 ## A1: acceptance criteria (draft for review)
@@ -712,7 +712,7 @@ API the A2g tests need:
 - `ScriptedLeader.ExposedBound`, a `ScriptedAnswer(Answer, DelaySeconds)`: how the platoon leader answers EW5's request
   (null: as it answers every other request). The test kit sets it with `Scenario.WithExposedBoundAnswer`.
 
-## A4: a bound under fire (developer, 2026-12-15; decided, not yet specified)
+## A4: a bound under fire (developer, 2026-12-15; specified 2026-12-15)
 Seen in `./dev replay st3-forest` with A2g's EW1–EW3 (seed 1): the support team's leader `vj` was already under fire
 when its bound began. Its contact drill ended its bound at once, and `kk` walked the team's 106 m concealed route alone;
 `t1` dropped out the same way later. (EW2's file lets a follower go on when the one ahead is no longer on its way, so a
@@ -722,11 +722,13 @@ file never stalls.) Decided by the developer on 2026-12-15; for an advance by bo
   the team goes on by short rushes, one member at a time: two cover while one rushes, as the squad's teams do (AD4–AD6)
   at team size. The member with the longest way left to its spot rushes first, past the others; the next goes when the
   last is down at its place, ready to fire. Each keeps to its own way (straight, or its concealed route, EW2).
-- **BF2 A rush lasts 3–5 s** (the doctrine's; `RushMinSeconds` 3, `RushMaxSeconds` 5 **[PROPOSAL]**). Before it sets
-  off, the member picks the best place ahead of it on its way, between 3 and 5 s of rushing away, by 0005's score
-  (cover, concealment, height) against the enemies **it knows of**. Its own picture only: an enemy it does not know of
-  does not change its choice, and where an enemy really is matters only to the fire. It goes prone there. The last
-  rush ends at its spot.
+- **BF2 A rush lasts 3–5 s** (the doctrine's; `RushMinSeconds` 3, `RushMaxSeconds` 5 **[PROPOSAL]**): the time it
+  runs; getting up and lying down come on top. It runs at `RushSpeedFactor` 2.5 × its walking speed on the ground it
+  crosses (**[PROPOSAL]**, developer, 2026-12-15): about 3.3 m/s on open ground and 2.3 m/s in forest, 10–16 m a rush. A
+  member running is aimed at as crouching. Before it sets off, the member picks the best place ahead of it on its way,
+  between 3 and 5 s of rushing away, by 0005's score (cover, concealment, height) against the enemies **it knows of**.
+  Its own picture only: an enemy it does not know of does not change its choice, and where an enemy really is matters
+  only to the fire. It goes prone there. The last rush ends at its spot.
 - **BF3 Fire the team cannot get through: it holds and reports.** When no member of the team can rush (each one in
   action is suppressed: lightly suppressed members can still crawl, more heavily suppressed or pinned ones cannot move,
   0003), the team stops its bound where it is and its team leader reports `BoundImpossible` to the RJ (0004 BO5). The
@@ -740,6 +742,30 @@ file never stalls.) Decided by the developer on 2026-12-15; for an advance by bo
 - BF1–BF4 apply to every bound, as EW1–EW3: an advance, the strike, `Attack`, AW16b, and breaking contact.
 - Still open: the RJ urging the others to fire harder (Q1), an inexperienced team's bound ending on its team leader's
   word (0004 BO3). Look at suppression's strength together with these (Q9).
+
+Tests: `tests/Twin.Scenarios.Tests/Squad/BoundUnderFireTests.cs`, kit `tests/Twin.Testing/SpecAdvanceUnderFire.cs`. On
+open flat ground the reference squad stands in a row along the axis, so the point team is in file and its last member
+has the longest way. Every weapon misses, so fire suppresses but hurts nobody. The kit records each member tick by
+tick and cuts the record into rushes: stretches faster than crawling (`CrawlMaxMps` 0.3 m/s; crawling on open ground
+is 0.13 m/s).
+- BF1: one shot puts the point team under fire on its bound. From then on no two members walk or rush in the same
+  tick; each rush is made by the member with the longest way left (0.5 m slack); the next sets off only when the last
+  lies prone; every member reaches its spot.
+- BF2: a rush that does not end at the spot lasts `RushMinSeconds`–`RushMaxSeconds`, a tick slack at each end; a rush
+  of 2 s or more runs at 0.85–1.1 × `RushSpeedFactor` × 1.3 m/s; after a rush the member lies prone.
+- BF3: a machine gun keeps each point team member suppressed: `pj` reports `BoundImpossible` for its team, which then
+  makes no rush for 30 s; the next bound goes to another team; the point team gets no bound while it is suppressed and
+  one again when a member is free.
+- BF4: with the whole squad suppressed, `rj` reports `SquadCannotMoveReported` `RetrySeconds` after the last team's
+  report (a tick early, a second late), and only once; with the support team free, no report.
+- The best place of BF2, and that only the enemies a member knows of count, is not a scenario test: a layout where
+  belief and truth differ and nothing else changes is fragile. It gets a unit test in `tests/Twin.Sim.Tests` in the
+  implement phase, on the code that picks the place, with a belief that differs from the truth.
+
+API the A4 tests need:
+- `AdvanceRules`: `RushMinSeconds`, `RushMaxSeconds`, `RushSpeedFactor` (and the existing `RetrySeconds`).
+- Events `BoundImpossible(Time, AgentId, Team)` and `SquadCannotMoveReported(Time, AgentId)`, logged with the field
+  `team` and none; a line each in the golden v1 log.
 
 ## API the A1 tests need
 - `TakeObjective(Vec2 Objective)`: a public squad order (`Twin.Sim.Orders`), validated in `OrderValidator`, applied in
