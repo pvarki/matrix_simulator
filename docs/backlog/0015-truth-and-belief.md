@@ -97,6 +97,8 @@ after they land, or rebases onto them.
 6. `ContactReported` gets the optional `believed` field; the golden log gets a line with it.
 7. The drill and cover search live in `Twin.Sim.Decisions` and pass the architecture test.
 8. Tests on believed positions hold over several seeds (**[PROPOSAL]** 10).
+9. The replay rebuilds fired-upon contacts (`FiredUpon`) and forgotten ones (`ContactForgotten`, also after
+   `DropContact`), gaps left by B2 (review of #91).
 
 ### B4. Report error
 1. The reporter draws the report error once, from its `ReportError` stream, when it sends the report.
