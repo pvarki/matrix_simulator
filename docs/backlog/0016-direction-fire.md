@@ -1,7 +1,7 @@
 # 0016. Direction fire: suppressing an enemy the shooter cannot see
 
-**Status:** draft for the product owner (2026-12-14). Nothing is decided or specified. Every rule and value here is
-**[PROPOSAL]**; the questions at the end are the product owner's to answer. Source: the developer, watching
+**Status:** parts D0 and D1 decided by the developer (2026-12-14) and specified in tests, waiting for review before
+implementation. The open questions at the end are the product owner's. Source: the developer, watching
 `./dev replay st3-hilltop`.
 
 ## Story
@@ -56,141 +56,129 @@ takes it in as part D0.
 ## Terms
 | English | Finnish | Meaning here |
 |---|---|---|
-| direction fire | to confirm | bursts at a point, the believed position of an enemy the shooter does not see; 0003 calls it area fire |
-| aim point | to confirm | the point direction fire is aimed at |
-| suppressive fire | lamauttava tuli **[PROPOSAL]** | fire meant to keep the enemy down rather than to hit; aimed, snap and direction fire can all be suppressive |
+| direction fire | to confirm | a burst at a point, not at a unit; 0003 calls it area fire |
+| cover fire | to confirm | the machine gunner's direction fire while another team of its squad bounds |
+| cover zone | to confirm | the strip across the enemy that the cover fire walks over |
+| aim point | to confirm | the point one direction burst is aimed at |
 
-## Model **[PROPOSAL]**
-A point that needs a decision names its question below (Q*n*).
-- **M1 The aim point** is where the shooter believes the enemy is: the contact's position (before 0015 B2, its
-  `KnownEnemies` position). Only an enemy the shooter knows of but does not see; one it sees gets aimed or snap fire as
-  today. A position not refreshed for `MaxAimAgeSeconds` is not fired at; after 0015 B3, neither is one whose radius is
-  over `MaxAimRadiusMeters`. (Q1, Q4)
-- **M2 Who:** the machine gunner first, at enemies in its fire area (0004 S5b). Riflemen later. (Q2, Q10)
-- **M3 When, without an order:** while another team of its squad bounds (0006 AD2), from the time the bound command
-  reaches that team until the team is ready to fire. Not while the squad only holds, so the gun keeps its rounds for
-  the bounds. With an order: part D3. (Q3)
-- **M4 The gun keeps rounds for the bounds (part D0).** Without an order the machine gun fires every kind of burst
-  (aimed, snap, direction) at one of two rates: a burst every `CoverSecondsPerBurst` while another team of its squad
-  bounds, otherwise one every `SustainedSecondsPerBurst`. 0003's reserve stands, and so do the drill's first snap
-  shots. Direction fire comes only during a bound (M3), so it always has the cover rate. (Q5)
-- **M5 Line of fire:** the terrain must not hide the aim point from the shooter (a crouching fighter's height above
-  the ground there); forest does not stop the fire but weakens its effect by its transmission, as for any round. 0003's
-  fire sector rule (LF) stands: no burst into a sector with own troops in it, the bounding team included. (Q7, Q8)
-- **M6 The effect is resolved against the truth.** The burst is treated as snap fire at a fighter standing at the aim
-  point. A unit there gets the target's pressure; every other unit, enemy or own, gets the bystander pressure of SU12 at
-  its distance from the aim point. A unit within `AreaHitRadiusMeters` of the aim point may be hit, with the snap hit
-  chance times `AreaHitFactor`. An enemy that has moved away gets almost nothing: the rounds are wasted. (Q6)
-- **M7 It gives the shooter away** as any burst does: the muzzle flash and the sound (0002, 0004 S5a2).
-- **M8 It counts for fire superiority** (0005 FP9). (Q9)
-- **M9 Hold fire wins.** A fighter holding fire, one under a squad cease fire and a quiet squad (0006 A2d RC2) fire no
-  direction fire.
+## Decisions (developer, 2026-12-14)
+Parts D0 and D1 are built now. The PO may change any of this; the values are starting values.
+1. **The zone is fitted to the known enemies** (CF3). It takes in the known enemies near the enemy closest to both the
+   bounding team and the gunner, plus a margin. A hook from the gunner's right is covered at the enemy's right edge.
+2. **Return fire first** (CF2). The gunner's own attacker and its contact drill go before the cover fire, as today.
+3. **Two rates** (CF8): a burst every 2 s while another team bounds, every 5 s otherwise. The 20 % reserve stands. The
+   drill's first snap shots and fire on an order keep the weapon's own rate.
+4. **The squad leader commands the zone** (CF4). With each bound the RJ gives the gunner a cover command, delivered
+   with the usual delays (0004 S1). Until it arrives the gunner works out the zone from its own knowledge.
+5. **No age limit yet** on known positions. It comes with the contacts of 0015 B2 (PR 91).
 
-Notes for the developers (not for the product owner):
-- **Event log:** a new event, `DirectionFired(time, shooter, aimPoint, rounds, enemyId)` **[PROPOSAL: name]**. A new
-  type needs no version bump (ADR 0014, rule 2), and `ShotFired` keeps its meaning (a shot at a unit). Hits are logged
-  as for any fire. The golden log gets a line.
-- **Tick order:** in `FireSystem` (ADR 0013, row 10), which then also reads the squad's advance. A bound command is
-  delivered in `SquadSystem` (row 11), so the cover starts one tick after it reaches the team. Row 10 of the table is
-  updated.
-- **Random:** the hit roll uses the shooter's `Fire` stream (ADR 0018). No new purpose: the pressure needs no draw.
-- **Belief:** choosing direction fire is a decision on belief (ADR 0019). When 0015 B5 moves target choice behind
-  `IAgentView`, this choice goes with it.
-- **Client:** the replay draws a direction burst as a line to the aim point, styled apart from aimed fire.
+## Model
+- **CF1 When.** While another team of the squad bounds: from the tick the RJ orders the bound until that team is ready
+  to fire (0006 AD2). Not for the gunner's own team's bound, and not while the squad only holds. During a bound the
+  cover fire takes the place of the gunner's free fire (fire without an order at enemies it sees, 0004 S5b).
+- **CF2 What comes first.** An order (`FireAt`), then the contact drill and return fire at its own attacker, then hold
+  fire and the reserve, then the cover fire.
+- **CF3 The zone.** The anchor is the known enemy with the smallest sum of its distance to the nearest member of the
+  bounding team and its distance to the gunner. The zone is a strip across the line from the gunner to the anchor, at
+  the anchor. It takes in the known enemies within 25 m of the anchor and reaches 5 m beyond the outermost on each side,
+  so a lone enemy gets 10 m. The strip is cut into equal parts of at most 5 m; the aim points are their middles. The
+  gunner walks its bursts across them from the end nearer the bounding team, and starts again from that end.
+- **CF4 The command.** At the bound's tick the RJ logs `CoverBound <gunner> <team> (<x>, <y>) (<x>, <y>)` (the zone's
+  ends, the end nearer the team first), worked out from its own knowledge and the gunner's position. The gunner acts
+  on it when it arrives (`CommandReceived`) and starts from the first aim point. Before that it covers the zone it works
+  out from its own knowledge, once, when the bound begins. Each machine gunner not in the bounding team gets its own.
+- **CF5 Line of fire.** A burst goes only to an aim point the terrain does not hide from the gunner, at a crouching
+  fighter's eye height above the ground there, and in range. 0003's fire sector rule (LF) stands: no burst into a
+  sector with own troops in it. An aim point that fails is skipped.
+- **CF6 The effect, against the truth.** The rounds fly to the aim point. Every enemy within the pressure cutoff of the
+  aim point gets 0003's bystander pressure at `√(m² + b²)`: `m` is the snap miss distance at that range, `b` its
+  distance from the aim point. Forest on the way to the aim point weakens it by its transmission. Unlike fire at a unit,
+  an enemy that the terrain hides from the gunner still gets this pressure: rounds aimed at the ground just in front of
+  it crack over it. An enemy within 5 m of the aim point that the gunner can see may be hit, with the snap hit chance
+  times 0.1. Own rounds have no effect (decision of 2026-11-17).
+- **CF7 It gives the gunner away** as any burst does: muzzle flash, and heard (`ShotHeard`). It uses rounds like any
+  burst and never dips into the reserve.
+- **CF8 Rates (part D0).** Without an order a squad's machine gunner fires a burst at most every 2 s while another team
+  bounds, at most every 5 s otherwise, whatever the kind of burst. The drill's snap shots and fire on an order keep the
+  weapon's rate. Riflemen are not changed.
+- **CF9 Event.** `DirectionFired(time, agent, aimPoint, rounds)`. A new type, so no version bump (ADR 0014). Hits are
+  logged as for any fire.
+- **CF10 Client.** The replay draws a direction burst as a line to its aim point, styled apart from fire at a unit.
 
-## Parts **[PROPOSAL]**
-Each part is its own spec, review and implement cycle.
+Notes for the developers:
+- Cover fire is chosen in `FireSystem` (ADR 0013 row 10), which then also reads the squad's advance and the gunner's
+  cover command. The command is delivered in `SquadSystem` (row 11), so the gunner acts on it a tick later. Both rows
+  of the table are updated.
+- The hit roll uses the shooter's `Fire` stream (ADR 0018); the pressure needs no draw.
+- Choosing the zone is a decision on belief (ADR 0019); it moves behind `IAgentView` with 0015 B5.
+- The rules live in `SquadDoctrine.CoverFire`. Off (`null`) by default in this part, so existing fights and demos do not
+  change; turning it on for the demos and `st3-hilltop` is D5.
 
+## Parts
 | Part | Content |
 |---|---|
-| **D0** | The machine gun keeps rounds for the bounds: a sustained rate, and the cover rate during a bound (M4). Needs no direction fire, so it can come first, or be a ticket of its own |
-| **D1** | The machine gun covers a bound with direction fire (M1–M3, M5–M9), the event, the replay line |
-| **D2** | Riflemen of the teams that hold also fire direction fire during a bound (only if Q2 says so) |
-| **D3** | Ordered direction fire: an order to fire at a point, to a fighter or through the squad leader; the RJ's "fire harder" of 0006 A4 (Q1 there) |
-| **D4** | Fire at a heard position, once ADR 0019 Q3 is decided |
-| **D5** | `st3-hilltop`: red's machine gun covers its bounds, seen in Godot |
+| **D0** | The gunner's two rates (CF8). Now |
+| **D1** | Cover fire: zone, command, effect, event, replay line (CF1–CF7, CF9, CF10). Now |
+| D2 | Riflemen of the holding teams also give cover fire (only if wanted) |
+| D3 | Ordered direction fire at a point; the RJ's "fire harder" of 0006 A4 |
+| D4 | Fire at a heard position, once ADR 0019 Q3 is decided |
+| D5 | Cover fire on in the demos; `st3-hilltop` shows red's gun covering its bounds |
 
-## Acceptance criteria for D0 and D1 (scenario-test candidates, draft)
-A synthetic layout **[PROPOSAL]**: a blue squad advances on an objective; red fighters hold fire, prone in a forest block
-about 200 m away across a field. Blue's kk knows of a red fighter it cannot see (reported by a squad mate, or seen once
-and lost). Weapons never hit unless a test says so.
+## Acceptance criteria (spec tests)
+| Test | Covers |
+|---|---|
+| `CoverZoneTests` (8 tests, pure geometry) | CF3: hook right and left, reach and margin, lone enemy, aim points and their order, oblique line of fire, no enemy |
+| `During_a_bound_the_machine_gunner_fires_direction_bursts_across_the_cover_zone` | CF1, CF3 |
+| `The_machine_gunner_fires_no_direction_fire_while_no_team_bounds` | CF1 |
+| `With_a_bound_the_squad_leader_commands_the_machine_gunner_to_cover_it` | CF4 |
+| `The_commanded_zone_lies_around_the_enemy_nearest_the_bounding_team_and_the_gunner` | CF3, CF4 |
+| `Once_the_command_arrives_the_machine_gunner_walks_its_bursts_across_the_commanded_zone` | CF3, CF4 |
+| `Before_the_command_arrives_the_machine_gunner_covers_the_zone_it_works_out_itself` | CF4 |
+| `No_cover_command_comes_with_the_machine_gunners_own_teams_bound` | CF1, CF4 |
+| `Direction_fire_suppresses_a_hidden_enemy_near_its_aim_point_and_nobody_farther_off` | CF6 |
+| `The_machine_gunner_returns_fire_at_its_own_attacker_before_covering_the_bound` | CF2 |
+| `No_direction_fire_into_own_troops` | CF5 (LF at 30°) |
+| `No_direction_fire_at_a_zone_the_terrain_hides_from_the_machine_gunner` | CF5 |
+| `Cover_fire_keeps_the_reserve` | CF7 |
+| `Direction_fire_is_heard_like_any_burst` | CF7 |
+| `A_squad_holding_fire_gives_no_cover_fire` | CF2 |
+| `CoverFireRateTests` (4 tests) | CF8: 5 s while holding, 2 s in a bound, ordered fire and riflemen unchanged |
+| Golden event log line | CF9 |
 
-| # | Test | Checks |
-|---|---|---|
-| DR1 | `Machine_gunner_fires_at_the_sustained_rate_while_no_team_bounds` | the squad holds and the kk sees red: one burst every `SustainedSecondsPerBurst` |
-| DR2 | `Machine_gunner_fires_at_the_cover_rate_while_a_team_bounds` | the point team bounds: one burst every `CoverSecondsPerBurst`, back to the sustained rate once the team is ready to fire |
-| DR3 | `Machine_gunner_still_has_rounds_for_the_third_bound` | a fight with three bounds: the kk still fires during the third (in `st3-hilltop` it had nothing left for the last four) |
-| DF1 | `Machine_gunner_fires_toward_a_known_enemy_out_of_sight_while_a_team_bounds` | the point team bounds; the kk logs `DirectionFired` at red's known position, a burst every `CoverSecondsPerBurst`, until the point team is ready to fire |
-| DF2 | `Machine_gunner_keeps_its_rounds_while_no_team_bounds` | the squad holds; red known but out of sight; no `DirectionFired` |
-| DF3 | `An_enemy_at_the_aim_point_is_suppressed` | red at its known position becomes suppressed |
-| DF4 | `Fire_at_a_stale_position_suppresses_nobody` | red crawled 60 m away after it was last seen; the kk fires at the old spot; red does not become suppressed |
-| DF5 | `Direction_fire_rarely_hits` | over 10 seeds a red at the aim point is hit far less often than by snap fire at the same range; one outside `AreaHitRadiusMeters` never |
-| DF6 | `No_direction_fire_into_own_troops` | the bounding team crosses the kk's line to the aim point: no burst while it is in the fire sector; fire goes on after |
-| DF7 | `No_direction_fire_at_a_point_behind_a_crest` | red's known position lies beyond a ridge the kk cannot see over: no fire |
-| DF8 | `A_machine_gunner_that_sees_its_enemy_fires_snap_bursts_as_before` | the kk sees red without having spotted it: `ShotFired` at red, no `DirectionFired` (0004 S5b's test passes unchanged) |
-| DF9 | `Direction_fire_stops_at_the_reserve` | at 20 % rounds left the kk stops |
-| DF10 | `Direction_fire_gives_the_gunner_away` | red hears it (`ShotHeard`); the kk's muzzle flashes |
-| DF11 | `A_squad_holding_fire_fires_no_direction_fire` | hold fire, a squad cease fire, a quiet squad: no `DirectionFired` |
-| DF12 | `Direction_fire_counts_for_fire_superiority` | its rounds count in 0005's 10 s window (if Q9 says so) |
-| DF13 | event log round trip | `DirectionFired` writes and reads back; the golden log has a line; an older log still reads |
+The scenario tests narrow LF to 10° so that the bounding team does not hide the cover fire; LF itself is tested at 30°.
 
-## Questions for the product owner
-Each has a proposed answer to agree to or change.
-1. **What may be fired at?** A position the shooter was told of, last saw, was fired on from, or heard? *Proposal:* all
-   but heard; heard positions wait for ADR 0019 Q3 (part D4).
-2. **Who fires?** *Proposal:* the machine gunner in D1. Riflemen (D2) only if wanted: with 150 rounds they have little
-   to spare.
-3. **When, without an order?** (a) whenever its fire area holds a known enemy out of sight; (b) only while another team
-   bounds; (c) only on an order. *Proposal:* (b), and (c) in D3; (a) would empty the gun in minutes. Is direction fire
-   the "fire harder" that 0006 Q1 has the RJ urge, or a separate thing?
-4. **How old may the position be?** *Proposal:* refreshed within the last 120 s; after 0015 B3 also a radius under 30 m.
-5. **Rate and rounds.** In `st3-hilltop` red's gun fired its 400 rounds in under two minutes and then had nothing for
-   the last four bounds. Should the gun fire slower while no team bounds, and faster while one does? May cover for a
-   bound use the reserve? *Proposal:* yes to two rates: 6 s per burst while the squad holds, 3 s during a bound (today
-   1 s snap, 2 s aimed); the 20 % reserve stands. At 3 s the gun reaches its reserve after 4 minutes of cover. Is this
-   part of this ticket (D0) or a ticket of its own?
-6. **What does it do?** *Proposal:* mostly suppression, with rare hits near the aim point (M6).
-7. **Line of fire.** May the gun fire at a point the terrain hides from it, over a crest? Through forest? *Proposal:* not
-   over terrain that hides the point; through forest yes, weakened.
-8. **Own troops in front.** A bound often crosses the gun's line. 0003's 30° rule then stops the gun just when the
-   bound passes in front. *Proposal:* keep the rule for now (safety first); the gun placing itself on a flank is a later
-   matter (0006 CL2 puts the support team on the right).
-9. **Fire superiority.** Do direction-fire rounds count (0005 FP9)? *Proposal:* yes.
-10. **The fire area after bounds.** The kk's fire area is fixed when given and may miss the enemy after a few bounds.
-    Should direction fire be limited to the fire area, or to the whole front, or should the RJ distribute fire again
-    after each bound? *Proposal:* the fire area, as M2, and a redistribution after each bound as its own question for
-    0006 A4.
-11. **Order of work.** Start D1 on today's `KnownEnemies`, or after 0015 B2 (PR 91) gives contacts with a time?
-    *Proposal:* after B2, so that the age limit (Q4) has something to read.
-12. **The Finnish terms** for direction fire and the aim point.
+## Open questions (for the PO)
+1. **Own troops in front.** At 30° LF often stops the gun just as a bound passes in front of it. Keep it?
+2. **Fire superiority** (0005 FP9) and the end of a run (`RunEnd`) count only `ShotFired`. Should direction fire count?
+3. **Pressure through cover** (CF6): is it right that a fighter behind a low bank still feels fire aimed at the bank?
+4. **Age of a position**: how old may a known position be (after 0015 B2)? Proposal: 120 s.
+5. **Riflemen** (D2), **ordered direction fire** (D3), **heard positions** (D4): wanted, and when?
+6. **Finnish terms** for direction fire, cover fire, the zone and the aim point.
 
-## Values **[PROPOSAL]**
+## Values
 | Value | Start | Used by |
 |---|---|---|
-| `CoverSecondsPerBurst` | 3 s | M4, Q5: the machine gun's rate while another team bounds |
-| `SustainedSecondsPerBurst` | 6 s | M4, Q5: its rate otherwise, without an order |
-| `MaxAimAgeSeconds` | 120 s | M1, Q4 |
-| `MaxAimRadiusMeters` | 30 m | M1, after 0015 B3 |
-| `AreaHitRadiusMeters` | 5 m | M6 |
-| `AreaHitFactor` | 0.1 | M6, times the snap hit chance |
+| `CoverSecondsPerBurst` | 2 s | CF8 |
+| `SustainedSecondsPerBurst` | 5 s | CF8 |
+| `ZoneReachMeters` | 25 m | CF3 |
+| `ZoneMarginMeters` | 5 m | CF3 |
+| `BurstSpacingMeters` | 5 m | CF3 |
+| `HitRadiusMeters` | 5 m | CF6 |
+| `HitFactor` | 0.1 | CF6, times the snap hit chance |
 
 ## Out of scope
-- Bounds across open ground: 0006 A2g, EW1–EW4 (PR 70).
-- Whether a team may bound at all under fire: 0006 A4, Q1 and Q2.
-- A fire area given as a piece of terrain between landmarks: 0006 FA1.
-- Fire areas kept while the squad moves, and fire command acknowledgements: 0004 S5b's follow-ups.
-- Indirect fire (mortars, artillery).
+- Bounds across open ground: 0006 A2g (PR 70).
+- Whether a team may bound at all under fire: 0006 A4.
+- Fire areas kept while the squad moves: 0004 S5b's follow-ups.
+- The gunner moving to a flank to cover better (0006 CL2).
+- Indirect fire.
 
 ## Risks
-- Seeded results change in every advance where a machine gunner knows of an enemy it cannot see. Each changed test is
-  listed in the pull request and reviewed (golden rule 5).
-- Direction fire empties the gun sooner. D0's rates and M3 (only during bounds) are meant to keep that in check; the
-  reserve keeps 100 rounds. D0 also changes the machine gun's fire in every existing fight, so the demos change.
-- Own troops near the aim point get its pressure too (M6), for example at assault distance; LF keeps most of it away.
+- 0015 B2 and B3 (PRs 91, 93) change `KnownEnemies` into contacts; `FireSystem` will conflict with them.
+- With cover fire on (D5), seeded results change in every advance with a machine gunner. Each changed test is listed in
+  that pull request.
 
 ## Done when
-- [ ] The product owner has answered the questions, and this ticket records the answers.
-- [ ] D0's and D1's acceptance criteria are covered by tests a person reviewed before implementation; `./dev check`
-      passes.
-- [ ] ADR 0013's row 10 is updated; ADR 0019 Q4 is answered or points here.
-- [ ] The `st3-hilltop` replay shows red's machine gun covering a bound.
+- [ ] D0's and D1's tests were reviewed by a person before implementation, and pass; `./dev check` passes.
+- [ ] ADR 0013 rows 10 and 11 are updated; ADR 0019 Q4 points here.
+- [ ] The replay draws direction bursts.
