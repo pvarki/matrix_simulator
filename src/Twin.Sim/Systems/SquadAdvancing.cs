@@ -345,9 +345,10 @@ internal static class SquadAdvancing
             return; // in contact with no enemy left in action: it bounds no more and waits until it is out of contact (BC3)
         }
 
-        if (advance.Bound is { } bound)
+        var finished = advance.Bound;
+        if (finished is not null)
         {
-            if (!ReadyToFire(simulation, squad, bound))
+            if (!ReadyToFire(simulation, squad, finished))
             {
                 return;
             }
@@ -519,6 +520,23 @@ internal static class SquadAdvancing
 
         var atObjective = frontPlace.DistanceTo(advance.Objective) <= rules.ObjectiveRadiusMeters ||
             front + rules.BoundMinAheadMeters > advance.Progress(advance.Objective);
+        void OrderBound(int index, (Vec2 Middle, SortedDictionary<string, Vec2> Spots) found)
+        {
+            var command = new BoundToPosition(advance.Turns[index], found.Middle, found.Spots);
+            advance.Bound = command;
+            advance.SearchAfter = null;
+            advance.NextTurn = (index + 1) % advance.Turns.Count;
+            SquadSystem.Command(simulation, squad, leader, command);
+            CoverFiring.Start(simulation, squad, leader, command); // its machine gunners cover it (backlog 0016)
+        }
+
+        // A machine gunner that own troops kept from covering the bound just over: its team bounds next (0016 CF5b).
+        if (GunnerBoundsNext(simulation, squad, advance, finished, places, front, atObjective, enemies) is { } gunnerTeam)
+        {
+            OrderBound(gunnerTeam.Index, gunnerTeam.Found);
+            return;
+        }
+
         foreach (var requireFire in new[] { true, false })
         {
             for (var k = 0; k < advance.Turns.Count; k++)
@@ -531,11 +549,7 @@ internal static class SquadAdvancing
                     continue;
                 }
 
-                var command = new BoundToPosition(team, found.Middle, found.Spots);
-                advance.Bound = command;
-                advance.SearchAfter = null;
-                advance.NextTurn = (index + 1) % advance.Turns.Count;
-                SquadSystem.Command(simulation, squad, leader, command);
+                OrderBound(index, found);
                 return;
             }
         }
@@ -555,6 +569,50 @@ internal static class SquadAdvancing
 
         // No team has anywhere to go: the squad holds and fires where it is, and the leader looks again later.
         advance.SearchAfter = simulation.TimeSeconds + rules.RetrySeconds;
+    }
+
+    /// <summary>
+    /// The team of a machine gunner that own troops kept from firing at the whole enemy group during the bound just over
+    /// (backlog 0016, CF5b), with its bound: it bounds next, whether or not the gunner found a place to the side, unless
+    /// the gunner could fire at more aim points from that place than from its spot in its team's bound. Null if no gunner
+    /// was kept from it, or its team has nowhere to go.
+    /// </summary>
+    private static (int Index, (Vec2 Middle, SortedDictionary<string, Vec2> Spots) Found)? GunnerBoundsNext(
+        Simulation simulation, Squad squad, SquadAdvance advance, BoundToPosition? finished, SortedDictionary<string, Vec2> places,
+        double front, bool atObjective, IReadOnlyList<FiringPositionSearch.Target> enemies)
+    {
+        if (finished is null)
+        {
+            return null;
+        }
+
+        foreach (var member in squad.Members)
+        {
+            var index = advance.Turns.ToList().IndexOf(member.Team);
+            if (member.Role != SquadRole.MachineGunner || index < 0 || !places.TryGetValue(member.Team, out var place) ||
+                simulation.GetUnit(member.UnitId) is not { Health: not Health.OutOfAction, Cover: { Blocked: true } task } gunner ||
+                !ReferenceEquals(task.Bound, finished))
+            {
+                continue;
+            }
+
+            var found = Search(simulation, squad, advance, member.Team, place, front, atObjective, enemies, requireFire: true) ??
+                Search(simulation, squad, advance, member.Team, place, front, atObjective, enemies, requireFire: false);
+            if (found is not { } bound)
+            {
+                continue;
+            }
+
+            if (task.Aside is { } aside && bound.Spots.TryGetValue(gunner.Id, out var spot) &&
+                CoverFiring.ClearAimPoints(simulation, gunner, task, aside) > CoverFiring.ClearAimPoints(simulation, gunner, task, spot))
+            {
+                continue; // the place aside lets it fire better than its spot ahead: the turns go on
+            }
+
+            return (index, bound);
+        }
+
+        return null;
     }
 
     /// <summary>

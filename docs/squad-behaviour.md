@@ -181,7 +181,8 @@ order.
 | Weak enemy | ≤ 3 fighters, no heavy MG | 0004 UF8 (in code, not a parameter yet) |
 
 Others: `FiringPositionRules` (0005: search distances, cover and concealment weights, fire superiority),
-`ContactDrillRules` (the drill under fire), `SuppressionRules` (0002/0003), `PermissionRules` (crossing a boundary).
+`ContactDrillRules` (the drill under fire), `SuppressionRules` (0002/0003), `PermissionRules` (crossing a boundary),
+`CoverFireRules` (0016: the machine gunner's cover fire during a bound and its two rates; off by default).
 
 ## Open questions
 

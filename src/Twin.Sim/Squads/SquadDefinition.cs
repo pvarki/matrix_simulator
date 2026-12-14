@@ -157,6 +157,12 @@ public sealed record SquadDoctrine(
     public DefencePreparationRules DefencePreparation { get; init; } = DefencePreparationRules.Default;
 
     /// <summary>
+    /// The machine gunner's cover fire during another team's bound and its two rates (backlog 0016, parts D0 and D1).
+    /// Null, the default, turns both off: the gunner fires as before. Turning it on for the demos is part D5.
+    /// </summary>
+    public CoverFireRules? CoverFire { get; init; }
+
+    /// <summary>
     /// True if a fighter with this experience acts on the squad leader's command directly; otherwise it waits for its
     /// team leader to pass the command on.
     /// </summary>

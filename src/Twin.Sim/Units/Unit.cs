@@ -338,6 +338,12 @@ public sealed class Unit
     /// <summary>True after a squad cease fire reached the unit, until a new fire distribution (S5b).</summary>
     internal bool CeasedFire { get; set; }
 
+    /// <summary>
+    /// A machine gunner's cover of another team's bound (backlog 0016): set when the bound is ordered, it lapses with the
+    /// bound. Null when it covers none.
+    /// </summary>
+    internal Squads.CoverTask? Cover { get; set; }
+
     /// <summary>True once the unit has heard a heavy machine gun, or been told of one in a report (backlog 0004 S5a2).</summary>
     internal bool KnowsHeavyMachineGun { get; set; }
 
@@ -457,5 +463,8 @@ public sealed class Unit
             hash.Add(area is not null);
             area?.AddTo(hash);
         }
+
+        hash.Add(Cover is not null);
+        Cover?.AddTo(hash);
     }
 }

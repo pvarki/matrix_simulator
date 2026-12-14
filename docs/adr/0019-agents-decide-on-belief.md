@@ -233,7 +233,8 @@ Recorded only; the values they need are **[PROPOSAL]** values until decided.
 - **Q3: heard shots**: should a heard shot create a contact, with a larger error than a shot received, and when?
 - **Q4: fire at an unseen believed position**: when it is built, and how: who decides it, how large the target area is,
   how rounds and hits are resolved against the truth, its ammunition cost, and whether the contact's radius must be
-  under a limit to fire at it.
+  under a limit to fire at it. A first answer for one case: the machine gunner's cover fire during a bound, at
+  the known enemies near the bounding team (backlog 0016, parts D0 and D1).
 - **Q5: dug pits** (backlog 0014, in review at the time of writing) change the terrain during a run. Are they on the
   issued map: all pits, only the own side's, or the enemy's only once seen?
 - **Q6: routing on belief**, later. v1 routes on the true terrain through `IWorldQuery`, so any of these can replace it

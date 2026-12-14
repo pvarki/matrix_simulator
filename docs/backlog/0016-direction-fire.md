@@ -1,7 +1,8 @@
 # 0016. Direction fire: suppressing an enemy the shooter cannot see
 
-**Status:** parts D0 and D1 decided by the developer (2026-12-14) and specified in tests, waiting for review before
-implementation. The open questions at the end are the product owner's. Source: the developer, watching
+**Status:** parts D0 and D1 decided by the developer (2026-12-14), specified in tests, reviewed and implemented. The
+layout of `When_own_troops_block_the_zone_the_machine_gunner_shifts_its_fire_to_the_rest_of_the_group` needs a fix
+before it can pass. The open questions at the end are the product owner's. Source: the developer, watching
 `./dev replay st3-hilltop`.
 
 ## Story
@@ -91,21 +92,24 @@ Parts D0 and D1 are built now. The PO may change any of this; the values are sta
   gunner walks its bursts across them from the end nearer the bounding team, and starts again from that end.
 - **CF3b The rest of the group.** The known enemies beyond the zone's far end, linked to its enemies by steps of at most
   25 m. Their strip lies along the zone's, from 5 m short of the nearest to 5 m beyond the farthest, cut the same way,
-  starting at the end nearer the zone. The gunner works it out from its own knowledge. Enemies beyond the zone's near
+  starting at the end nearer the zone. The gunner works it out from what it knows when it fires, along the zone it
+  walks (its own or the commanded one). Enemies beyond the zone's near
   end are left out: that side is where own troops are.
 - **CF4 The command.** At the bound's tick the RJ logs `CoverBound <gunner> <team> (<x>, <y>) (<x>, <y>)` (the zone's
   ends, the end nearer the team first), worked out from its own knowledge and the gunner's position. The gunner acts
-  on it when it arrives (`CommandReceived`) and starts from the first aim point. Before that it covers the zone it works
-  out from its own knowledge, once, when the bound begins. Each machine gunner not in the bounding team gets its own.
+  on it from the tick it is due (`CommandReceived`), before it fires in that tick, and starts from the first aim point.
+  Before that it covers the zone it works out from its own knowledge, once, when the bound begins. Each machine gunner
+  not in the bounding team gets its own.
 - **CF5 Line of fire.** A burst goes only to an aim point the terrain does not hide from the gunner, at a crouching
   fighter's eye height above the ground there, and in range. 0003's fire sector rule (LF) stands: no burst into a
-  sector with own troops in it. An aim point that fails is skipped. When own troops block every aim point of the zone,
-  the gunner walks the rest of the group instead (CF3b).
-- **CF5b Stepping aside.** When own troops block the whole group (zone and rest), the gunner looks for the nearest place
-  up to 10 m to either side, across its line of fire, from which at least one aim point is clear; the side away from the
-  bounding team first. It moves there and fires from there. Whether or not it found one, its team bounds next, unless
-  more aim points are clear from that place than from its spot in its team's next bound. It does not step aside for
-  terrain that hides the zone.
+  sector with own troops in it. An aim point that fails is skipped. When own troops block every aim point of the zone
+  that the terrain leaves open, the gunner walks the rest of the group instead (CF3b). A zone the terrain hides
+  entirely is not shifted.
+- **CF5b Stepping aside.** When own troops block the whole group (zone and rest), the gunner looks once for the nearest
+  place up to 10 m to either side, in steps of 1 m across its line of fire to the zone's middle, from which at least
+  one aim point is clear (for a crouching fighter there); the side away from the bounding team first. It moves there
+  and fires from there. Whether or not it found one, its team bounds next, unless more aim points are clear from that
+  place than from its spot in its team's next bound. It does not step aside for terrain that hides the zone.
 - **CF6 The effect, against the truth.** The rounds fly to the aim point. Every enemy within the pressure cutoff of the
   aim point gets 0003's bystander pressure at `√(m² + b²)`: `m` is the snap miss distance at that range, `b` its
   distance from the aim point. Forest on the way to the aim point weakens it by its transmission. Unlike fire at a unit,
@@ -120,14 +124,15 @@ Parts D0 and D1 are built now. The PO may change any of this; the values are sta
 - **CF9 Event.** `DirectionFired(time, agent, aimPoint, rounds)`. A new type, so no version bump (ADR 0014). Hits are
   logged as for any fire.
 - **CF10 Client.** The replay draws a direction burst as a line to its aim point, styled apart from fire at a unit.
-- **CF11 Aimed bursts.** With an enemy in sight in the strip it covers (the zone, or the rest after a shift: within 5 m
-  of the strip) that it can fire at, every other burst is an aimed burst (`ShotFired`, aimed) at that enemy, starting
-  with a direction burst. Of several, the one nearest the strip's end nearer the bounding team. An aimed burst does not
+- **CF11 Aimed bursts.** With an enemy in sight in the strip it covers (the zone, or the rest after a shift: within the
+  5 m margin of the strip) that it can fire at, every other burst is an aimed burst (`ShotFired`, aimed) at that enemy,
+  starting with a direction burst. Of several, the one nearest the strip's end nearer the bounding team. An aimed burst does not
   move the walk on. With nobody in sight, every burst is direction fire.
 
 Notes for the developers:
 - Cover fire is chosen in `FireSystem` (ADR 0013 row 10), which then also reads the squad's advance and the gunner's
-  cover command. The command is delivered in `SquadSystem` (row 11), so the gunner acts on it a tick later. The bound's
+  cover command. The command is delivered in `SquadSystem` (row 11); `FireSystem` takes a command due in the same tick
+  first, so the gunner fires at the commanded zone from the tick it is due. The bound's
   turn (CF5b) is decided in `SquadAdvanceSystem` (row 12), which then reads whether the gunner could cover. The rows of
   the table are updated.
 - The hit roll uses the shooter's `Fire` stream (ADR 0018); the pressure needs no draw.

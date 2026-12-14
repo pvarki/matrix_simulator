@@ -100,6 +100,12 @@ internal sealed class CombatStatusSystem : ISimSystem
 /// tick rate: a shot fired on schedule (on the first tick at or after it was due) counts the next one from when it was due,
 /// not from the tick, so the lateness does not build up; fire that starts or resumes counts from now, with no catch-up
 /// burst. A shooter that paused for less than one tick keeps its schedule.
+/// <para>
+/// With <see cref="Squads.SquadDoctrine.CoverFire"/> set (backlog 0016), a squad's machine gunner covers another team's
+/// bound with its cover fire (<see cref="CoverFiring"/>) where its free fire would come, and without an order it fires a
+/// burst at most every <see cref="Squads.CoverFireRules.CoverSecondsPerBurst"/> while another team bounds and every
+/// <see cref="Squads.CoverFireRules.SustainedSecondsPerBurst"/> otherwise, except the drill's snap shots (CF8).
+/// </para>
 /// </summary>
 internal sealed class FireSystem : ISimSystem
 {
@@ -125,21 +131,36 @@ internal sealed class FireSystem : ISimSystem
                 continue;
             }
 
-            if (ChooseTarget(simulation, shooter, combatant) is { } choice)
+            switch (ChooseTarget(simulation, shooter, combatant))
             {
-                Fire(simulation, shooter, combatant, choice.Target, choice.Mode, now);
+                case { Target: { } target } choice:
+                    Fire(simulation, shooter, combatant, target, choice.Mode, now);
+                    break;
+                case not null when CoverFiring.Task(simulation, shooter) is { } cover:
+                    CoverFiring.Fire(simulation, shooter, combatant, cover, now);
+                    break;
+                default:
+                    break;
             }
         }
     }
 
-    private static (Unit Target, FireMode Mode)? ChooseTarget(Simulation simulation, Unit shooter, Combatant combatant)
+    /// <summary>What a shooter fires at: a unit in a fire mode, or, with no target, its cover fire (backlog 0016).</summary>
+    private readonly record struct Choice(Unit? Target, FireMode Mode)
+    {
+        public static Choice Cover => new(null, FireMode.Snap);
+
+        public static Choice? At(Unit? target, FireMode mode) => target is null ? null : new Choice(target, mode);
+    }
+
+    private static Choice? ChooseTarget(Simulation simulation, Unit shooter, Combatant combatant)
     {
         if (shooter.CurrentOrder is FireAt order)
         {
             var ordered = simulation.GetUnit(order.TargetId);
             if (Engageable(simulation, shooter, ordered))
             {
-                return (ordered, ModeFor(simulation, shooter, ordered, FireMode.Aimed));
+                return new Choice(ordered, ModeFor(simulation, shooter, ordered, FireMode.Aimed));
             }
 
             // Doctrine: the duty to return fire may beat an order whose target cannot be engaged now.
@@ -167,15 +188,24 @@ internal sealed class FireSystem : ISimSystem
             return WithMode(simulation, shooter, attacker, FireMode.Aimed); // the duty to return fire, in any fire area
         }
 
-        return quiet ? null : FreeTarget(simulation, shooter, combatant);
+        return quiet ? null : Free(simulation, shooter, combatant);
     }
+
+    /// <summary>
+    /// Fire without a target of its own: a machine gunner covering another team's bound gives its cover fire instead of its
+    /// free fire (backlog 0016, CF1), but none after a squad cease fire; otherwise <see cref="FreeTarget"/>.
+    /// </summary>
+    private static Choice? Free(Simulation simulation, Unit shooter, Combatant combatant) =>
+        shooter.CeasedFire ? null
+        : CoverFiring.Task(simulation, shooter) is not null ? Choice.Cover
+        : FreeTarget(simulation, shooter, combatant);
 
     /// <summary>
     /// What a fighter fires at besides its attackers (backlog 0004 S5b): nothing after a squad cease fire; in its fire area,
     /// the nearest spotted enemy there (a machine gun also a known enemy there it has not spotted, with snap fire); without
     /// one, under free fire or in contact, the nearest spotted enemy.
     /// </summary>
-    private static (Unit Target, FireMode Mode)? FreeTarget(Simulation simulation, Unit shooter, Combatant combatant)
+    private static Choice? FreeTarget(Simulation simulation, Unit shooter, Combatant combatant)
     {
         if (shooter.CeasedFire)
         {
@@ -195,7 +225,7 @@ internal sealed class FireSystem : ISimSystem
                 ? simulation.Units
                     .Where(u => shooter.KnownEnemies.TryGetValue(u.Id, out var known) && area.Covers(known - here) && Suppressible(simulation, shooter, u))
                     .OrderBy(u => shooter.EyePosition.DistanceTo(u.AimPoint)).ThenBy(u => u.Id, StringComparer.Ordinal)
-                    .Select(u => ((Unit Target, FireMode Mode)?)(u, FireMode.Snap))
+                    .Select(u => Choice.At(u, FireMode.Snap))
                     .FirstOrDefault()
                 : null;
         }
@@ -223,7 +253,7 @@ internal sealed class FireSystem : ISimSystem
         CombatQueries.SectorClear(simulation, shooter, shooter.Position.Xy, target.Position.Xy) &&
         CombatQueries.Sees(simulation, shooter, target);
 
-    private static (Unit Target, FireMode Mode)? ChooseInDrill(Simulation simulation, Unit shooter, Combatant combatant, ContactDrill drill)
+    private static Choice? ChooseInDrill(Simulation simulation, Unit shooter, Combatant combatant, ContactDrill drill)
     {
         var attackers = CombatQueries.Attackers(simulation, shooter);
         switch (shooter.DrillStage)
@@ -239,17 +269,17 @@ internal sealed class FireSystem : ISimSystem
                 return WithMode(simulation, shooter, Nearest(simulation, shooter, attackers), FireMode.Snap);
             case ContactDrillStage.ReturningFire:
                 var attacker = Nearest(simulation, shooter, attackers);
-                return attacker is not null ? WithMode(simulation, shooter, attacker, FireMode.Aimed) : FreeTarget(simulation, shooter, combatant);
+                return attacker is not null ? WithMode(simulation, shooter, attacker, FireMode.Aimed) : Free(simulation, shooter, combatant);
             default:
                 return null; // moving to cover or to a firing position: no fire on the way
         }
     }
 
-    private static (Unit Target, FireMode Mode)? WithMode(Simulation simulation, Unit shooter, Unit? target, FireMode mode) =>
-        target is null ? null : (target, ModeFor(simulation, shooter, target, mode));
+    private static Choice? WithMode(Simulation simulation, Unit shooter, Unit? target, FireMode mode) =>
+        target is null ? null : new Choice(target, ModeFor(simulation, shooter, target, mode));
 
     /// <summary>A target seen only by its muzzle flash gets snap shots, never aimed ones.</summary>
-    private static FireMode ModeFor(Simulation simulation, Unit shooter, Unit target, FireMode wanted) =>
+    internal static FireMode ModeFor(Simulation simulation, Unit shooter, Unit target, FireMode wanted) =>
         CombatQueries.Observation(simulation, shooter, target) == ObservationQuality.MuzzleFlash ? FireMode.Snap : wanted;
 
     /// <summary>Fire without an order stops when the reserve is all that is left.</summary>
@@ -267,7 +297,8 @@ internal sealed class FireSystem : ISimSystem
             .ThenBy(u => u.Id, StringComparer.Ordinal)
             .FirstOrDefault();
 
-    private static bool Engageable(Simulation simulation, Unit shooter, Unit target) =>
+    /// <summary>An enemy the shooter may fire at: in action, spotted by it, in range, its fire sector clear, in sight.</summary>
+    internal static bool Engageable(Simulation simulation, Unit shooter, Unit target) =>
         target != shooter && target.Combatant is { } other && other.Side != shooter.Combatant!.Side &&
         target.Health != Health.OutOfAction &&
         CombatQueries.HasSpotted(simulation, shooter, target) &&
@@ -275,19 +306,12 @@ internal sealed class FireSystem : ISimSystem
         CombatQueries.SectorClear(simulation, shooter, shooter.Position.Xy, target.Position.Xy) &&
         CombatQueries.Sees(simulation, shooter, target); // the sector first: it is far cheaper than a sight line
 
-    private static void Fire(Simulation simulation, Unit shooter, Combatant combatant, Unit target, FireMode mode, double now)
+    /// <summary>Fires a shot or burst at <paramref name="target"/>: rounds, schedule, flash, the hit draw, heard, and the pressure.</summary>
+    internal static void Fire(Simulation simulation, Unit shooter, Combatant combatant, Unit target, FireMode mode, double now)
     {
         var rules = simulation.Config.Combat;
         var weapon = combatant.Weapon;
-        // Fire without an order never dips into the reserve, not even with the end of a burst.
-        var available = shooter.CurrentOrder is FireAt ? shooter.RoundsLeft : shooter.RoundsLeft - Reserve(simulation, combatant);
-        var rounds = Math.Min(weapon.RoundsPerBurst, available);
-        shooter.RoundsLeft -= rounds;
-        var scheduledFrom = now - shooter.NextShotTime < simulation.Config.TickSeconds - CombatQueries.TimeEpsilon
-            ? shooter.NextShotTime // on schedule: the next shot counts from when this one was due
-            : now; // the first shot, or fire resumed after a pause: no catch-up
-        shooter.NextShotTime = scheduledFrom + (mode == FireMode.Snap ? weapon.SnapSecondsPerShot : weapon.SecondsPerShot);
-        shooter.FlashUntil = now + weapon.FlashSeconds;
+        var rounds = Spend(simulation, shooter, combatant, mode, now);
         if (shooter.Drill is { } drill && shooter.DrillStage == ContactDrillStage.SnapShots)
         {
             drill.SnapShotsFired++;
@@ -321,8 +345,47 @@ internal sealed class FireSystem : ISimSystem
         CombatQueries.UpdateActivity(target);
     }
 
+    /// <summary>
+    /// The rounds of a shot or burst: taken from the shooter's rounds (fire without an order never dips into the reserve,
+    /// not even with the end of a burst), its next shot scheduled and its muzzle flash shown. Returns how many.
+    /// </summary>
+    internal static int Spend(Simulation simulation, Unit shooter, Combatant combatant, FireMode mode, double now)
+    {
+        var weapon = combatant.Weapon;
+        var available = shooter.CurrentOrder is FireAt ? shooter.RoundsLeft : shooter.RoundsLeft - Reserve(simulation, combatant);
+        var rounds = Math.Min(weapon.RoundsPerBurst, available);
+        shooter.RoundsLeft -= rounds;
+        var scheduledFrom = now - shooter.NextShotTime < simulation.Config.TickSeconds - CombatQueries.TimeEpsilon
+            ? shooter.NextShotTime // on schedule: the next shot counts from when this one was due
+            : now; // the first shot, or fire resumed after a pause: no catch-up
+        shooter.NextShotTime = scheduledFrom + Interval(simulation, shooter, weapon, mode);
+        shooter.FlashUntil = now + weapon.FlashSeconds;
+        return rounds;
+    }
+
+    /// <summary>
+    /// Seconds to the next shot: the weapon's for the fire mode; with cover fire on (backlog 0016, CF8), a squad's machine
+    /// gunner without an order and past the drill's snap shots waits at least the cover rate while another team of its
+    /// squad bounds, and the sustained rate otherwise.
+    /// </summary>
+    private static double Interval(Simulation simulation, Unit shooter, WeaponProfile weapon, FireMode mode)
+    {
+        var own = mode == FireMode.Snap ? weapon.SnapSecondsPerShot : weapon.SecondsPerShot;
+        if (simulation.Config.SquadDoctrine.CoverFire is not { } cover || shooter.CurrentOrder is FireAt ||
+            (shooter.Drill is not null && shooter.DrillStage == ContactDrillStage.SnapShots) || !IsMachineGunner(simulation, shooter))
+        {
+            return own;
+        }
+
+        return Math.Max(own, CoverFiring.AnotherTeamBounds(simulation, shooter) ? cover.CoverSecondsPerBurst : cover.SustainedSecondsPerBurst);
+    }
+
+    /// <summary>Rounds passing farther than this from an agent add too little pressure to count.</summary>
+    internal static double PressureCutoff(CombatRules rules) =>
+        Math.Max(rules.Suppression.UnderFireMeters, PressureCutoffRadii * rules.Suppression.CrackRadiusMeters);
+
     /// <summary>Everyone in action within the weapon's sound range hears the shot; an enemy heavy machine gun is recognised.</summary>
-    private static void Heard(Simulation simulation, Unit shooter, Combatant combatant, WeaponProfile weapon, double now)
+    internal static void Heard(Simulation simulation, Unit shooter, Combatant combatant, WeaponProfile weapon, double now)
     {
         foreach (var listener in simulation.Units)
         {
@@ -341,7 +404,7 @@ internal sealed class FireSystem : ISimSystem
     private static void PassBystanders(Simulation simulation, Unit shooter, Unit target, WeaponProfile weapon, int rounds, double miss, double now)
     {
         var rules = simulation.Config.Combat;
-        var cutoff = Math.Max(rules.Suppression.UnderFireMeters, PressureCutoffRadii * rules.Suppression.CrackRadiusMeters);
+        var cutoff = PressureCutoff(rules);
         foreach (var other in simulation.Units)
         {
             // Own rounds have no effect (decision of 2026-11-17).
@@ -374,7 +437,7 @@ internal sealed class FireSystem : ISimSystem
     /// The agent is under fire: the shooter becomes an attacker (the duty to return fire). Fire from an attacker not yet
     /// answered by a drill or an order may start the drill; so a leader's order given under fire stands.
     /// </summary>
-    private static void UnderFire(Simulation simulation, Unit agent, Unit shooter, double now)
+    internal static void UnderFire(Simulation simulation, Unit agent, Unit shooter, double now)
     {
         agent.UnderFireAt = now;
         if (!agent.Attackers.Contains(shooter.Id))
@@ -388,7 +451,8 @@ internal sealed class FireSystem : ISimSystem
         }
     }
 
-    private static void Hit(Simulation simulation, Unit target, CombatRules rules, double now)
+    /// <summary>A hit: the first pins the target, a second puts it out of action.</summary>
+    internal static void Hit(Simulation simulation, Unit target, CombatRules rules, double now)
     {
         if (target.Health == Health.Unhurt)
         {

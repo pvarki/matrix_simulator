@@ -117,6 +117,16 @@ public sealed record ShotFired(
     double Time, string AgentId, string TargetId, bool Hit, FireMode Mode = FireMode.Aimed, int Rounds = 1) : SimEvent(Time, AgentId);
 
 /// <summary>
+/// An agent fired a direction burst: at a point, not at a unit (backlog 0016, CF9), as a machine gunner's cover fire.
+/// Hits are logged as for any fire (<see cref="HealthChanged"/>, <see cref="CasualtyOccurred"/>).
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The shooter.</param>
+/// <param name="AimPoint">The point the burst was aimed at.</param>
+/// <param name="Rounds">Rounds in the burst.</param>
+public sealed record DirectionFired(double Time, string AgentId, Vec2 AimPoint, int Rounds) : SimEvent(Time, AgentId);
+
+/// <summary>
 /// An agent heard a shot. The event records where the shooter was; v0.1 agents do not yet act on it (only on what
 /// they see).
 /// </summary>
