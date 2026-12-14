@@ -22,7 +22,8 @@ public sealed class AgentBelief
 
     /// <summary>
     /// The agent's contacts, ordered by enemy id. Built again only when a contact is added or forgotten; replacing one
-    /// (an observed contact is refreshed every tick) updates it in place.
+    /// (an observed contact is refreshed every tick) updates it in place. Read it within one moment: do not keep it
+    /// across belief writes; copy it to keep it.
     /// </summary>
     public IReadOnlyList<Contact> Contacts
     {
@@ -50,9 +51,7 @@ public sealed class AgentBelief
     /// <summary>Sets the contact of its enemy, replacing any it had. Perception only.</summary>
     internal void SetContact(Contact contact)
     {
-        var index = _items is null || !_contacts.ContainsKey(contact.EnemyId)
-            ? -1
-            : Array.FindIndex(_items, c => c.EnemyId == contact.EnemyId);
+        var index = IndexOf(contact.EnemyId);
         _contacts[contact.EnemyId] = contact;
         if (index >= 0)
         {
@@ -71,6 +70,23 @@ public sealed class AgentBelief
         {
             Invalidate();
         }
+    }
+
+    /// <summary>Where the cached list holds the contact of <paramref name="enemyId"/>; -1 if no list is cached or it has none.</summary>
+    private int IndexOf(string enemyId)
+    {
+        if (_items is not null)
+        {
+            for (var i = 0; i < _items.Length; i++)
+            {
+                if (string.Equals(_items[i].EnemyId, enemyId, StringComparison.Ordinal))
+                {
+                    return i;
+                }
+            }
+        }
+
+        return -1;
     }
 
     private void Invalidate()

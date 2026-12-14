@@ -231,7 +231,8 @@ internal sealed class SpottingSystem : ISimSystem
 
     /// <summary>
     /// The observer no longer sees <paramref name="enemyId"/>: out of sight, or either of them out of action. An observed
-    /// contact becomes last seen, where it was, and the loss is logged (<see cref="ContactLost"/>); other contacts stay.
+    /// contact becomes last seen, where it was, and the loss is logged (<see cref="ContactLost"/>) once; other contacts
+    /// stay. Spotting runs before firing, so a unit put out of action is noticed on the next tick.
     /// </summary>
     private static void LoseSight(Simulation simulation, Unit observer, string enemyId)
     {
