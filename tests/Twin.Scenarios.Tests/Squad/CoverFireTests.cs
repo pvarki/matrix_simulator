@@ -109,17 +109,21 @@ public class CoverFireTests
         return sim;
     }
 
-    /// <summary>Orders the objective; returns the time of the order.</summary>
-    private static double OrderObjective(ScenarioRun sim) => sim.Order("rj", new TakeObjective(Objective)).TimeSeconds;
+    /// <summary>Orders the objective (default <see cref="Objective"/>); returns the time of the order.</summary>
+    private static double OrderObjective(ScenarioRun sim, Vec2? objective = null) =>
+        sim.Order("rj", new TakeObjective(objective ?? Objective)).TimeSeconds;
 
     /// <summary>The bounds ordered since <paramref name="time"/>.</summary>
     private static List<SpecAdvance.Bound> BoundsSince(ScenarioRun sim, double time) =>
         SpecAdvance.Bounds(sim).Where(b => b.Time >= time).ToList();
 
-    /// <summary>Orders the objective and runs until the second bound: the first, the point team's, is then over (AD2).</summary>
-    private static (SpecAdvance.Bound First, SpecAdvance.Bound Second) FirstBound(ScenarioRun sim)
+    /// <summary>
+    /// Orders the objective (default <see cref="Objective"/>) and runs until the second bound: the first, the point team's,
+    /// is then over (AD2).
+    /// </summary>
+    private static (SpecAdvance.Bound First, SpecAdvance.Bound Second) FirstBound(ScenarioRun sim, Vec2? objective = null)
     {
-        var ordered = OrderObjective(sim);
+        var ordered = OrderObjective(sim, objective);
         sim.RunUntil(s => BoundsSince(s, ordered).Count >= 2, Advance, "rj has ordered two bounds");
         var bounds = BoundsSince(sim, ordered);
         Assert.Equal(SpecSquad.PointTeam, bounds[0].Team);
@@ -321,10 +325,16 @@ public class CoverFireTests
     public void When_own_troops_block_the_zone_the_machine_gunner_shifts_its_fire_to_the_rest_of_the_group()
     {
         // A blue fighter 80 m out, 6° east of north from kk: within 10° of every aim point of the zone, but not of the rest.
+        // It walks there from out of kk's lines of fire only once kk knows of all four red fighters, so kk always has one
+        // to fire at and takes no firing position of its own before the bound (0005). The objective lies west, so the
+        // point team bounds away from kk's lines of fire and blocks neither the zone nor the rest.
+        var ahead = new Vec2(129.4, 120.6);
         var sim = Squad(reds: [("red-a", RedA), ("red-b", RedB), ("red-c", new Vec2(200, 281)), ("red-d", new Vec2(220, 281))],
-            friend: ("blue-ahead", new Vec2(129.4, 120.6)));
+            friend: ("blue-ahead", new Vec2(112, 120.6)));
+        sim.Order("blue-ahead", new MoveTo(ahead));
+        sim.RunUntil(s => s.Unit("blue-ahead").Position.Xy.DistanceTo(ahead) < 0.01, TwoMinutes, "blue-ahead is in place");
 
-        var (first, second) = FirstBound(sim);
+        var (first, second) = FirstBound(sim, new Vec2(20, 141));
 
         var bursts = BurstsDuring(sim, first, second);
         Assert.NotEmpty(bursts);
