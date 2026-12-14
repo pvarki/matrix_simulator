@@ -297,8 +297,7 @@ public sealed class Simulation
                 .SelectMany(u => u.Belief.Contacts.Select(c => new KnownEnemySnapshot(u.Id, c.EnemyId, c.Position)
                 {
                     Source = c.Source,
-                    // An observed contact is refreshed every tick (ADR 0019), so it is current, as the replay has it.
-                    TimeSeconds = c.Source == ContactSource.Observed ? TimeSeconds : c.TimeSeconds,
+                    TimeSeconds = c.TimeSeconds, // an observed contact is refreshed every tick (ADR 0019)
                     Radius = c.Radius,
                     // Its posture too: the enemy's now, which differs from the belief only for a tick after a change late in
                     // it (a hit forcing the enemy prone), as the replay has it from PostureChanged.
