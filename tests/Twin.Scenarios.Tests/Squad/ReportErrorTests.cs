@@ -142,6 +142,67 @@ public class ReportErrorTests
     }
 
     [Fact]
+    public void B4_10_a_spotters_reports_keep_their_position_until_the_enemy_moves_more_than_10_m()
+    {
+        // Voice range 11 m: nobody hears vj, who repeats its report (SpottingLayouts.RightOfFile). Red then walks 5 m east,
+        // and vj's reports keep the position it first said. Red walks 20 m more, and vj's next report is a move report
+        // (ET2): a new draw around where vj sees red then.
+        var sim = SpottingLayouts.RightOfFile(voiceRangeMeters: 11);
+        sim.RedStandsUp().RunUntil(s => s.ReportsOf("red").Count(r => r.AgentId == "vj") >= 2, OneMinute, "two reports by vj");
+        var first = sim.ReportsOf("red").First(r => r.AgentId == "vj").EnemyPosition;
+
+        sim.Order("red", new MoveTo(sim.Unit("red").Position.Xy + new Vec2(5, 0))).RunFor(TimeSpan.FromSeconds(10));
+
+        Assert.All(sim.ReportsOf("red").Where(r => r.AgentId == "vj"), r => Assert.Equal(first, r.EnemyPosition));
+
+        sim.Order("red", new MoveTo(sim.Unit("red").Position.Xy + new Vec2(20, 0)));
+        var before = sim.ReportsOf("red").Count(r => r.AgentId == "vj");
+        var end = sim.TimeSeconds + 60;
+        while (sim.ReportsOf("red").Count(r => r.AgentId == "vj") == before)
+        {
+            Assert.True(sim.TimeSeconds < end, "vj should report red's move within a minute");
+            sim.Step();
+        }
+
+        var moved = sim.ReportsOf("red").Last(r => r.AgentId == "vj");
+        var believed = SpecTracking.Contact(sim, "vj", "red")!;
+        Assert.Equal(ContactSource.Observed, believed.Source);
+        Assert.NotEqual(first, moved.EnemyPosition);
+        var vj = sim.Unit("vj").Position.Xy;
+        var range = believed.Position.DistanceTo(vj);
+        Assert.InRange(SpecBelief.BearingErrorDegrees(vj, moved.EnemyPosition, believed.Position), 0, SpecBelief.ReportBearingErrorDegrees + 1e-6);
+        Assert.InRange(moved.EnemyPosition.DistanceTo(vj), range * (1 - SpecBelief.ReportRangeErrorFraction) - 1e-6,
+            range * (1 + SpecBelief.ReportRangeErrorFraction) + 1e-6);
+    }
+
+    [Fact]
+    public void B4_5_a_leader_who_only_heard_of_the_enemy_briefs_its_reported_contact_as_it_is()
+    {
+        // SpottingLayouts.FlankAtRest: rj halts the squad when it hears j2's report, and resumes at once, before it sees red
+        // itself. Its briefing draws no error: the members who did not know red get rj's contact, with rj's radius.
+        var sim = SpottingLayouts.FlankAtRest().RedStandsUp().RunUntilKnows("rj", "red", OneMinute);
+        var leaders = SpecTracking.Contact(sim, "rj", "red")!;
+        Assert.True(leaders.Source == ContactSource.Reported, "the layout: rj only heard of red");
+        var unaware = SpottingLayouts.Members.Where(id => SpecTracking.Contact(sim, id, "red") is null).ToList();
+
+        sim.Order("rj", new ResumeMovement()).Step();
+
+        var resumedAt = sim.Events.OfType<SquadResumed>().Single().Time;
+        var checkedMembers = 0;
+        foreach (var id in unaware.Where(id => SpecTracking.Contact(sim, id, "red")?.Source != ContactSource.Observed))
+        {
+            var received = sim.ReceivedFrom(id, "rj");
+            Assert.True(received is not null, $"{id} should be told of red by rj at resume");
+            Assert.Equal(resumedAt, received.Time);
+            Assert.Equal(leaders.Position, received.EnemyPosition);
+            Assert.Equal(SpecBelief.RadiusAt(leaders, resumedAt), received.Radius!.Value, 6);
+            checkedMembers++;
+        }
+
+        Assert.True(checkedMembers > 0, "the layout: some members did not know red when the halt ended");
+    }
+
+    [Fact]
     public void B4_3_the_drills_contact_report_passes_on_the_fired_upon_guess_with_its_radius()
     {
         // The row of ContactReportTests: blue cannot spot red in time, so the squad learns of red only from contact reports.

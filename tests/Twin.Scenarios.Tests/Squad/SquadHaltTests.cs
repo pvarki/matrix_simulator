@@ -147,21 +147,32 @@ public class SquadHaltTests
         var unaware = before.Where(b => b.Value is null).Select(b => b.Key).ToList();
         Assert.NotEmpty(unaware);
         var leaders = SpecTracking.Contact(sim, "rj", "red")!;
+        Assert.True(leaders.Source == ContactSource.Observed, "the layout: rj sees red when the halt ends");
+        var rj = sim.Unit("rj").Position.Xy;
+        var range = leaders.Position.DistanceTo(rj);
 
         sim.Order("rj", new ResumeMovement()).Step();
 
+        // Backlog 0015 B4.5: rj sees red, so its briefing draws the report error once; every unaware member gets the same
+        // position, within the error of where rj sees red.
         var resumedAt = sim.Events.OfType<SquadResumed>().Single().Time;
+        var told = new List<Vec2>();
         foreach (var id in unaware)
         {
             var received = sim.ReceivedFrom(id, "rj");
             Assert.True(received is not null, $"{id} should be told of red by rj at resume");
             Assert.Equal(resumedAt, received.Time);
-            Assert.Equal(leaders.Position, received.EnemyPosition);
+            told.Add(received.EnemyPosition);
             var contact = SpecTracking.Contact(sim, id, "red")!;
             Assert.Equal(ContactSource.Reported, contact.Source);
-            Assert.Equal(leaders.Position, contact.Position);
+            Assert.Equal(received.EnemyPosition, contact.Position);
             Assert.Equal(resumedAt, contact.TimeSeconds);
         }
+
+        Assert.All(told, p => Assert.Equal(told[0], p));
+        Assert.InRange(SpecBelief.BearingErrorDegrees(rj, told[0], leaders.Position), 0, SpecBelief.ReportBearingErrorDegrees + 1e-6);
+        Assert.InRange(told[0].DistanceTo(rj), range * (1 - SpecBelief.ReportRangeErrorFraction) - 1e-6,
+            range * (1 + SpecBelief.ReportRangeErrorFraction) + 1e-6);
 
         foreach (var id in before.Keys.Where(id => id != "rj" && !unaware.Contains(id)))
         {
