@@ -29,6 +29,7 @@ internal static class ScenarioReplay
         "  st3-squad a squad takes a defensive position on st1, then turns it a quarter turn on a new order (backlog 0009).\n" +
         "  st3-forest a squad defends a forest block on st1, moves to a second one, and a red squad attacks it there (backlog 0009).\n" +
         "  st3-hilltop a squad defends a wooded hilltop on st1, rehearses its exchange and backup positions, then a red squad attacks (backlog 0013).\n" +
+        "  st1-cover a squad attacks a forest edge on st1 by bounds while its machine gunner covers each bound with direction fire (backlog 0016).\n" +
         "  A squad scenario (e.g. st1-ambush) runs until its leader arrives or is blocked, one side has nobody in action, or nobody\n" +
         "  has fired for 120 s after the first shot.\n" +
         "  Exit code 2: the run was not over (agent idle or blocked, fight decided) when --max-seconds ran out.";
@@ -163,6 +164,21 @@ internal static class ScenarioReplay
                 hilltop, () => St3HilltopDemo.IsOver(hilltop), St3HilltopDemo.Name,
                 options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{St3HilltopDemo.Name}.jsonl"),
                 () => St3HilltopDemo.Outcome(hilltop), every, maxSeconds, St3HilltopDemo.Script(hilltop));
+        }
+
+        if (target == CoverFireDemo.Name)
+        {
+            if (options.ContainsKey("--answer"))
+            {
+                Console.WriteLine("--answer does not apply to the cover fire demo: its platoon leader always grants.");
+                return 1;
+            }
+
+            var cover = CoverFireDemo.Create("scenarios");
+            return RunAndReplay(
+                cover, () => CoverFireDemo.IsOver(cover), CoverFireDemo.Name,
+                options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{CoverFireDemo.Name}.jsonl"),
+                () => CoverFireDemo.Outcome(cover), every, maxSeconds, CoverFireDemo.Script(cover, "scenarios"));
         }
 
         if (target == St3ContactDemo.Name)
