@@ -6,7 +6,7 @@ namespace Twin.Sim.Tests.Core;
 
 /// <summary>
 /// The state hash (docs/adr/0005) sees an agent's contacts (backlog 0015 B2, ADR 0019 "Where the code goes"): adding one,
-/// and changing its position, time, source or radius. Written through <c>AgentBelief.Set</c>, the internal write that
+/// and changing its position, time, source or radius. Written through <c>AgentBelief.SetContact</c>, the internal write that
 /// perception uses. Kept apart from <see cref="BreakContactStateHashTests"/>, as its pattern.
 /// </summary>
 public class ContactStateHashTests
@@ -27,7 +27,7 @@ public class ContactStateHashTests
     /// <summary>Names of the mutation cases, for the theory.</summary>
     public static TheoryData<string> CaseNames => [.. Cases.Keys];
 
-    private static void Set(ScenarioRun sim, Contact contact) => sim.Unit("j1").Belief.Set(contact);
+    private static void Set(ScenarioRun sim, Contact contact) => sim.Unit("j1").Belief.SetContact(contact);
 
     private static ScenarioRun SquadSim() => Scenario.ForSquad()
         .WithTerrain(TestTerrain.Flat(200))

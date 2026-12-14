@@ -17,7 +17,7 @@ internal static class Perceive
 {
     /// <summary>The unit observes <paramref name="enemyId"/> at <paramref name="position"/>, in <paramref name="posture"/>, now.</summary>
     public static void Observed(Unit unit, string enemyId, Vec2 position, Posture posture, double now) =>
-        unit.Belief.Set(new Contact(enemyId, position, now, ContactSource.Observed, 0) { Posture = posture });
+        unit.Belief.SetContact(new Contact(enemyId, position, now, ContactSource.Observed, 0) { Posture = posture });
 
     /// <summary>
     /// The unit still observes its contact of <paramref name="enemyId"/>, where it believes it, and sees it in
@@ -28,7 +28,7 @@ internal static class Perceive
     {
         if (unit.Belief.ByEnemy.GetValueOrDefault(enemyId) is { } contact && (contact.TimeSeconds != now || contact.Posture != posture))
         {
-            unit.Belief.Set(contact with { Source = ContactSource.Observed, TimeSeconds = now, Posture = posture });
+            unit.Belief.SetContact(contact with { Source = ContactSource.Observed, TimeSeconds = now, Posture = posture });
         }
     }
 
@@ -40,7 +40,7 @@ internal static class Perceive
     {
         if (unit.Belief.ByEnemy.GetValueOrDefault(enemyId) is { } contact)
         {
-            unit.Belief.Set(contact with { Source = ContactSource.LastSeen, TimeSeconds = now, Posture = null });
+            unit.Belief.SetContact(contact with { Source = ContactSource.LastSeen, TimeSeconds = now, Posture = null });
         }
     }
 
@@ -52,7 +52,7 @@ internal static class Perceive
     {
         var source = KeepObserved(unit, enemyId, ContactSource.Reported);
         var posture = source == ContactSource.Observed ? unit.Belief.ByEnemy[enemyId].Posture : null;
-        unit.Belief.Set(new Contact(enemyId, position, now, source, 0) { Posture = posture });
+        unit.Belief.SetContact(new Contact(enemyId, position, now, source, 0) { Posture = posture });
     }
 
     /// <summary>
@@ -67,7 +67,7 @@ internal static class Perceive
             unit.KnownOnlyFromFire.Add(enemyId);
         }
 
-        unit.Belief.Set(new Contact(enemyId, believed, now, ContactSource.FiredUpon, radius));
+        unit.Belief.SetContact(new Contact(enemyId, believed, now, ContactSource.FiredUpon, radius));
     }
 
     /// <summary>
@@ -82,7 +82,7 @@ internal static class Perceive
     /// </summary>
     public static void Dropped(Unit unit, string enemyId)
     {
-        unit.Belief.Forget(enemyId);
+        unit.Belief.ForgetContact(enemyId);
         unit.KnownOnlyFromFire.Remove(enemyId);
         unit.Spotted.Remove(enemyId);
         unit.SpotProgress.Remove(enemyId);

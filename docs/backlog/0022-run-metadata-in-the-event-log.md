@@ -1,6 +1,6 @@
 # 0022. Run metadata in the event log (`RunStarted`)
 
-**Status:** implemented, in review (2026-12-09); drafted 2026-12-08. From the simulator-vs-research handoff (step 3 of its plan) and the data requirements
+**Status:** implemented (PR #78, merged 2026-12-10); drafted 2026-12-08. From the simulator-vs-research handoff (step 3 of its plan) and the data requirements
 research (a log should record how its run was set up, such as its parameters and seed). Small; no new ADR needed: a new
 event type is allowed without a version bump by [ADR 0014](../adr/0014-event-log-compatibility.md), rule 2. The model
 below was proposed for the test review and confirmed there. Independent of the belief work.

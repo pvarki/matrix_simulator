@@ -1,9 +1,13 @@
 # 0015. Truth and belief: keyed random streams, and agents that decide on what they believe
 
-**Status:** draft (2026-12-08). The decisions are made in [ADR 0018](../adr/0018-keyed-random-streams.md) and
-[ADR 0019](../adr/0019-agents-decide-on-belief.md); this item splits their work into parts. B1 has reviewed spec tests (`BeliefBoundaryTests`); B2 has reviewed spec tests (2026-12-10) and an implementation in review; B3 has reviewed spec tests (2026-12-10) and an implementation in review. In B3 only fired-upon contacts age; last-seen and reported contacts keep their exact position until a later part. An
-enemy known only from fire received is not news to the squad (no halt, no squad alert) until the drill reports it, as
-before B3 (SP10). A contact carries the posture seen only while the enemy is observed; decisions take an unknown posture at its worst (ADR 0019). Each part
+**Status:** R1 and B1 implemented (PRs #76 and #77, merged 2026-12-12). B2 has reviewed spec tests and an
+implementation in review (PR #91). B3 has reviewed spec tests (2026-12-10) and an implementation in review (PR #93).
+B4 and B5 not implemented; drafted 2026-12-08. In B3 only fired-upon contacts age; last-seen and reported contacts keep
+their exact position until a later part. An enemy known only from fire received is not news to the squad (no halt, no
+squad alert) until the drill reports it, as before B3 (SP10). A contact carries the posture seen only while the enemy is
+observed; decisions take an unknown posture at its worst (ADR 0019). The decisions are made in
+[ADR 0018](../adr/0018-keyed-random-streams.md) and [ADR 0019](../adr/0019-agents-decide-on-belief.md); this item
+splits their work into parts. Each part
 starts with spec tests that a person reviews before implementation. Everything marked **[PROPOSAL]** is a starting
 value to confirm. Run metadata in the event log is a separate item, not part of this one.
 
@@ -145,10 +149,8 @@ The questions of ADR 0019 (Q1–Q6). For this item:
   last-seen and reported contacts are forgotten, and "position unknown", stay open for the next sprint, with B5, which
   moves the decisions that read contacts onto belief and rechecks AW13 and ET3.
 - **Heard shots, fire at believed positions, dug pits, routing on belief** (Q3–Q6): not in this item.
-- **Squad and unit ids share one key space in `RandomFor`** (review of #76). `SquadValidator` checks a new squad id
-  only against other squads, so squad `a1` and unit `a1` can both exist and would draw from the same stream. No group
-  draws yet. Decide before the first part that keys a draw to a squad; one option is to refuse a squad id that is also
-  a unit id, and the other way round.
+- **Squad and unit ids share one key space in `RandomFor`** (review of #76): decided 2026-12-12, only units have
+  streams; a group's decision draws from its leader's stream ([ADR 0018](../adr/0018-keyed-random-streams.md), #92).
 
 ## Done when
 - [ ] R1 and B1–B5 merged, each with its acceptance criteria covered by tests a person reviewed before implementation.

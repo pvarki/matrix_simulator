@@ -41,17 +41,33 @@ internal sealed class SpottingSystem : ISimSystem
 
         foreach (var observer in simulation.Units)
         {
-            if (observer.Combatant is not { } combatant || observer.Health == Health.OutOfAction)
+            if (observer.Combatant is not { } combatant)
             {
+                continue;
+            }
+
+            if (observer.Health == Health.OutOfAction)
+            {
+                foreach (var enemyId in observer.Belief.EnemyIds.ToList())
+                {
+                    LoseSight(simulation, observer, enemyId); // it sees nothing
+                }
+
                 continue;
             }
 
             foreach (var target in simulation.Units)
             {
-                if (target == observer || target.Combatant?.Side is not { } side || side == combatant.Side ||
-                    target.Health == Health.OutOfAction)
+                if (target == observer || target.Combatant?.Side is not { } side || side == combatant.Side)
                 {
                     observer.SpotProgress.Remove(target.Id);
+                    continue;
+                }
+
+                if (target.Health == Health.OutOfAction)
+                {
+                    observer.SpotProgress.Remove(target.Id);
+                    LoseSight(simulation, observer, target.Id); // no longer watched
                     continue;
                 }
 
@@ -213,12 +229,7 @@ internal sealed class SpottingSystem : ISimSystem
         var flashing = now < target.FlashUntil - CombatQueries.TimeEpsilon;
         if (sight is null || !sight.IsVisible(combat, muzzleFlash: flashing))
         {
-            if (contact.Source == ContactSource.Observed)
-            {
-                Perceive.LostSight(observer, target.Id, now);
-                simulation.Log(new ContactLost(now, observer.Id, target.Id));
-            }
-
+            LoseSight(simulation, observer, target.Id);
             return;
         }
 
@@ -247,6 +258,23 @@ internal sealed class SpottingSystem : ISimSystem
         simulation.Log(new EnemyTracked(now, observer.Id, target.Id, position));
         SquadAlerts.Moved(simulation, observer, position);
         SquadAlerts.ReportMove(simulation, observer, target.Id, position);
+    }
+
+    /// <summary>
+    /// The observer no longer sees <paramref name="enemyId"/>: out of sight, or either of them out of action. An observed
+    /// contact becomes last seen, where it was, and the loss is logged (<see cref="ContactLost"/>) once; other contacts
+    /// stay. Spotting runs before firing, so a unit put out of action is noticed on the next tick.
+    /// </summary>
+    private static void LoseSight(Simulation simulation, Unit observer, string enemyId)
+    {
+        if (observer.Belief.ByEnemy.GetValueOrDefault(enemyId)?.Source != ContactSource.Observed)
+        {
+            return;
+        }
+
+        var now = simulation.TimeSeconds;
+        Perceive.LostSight(observer, enemyId, now);
+        simulation.Log(new ContactLost(now, observer.Id, enemyId));
     }
 
     private static void Spot(Simulation simulation, Unit observer, Unit target)

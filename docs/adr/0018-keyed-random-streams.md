@@ -23,13 +23,18 @@ more. With one shared sequence:
 
 ## Decision
 - Randomness comes from **streams keyed by entity and purpose**: `Simulation.RandomFor(entityId, RandomPurpose)`. An
-  entity is the id of an agent or of a group (a squad, later a platoon). `RandomPurpose` is an enum with one member per
+  entity is an agent (a unit), keyed by its id. `RandomPurpose` is an enum with one member per
   kind of draw (`Fire`, `FiredUponError`, `ReportError`, ...). Its numeric values are never renumbered.
 - A stream's seed is derived from `SimulationConfig.Seed` and the key with a **stable** 64-bit hash: for example FNV-1a
   over the UTF-8 id, mixed with the purpose and the run seed through SplitMix64. `string.GetHashCode` is not allowed;
   it differs between processes.
 - Each stream is a `DeterministicRandom` (SplitMix64), as in ADR 0005. A stream is created on first use and held in an
   ordered collection or on its entity, so lookup is cheap and iteration order stays deterministic.
+- **Only units have streams** (decision 2026-12-12, from the review of #76). A group's decision (a squad, later a
+  platoon) draws from its leader's stream, with a purpose of its own so the leader's other draws do not shift it. When
+  the leader changes, the draws come from the new leader's stream; the run stays deterministic. Group ids are never
+  keys, so they cannot share a stream with a unit of the same id. If a group ever needs a stream of its own, its key
+  gets a prefix then (for example `squad:`), which changes no unit's results.
 - A draw that belongs to no entity uses the world stream, `RandomFor(RandomPurpose.World)`: keyed by purpose alone,
   so no unit id can clash with it.
 - `Simulation.Random` is removed, so new code cannot draw from a shared sequence by mistake. The architecture tests
