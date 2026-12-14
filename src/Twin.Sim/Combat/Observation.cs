@@ -90,7 +90,8 @@ public sealed record ObservationRules(
 
     /// <summary>
     /// The radius a fired-upon contact starts with at <paramref name="rangeMeters"/>: the larger of the bearing error's
-    /// sideways reach and the range error, each scaled by <paramref name="errorFactor"/>.
+    /// sideways reach and the range error, each scaled by <paramref name="errorFactor"/>. It is the size of the error, not
+    /// a bound: both errors together can put the believed point farther off (ADR 0019, Q1).
     /// </summary>
     public double FiredUponRadius(double rangeMeters, double errorFactor = 1) =>
         Math.Max(rangeMeters * Math.Sin(errorFactor * FiredUponBearingErrorDegrees * Math.PI / 180),

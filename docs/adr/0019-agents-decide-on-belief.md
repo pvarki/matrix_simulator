@@ -99,7 +99,9 @@ and source, like the record's other values. Error is on by default.
 **Ageing and forgetting.** The radius starts at the size of the error of the event that set it (0 for an observed
 contact) and grows while no new information arrives, at a rate from `ObservationRules`. When it passes the forget
 radius, also from `ObservationRules`, the contact is forgotten. A new observation, shot or report resets it. Growth
-needs no random draw.
+needs no random draw. A forgotten enemy is no longer spotted either: seeing it again is spotting it anew. An enemy seen
+again, if only by its muzzle flash, while its contact is a guess from fire is observed where it is, as when it is first
+spotted (review of #93).
 
 **The two squad writers.** Both go through perception, so perception stays the only writer:
 - **Briefing at resume.** The leader's copy to its members when a halt ends is a report: for each enemy a member does
@@ -263,7 +265,10 @@ Recorded only; the values they need are **[PROPOSAL]** values until decided.
     through forest (decision 2026-12-10);
   - report: bearing within ±10°, range within ±20 % of the range from the reporter to its believed position;
   - the starting radius is the larger error extent, `max(r · sin(bearing error), range error · r)`: 0.4 · r under
-    fire, 0.2 · r for a report.
+    fire, 0.2 · r for a report. It gives the size of the error, not a bound on it: both errors together can put the
+    believed point farther off, up to about 0.51 · r under fire (review of #93, decision 2026-12-14). Only forgetting
+    reads it in v1; if a decision ever needs a radius that holds the true position, use the combined extent
+    `r · √(s² − 2s · cos θ + 1)`, with s the largest range factor and θ the largest bearing error.
 - **Q2: growth rate and forget radius**: one general value, or one per enemy type? One option: the radius grows at the
   enemy type's top speed, so one common forget radius still forgets fast vehicles sooner than infantry. Starting values
   for B3 (2026-12-10), **[PROPOSAL]** placeholders: one growth rate for all, 1.5 m/s (walking infantry, the only enemy
