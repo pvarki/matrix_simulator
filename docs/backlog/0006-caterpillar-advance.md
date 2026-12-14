@@ -3,7 +3,8 @@
 **Status:** A1, A1b and A1c specified, tests reviewed and implemented (2026-12-02). A2e (breaking contact) specified and
 implemented 2026-12-03, tests reviewed by the developer with A2e2; refined 2026-12-04 (A2e2, BC3b, BC4b, BC8, BC9;
 specified, tests reviewed and implemented 2026-12-04); A2f decided, not yet specified; A2g (findings of the
-`st3-forest` demo) decided 2026-12-07; its EW1–EW3 with EW5 and EW6 specified 2026-12-14, implemented 2026-12-15. Model
+`st3-forest` demo) decided 2026-12-07; its EW1–EW3 with EW5 and EW6 specified 2026-12-14, implemented 2026-12-15; A4
+(a bound under fire, BF1–BF4) decided 2026-12-15, not yet specified. Model
 described by the product owner on 2026-12-02. Builds on [0004](0004-squad-movement-and-leadership.md) (squad, chain of command, S5b fire
 control) and [0005](0005-firing-positions-in-contact.md) (firing positions, the team position search). It replaces
 0004's part **S6a** (bounding forward), and breaking contact on the platoon leader's order (A2e) takes over that part
@@ -63,7 +64,7 @@ Each part is its own spec → review → implement cycle and pull request.
 | **A2f** | Moving concealed: a move back in contact breaks contact and moves by a concealed route when there is one; the platoon leader chooses how a move in contact is made (CM1–CM3; decided, not yet specified) |
 | **A2g** | Found in the `st3-forest` demo: in contact the teams behind come level all at once, on fixed sides for now; a bound's way keeps out of the enemy's sight and takes a concealed route; open field is heavily avoided; an objective order approaches concealed before contact (CL1, CL2, EW1–EW4; decided 2026-12-07); with no concealed bound the RJ asks its platoon leader, breaking contact goes anyway (EW5, EW6; EW1–EW3, EW5, EW6 specified 2026-12-14, implemented 2026-12-15) |
 | **A3** | The finer choice of team: in line, the team nearest the best intermediate point; bringing a team level to support another (the "weighty reason") |
-| **A4** | A bound under fire: the team leader judges whether its team can go and the RJ urges the others to fire harder (open question Q1); an inexperienced team's bound ends on its team leader's word (0004 BO3); a suppressed member stays and follows (BO4); a team that cannot bound reports it and the next one goes (BO5) |
+| **A4** | A bound under fire: the team leader judges whether its team can go and the RJ urges the others to fire harder (open question Q1); an inexperienced team's bound ends on its team leader's word (0004 BO3); a suppressed member stays and follows (BO4); a team that cannot bound reports it and the next one goes (BO5); BF1–BF4 decided 2026-12-15 |
 | **A5** | The st1 ambush and patrol demos advance; the Godot replay shows the objective, the bounding team and its intermediate point |
 
 ## A1: acceptance criteria (draft for review)
@@ -711,6 +712,35 @@ API the A2g tests need:
 - `ScriptedLeader.ExposedBound`, a `ScriptedAnswer(Answer, DelaySeconds)`: how the platoon leader answers EW5's request
   (null: as it answers every other request). The test kit sets it with `Scenario.WithExposedBoundAnswer`.
 
+## A4: a bound under fire (developer, 2026-12-15; decided, not yet specified)
+Seen in `./dev replay st3-forest` with A2g's EW1–EW3 (seed 1): the support team's leader `vj` was already under fire
+when its bound began. Its contact drill ended its bound at once, and `kk` walked the team's 106 m concealed route alone;
+`t1` dropped out the same way later. (EW2's file lets a follower go on when the one ahead is no longer on its way, so a
+file never stalls.) Decided by the developer on 2026-12-15; for an advance by bounds this replaces 0004's BO4:
+
+- **BF1 A team under fire bounds as a caterpillar of its own.** When a member of the bounding team comes under fire,
+  the team goes on by short rushes, one member at a time: two cover while one rushes, as the squad's teams do (AD4–AD6)
+  at team size. The member with the longest way left to its spot rushes first, past the others; the next goes when the
+  last is down at its place, ready to fire. Each keeps to its own way (straight, or its concealed route, EW2).
+- **BF2 A rush lasts 3–5 s** (the doctrine's; `RushMinSeconds` 3, `RushMaxSeconds` 5 **[PROPOSAL]**). Before it sets
+  off, the member picks the best place ahead of it on its way, between 3 and 5 s of rushing away, by 0005's score
+  (cover, concealment, height) against the enemies **it knows of**. Its own picture only: an enemy it does not know of
+  does not change its choice, and where an enemy really is matters only to the fire. It goes prone there. The last
+  rush ends at its spot.
+- **BF3 Fire the team cannot get through: it holds and reports.** When no member of the team can rush (each one in
+  action is suppressed: lightly suppressed members can still crawl, more heavily suppressed or pinned ones cannot move,
+  0003), the team stops its bound where it is and its team leader reports `BoundImpossible` to the RJ (0004 BO5). The
+  RJ gives the turn to the next team (AD4) and orders this team no bound until one of its members can rush again. Its
+  members still crawl to better firing positions where they can (0005), so they keep supporting the others' bounds.
+  **[To confirm]**: "nobody can move" is read as "nobody can rush", so crawling stays possible.
+- **BF4 Every team has reported: the RJ reports to its platoon leader.** When every team with a member in action has
+  reported BF3, one after another, and none can rush yet, the RJ looks again after `RetrySeconds`. If a team can rush
+  by then, the bounds go on. Otherwise it reports to its platoon leader (`SquadCannotMoveReported`), once until a team
+  can rush again. The squad holds and fires. What the platoon leader then does is for the planner.
+- BF1–BF4 apply to every bound, as EW1–EW3: an advance, the strike, `Attack`, AW16b, and breaking contact.
+- Still open: the RJ urging the others to fire harder (Q1), an inexperienced team's bound ending on its team leader's
+  word (0004 BO3). Look at suppression's strength together with these (Q9).
+
 ## API the A1 tests need
 - `TakeObjective(Vec2 Objective)`: a public squad order (`Twin.Sim.Orders`), validated in `OrderValidator`, applied in
   `OrderSystem`.
@@ -791,7 +821,9 @@ API the A2g tests need:
 - **Q1 May the team go? Needs more thought (2026-12-02).** The RJ gives the bound whatever the situation (AD6), but the
   team leader has to judge whether its team can go. It could use 0005's fire superiority formula (the squad's rounds in
   the last 10 s at least twice the enemy rounds its members heard; with no fire either way the squad has it). If it does
-  not hold, the RJ could urge the others to fire harder. Not part of A1; decide before A4.
+  not hold, the RJ could urge the others to fire harder. Not part of A1; decide before A4. **Partly decided
+  2026-12-15 (developer):** a team under fire goes on as a caterpillar of its own unless no member can rush (A4,
+  BF1–BF4). Urging the others to fire harder is still open.
 - **Q2 0005's team logic needs a second look (2026-12-02).** How a team leader decides to move its team to a firing
   position, asks the RJ, and how the RJ grants on fire superiority (backlog 0005, FP6–FP9, `FiringPositionSystem`) should be
   reviewed together with Q1, so a team's move in contact and a bound follow one logic.
