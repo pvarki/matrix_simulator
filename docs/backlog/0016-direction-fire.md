@@ -1,9 +1,7 @@
 # 0016. Direction fire: suppressing an enemy the shooter cannot see
 
 **Status:** parts D0 and D1 decided by the developer (2026-12-14), specified in tests, reviewed and implemented. The
-layout of `When_own_troops_block_the_zone_the_machine_gunner_shifts_its_fire_to_the_rest_of_the_group` needs a fix
-before it can pass. The open questions at the end are the product owner's. Source: the developer, watching
-`./dev replay st3-hilltop`.
+open questions at the end are the product owner's. Source: the developer, watching `./dev replay st3-hilltop`.
 
 ## Story
 As a trainer watching a squad attack, I want its machine gunner to keep the enemy's heads down while a team bounds, even
