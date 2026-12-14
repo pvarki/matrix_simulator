@@ -44,7 +44,8 @@ namespace Twin.Sim.Tests.Core;
 /// positions, the flank held by blue1 (63). Its stage E2 appends: blue2 logs that its squad is prepared, having remembered
 /// its primary, left exchange and backup positions, in that order (64). Backlog 0022 appends the run's start (65).
 /// Backlog 0006's part A2g appends: blue2 asks its platoon leader for leave to bound into the enemy's sight (66) and is
-/// denied (67).
+/// denied (67). Its part A4 appends: blue2 reports that team a cannot bound (68), and reports to its platoon leader that
+/// the squad cannot move (69).
 /// </para>
 /// </summary>
 public class EventLogContractTests

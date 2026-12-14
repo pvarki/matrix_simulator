@@ -65,3 +65,5 @@
 {"v":1,"type":"RunStarted","time":118,"agent":"","seed":"7","tickRateHz":2,"terrain":"00112233445566ff","scenario":"st1-ambush","variant":"Grant","engineVersion":"1.0.0","commit":"0123abc-dirty"}
 {"v":1,"type":"ExposedBoundRequested","time":119,"agent":"blue2"}
 {"v":1,"type":"ExposedBoundAnswered","time":120,"agent":"blue2","answer":"Deny"}
+{"v":1,"type":"BoundImpossible","time":121,"agent":"blue2","team":"a"}
+{"v":1,"type":"SquadCannotMoveReported","time":122,"agent":"blue2"}
