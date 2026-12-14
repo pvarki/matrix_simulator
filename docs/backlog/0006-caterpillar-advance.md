@@ -3,7 +3,7 @@
 **Status:** A1, A1b and A1c specified, tests reviewed and implemented (2026-12-02). A2e (breaking contact) specified and
 implemented 2026-12-03, tests reviewed by the developer with A2e2; refined 2026-12-04 (A2e2, BC3b, BC4b, BC8, BC9;
 specified, tests reviewed and implemented 2026-12-04); A2f decided, not yet specified; A2g (findings of the
-`st3-forest` demo) decided 2026-12-07; its EW1–EW3 with EW5 and EW6 specified 2026-12-14. Model
+`st3-forest` demo) decided 2026-12-07; its EW1–EW3 with EW5 and EW6 specified 2026-12-14, implemented 2026-12-15. Model
 described by the product owner on 2026-12-02. Builds on [0004](0004-squad-movement-and-leadership.md) (squad, chain of command, S5b fire
 control) and [0005](0005-firing-positions-in-contact.md) (firing positions, the team position search). It replaces
 0004's part **S6a** (bounding forward), and breaking contact on the platoon leader's order (A2e) takes over that part
@@ -652,8 +652,12 @@ the strike (A2), `Attack` (AW11), AW16b's bounds past an enemy and on a move bac
   as for spotting, from the eye of a standing fighter at the enemy's last known position in the RJ's picture: ridges
   block, forest by its transmission (CM2). Standing, because the RJ does not know how the enemy lies: it assumes the
   most the enemy can see. Each way is measured in steps of 2 m (0005's way sampling).
-- **EW1** Each member's way to its spot may be in sight for at most `ExposedShare` of its length. A spot that no such
-  way reaches is not a candidate.
+- **EW1** Each member's way to its spot may be in sight for at most `ExposedShare` of the bound's progress: how far the
+  middle of the team's new line lies ahead of the team's place along the advance's axis (developer, 2026-12-15; it
+  was `ExposedShare` of the way's length). A spot that no such way reaches is not a candidate. Why: with routes, a share
+  of the length can be diluted. A team walked 50–60 m sideways behind a bank or a wall and then stepped 7–10 m into the
+  open, under 20 % of its way, and that bound outscored the hidden lane. A bound that gains no ground (sideways, or
+  back) may not be in sight at all. The tests still measure a share of the walked way; the stricter rule meets them.
 - **EW2** If a member's straight way is too exposed, the team goes by a concealed route, when there is one. The team
   leader leads; the others follow in file, in squad order, a squad interval apart (as 0004's file); at the end each
   goes to its own spot. The route may be longer than the straight way. It stays within `BoundMaxMeters` of the team's
@@ -665,7 +669,8 @@ the strike (A2), `Attack` (AW11), AW16b's bounds past an enemy and on a move bac
   EW2 and EW6 tests run with them. (With them the RJ takes the end of a hidden lane rather than a mound 5 m higher whose
   way is 13 m longer: 3 per metre outweighs 4 per metre of height.)
 - **Order of the search.** AD4 and AD5 as before, but over the candidates that pass EW1: first a spot from which the
-  team can fire, then one without (AD5). Only if no team has either do EW5 and EW6 apply.
+  team can fire, then one without (AD5). In an advance, only if no team has either does EW5 apply. Breaking contact and
+  on a move back, EW6 applies team by team (below).
 - **EW5 No concealed bound: the RJ asks its platoon leader** (developer, 2026-12-14). In an advance (every mode but
   breaking contact and a move back), the RJ never bounds a team into the enemy's sight on its own. When no team has a
   candidate, it asks its platoon leader (`ExposedBoundRequested`) and holds and fires while it waits.
@@ -674,13 +679,18 @@ the strike (A2), `Attack` (AW11), AW16b's bounds past an enemy and on a move bac
     `DetourMaxMeters` from the team's place. If there is still no concealed bound, the bounds go as before
     A2g (AD3–AD5: straight, open ground at `1` per metre). The platoon leader decides that the squad crosses, not the
     RJ.
+  - An answer that takes time is acted on from the next tick; an answer given at once (as the test kit's) is acted on
+    at once.
   - **Denial, or no answer** within the permission timeout (0004 S2b): the squad holds and fires where it is; nobody
     goes onto the field. The RJ does not ask again during this advance, but keeps looking for a concealed bound every
     `RetrySeconds` and takes one if it appears.
   - For the planner: the request is the squad's refusal, the place where a planner (or a person) chooses between a
     longer way round, crossing anyway and holding.
 - **EW6 Breaking contact goes anyway** (developer, 2026-12-14). Breaking contact and a move back prefer a concealed way,
-  as EW1–EW3 say. With none, the teams bound back as before A2g, without asking. **To do with the planner:** a
+  as EW1–EW3 say. With none, the teams bound back as before A2g, without asking. Team by team (developer, 2026-12-15):
+  the team whose turn it is (AD4) bounds by a concealed way if it has one, otherwise as before A2g, so the teams keep
+  their turns. Why: when any team's concealed bound came first, the team that reached a bank's cover bounded back five
+  times alone while the others stayed in sight, and the squad reached its rally point still in contact. **To do with the planner:** a
   situation assessment may judge that holding, supported by other squads, is better than crossing open ground; only
   when no other course of action is left must the squad cross.
 - **The older 0006 tests** run on open flat ground, where every way is in sight. The test kit's squad scenarios
@@ -753,6 +763,28 @@ API the A2g tests need:
 - A member unable to move (pinned, out of action, heavily suppressed) does not hold the next bound up (AD2).
 - A completed `MoveTo` now logs `Arrived`, as a corridor move does (AD1's test waits for it). A squad run whose leader
   has a `MoveTo` now ends when the leader arrives (`RunEnd`), as corridor runs already did.
+
+## Implementation notes, A2g first part (2026-12-15)
+- **Sight.** A way is sampled in 2 m pieces at their midpoints. Whether a point is in sight is remembered per known
+  enemy position and per world-aligned 2 m square (its centre), for the whole run (`GroundSightCache`), so the search
+  costs about the same as before A2g: `./dev test` takes about 1 min, as before.
+- **Routes.** Each team's routes are found once per decision, on a 4 m grid anchored at the team leader, 8 neighbours
+  (Dijkstra). A step costs its length plus 10 times its metres in sight (`2 / ExposedShare`), so a route takes a long
+  way round before it shows itself. A route stays within its reach of the team's place (and inside the corridor's
+  limits unless the platoon leader granted EW5), is at most twice its reach long, and has at most
+  `ExposedShare × BoundMaxMeters` in sight. A step must be walkable for every member: not steeper than any member can
+  climb, no cliff, no hard boundary without a squad permit. The forest edge is not checked.
+- **A route's end.** A member leaves the route at the grid point nearest its spot (within one diagonal) from which it
+  can walk straight there. A follower joins the route at its grid point nearest it.
+- **In file.** A follower holds while the member ahead of it on the route is within `IntervalMeters` and still on its
+  way (or has a bound order still on its way to it). A member ahead that is pinned, heavily suppressed or out of action
+  does not hold it.
+- **Straight first.** When every member's straight way passes EW1 (and the member can walk it), the team goes
+  straight, as before A2g; the score then counts the straight way.
+- **St3-hilltop** (seed 1): red's bounds after contact were 0–10 % in blue's sight on every member's way (before:
+  73–100 % on four of nine bounds). Red's command and support teams went through the forest south of the field to the
+  hilltop's edge, about as far as before; the point team held its first positions. Out of action at the end: blue 1/9,
+  red 1/9 (before: blue 4/9, red 1/9).
 
 ## Open questions
 - **Q1 May the team go? Needs more thought (2026-12-02).** The RJ gives the bound whatever the situation (AD6), but the
@@ -841,7 +873,7 @@ API the A2g tests need:
 | `NearRouteMaxMeters` | 100 m **[PROPOSAL]** | ...but never farther than this from it (AW14, Q8) |
 | `OutOfContactSeconds` | 60 s **[PROPOSAL]** | A squad breaking contact is out of contact once no member has been in sight of an enemy or shot at for this long (BC3; 0004 S6b) |
 | `SameEnemyDegrees` | 45° **[PROPOSAL]** | After breaking contact, the RJ takes a new enemy seen within this angle of the bearing to the old enemy's last known positions for that enemy (BC4b; Q17) |
-| `ExposedShare` | 20 % **[PROPOSAL]** | A concealed route may be in the enemy's sight for at most this share of its length (A2f, CM2; also a bound's way, EW1, and the approach before contact, EW4; not yet specified) |
+| `ExposedShare` | 20 % **[PROPOSAL]** | A concealed route may be in the enemy's sight for at most this share of its length (A2f, CM2; the approach before contact, EW4; not yet specified). A bound's way: this share of the bound's progress along the axis (EW1) |
 | `ExposedWayWeightPerMeter` | 10 **[PROPOSAL]** | A bound's score loses this per metre of each member's way over open ground in a known enemy's sight (A2g, EW3) |
 | `OpenWayWeightPerMeter` | 3 **[PROPOSAL]** | ...and this per metre of open ground out of the enemy's sight (A2g, EW3; today 0005's `OpenGroundWeightPerMeter`, 1) |
 | `DetourMaxMeters` | 200 m **[PROPOSAL]** | With the platoon leader's grant, a concealed route may reach this far from the team's place (A2g, EW5) |
