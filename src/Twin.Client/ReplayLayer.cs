@@ -12,9 +12,9 @@ namespace Twin.Client;
 
 /// <summary>
 /// Draws one moment of a recorded run: the corridor, cliffs, each agent's planned route and the trail it has walked,
-/// permission requests, recent shots, observation (watch sectors, fresh sightings and spot reports, where each side
-/// believes the enemy is) and the agents themselves as dots in their side's colour. Everything comes from the event log
-/// and the scenario; pure presentation.
+/// permission requests, recent shots and direction bursts, observation (watch sectors, fresh sightings and spot reports,
+/// where each side believes the enemy is) and the agents themselves as dots in their side's colour. Everything comes from
+/// the event log and the scenario; pure presentation.
 /// </summary>
 public partial class ReplayLayer : Node2D
 {
@@ -33,6 +33,9 @@ public partial class ReplayLayer : Node2D
     private static readonly Color BlueSide = new(0.15f, 0.4f, 1f);
     private static readonly Color RedSide = new(0.9f, 0.12f, 0.12f);
     private static readonly Color NoSide = new(0.35f, 0.35f, 0.35f);
+
+    /// <summary>A direction burst's line and ring (backlog 0016, CF10): amber, apart from fire at a unit.</summary>
+    private static readonly Color DirectionFireColor = new(1f, 0.6f, 0.05f);
 
     private readonly IReadOnlyList<SimEvent> _events = [];
     private readonly Corridor? _corridor;
@@ -118,6 +121,12 @@ public partial class ReplayLayer : Node2D
                                          positions.TryGetValue(shot.AgentId, out var from) &&
                                          positions.TryGetValue(shot.TargetId, out var to):
                     DrawLine(_mapper.ToScreen(from), _mapper.ToScreen(to), shot.Hit ? Colors.Red : new Color(0.3f, 0.3f, 0.3f), 2f);
+                    break;
+                case DirectionFired burst when time - e.Time <= ShotVisibleSeconds && positions.TryGetValue(burst.AgentId, out var gunner):
+                    // Fire at a point, not at a unit (backlog 0016): dashed, in amber, with a ring where the burst lands.
+                    var aim = _mapper.ToScreen(burst.AimPoint);
+                    DrawDashedLine(_mapper.ToScreen(gunner), aim, DirectionFireColor, 2f, 8f);
+                    DrawArc(aim, 5f, 0, Mathf.Tau, 16, DirectionFireColor, 2f);
                     break;
                 case EnemySpotted spotted when time - e.Time <= SightingVisibleSeconds && positions.TryGetValue(e.AgentId, out var eye):
                     DrawDashedLine(_mapper.ToScreen(eye), _mapper.ToScreen(spotted.EnemyPosition), SideColor(sides.GetValueOrDefault(e.AgentId)), 1.5f, 6f);
