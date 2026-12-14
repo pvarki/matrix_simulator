@@ -132,6 +132,14 @@ Teams bound past each other in turn (point, command, support), each to the best 
 waiting until the last is ready to fire. Ends when the whole squad holds the objective, or at assault distance for an
 objective near the enemy.
 
+A bound's way keeps out of the known enemies' sight (0006 A2g): each member may be in sight for at most `ExposedShare`
+of the bound's progress, and a team goes by a concealed route in file behind its team leader when the straight way is
+too exposed. Open ground costs a bound's score, most of all in sight. With no concealed bound the RJ asks its platoon
+leader (`ExposedBoundRequested`) and holds while it waits. A grant lets a route go round farther and then allows bounds
+into sight; a denial, or no answer within the permission timeout, keeps the squad where it is. A squad with no
+`ScriptedLeader` gets no answer, so it waits out the timeout (120 s by default) and then holds for the rest of the
+advance. Breaking contact and moving back, each team bounds concealed if it can and otherwise as before, without asking.
+
 ### Firing positions (0005)
 Members and teams in contact look for better firing positions (cover, concealment, height), and the RJ grants a team's
 move on fire superiority.
@@ -154,6 +162,11 @@ order.
 | `NearRouteFraction` | 0.5 | An enemy is near the route within this share of the remaining route... |
 | `NearRouteMaxMeters` | 100 | ... but never farther (to be honed, 0006 Q8) |
 | `OutOfContactSeconds` | 60 | A squad breaking contact is out of contact once no member has been in sight of an enemy, nor under fire, this long (0006 A2e, BC3) |
+| `SameEnemyDegrees` | 45 | After a broken contact, an enemy seen within this angle of the bearing to the old enemy is taken for it (0006 A2e2, BC4b) |
+| `ExposedShare` | 0.2 | A member's way to its bound's spot may be in a known enemy's sight for at most this share of the bound's progress (0006 A2g, EW1) |
+| `ExposedWayWeightPerMeter` | 10 | A bound's score loses this per metre of a member's way over open ground in sight (EW3) |
+| `OpenWayWeightPerMeter` | 3 | ... and this per metre of open ground out of sight (EW3) |
+| `DetourMaxMeters` | 200 | With the platoon leader's leave, a concealed route may reach this far from the team's place (EW5) |
 
 ### `ObservationRules` (0004 S5a1, accepted starting values)
 | Name | Value | Meaning |

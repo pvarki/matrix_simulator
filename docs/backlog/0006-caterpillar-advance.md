@@ -61,7 +61,7 @@ Each part is its own spec → review → implement cycle and pull request.
 | **A2e** | Breaking contact (*irti*): the `BreakContact` order, by bounds back to a rally point until out of contact; the contact dropped; a reconnoitring squad fired on strikes a weak enemy or breaks contact from a strong one (BC1–BC7; resolves Q13 with A2f) |
 | **A2e2** | The A2e review's refinements: the platoon leader's intent (to the point or entirely), the decision at the rally point still in contact, a new contact on the way, only following members count (BC3b, BC4b, BC8, BC9; decided, specified and implemented 2026-12-04) |
 | **A2f** | Moving concealed: a move back in contact breaks contact and moves by a concealed route when there is one; the platoon leader chooses how a move in contact is made (CM1–CM3; decided, not yet specified) |
-| **A2g** | Found in the `st3-forest` demo: in contact the teams behind come level all at once, on fixed sides for now; a bound's way keeps out of the enemy's sight and takes a concealed route; open field is heavily avoided; an objective order approaches concealed before contact (CL1, CL2, EW1–EW4; decided 2026-12-07); with no concealed bound the RJ asks its platoon leader, breaking contact goes anyway (EW5, EW6; EW1–EW3, EW5, EW6 specified 2026-12-14) |
+| **A2g** | Found in the `st3-forest` demo: in contact the teams behind come level all at once, on fixed sides for now; a bound's way keeps out of the enemy's sight and takes a concealed route; open field is heavily avoided; an objective order approaches concealed before contact (CL1, CL2, EW1–EW4; decided 2026-12-07); with no concealed bound the RJ asks its platoon leader, breaking contact goes anyway (EW5, EW6; EW1–EW3, EW5, EW6 specified 2026-12-14, implemented 2026-12-15) |
 | **A3** | The finer choice of team: in line, the team nearest the best intermediate point; bringing a team level to support another (the "weighty reason") |
 | **A4** | A bound under fire: the team leader judges whether its team can go and the RJ urges the others to fire harder (open question Q1); an inexperienced team's bound ends on its team leader's word (0004 BO3); a suppressed member stays and follows (BO4); a team that cannot bound reports it and the next one goes (BO5) |
 | **A5** | The st1 ambush and patrol demos advance; the Godot replay shows the objective, the bounding team and its intermediate point |
@@ -689,7 +689,8 @@ the strike (A2), `Attack` (AW11), AW16b's bounds past an enemy and on a move bac
 - **EW6 Breaking contact goes anyway** (developer, 2026-12-14). Breaking contact and a move back prefer a concealed way,
   as EW1–EW3 say. With none, the teams bound back as before A2g, without asking. Team by team (developer, 2026-12-15):
   the team whose turn it is (AD4) bounds by a concealed way if it has one, otherwise as before A2g, so the teams keep
-  their turns. Why: when any team's concealed bound came first, the team that reached a bank's cover bounded back five
+  their turns. A team with a concealed bound only from which it cannot fire takes that one, not an open one from which
+  it can; AD5's "fire first" then picks among the teams. Why: when any team's concealed bound came first, the team that reached a bank's cover bounded back five
   times alone while the others stayed in sight, and the squad reached its rally point still in contact. **To do with the planner:** a
   situation assessment may judge that holding, supported by other squads, is better than crossing open ground; only
   when no other course of action is left must the squad cross.
