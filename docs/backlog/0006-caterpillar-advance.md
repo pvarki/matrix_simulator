@@ -648,9 +648,10 @@ open field toward the hilltop, 73–81 % of each member's way in blue's sight. D
 EW1, EW2 and EW3 together, with EW5 and EW6 below; CL1, CL2 and EW4 come later. The rules apply to every bound: A1's,
 the strike (A2), `Attack` (AW11), AW16b's bounds past an enemy and on a move back, and breaking contact (BC2, BC7).
 
-- **In sight.** A point of a way is in a known enemy's sight when a crouching fighter there (its aim point) is visible
-  from the enemy's eye at its last known position in the RJ's picture, as for spotting: ridges block, forest by its
-  transmission (CM2).
+- **In sight.** A point of a way is in a known enemy's sight when a crouching fighter there (its aim point) is visible,
+  as for spotting, from the eye of a standing fighter at the enemy's last known position in the RJ's picture: ridges
+  block, forest by its transmission (CM2). Standing, because the RJ does not know how the enemy lies: it assumes the
+  most the enemy can see. Each way is measured in steps of 2 m (0005's way sampling).
 - **EW1** Each member's way to its spot may be in sight for at most `ExposedShare` of its length. A spot that no such
   way reaches is not a candidate.
 - **EW2** If a member's straight way is too exposed, the team goes by a concealed route, when there is one. The team
@@ -660,14 +661,17 @@ the strike (A2), `Attack` (AW11), AW16b's bounds past an enemy and on a move bac
   passes EW1, the team goes straight, in its line, as before.
 - **EW3** Among the candidates, a bound's score (AD3) loses `ExposedWayWeightPerMeter` per metre of each member's way
   over open ground in sight, and `OpenWayWeightPerMeter` per metre of open ground out of sight (both were 0005's `1`).
-  The length of the way itself still costs nothing.
+  The length of the way itself still costs nothing. **[Not tested on its own]**: the weights are proposals; the EW1,
+  EW2 and EW6 tests run with them. (With them the RJ takes the end of a hidden lane rather than a mound 5 m higher whose
+  way is 13 m longer: 3 per metre outweighs 4 per metre of height.)
 - **Order of the search.** AD4 and AD5 as before, but over the candidates that pass EW1: first a spot from which the
   team can fire, then one without (AD5). Only if no team has either do EW5 and EW6 apply.
 - **EW5 No concealed bound: the RJ asks its platoon leader** (developer, 2026-12-14). In an advance (every mode but
   breaking contact and a move back), the RJ never bounds a team into the enemy's sight on its own. When no team has a
   candidate, it asks its platoon leader (`ExposedBoundRequested`) and holds and fires while it waits.
-  - **Grant** (`ExposedBoundAnswered`, `Grant`): for the rest of the advance a concealed route may leave the corridor
-    and reach `DetourMaxMeters` from the team's place. If there is still no concealed bound, the bounds go as before
+  - **Grant** (`ExposedBoundAnswered`, `Grant`): for the rest of the advance a concealed route may leave the corridor's
+    limits (its spots stay inside them, and a hard boundary still needs its own permission, AC2) and reach
+    `DetourMaxMeters` from the team's place. If there is still no concealed bound, the bounds go as before
     A2g (AD3–AD5: straight, open ground at `1` per metre). The platoon leader decides that the squad crosses, not the
     RJ.
   - **Denial, or no answer** within the permission timeout (0004 S2b): the squad holds and fires where it is; nobody
@@ -679,11 +683,15 @@ the strike (A2), `Attack` (AW11), AW16b's bounds past an enemy and on a move bac
   as EW1–EW3 say. With none, the teams bound back as before A2g, without asking. **To do with the planner:** a
   situation assessment may judge that holding, supported by other squads, is better than crossing open ground; only
   when no other course of action is left must the squad cross.
-- **The older 0006 tests** run on open flat ground, where every way is in sight. Each gets a platoon leader that grants
-  EW5's request at once, so it keeps testing what it tested.
+- **The older 0006 tests** run on open flat ground, where every way is in sight. The test kit's squad scenarios
+  (`Scenario.ForSquad`) get a platoon leader that grants EW5's request at once, so they keep testing what they tested;
+  the A2g tests set their own answer.
 
-Tests: `CaterpillarAdvanceConcealedTests.cs` (EW1–EW3), `CaterpillarAdvanceExposedTests.cs` (EW5) and
-`BreakContactConcealedTests.cs` (EW6) in `tests/Twin.Scenarios.Tests/Squad`.
+Tests: `CaterpillarAdvanceConcealedTests.cs` (EW1, EW2), `CaterpillarAdvanceExposedTests.cs` (EW5) and
+`BreakContactConcealedTests.cs` (EW6) in `tests/Twin.Scenarios.Tests/Squad`, on the synthetic ground of
+`ConcealedLayouts.cs` (a sunken lane, a wall with a dip behind a cut, a gully up a slope). They measure the way each
+member walked (its trail), as EW1 says, and allow it 4 m more in sight than `ExposedShare` (**[PROPOSAL]**: the walked
+way is not exactly the planned one). The golden event log gets a line for each new event.
 
 API the A2g tests need:
 - `AdvanceRules`: `ExposedShare`, `ExposedWayWeightPerMeter`, `OpenWayWeightPerMeter`, `DetourMaxMeters`.
