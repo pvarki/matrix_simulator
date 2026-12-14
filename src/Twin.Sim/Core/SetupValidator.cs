@@ -31,6 +31,11 @@ internal static class SetupValidator
             Defined(nameof(leader.Answer), leader.Answer);
             NotNegative(nameof(leader.DelaySeconds), leader.DelaySeconds);
             NotNegative(nameof(leader.PermitRadiusMeters), leader.PermitRadiusMeters);
+            if (leader.ExposedBound is { } exposed)
+            {
+                Defined(nameof(exposed.Answer), exposed.Answer);
+                NotNegative(nameof(exposed.DelaySeconds), exposed.DelaySeconds);
+            }
         }
 
         NotNegative(nameof(config.Permission.Threshold), config.Permission.Threshold);

@@ -235,6 +235,12 @@ public sealed class Unit
     internal int FiringRouteNext { get; set; }
 
     /// <summary>
+    /// The member ahead of this one in its team's file on a concealed route (backlog 0006 A2g, EW2): on its
+    /// <see cref="FiringRoute"/> it keeps a squad interval behind that member. Null when it follows no one.
+    /// </summary>
+    internal string? FileAhead { get; set; }
+
+    /// <summary>
     /// The unit's progress on a <see cref="Orders.DefendPosition"/> order (backlog 0007): the route to the position it
     /// chose and whether it has occupied it. Null when it has no such order.
     /// </summary>
@@ -438,6 +444,7 @@ public sealed class Unit
         }
 
         hash.Add(FiringRouteNext);
+        hash.Add(FileAhead);
         hash.Add(Defence is not null);
         Defence?.AddTo(hash);
         hash.AddAll(Remembered, remembered =>

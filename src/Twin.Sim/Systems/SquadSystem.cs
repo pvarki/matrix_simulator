@@ -306,7 +306,18 @@ internal sealed class SquadSystem : ISimSystem
                 // The leader's bound answers the fire, as an order does: it ends the member's drill under fire (0006).
                 ContactDrillSystem.End(simulation, unit);
                 ContactDrillSystem.Answer(unit);
-                FiringPositionSystem.Head(simulation, unit, [unit.Position.Xy, boundSpot]); // its spot in its team's bound (0006)
+                if (bound.Route is { } route && route.Ways.TryGetValue(unit.Id, out var way))
+                {
+                    // Round by the team's concealed route, in file behind the one ahead of it (0006 A2g, EW2).
+                    FiringPositionSystem.Head(simulation, unit, [unit.Position.Xy, .. way]);
+                    var place = route.File.ToList().IndexOf(unit.Id);
+                    unit.FileAhead = place > 0 ? route.File[place - 1] : null;
+                }
+                else
+                {
+                    FiringPositionSystem.Head(simulation, unit, [unit.Position.Xy, boundSpot]); // its spot in its team's bound (0006)
+                }
+
                 unit.ReportedCannotFire = null;
                 if (SquadAdvancing.ForwardWatch(simulation, squad, unit) is { } forward)
                 {

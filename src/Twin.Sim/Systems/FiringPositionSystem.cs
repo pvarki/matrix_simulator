@@ -135,6 +135,7 @@ internal sealed class FiringPositionSystem : ISimSystem
             CombatQueries.WantPosture(unit, Posture.Crouching);
         }
 
+        unit.FileAhead = null;
         if (route.Count < 2)
         {
             return;
@@ -162,7 +163,7 @@ internal sealed class FiringPositionSystem : ISimSystem
             CombatQueries.WantPosture(unit, Posture.Crouching);
         }
 
-        if (!mayMove || simulation.Terrain is not IWorldQuery world)
+        if (!mayMove || simulation.Terrain is not IWorldQuery world || HeldInFile(simulation, unit))
         {
             unit.Velocity = Vec3.Zero;
             CombatQueries.SetActivity(unit, UnitActivity.MovingToFiringPosition);
@@ -201,6 +202,25 @@ internal sealed class FiringPositionSystem : ISimSystem
 
         unit.Velocity = (unit.Position - previous) * (1 / dt);
         CombatQueries.SetActivity(unit, UnitActivity.MovingToFiringPosition);
+    }
+
+    /// <summary>
+    /// True while the member waits a squad interval behind the one ahead of it in its team's file (backlog 0006 A2g, EW2):
+    /// that member is still nearer, and still to set out or on its way. Never behind one unable to move (out of action,
+    /// pinned, heavily suppressed) or no longer on its way, so a file never stalls.
+    /// </summary>
+    private static bool HeldInFile(Simulation simulation, Unit unit)
+    {
+        if (unit.FileAhead is not { } aheadId || !simulation.TryGetUnit(aheadId, out var ahead) ||
+            ahead.Health is Health.OutOfAction or Health.Pinned || ahead.IsHeavilySuppressed ||
+            ahead.Position.Xy.DistanceTo(unit.Position.Xy) >= simulation.Config.SquadDoctrine.IntervalMeters - Tolerance.Epsilon)
+        {
+            return false;
+        }
+
+        return ahead.FiringRoute is not null ||
+            (simulation.SquadOf(unit.Id) is { } squad &&
+                squad.Deliveries.Any(d => d.Command is BoundToPosition && (d.UnitId == aheadId || d.RelayTo.Contains(aheadId))));
     }
 
     private static double Speed(IWorldQuery world, Movement.MovementProfile profile, Vec2 a, Vec2 b)

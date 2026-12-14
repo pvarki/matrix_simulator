@@ -1,4 +1,5 @@
 using System.Globalization;
+using Twin.Sim.Command;
 using Twin.Sim.Corridors;
 using Twin.Sim.Geometry;
 using Twin.Sim.Orders;
@@ -152,6 +153,18 @@ internal sealed class SquadAdvance(
     /// <summary>How far along the axis a point lies: its progress toward the objective.</summary>
     public double Progress(Vec2 point) => (point - AxisStart).Dot(AxisDirection);
 
+    /// <summary>
+    /// When the squad leader asked its platoon leader for leave to bound into the enemy's sight, having no concealed bound
+    /// (backlog 0006 A2g, EW5); null when it is not waiting for an answer.
+    /// </summary>
+    public double? ExposedAskedAt { get; set; }
+
+    /// <summary>
+    /// The platoon leader's answer to that request (EW5), for the rest of the advance; null until answered.
+    /// <see cref="LeaderAnswer.NoAnswer"/> when the permission timeout ran out first.
+    /// </summary>
+    public LeaderAnswer? ExposedAnswer { get; set; }
+
     /// <summary>Adds every field to the state hash.</summary>
     public void AddTo(StateHasher hash)
     {
@@ -183,6 +196,9 @@ internal sealed class SquadAdvance(
             hash.Add(request.AskedAt);
             hash.Add(request.HalfWidth);
         }
+
+        hash.Add(ExposedAskedAt);
+        hash.Add(ExposedAnswer is { } answer ? (long)answer : null);
     }
 }
 
@@ -227,7 +243,12 @@ internal sealed record CrossingRequest(string BoundaryId, Vec2 At, double AskedA
 /// intermediate point. A squad command, delivered with the squad's delays; logged as <see cref="Events.CommandIssued"/>
 /// with the text <c>Bound &lt;team&gt; (&lt;x&gt;, &lt;y&gt;)</c>.
 /// </summary>
-internal sealed record BoundToPosition(string Team, Vec2 Point, SortedDictionary<string, Vec2> Spots, bool CloseUp = false) : Order
+/// <remarks>
+/// With a <paramref name="Route"/> the team goes round by a concealed route, in file behind its team leader (backlog 0006
+/// A2g, EW2); without one each member goes straight to its spot.
+/// </remarks>
+internal sealed record BoundToPosition(
+    string Team, Vec2 Point, SortedDictionary<string, Vec2> Spots, bool CloseUp = false, TeamRoute? Route = null) : Order
 {
     /// <inheritdoc />
     public override string ToString() => CloseUp
@@ -245,5 +266,23 @@ internal sealed record BoundToPosition(string Team, Vec2 Point, SortedDictionary
             hash.Add(spot.Key);
             hash.Add(spot.Value);
         });
+        hash.Add(Route is not null);
+        if (Route is not null)
+        {
+            hash.AddAll(Route.Ways, way =>
+            {
+                hash.Add(way.Key);
+                hash.AddAll(way.Value, hash.Add);
+            });
+            hash.AddAll(Route.File, hash.Add);
+        }
     }
 }
+
+/// <summary>
+/// A bounding team's concealed route (backlog 0006 A2g, EW2): each member's way to its spot after the point it sets out
+/// from, and the file in which they follow their team leader, a squad interval apart.
+/// </summary>
+/// <param name="Ways">Each member's way: onto the route, along it, and off it to its spot.</param>
+/// <param name="File">The order of the file: the team leader first, then the others in squad order.</param>
+internal sealed record TeamRoute(SortedDictionary<string, IReadOnlyList<Vec2>> Ways, IReadOnlyList<string> File);

@@ -23,6 +23,18 @@ namespace Twin.Sim.Squads;
 /// After the contact was broken, the squad leader takes a new enemy for the enemy it broke contact with when it is seen
 /// within this angle of the bearing to that enemy's last known positions (A2e2, BC4b), in degrees.
 /// </param>
+/// <param name="ExposedShare">
+/// A member's way to its bound's spot may lie in a known enemy's sight for at most this share of the bound's progress
+/// along the axis (A2g, EW1).
+/// </param>
+/// <param name="ExposedWayWeightPerMeter">
+/// A bound's score loses this per metre of a member's way over open ground in a known enemy's sight (A2g, EW3).
+/// </param>
+/// <param name="OpenWayWeightPerMeter">...and this per metre of open ground out of the enemy's sight (A2g, EW3).</param>
+/// <param name="DetourMaxMeters">
+/// With the platoon leader's leave to bound into the enemy's sight, a concealed route may reach this far from the team's
+/// place, and leave the corridor's limits (A2g, EW5).
+/// </param>
 public sealed record AdvanceRules(
     double BoundMinAheadMeters = 10,
     double BoundMaxMeters = 100,
@@ -34,7 +46,11 @@ public sealed record AdvanceRules(
     double NearRouteFraction = 0.5,
     double NearRouteMaxMeters = 100,
     double OutOfContactSeconds = 60,
-    double SameEnemyDegrees = 45)
+    double SameEnemyDegrees = 45,
+    double ExposedShare = 0.2,
+    double ExposedWayWeightPerMeter = 10,
+    double OpenWayWeightPerMeter = 3,
+    double DetourMaxMeters = 200)
 {
     /// <summary>How near a route this long an enemy must be to count as on or near it (AW14).</summary>
     public double NearRouteMeters(double routeLengthMeters) => Math.Min(NearRouteFraction * routeLengthMeters, NearRouteMaxMeters);

@@ -6,6 +6,7 @@ using Twin.Sim.Geometry;
 using Twin.Sim.Orders;
 using Twin.Sim.Squads;
 using Twin.Sim.Units;
+using Twin.Sim.World;
 
 namespace Twin.Sim.Systems;
 
@@ -125,6 +126,8 @@ internal static class SquadAdvancing
         {
             NextTurn = advance.NextTurn,
             TargetIds = targetIds ?? new SortedSet<string>(StringComparer.Ordinal),
+            ExposedAskedAt = advance.ExposedAskedAt, // the platoon leader's leave (A2g, EW5) is for the rest of the advance
+            ExposedAnswer = advance.ExposedAnswer,
         };
         if (KnownEnemies(simulation, leader).Count == 0)
         {
@@ -439,6 +442,14 @@ internal static class SquadAdvancing
             return; // waiting for the platoon leader's answer: the squad holds and fires
         }
 
+        if (advance.ExposedAskedAt is not null)
+        {
+            // Waiting for leave to bound into the enemy's sight (A2g, EW5): the squad holds and fires. It acts on the answer
+            // from the next tick.
+            ExposedAnswered(simulation, leader, advance);
+            return;
+        }
+
         if (advance.Strike && enemies.Count == 0 && !InAction(simulation, squad).Any(m => KnownEnemies(simulation, m).Count > 0))
         {
             End(simulation, squad, leader, AdvanceEndReason.EnemyDefeated); // every enemy it knew of is out of action (AW4)
@@ -519,25 +530,18 @@ internal static class SquadAdvancing
 
         var atObjective = frontPlace.DistanceTo(advance.Objective) <= rules.ObjectiveRadiusMeters ||
             front + rules.BoundMinAheadMeters > advance.Progress(advance.Objective);
-        foreach (var requireFire in new[] { true, false })
-        {
-            for (var k = 0; k < advance.Turns.Count; k++)
-            {
-                var index = (advance.NextTurn + k) % advance.Turns.Count;
-                var team = advance.Turns[index];
-                if (!places.TryGetValue(team, out var place) ||
-                    Search(simulation, squad, advance, team, place, front, atObjective, enemies, requireFire) is not { } found)
-                {
-                    continue;
-                }
 
-                var command = new BoundToPosition(team, found.Middle, found.Spots);
-                advance.Bound = command;
-                advance.SearchAfter = null;
-                advance.NextTurn = (index + 1) % advance.Turns.Count;
-                SquadSystem.Command(simulation, squad, leader, command);
-                return;
-            }
+        // A concealed bound first (A2g, EW1–EW3). Breaking contact or moving back, each team in turn bounds by a concealed
+        // way if it has one and otherwise as before A2g (EW6), so the teams keep their turns. In an advance, into the
+        // enemy's sight only with the platoon leader's leave (EW5).
+        var back = advance.Mode == AdvanceMode.BreakContact || advance.Back;
+        var leave = !back && advance.ExposedAnswer == LeaderAnswer.Grant;
+        var found = FindBound(simulation, squad, advance, places, front, atObjective, enemies, Concealed(simulation, advance, enemies), orOpen: back) ??
+            (leave ? FindBound(simulation, squad, advance, places, front, atObjective, enemies, concealed: null) : null);
+        if (Bound(simulation, squad, leader, advance, found) ||
+            (!back && !leave && AskToBoundIntoSight(simulation, squad, leader, advance, places, front, atObjective, enemies)))
+        {
+            return;
         }
 
         if (advance.AtAssaultDistance)
@@ -585,7 +589,7 @@ internal static class SquadAdvancing
             {
                 var team = advance.Turns[(advance.NextTurn + k) % advance.Turns.Count];
                 if (!places.TryGetValue(team, out var place) ||
-                    Search(simulation, squad, open, team, place, front, atObjective, enemies, requireFire) is not { } found)
+                    Search(simulation, squad, open, team, place, front, atObjective, enemies, requireFire, concealed: null) is not { } found)
                 {
                     continue;
                 }
@@ -660,6 +664,148 @@ internal static class SquadAdvancing
         advance.Request = null;
         advance.SearchAfter = null;
         return true;
+    }
+
+    /// <summary>
+    /// No team has a concealed bound (A2g, EW5). If one has a bound into the enemy's sight, the squad leader asks its
+    /// platoon leader for leave, once, and the squad holds and fires while it waits; an answer given at once takes effect at
+    /// once. After a denial, or no answer, the squad holds and the leader looks for a concealed bound again after
+    /// <see cref="AdvanceRules.RetrySeconds"/>. True if it asked, waits or holds; false if no team has a bound into the
+    /// enemy's sight either.
+    /// </summary>
+    private static bool AskToBoundIntoSight(
+        Simulation simulation, Squad squad, Unit leader, SquadAdvance advance, SortedDictionary<string, Vec2> places, double front,
+        bool atObjective, IReadOnlyList<FiringPositionSearch.Target> enemies)
+    {
+        var now = simulation.TimeSeconds;
+        var retry = now + simulation.Config.SquadDoctrine.Advance.RetrySeconds;
+        if (advance.ExposedAnswer is not null)
+        {
+            advance.SearchAfter = retry; // denied: nobody goes into the enemy's sight
+            return true;
+        }
+
+        if (FindBound(simulation, squad, advance, places, front, atObjective, enemies, concealed: null) is not { } open)
+        {
+            return false;
+        }
+
+        simulation.Log(new ExposedBoundRequested(now, leader.Id));
+        advance.ExposedAskedAt = now;
+        if (!ExposedAnswered(simulation, leader, advance))
+        {
+            return true; // waits for the answer
+        }
+
+        if (advance.ExposedAnswer == LeaderAnswer.Grant)
+        {
+            // A concealed route may now go farther, or else the bound goes into the enemy's sight as before A2g.
+            Bound(simulation, squad, leader, advance,
+                FindBound(simulation, squad, advance, places, front, atObjective, enemies, Concealed(simulation, advance, enemies)) ?? open);
+        }
+        else
+        {
+            advance.SearchAfter = retry;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// The platoon leader answers the request to bound into the enemy's sight (A2g, EW5), after its delay; with no answer
+    /// within the permission timeout (0004 S2b) the request counts as denied, logged as <see cref="LeaderAnswer.NoAnswer"/>.
+    /// The answer holds for the rest of the advance. True once answered.
+    /// </summary>
+    private static bool ExposedAnswered(Simulation simulation, Unit leader, SquadAdvance advance)
+    {
+        var now = simulation.TimeSeconds;
+        var answer = simulation.Config.Leader?.ExposedBoundAnswer;
+        var timeout = simulation.Config.Permission.TimeoutSeconds;
+        var waited = now - advance.ExposedAskedAt!.Value;
+        LeaderAnswer given;
+        if (answer is { Answer: not LeaderAnswer.NoAnswer } && answer.DelaySeconds <= timeout &&
+            waited >= answer.DelaySeconds - CombatQueries.TimeEpsilon)
+        {
+            given = answer.Answer;
+        }
+        else if (waited >= timeout - CombatQueries.TimeEpsilon)
+        {
+            given = LeaderAnswer.NoAnswer;
+        }
+        else
+        {
+            return false;
+        }
+
+        simulation.Log(new ExposedBoundAnswered(now, leader.Id, given));
+        advance.ExposedAnswer = given;
+        advance.ExposedAskedAt = null;
+        advance.SearchAfter = null;
+        return true;
+    }
+
+    /// <summary>
+    /// The search for concealed bounds (A2g, EW1–EW3) against the enemies the leader knows of: routes within
+    /// <see cref="AdvanceRules.BoundMaxMeters"/> of a team's place and inside the corridor's limits, or with the platoon
+    /// leader's leave (EW5) within <see cref="AdvanceRules.DetourMaxMeters"/> and outside them. Null without ground heights.
+    /// </summary>
+    private static ConcealedSearch? Concealed(Simulation simulation, SquadAdvance advance, IReadOnlyList<FiringPositionSearch.Target> enemies)
+    {
+        if (simulation.Terrain is not IWorldQuery world)
+        {
+            return null;
+        }
+
+        var rules = simulation.Config.SquadDoctrine.Advance;
+        var leave = advance.ExposedAnswer == LeaderAnswer.Grant;
+        return new ConcealedSearch(
+            new EnemySight(simulation, world, enemies.Select(e => e.Known)), leave ? rules.DetourMaxMeters : rules.BoundMaxMeters, corridorLimits: !leave,
+            advance.Progress);
+    }
+
+    /// <summary>The squad leader commands the bound <paramref name="found"/>, if there is one (AD6). True if it did.</summary>
+    private static bool Bound(
+        Simulation simulation, Squad squad, Unit leader, SquadAdvance advance,
+        (int Index, string Team, Vec2 Middle, SortedDictionary<string, Vec2> Spots, TeamRoute? Route)? found)
+    {
+        if (found is not { } bound)
+        {
+            return false;
+        }
+
+        var command = new BoundToPosition(bound.Team, bound.Middle, bound.Spots, Route: bound.Route);
+        advance.Bound = command;
+        advance.SearchAfter = null;
+        advance.NextTurn = (bound.Index + 1) % advance.Turns.Count;
+        SquadSystem.Command(simulation, squad, leader, command);
+        return true;
+    }
+
+    /// <summary>
+    /// The intermediate point of the first team in turn that has one (AD4): first one from which the team can fire, then
+    /// one without (AD5). Concealed ones only with <paramref name="concealed"/> (A2g), and with <paramref name="orOpen"/>
+    /// a team's own as before A2g if it has no concealed one; otherwise as before A2g.
+    /// </summary>
+    private static (int Index, string Team, Vec2 Middle, SortedDictionary<string, Vec2> Spots, TeamRoute? Route)? FindBound(
+        Simulation simulation, Squad squad, SquadAdvance advance, SortedDictionary<string, Vec2> places, double front,
+        bool atObjective, IReadOnlyList<FiringPositionSearch.Target> enemies, ConcealedSearch? concealed, bool orOpen = false)
+    {
+        foreach (var requireFire in new[] { true, false })
+        {
+            for (var k = 0; k < advance.Turns.Count; k++)
+            {
+                var index = (advance.NextTurn + k) % advance.Turns.Count;
+                var team = advance.Turns[index];
+                if (places.TryGetValue(team, out var place) &&
+                    (Search(simulation, squad, advance, team, place, front, atObjective, enemies, requireFire, concealed) ??
+                        (orOpen && concealed is not null ? Search(simulation, squad, advance, team, place, front, atObjective, enemies, requireFire, null) : null)) is { } found)
+                {
+                    return (index, team, found.Middle, found.Spots, found.Route);
+                }
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -1005,9 +1151,9 @@ internal static class SquadAdvancing
     /// the objective; at the objective, a line within its radius; at assault distance, level with the front and no
     /// farther. Null if there is none, or the team needs no bound (already at the objective, or level).
     /// </summary>
-    private static (Vec2 Middle, SortedDictionary<string, Vec2> Spots)? Search(
+    private static (Vec2 Middle, SortedDictionary<string, Vec2> Spots, TeamRoute? Route)? Search(
         Simulation simulation, Squad squad, SquadAdvance advance, string team, Vec2 place, double front, bool atObjective,
-        IReadOnlyList<FiringPositionSearch.Target> enemies, bool requireFire)
+        IReadOnlyList<FiringPositionSearch.Target> enemies, bool requireFire, ConcealedSearch? concealed)
     {
         var rules = simulation.Config.SquadDoctrine.Advance;
         var members = TeamMembers(simulation, squad, team);
@@ -1041,7 +1187,7 @@ internal static class SquadAdvancing
 
             return FiringPositionSearch.BoundSpots(simulation, squad, members, enemies, place, rules.BoundMaxMeters, place, requireFire,
                 corridor, (middle, _) => advance.Progress(middle) <= front + 1e-6 &&
-                    front - advance.Progress(middle) <= rules.InLineDepthMeters + 1e-6 && OutsideAssaultDistance(middle));
+                    front - advance.Progress(middle) <= rules.InLineDepthMeters + 1e-6 && OutsideAssaultDistance(middle), concealed);
         }
 
         if (atObjective)
@@ -1053,7 +1199,8 @@ internal static class SquadAdvancing
 
             return FiringPositionSearch.BoundSpots(simulation, squad, members, enemies, advance.Objective, rules.ObjectiveRadiusMeters, place,
                 requireFire, corridor, (middle, spots) =>
-                    spots.Values.All(s => s.DistanceTo(advance.Objective) <= rules.ObjectiveRadiusMeters + 1e-6) && OutsideAssaultDistance(middle));
+                    spots.Values.All(s => s.DistanceTo(advance.Objective) <= rules.ObjectiveRadiusMeters + 1e-6) && OutsideAssaultDistance(middle),
+                concealed);
         }
 
         var objective = advance.Progress(advance.Objective);
@@ -1063,7 +1210,7 @@ internal static class SquadAdvancing
                 var along = advance.Progress(middle);
                 return along >= front + rules.BoundMinAheadMeters - 1e-6 && along <= objective + 1e-6 &&
                     middle.DistanceTo(place) <= rules.BoundMaxMeters + 1e-6 && OutsideAssaultDistance(middle);
-            });
+            }, concealed);
     }
 
     /// <summary>

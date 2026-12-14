@@ -77,6 +77,9 @@ public sealed class Simulation
     /// <summary>Sight lines reused while neither end moves; a memo, not state (not in the state hash).</summary>
     internal SightCache SightLines { get; } = new();
 
+    /// <summary>Whether squares of ground are in sight of known enemies (backlog 0006 A2g); a memo, not state.</summary>
+    internal GroundSightCache GroundSight { get; } = new();
+
     /// <summary>
     /// The random stream of a unit for one purpose: the only source of randomness systems may use, besides the world
     /// stream (ADR 0018). A group's decision draws from its leader's stream, with a purpose of its own. Created on first use from <see cref="SimulationConfig.Seed"/> and the

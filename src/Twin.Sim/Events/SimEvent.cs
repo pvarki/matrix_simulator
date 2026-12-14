@@ -94,6 +94,25 @@ public sealed record PermissionAnswered(double Time, string AgentId, string Boun
 /// <param name="BoundaryId">The boundary it asked about.</param>
 public sealed record PermissionTimedOut(double Time, string AgentId, string BoundaryId) : SimEvent(Time, AgentId);
 
+/// <summary>
+/// A squad leader advancing by bounds has no concealed bound for any team and asks its platoon leader for leave to bound
+/// into the enemy's sight (backlog 0006 A2g, EW5). The squad holds and fires while it waits. For a planner, this is the
+/// squad's refusal to cross open ground on its own.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The squad leader.</param>
+public sealed record ExposedBoundRequested(double Time, string AgentId) : SimEvent(Time, AgentId);
+
+/// <summary>
+/// The platoon leader's answer to <see cref="ExposedBoundRequested"/> (EW5): a grant lets a concealed route reach farther
+/// and leave the corridor's limits, and failing that the bounds go into the enemy's sight; a denial keeps the squad where
+/// it is. <see cref="LeaderAnswer.NoAnswer"/> when the permission timeout ran out first, which counts as a denial.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The squad leader.</param>
+/// <param name="Answer">The answer.</param>
+public sealed record ExposedBoundAnswered(double Time, string AgentId, LeaderAnswer Answer) : SimEvent(Time, AgentId);
+
 /// <summary>The agent reached its destination.</summary>
 /// <param name="Time">Simulated time.</param>
 /// <param name="AgentId">The agent.</param>

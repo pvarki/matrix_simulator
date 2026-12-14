@@ -146,6 +146,11 @@ public static class EventLog
             case PermissionTimedOut timedOut:
                 w.WriteString("boundary", timedOut.BoundaryId);
                 break;
+            case ExposedBoundRequested:
+                break;
+            case ExposedBoundAnswered exposedAnswered:
+                w.WriteString("answer", exposedAnswered.Answer.ToString());
+                break;
             case Arrived arrived:
                 WritePoint(w, "position", arrived.Position);
                 break;
@@ -428,6 +433,8 @@ public static class EventLog
             Tags.PermissionRequested => new PermissionRequested(time, agent, Text(j, "boundary"), Point2(j.GetProperty("at"))),
             Tags.PermissionAnswered => new PermissionAnswered(time, agent, Text(j, "boundary"), Enum.Parse<LeaderAnswer>(Text(j, "answer"))),
             Tags.PermissionTimedOut => new PermissionTimedOut(time, agent, Text(j, "boundary")),
+            Tags.ExposedBoundRequested => new ExposedBoundRequested(time, agent),
+            Tags.ExposedBoundAnswered => new ExposedBoundAnswered(time, agent, Enum.Parse<LeaderAnswer>(Text(j, "answer"))),
             Tags.Arrived => new Arrived(time, agent, Point2(j.GetProperty("position"))),
             Tags.Blocked => new Blocked(time, agent, Text(j, "reason")),
             Tags.ShotFired => new ShotFired(time, agent, Text(j, "target"), j.GetProperty("hit").GetBoolean(),
@@ -515,6 +522,8 @@ public static class EventLog
         PermissionRequested => Tags.PermissionRequested,
         PermissionAnswered => Tags.PermissionAnswered,
         PermissionTimedOut => Tags.PermissionTimedOut,
+        ExposedBoundRequested => Tags.ExposedBoundRequested,
+        ExposedBoundAnswered => Tags.ExposedBoundAnswered,
         Arrived => Tags.Arrived,
         Blocked => Tags.Blocked,
         ShotFired => Tags.ShotFired,
@@ -713,6 +722,10 @@ public static class EventLog
         public const string PermissionAnswered = "PermissionAnswered";
 
         public const string PermissionTimedOut = "PermissionTimedOut";
+
+        public const string ExposedBoundRequested = "ExposedBoundRequested";
+
+        public const string ExposedBoundAnswered = "ExposedBoundAnswered";
 
         public const string Arrived = "Arrived";
 

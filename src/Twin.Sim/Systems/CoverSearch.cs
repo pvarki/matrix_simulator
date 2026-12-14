@@ -253,7 +253,7 @@ internal static class CoverSearch
     /// instead of every cliff of the map. Same answer as testing every cliff: a crossing point lies inside both
     /// segments' bounds, so a segment outside the step's bins cannot cross it.
     /// </summary>
-    private sealed class CliffIndex
+    internal sealed class CliffIndex
     {
         private const double BinMeters = 16;
         private const double Margin = 1e-6;
