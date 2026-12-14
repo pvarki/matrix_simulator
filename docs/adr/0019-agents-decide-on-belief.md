@@ -79,8 +79,10 @@ How each source sets the position:
 - **FiredUpon:** the agent is shot at by an enemy it does not observe. The position is the shooter's true position plus
   a random error, drawn as a bearing error and a range error from the agent.
 - **Reported:** a report from another agent: today a squad mate in voice range, later also reports up the chain of
-  command. The position is the reporter's believed position plus a random report error, so errors add up along the
-  chain.
+  command. A first-hand report (a spot or move report from an agent that observes the enemy) carries a random report
+  error around the reporter's believed position. Everything else is passed on word for word, so errors do not add up
+  or change along the chain, and a report is never more precise than the speaker's own belief (decided 2026-12-14,
+  backlog 0015 B4; this replaces "errors add up along the chain").
 
 A heard shot (`ShotHeard`) creates no contact in v1, as today.
 
@@ -88,8 +90,9 @@ A heard shot (`ShotHeard`) creates no contact in v1, as today.
 so a believed position stays put until new information arrives. Each kind of error has its own stream
 ([ADR 0018](0018-keyed-random-streams.md)), so a draw of one kind never shifts the draws of another:
 - fired-upon error: the agent that is shot at draws from `RandomFor(agentId, RandomPurpose.FiredUponError)`;
-- report error: the reporter draws once, when it sends the report, from `RandomFor(reporterId,
-  RandomPurpose.ReportError)`. Every squad mate who hears the report gets the same position, as from one radio message;
+- report error: the reporter draws once, when it first sends a first-hand report, from `RandomFor(reporterId,
+  RandomPurpose.ReportError)`. Every squad mate who hears the report gets the same position, as from one radio message.
+  Relays and repeats reuse the position: no new draw until the reporter's belief changes;
 - later sources, such as detection, get a purpose of their own.
 
 The stream gives only the random number; a parameter sets its scale. The error sizes are new values in the existing
@@ -106,9 +109,9 @@ position follows only a clear view (backlog 0006, ET1); once reports carry an er
 
 **The two squad writers.** Both go through perception, so perception stays the only writer:
 - **Briefing at resume.** The leader's copy to its members when a halt ends is a report: for each enemy a member does
-  not already know, as today, it gets a `Reported` contact, as from a spot report. A member's own contacts stay. The
-  leader draws the report error once per briefed enemy from its `ReportError` stream, and every member gets the same
-  position.
+  not already know, as today, it gets a `Reported` contact, as from a spot report. A member's own contacts stay. Every
+  member gets the same position. The leader draws the report error only for an enemy it observes itself; an enemy it
+  knows from a report or from fire is passed on as it is (backlog 0015 B4, **[PROPOSAL]** to confirm).
 - **Dropping a contact.** Breaking contact is a decision. It returns the enemies to forget, and perception removes those
   contacts. The leader's memory of the broken contact (`Squad.LastBrokenContact`) is squad state, not belief, and stays
   where it is.
