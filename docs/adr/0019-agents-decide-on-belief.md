@@ -209,8 +209,8 @@ rules P1–P15 of ADR 0017 keep their meaning; only their inputs change from tru
 ### Event log
 Existing position fields keep their meaning ([ADR 0014](0014-event-log-compatibility.md)).
 `ContactReported.AttackerPosition` stays the true position and gains an optional `believed`.
-`SpotReceived.EnemyPosition` is already the reported position, the belief; it gains an optional `actual`, the enemy's
-true position at that moment. `KnownEnemySnapshot` keeps its position (it is already the known position) and gains
+`SpotReceived.EnemyPosition` is already the reported position, the belief; it gains an optional `radius`, the heard
+contact's radius, and an optional `actual`, the enemy's true position at that moment (backlog 0015 B4). `KnownEnemySnapshot` keeps its position (it is already the known position) and gains
 optional `source`, `time` and `radius` fields. A new `ContactLost` event marks an observed contact becoming last
 seen (out of sight, or either side out of action); seeing the enemy again logs `EnemyTracked`, so the replay rebuilds
 observed and last-seen contacts (fired-upon and dropped contacts follow in B3). None of this bumps the version
