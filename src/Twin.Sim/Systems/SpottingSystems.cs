@@ -233,7 +233,8 @@ internal sealed class SpottingSystem : ISimSystem
             else
             {
                 // In sight again where it was believed: observed again, the position kept. A guess from fire is no
-                // position to keep: seen, if only by its flash, the enemy is where it is, as when spotted (B3).
+                // position to keep: seen, if only by its flash, the enemy is where it is, as Spot places it (B3). The
+                // squad is not told: ET2 reports moves, not corrections.
                 var seenAt = contact.Source == ContactSource.FiredUpon ? position : contact.Position;
                 Perceive.Observed(observer, target.Id, seenAt, target.Posture, now);
                 simulation.Log(new EnemyTracked(now, observer.Id, target.Id, seenAt));

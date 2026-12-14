@@ -101,7 +101,8 @@ contact) and grows while no new information arrives, at a rate from `Observation
 radius, also from `ObservationRules`, the contact is forgotten. A new observation, shot or report resets it. Growth
 needs no random draw. A forgotten enemy is no longer spotted either: seeing it again is spotting it anew. An enemy seen
 again, if only by its muzzle flash, while its contact is a guess from fire is observed where it is, as when it is first
-spotted (review of #93).
+spotted (review of #93). A last-seen or reported contact seen again only by a flash keeps its position, as the
+position follows only a clear view (backlog 0006, ET1); once reports carry an error (B4) this may need the same rule.
 
 **The two squad writers.** Both go through perception, so perception stays the only writer:
 - **Briefing at resume.** The leader's copy to its members when a halt ends is a report: for each enemy a member does
