@@ -9,8 +9,8 @@ namespace Twin.Sim.Perception;
 /// The only writer of <see cref="AgentBelief"/> (docs/adr/0019-agents-decide-on-belief.md, "Three sides"): spotting,
 /// tracking, spot reports, the briefing at resume, fire received, ageing and dropping a contact all set or remove contacts
 /// here. A contact is exact when it is set (radius 0), except one from fire received (backlog 0015 B3) or from a report
-/// (B4). Observation outranks hearsay: a report about an enemy the unit observes moves the contact's position, but it
-/// stays observed; fire from an enemy the unit observes changes nothing. A contact has a posture only
+/// (B4). Observation outranks hearsay: a unit that observes an enemy does not take in a report about it (seeing beats
+/// hearing, B4), and fire from an enemy the unit observes changes nothing. A contact has a posture only
 /// while the unit observes the enemy: the one it sees (backlog 0015 B3).
 /// </summary>
 internal static class Perceive

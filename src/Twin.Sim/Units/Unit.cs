@@ -278,6 +278,13 @@ public sealed class Unit
     internal SortedDictionary<string, Vec2> ReportedAt { get; } = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// For each enemy the unit knows of from a report, when the news it heard was first said: the time of the first
+    /// speaker's belief, not when this unit heard it (backlog 0015 B4). A later report is news to the unit only if its
+    /// news is newer than this, so a report heard late, through relays, does not make newer news look old.
+    /// </summary>
+    internal SortedDictionary<string, double> HeardNewsAt { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// Enemies the unit knows of only from fire it received, which its squad alert has not taken in yet (backlog 0015
     /// B3): spotting or hearing of one of them, or reporting contact with it, is still news. Written by perception.
     /// </summary>
@@ -401,6 +408,11 @@ public sealed class Unit
             hash.Add(contact.Posture is { } posture ? (long)posture : -1);
         });
         hash.AddAll(ReportedAt, entry =>
+        {
+            hash.Add(entry.Key);
+            hash.Add(entry.Value);
+        });
+        hash.AddAll(HeardNewsAt, entry =>
         {
             hash.Add(entry.Key);
             hash.Add(entry.Value);

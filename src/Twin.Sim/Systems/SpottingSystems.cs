@@ -501,16 +501,24 @@ internal sealed class SpotReportSystem : ISimSystem
         // repeat says word for word what was said (backlog 0015 B4).
         if (!report.IsRelay)
         {
-            // The news is as old as the speaker's belief: two members fired on at once each keep their own guess.
-            var own = speaker.Belief.ByEnemy.GetValueOrDefault(report.EnemyId);
-            var (said, radius) = own is null ? (report.EnemyPosition, report.Radius) : ReportError.Say(simulation, speaker, own);
-            report = report with { EnemyPosition = said, Radius = radius, NewsAt = own?.TimeSeconds ?? now };
+            // The news is as old as the speaker's belief. A speaker that no longer knows of the enemy (its guess from fire
+            // was forgotten before it spoke) says nothing: a report is never more precise than the speaker's belief.
+            if (speaker.Belief.ByEnemy.GetValueOrDefault(report.EnemyId) is not { } own)
+            {
+                return;
+            }
+
+            var (said, radius) = ReportError.Say(simulation, speaker, own);
+            report = report with { EnemyPosition = said, Radius = radius, NewsAt = SquadAlerts.NewsTime(speaker, own) };
         }
-        else if (speaker.Belief.ByEnemy.GetValueOrDefault(report.EnemyId) is { } heard &&
-                 heard.Position.DistanceTo(report.EnemyPosition) <= Tolerance.Epsilon)
+        else if (speaker.Belief.ByEnemy.GetValueOrDefault(report.EnemyId) is { } heard)
         {
-            // Never more precise than the speaker's belief: a relay that holds the report gives its own radius, grown to now.
-            report = report with { Radius = simulation.Config.Combat.Observation.RadiusAt(heard, now) };
+            // Never more precise than the speaker's belief: a relay passes the report on word for word, with the larger of
+            // the report's radius and its own contact's, grown to now.
+            report = report with
+            {
+                Radius = Math.Max(report.Radius, simulation.Config.Combat.Observation.RadiusAt(heard, now)),
+            };
         }
 
         var actual = simulation.GetUnit(report.EnemyId).Position.Xy;
@@ -539,8 +547,9 @@ internal sealed class SpotReportSystem : ISimSystem
                     Actual = actual,
                 });
                 SquadAlerts.Learn(simulation, hearer, report.EnemyId, report.EnemyPosition, ContactSource.Reported, report.Radius);
+                hearer.HeardNewsAt[report.EnemyId] = report.NewsAt;
             }
-            else if (known.Position.DistanceTo(report.EnemyPosition) > 1e-6 && IsNews(report, known))
+            else if (known.Position.DistanceTo(report.EnemyPosition) > 1e-6 && IsNews(report, SquadAlerts.NewsTime(hearer, known), known.Source))
             {
                 // A known enemy's new position (A2c, ET2): the hearer takes it if it is news to it (B4); not a new contact (ET3).
                 simulation.Log(new SpotReceived(now, hearer.Id, speaker.Id, report.EnemyId, report.EnemyPosition)
@@ -550,6 +559,7 @@ internal sealed class SpotReportSystem : ISimSystem
                 });
                 Perceive.Reported(hearer, report.EnemyId, report.EnemyPosition, report.Radius, now);
                 hearer.ReportedAt[report.EnemyId] = report.EnemyPosition;
+                hearer.HeardNewsAt[report.EnemyId] = report.NewsAt;
                 SquadAlerts.Moved(simulation, hearer, report.EnemyPosition);
             }
         }
@@ -578,22 +588,22 @@ internal sealed class SpotReportSystem : ISimSystem
         squad.LeaderId is { } id && simulation.GetUnit(id) is { Health: not Health.OutOfAction } leader ? leader : null;
 
     /// <summary>
-    /// True if <paramref name="report"/> is news to a hearer whose contact is <paramref name="known"/> (backlog 0015 B4): its
-    /// news is newer, or as new and the hearer only guessed or heard (a newer report wins; the hearer's own last sight beats
-    /// a report as new as it).
+    /// True if <paramref name="report"/> is news to a hearer whose news of the enemy is from <paramref name="knownAt"/>, with
+    /// a contact from <paramref name="source"/> (backlog 0015 B4): the report's news is newer, or as new and the hearer only
+    /// guessed or heard (a newer report wins; the hearer's own last sight beats a report as new as it).
     /// </summary>
-    private static bool IsNews(Squad.SpotReport report, Contact known) =>
-        report.NewsAt > known.TimeSeconds + Tolerance.Epsilon ||
-        report.NewsAt >= known.TimeSeconds - Tolerance.Epsilon && known.Source != ContactSource.LastSeen;
+    private static bool IsNews(Squad.SpotReport report, double knownAt, ContactSource source) =>
+        report.NewsAt > knownAt + Tolerance.Epsilon ||
+        report.NewsAt >= knownAt - Tolerance.Epsilon && source != ContactSource.LastSeen;
 
     /// <summary>
-    /// True if <paramref name="unit"/> sees the reported enemy, or has a contact of it set no earlier than the report was
-    /// first said: it has heard this report or newer news (backlog 0015 B4). A report of a move is passed on until the
-    /// leader has it (backlog 0006 A2c).
+    /// True if <paramref name="unit"/> sees the reported enemy, or has news of it no older than the report's: it has heard
+    /// this report or newer news (backlog 0015 B4). A report of a move is passed on until the leader has it (backlog 0006
+    /// A2c).
     /// </summary>
     private static bool HasHeard(Unit unit, Squad.SpotReport report) =>
         unit.Belief.ByEnemy.GetValueOrDefault(report.EnemyId) is { } known &&
-        (known.Source == ContactSource.Observed || known.TimeSeconds >= report.NewsAt - Tolerance.Epsilon);
+        (known.Source == ContactSource.Observed || SquadAlerts.NewsTime(unit, known) >= report.NewsAt - Tolerance.Epsilon);
 
     /// <summary>
     /// Of the members in action who have a contact of the reported enemy, the one nearest <paramref name="point"/>; null if
@@ -614,6 +624,15 @@ internal sealed class SpotReportSystem : ISimSystem
 /// </summary>
 internal static class SquadAlerts
 {
+    /// <summary>
+    /// How new <paramref name="unit"/>'s news of <paramref name="known"/>'s enemy is (backlog 0015 B4): for a contact it heard
+    /// of, when that report was first said (<see cref="Unit.HeardNewsAt"/>); otherwise when it set the contact itself.
+    /// </summary>
+    internal static double NewsTime(Unit unit, Contact known) =>
+        known.Source == ContactSource.Reported && unit.HeardNewsAt.TryGetValue(known.EnemyId, out var said)
+            ? said
+            : known.TimeSeconds;
+
     /// <summary>
     /// <paramref name="unit"/> knows of <paramref name="enemyId"/> at <paramref name="position"/> now, from
     /// <paramref name="source"/>: its contact is set there (an observed contact stays observed, <see cref="Perceive"/>).
@@ -843,6 +862,7 @@ internal static class SquadAlerts
                     }
 
                     Perceive.Reported(unit, contact.EnemyId, said.Position, said.Radius, now);
+                    unit.HeardNewsAt[contact.EnemyId] = NewsTime(leader, contact);
                     simulation.Log(new SpotReceived(now, unit.Id, leader.Id, contact.EnemyId, said.Position)
                     {
                         Radius = said.Radius,
@@ -911,6 +931,7 @@ internal static class SquadAlerts
                 unit.Spotted.Remove(enemyId);
                 unit.SpotProgress.Remove(enemyId);
                 unit.ReportedAt.Remove(enemyId);
+                unit.HeardNewsAt.Remove(enemyId);
                 unit.Reported.Remove(enemyId);
             }
 

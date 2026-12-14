@@ -52,8 +52,8 @@ internal static class ContactAgeing
     /// <summary>
     /// Every fired-upon contact has grown since the last shot (<see cref="Combat.ObservationRules.RadiusAt"/>); one grown past
     /// the forget radius, and at least the memory time old, is forgotten (<see cref="Combat.ObservationRules.Forgets"/>), and
-    /// <see cref="ContactForgotten"/> logged. Last-seen and reported contacts do not
-    /// age yet: they keep their exact position, as before backlog 0015 B3.
+    /// <see cref="ContactForgotten"/> logged. A reported contact's radius grows too, but it is not forgotten (backlog 0015
+    /// B4); a last-seen contact keeps its exact position, as before B3.
     /// </summary>
     public static void Age(Simulation simulation)
     {

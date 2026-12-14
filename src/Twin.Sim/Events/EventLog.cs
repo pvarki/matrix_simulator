@@ -866,7 +866,8 @@ public static class EventReplay
                     Know(known, e, tracked.EnemyId, tracked.EnemyPosition, ContactSource.Observed);
                     break;
                 case SpotReceived received:
-                    // A report of an enemy the agent observes moves its contact, which stays observed (Perceive).
+                    // Since backlog 0015 B4 an agent that observes the enemy hears no report of it; a log written before B4
+                    // may still have one, which moved the contact and left it observed.
                     var observed = known.TryGetValue(e.AgentId, out var told) && told.TryGetValue(received.EnemyId, out var was) &&
                         was.Source == ContactSource.Observed;
                     Know(known, e, received.EnemyId, received.EnemyPosition, observed ? ContactSource.Observed : ContactSource.Reported,
