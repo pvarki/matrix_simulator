@@ -33,8 +33,8 @@ internal static class SetupValidator
             NotNegative(nameof(leader.PermitRadiusMeters), leader.PermitRadiusMeters);
             if (leader.ExposedBound is { } exposed)
             {
-                Defined(nameof(exposed.Answer), exposed.Answer);
-                NotNegative(nameof(exposed.DelaySeconds), exposed.DelaySeconds);
+                Defined($"{nameof(leader.ExposedBound)}.{nameof(exposed.Answer)}", exposed.Answer);
+                NotNegative($"{nameof(leader.ExposedBound)}.{nameof(exposed.DelaySeconds)}", exposed.DelaySeconds);
             }
         }
 

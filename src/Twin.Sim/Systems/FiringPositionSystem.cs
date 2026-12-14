@@ -58,6 +58,7 @@ internal sealed class FiringPositionSystem : ISimSystem
         {
             // The drill under fire, an order of its own, or being out of it ends the move and the hold.
             unit.FiringRoute = null;
+            unit.FileAhead = null;
             unit.HoldsFiringPosition = false;
             unit.CannotFireSince = null;
             return;
@@ -69,6 +70,7 @@ internal sealed class FiringPositionSystem : ISimSystem
             // its way to a firing position and the hold (PR 24 second review). Not a bound or a move alongside: the advance
             // and the watch by direction place the members then (backlog 0006 AD10, A2d RC3).
             unit.FiringRoute = null;
+            unit.FileAhead = null;
             unit.HoldsFiringPosition = false;
             unit.CannotFireSince = null;
             unit.ReportedCannotFire = null;
@@ -195,6 +197,7 @@ internal sealed class FiringPositionSystem : ISimSystem
         if (unit.FiringRouteNext >= route.Count)
         {
             unit.FiringRoute = null;
+            unit.FileAhead = null;
             unit.Velocity = Vec3.Zero;
             CombatQueries.SetActivity(unit, UnitActivity.Idle);
             return;

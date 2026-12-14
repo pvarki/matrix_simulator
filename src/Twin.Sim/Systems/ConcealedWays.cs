@@ -196,7 +196,10 @@ internal sealed class TeamRoutes
     /// <summary>The file's order: the team leader, then the others in squad order (EW2).</summary>
     public IReadOnlyList<string> File { get; }
 
-    /// <summary>What a metre in sight costs a route, in metres out of sight: a route as exposed as EW1 allows costs three times its length.</summary>
+    /// <summary>
+    /// What a metre in sight costs a route, in metres out of sight: a route as exposed as EW1 allows costs its length plus
+    /// twice the bound's progress.
+    /// </summary>
     public double ExposedWeight { get; }
 
     /// <summary>

@@ -11,7 +11,8 @@ namespace Twin.Sim.Combat;
 /// <remarks>
 /// <list type="bullet">
 /// <item>The ground is cut into world-aligned squares of <see cref="CellMeters"/>; the answer for a square is the one for
-/// its centre, so it does not depend on which point of the square was asked about first.</item>
+/// its centre, so it does not depend on which point of the square was asked about first. A square whose centre lies
+/// outside the map is not remembered: the answer there is the one for the point itself.</item>
 /// <item>The world and the <see cref="CombatRules"/> are fixed for the run, as for <see cref="SightCache"/>.</item>
 /// <item>It is a memo, not simulation state, so it is not part of the state hash. It forgets everything when it grows past
 /// <see cref="MaxEntries"/>, which changes only the time it takes.</item>
@@ -81,14 +82,16 @@ internal sealed class GroundSightCache
             var centre = new Vec2((x + 0.5) * CellMeters, (y + 0.5) * CellMeters);
             if (!world.IsInside(centre.X, centre.Y))
             {
-                centre = point; // a square cut by the map's edge: the point itself
+                return Visible(world, point, rules); // a square cut by the map's edge: the point itself, not remembered
             }
 
-            var aim = centre.WithZ(world.GroundHeight(centre.X, centre.Y) + _aimHeight);
-            seen = LineOfSight.Between(world, _eye, aim, rules).IsVisible(rules);
+            seen = Visible(world, centre, rules);
             _seen[key] = seen;
             _owner.Added();
             return seen;
         }
+
+        private bool Visible(IWorldQuery world, Vec2 point, CombatRules rules) =>
+            LineOfSight.Between(world, _eye, point.WithZ(world.GroundHeight(point.X, point.Y) + _aimHeight), rules).IsVisible(rules);
     }
 }

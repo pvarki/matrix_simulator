@@ -670,8 +670,9 @@ internal static class SquadAdvancing
     /// No team has a concealed bound (A2g, EW5). If one has a bound into the enemy's sight, the squad leader asks its
     /// platoon leader for leave, once, and the squad holds and fires while it waits; an answer given at once takes effect at
     /// once. After a denial, or no answer, the squad holds and the leader looks for a concealed bound again after
-    /// <see cref="AdvanceRules.RetrySeconds"/>. True if it asked, waits or holds; false if no team has a bound into the
-    /// enemy's sight either.
+    /// <see cref="AdvanceRules.RetrySeconds"/>; at assault distance the advance ends instead (AB5). True if it asked, waits
+    /// or holds; false if no team has a bound into the enemy's sight either, or the advance is to end at assault distance,
+    /// so the advance goes on as before A2g.
     /// </summary>
     private static bool AskToBoundIntoSight(
         Simulation simulation, Squad squad, Unit leader, SquadAdvance advance, SortedDictionary<string, Vec2> places, double front,
@@ -681,6 +682,11 @@ internal static class SquadAdvancing
         var retry = now + simulation.Config.SquadDoctrine.Advance.RetrySeconds;
         if (advance.ExposedAnswer is not null)
         {
+            if (advance.AtAssaultDistance)
+            {
+                return false; // the teams that cannot come level unseen stay where they are, and the advance ends (AB5)
+            }
+
             advance.SearchAfter = retry; // denied: nobody goes into the enemy's sight
             return true;
         }
@@ -783,8 +789,8 @@ internal static class SquadAdvancing
 
     /// <summary>
     /// The intermediate point of the first team in turn that has one (AD4): first one from which the team can fire, then
-    /// one without (AD5). Concealed ones only with <paramref name="concealed"/> (A2g), and with <paramref name="orOpen"/>
-    /// a team's own as before A2g if it has no concealed one; otherwise as before A2g.
+    /// one without (AD5). Concealed ones only with <paramref name="concealed"/> (A2g); otherwise as before A2g. With
+    /// <paramref name="orOpen"/> (EW6) a team with no concealed one at all, with or without fire, takes one as before A2g.
     /// </summary>
     private static (int Index, string Team, Vec2 Middle, SortedDictionary<string, Vec2> Spots, TeamRoute? Route)? FindBound(
         Simulation simulation, Squad squad, SquadAdvance advance, SortedDictionary<string, Vec2> places, double front,
@@ -796,11 +802,21 @@ internal static class SquadAdvancing
             {
                 var index = (advance.NextTurn + k) % advance.Turns.Count;
                 var team = advance.Turns[index];
-                if (places.TryGetValue(team, out var place) &&
-                    (Search(simulation, squad, advance, team, place, front, atObjective, enemies, requireFire, concealed) ??
-                        (orOpen && concealed is not null ? Search(simulation, squad, advance, team, place, front, atObjective, enemies, requireFire, null) : null)) is { } found)
+                if (!places.TryGetValue(team, out var place))
                 {
-                    return (index, team, found.Middle, found.Spots, found.Route);
+                    continue;
+                }
+
+                var found = Search(simulation, squad, advance, team, place, front, atObjective, enemies, requireFire, concealed);
+                if (found is null && orOpen && concealed is not null &&
+                    (!requireFire || Search(simulation, squad, advance, team, place, front, atObjective, enemies, requireFire: false, concealed) is null))
+                {
+                    found = Search(simulation, squad, advance, team, place, front, atObjective, enemies, requireFire, concealed: null);
+                }
+
+                if (found is { } bound)
+                {
+                    return (index, team, bound.Middle, bound.Spots, bound.Route);
                 }
             }
         }
