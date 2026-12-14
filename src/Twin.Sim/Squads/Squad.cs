@@ -354,6 +354,8 @@ public sealed class Squad
             hash.Add(report.Due);
             hash.Add(report.IsRelay);
             hash.Add((long?)report.Class);
+            hash.Add(report.Radius);
+            hash.Add(report.NewsAt);
         });
         hash.Add(EnemyEstimate.Fighters);
         hash.Add(EnemyEstimate.HeavyMachineGun);
@@ -455,11 +457,14 @@ public sealed class Squad
     internal sealed record Delivery(string UnitId, int CommandId, Order Command, double Due, IReadOnlyList<string> RelayTo);
 
     /// <summary>
-    /// <paramref name="ReporterId"/> speaks a report of <paramref name="EnemyId"/> at <paramref name="EnemyPosition"/> at
-    /// <paramref name="Due"/>: its own spotting, or a relay toward the leader (<paramref name="IsRelay"/>).
+    /// <paramref name="ReporterId"/> speaks a report of <paramref name="EnemyId"/> at <paramref name="Due"/>: its own
+    /// spotting or contact, said from where it believes the enemy when it speaks (backlog 0015 B4), or a relay toward the
+    /// leader (<paramref name="IsRelay"/>), which repeats word for word what was said: <paramref name="EnemyPosition"/>,
+    /// <paramref name="Radius"/> uncertain, with news from <paramref name="NewsAt"/> (when the speaker's belief was set).
     /// </summary>
     internal sealed record SpotReport(
-        string ReporterId, string EnemyId, Vec2 EnemyPosition, double Due, bool IsRelay, WeaponClass? Class = null);
+        string ReporterId, string EnemyId, Vec2 EnemyPosition, double Due, bool IsRelay, WeaponClass? Class = null,
+        double Radius = 0, double NewsAt = 0);
 }
 
 /// <summary>

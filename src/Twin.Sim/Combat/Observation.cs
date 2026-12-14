@@ -43,6 +43,8 @@ public sealed record ObservationRules(
         IsOff = true,
         FiredUponBearingErrorDegrees = 0,
         FiredUponRangeErrorFraction = 0,
+        ReportBearingErrorDegrees = 0,
+        ReportRangeErrorFraction = 0,
         RadiusGrowthMetersPerSecond = 0,
         ForgetRadiusMeters = double.PositiveInfinity,
     };
@@ -63,6 +65,18 @@ public sealed record ObservationRules(
     /// ... and within this fraction of its true range either way, uniformly (ADR 0019 Q1). **[PROPOSAL]** 0.4.
     /// </summary>
     public double FiredUponRangeErrorFraction { get; init; } = 0.4;
+
+    /// <summary>
+    /// A first-hand report, of an enemy the speaker sees or has seen, places it within this many degrees either side of
+    /// where the speaker believes it, uniformly (backlog 0015 B4, ADR 0019 Q1). **[PROPOSAL]** 10.
+    /// </summary>
+    public double ReportBearingErrorDegrees { get; init; } = 10;
+
+    /// <summary>
+    /// ... and within this fraction of the range from the speaker to where it believes the enemy, either way, uniformly
+    /// (backlog 0015 B4, ADR 0019 Q1). **[PROPOSAL]** 0.2.
+    /// </summary>
+    public double ReportRangeErrorFraction { get; init; } = 0.2;
 
     /// <summary>
     /// How fast a contact's radius grows while nothing new arrives, in meters a second; one value for every enemy for now
@@ -96,6 +110,13 @@ public sealed record ObservationRules(
     public double FiredUponRadius(double rangeMeters, double errorFactor = 1) =>
         Math.Max(rangeMeters * Math.Sin(errorFactor * FiredUponBearingErrorDegrees * Math.PI / 180),
             errorFactor * FiredUponRangeErrorFraction * rangeMeters);
+
+    /// <summary>
+    /// The radius a first-hand report gives its hearers, <paramref name="rangeMeters"/> from the speaker to where it believes
+    /// the enemy: the larger of the bearing error's sideways reach and the range error (backlog 0015 B4), the error's size.
+    /// </summary>
+    public double ReportRadius(double rangeMeters) =>
+        Math.Max(rangeMeters * Math.Sin(ReportBearingErrorDegrees * Math.PI / 180), ReportRangeErrorFraction * rangeMeters);
 
     /// <summary>
     /// True if <paramref name="contact"/> is forgotten at <paramref name="timeSeconds"/>: a fired-upon contact whose

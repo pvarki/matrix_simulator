@@ -481,9 +481,9 @@ internal sealed class SpotReportSystem : ISimSystem
     private static void Speak(Simulation simulation, Squad squad, Squad.SpotReport report)
     {
         var now = simulation.TimeSeconds;
-        if (report.IsRelay && Leader(simulation, squad) is { } knowing && KnowsNear(simulation, knowing, report))
+        if (report.IsRelay && Leader(simulation, squad) is { } knowing && HasHeard(knowing, report))
         {
-            return; // the leader knows (where it is, A2c): nothing left to pass on
+            return; // the leader has this report or newer news (B4): nothing left to pass on
         }
 
         var speaker = simulation.GetUnit(report.ReporterId);
@@ -497,6 +497,23 @@ internal sealed class SpotReportSystem : ISimSystem
             speaker = instead;
         }
 
+        // A first report says where the speaker believes the enemy now, with the report error if it saw it; a relay or a
+        // repeat says word for word what was said (backlog 0015 B4).
+        if (!report.IsRelay)
+        {
+            // The news is as old as the speaker's belief: two members fired on at once each keep their own guess.
+            var own = speaker.Belief.ByEnemy.GetValueOrDefault(report.EnemyId);
+            var (said, radius) = own is null ? (report.EnemyPosition, report.Radius) : ReportError.Say(simulation, speaker, own);
+            report = report with { EnemyPosition = said, Radius = radius, NewsAt = own?.TimeSeconds ?? now };
+        }
+        else if (speaker.Belief.ByEnemy.GetValueOrDefault(report.EnemyId) is { } heard &&
+                 heard.Position.DistanceTo(report.EnemyPosition) <= Tolerance.Epsilon)
+        {
+            // Never more precise than the speaker's belief: a relay that holds the report gives its own radius, grown to now.
+            report = report with { Radius = simulation.Config.Combat.Observation.RadiusAt(heard, now) };
+        }
+
+        var actual = simulation.GetUnit(report.EnemyId).Position.Xy;
         speaker.Reported.Add(report.EnemyId);
         simulation.Log(new SpotReported(now, speaker.Id, report.EnemyId, report.EnemyPosition, ReportMethod.Voice));
         var range = simulation.Config.SquadDoctrine.VoiceRangeMeters;
@@ -508,28 +525,37 @@ internal sealed class SpotReportSystem : ISimSystem
                 hearer.KnowsHeavyMachineGun = true; // the report names the weapon (backlog 0004 S5a2)
             }
 
-            if (hearer == speaker || hearer.Health == Health.OutOfAction || hearer.Position.Xy.DistanceTo(speaker.Position.Xy) > range)
+            if (hearer == speaker || hearer.Health == Health.OutOfAction || hearer.Position.Xy.DistanceTo(speaker.Position.Xy) > range ||
+                Perceive.Observes(hearer, report.EnemyId))
             {
-                continue;
+                continue; // seeing beats hearing (B4)
             }
 
             if (hearer.Belief.ByEnemy.GetValueOrDefault(report.EnemyId) is not { } known)
             {
-                simulation.Log(new SpotReceived(now, hearer.Id, speaker.Id, report.EnemyId, report.EnemyPosition));
-                SquadAlerts.Learn(simulation, hearer, report.EnemyId, report.EnemyPosition, ContactSource.Reported);
+                simulation.Log(new SpotReceived(now, hearer.Id, speaker.Id, report.EnemyId, report.EnemyPosition)
+                {
+                    Radius = report.Radius,
+                    Actual = actual,
+                });
+                SquadAlerts.Learn(simulation, hearer, report.EnemyId, report.EnemyPosition, ContactSource.Reported, report.Radius);
             }
-            else if (known.Position.DistanceTo(report.EnemyPosition) > 1e-6)
+            else if (known.Position.DistanceTo(report.EnemyPosition) > 1e-6 && IsNews(report, known))
             {
-                // A known enemy's new position (A2c, ET2): the hearer takes it; not a new contact (ET3).
-                simulation.Log(new SpotReceived(now, hearer.Id, speaker.Id, report.EnemyId, report.EnemyPosition));
-                Perceive.Reported(hearer, report.EnemyId, report.EnemyPosition, now);
+                // A known enemy's new position (A2c, ET2): the hearer takes it if it is news to it (B4); not a new contact (ET3).
+                simulation.Log(new SpotReceived(now, hearer.Id, speaker.Id, report.EnemyId, report.EnemyPosition)
+                {
+                    Radius = report.Radius,
+                    Actual = actual,
+                });
+                Perceive.Reported(hearer, report.EnemyId, report.EnemyPosition, report.Radius, now);
                 hearer.ReportedAt[report.EnemyId] = report.EnemyPosition;
                 SquadAlerts.Moved(simulation, hearer, report.EnemyPosition);
             }
         }
 
         var leader = Leader(simulation, squad);
-        if (leader is not null && KnowsNear(simulation, leader, report) ||
+        if (leader is not null && HasHeard(leader, report) ||
             squad.PendingReports.Any(r => r.EnemyId == report.EnemyId))
         {
             return;
@@ -538,9 +564,12 @@ internal sealed class SpotReportSystem : ISimSystem
         // While the leader's place is empty the speaker keeps repeating it where it is.
         if (NearestKnower(simulation, squad, report, leader?.Position.Xy ?? speaker.Position.Xy) is { } next)
         {
-            squad.PendingReports.Add(new Squad.SpotReport(
-                next.Id, report.EnemyId, report.EnemyPosition, report.Due + simulation.Config.SquadDoctrine.RelaySeconds, IsRelay: true,
-                report.Class));
+            squad.PendingReports.Add(report with
+            {
+                ReporterId = next.Id,
+                Due = report.Due + simulation.Config.SquadDoctrine.RelaySeconds,
+                IsRelay = true,
+            });
         }
     }
 
@@ -549,21 +578,31 @@ internal sealed class SpotReportSystem : ISimSystem
         squad.LeaderId is { } id && simulation.GetUnit(id) is { Health: not Health.OutOfAction } leader ? leader : null;
 
     /// <summary>
-    /// True if <paramref name="unit"/> knows of the reported enemy within <see cref="SquadDoctrine.TrackReportMeters"/> of
-    /// the reported position (backlog 0006 A2c): a report of a move is passed on until the leader knows it.
+    /// True if <paramref name="report"/> is news to a hearer whose contact is <paramref name="known"/> (backlog 0015 B4): its
+    /// news is newer, or as new and the hearer only guessed or heard (a newer report wins; the hearer's own last sight beats
+    /// a report as new as it).
     /// </summary>
-    private static bool KnowsNear(Simulation simulation, Unit unit, Squad.SpotReport report) =>
-        unit.Belief.ByEnemy.GetValueOrDefault(report.EnemyId) is { } known &&
-        known.Position.DistanceTo(report.EnemyPosition) <= simulation.Config.SquadDoctrine.TrackReportMeters;
+    private static bool IsNews(Squad.SpotReport report, Contact known) =>
+        report.NewsAt > known.TimeSeconds + Tolerance.Epsilon ||
+        report.NewsAt >= known.TimeSeconds - Tolerance.Epsilon && known.Source != ContactSource.LastSeen;
 
     /// <summary>
-    /// Of the members in action who know of the reported enemy near where it was reported, the one nearest
-    /// <paramref name="point"/>; null if none.
+    /// True if <paramref name="unit"/> sees the reported enemy, or has a contact of it set no earlier than the report was
+    /// first said: it has heard this report or newer news (backlog 0015 B4). A report of a move is passed on until the
+    /// leader has it (backlog 0006 A2c).
+    /// </summary>
+    private static bool HasHeard(Unit unit, Squad.SpotReport report) =>
+        unit.Belief.ByEnemy.GetValueOrDefault(report.EnemyId) is { } known &&
+        (known.Source == ContactSource.Observed || known.TimeSeconds >= report.NewsAt - Tolerance.Epsilon);
+
+    /// <summary>
+    /// Of the members in action who have a contact of the reported enemy, the one nearest <paramref name="point"/>; null if
+    /// none (backlog 0015 B4.7).
     /// </summary>
     private static Unit? NearestKnower(Simulation simulation, Squad squad, Squad.SpotReport report, Vec2 point) =>
         squad.Members
             .Select(m => simulation.GetUnit(m.UnitId))
-            .Where(u => u.Health != Health.OutOfAction && KnowsNear(simulation, u, report))
+            .Where(u => u.Health != Health.OutOfAction && u.Belief.ByEnemy.ContainsKey(report.EnemyId))
             .OrderBy(u => u.Position.Xy.DistanceTo(point)).ThenBy(u => u.Id, StringComparer.Ordinal)
             .FirstOrDefault();
 }
@@ -582,7 +621,7 @@ internal static class SquadAlerts
     /// (<paramref name="source"/> is <see cref="ContactSource.Observed"/>), and halts the squad if it leads it; a leader
     /// whose squad holds after an advance ends the hold (backlog 0006, AB4).
     /// </summary>
-    public static void Learn(Simulation simulation, Unit unit, string enemyId, Vec2 position, ContactSource source)
+    public static void Learn(Simulation simulation, Unit unit, string enemyId, Vec2 position, ContactSource source, double radius = 0)
     {
         // Not ||: Noticed must always run, as it marks the enemy as taken in.
         var isNew = !unit.Belief.ByEnemy.ContainsKey(enemyId) | Perceive.Noticed(unit, enemyId);
@@ -596,7 +635,7 @@ internal static class SquadAlerts
             case ContactSource.FiredUpon:
                 break; // the fire set the contact as it was received, and logged it (B3); the report only tells of it
             default:
-                Perceive.Reported(unit, enemyId, position, now);
+                Perceive.Reported(unit, enemyId, position, radius, now);
                 break;
         }
 
@@ -782,6 +821,7 @@ internal static class SquadAlerts
             squad.HaltedFor.Add(enemyId);
         }
 
+        var briefed = new SortedDictionary<string, (Vec2 Position, double Radius)>(StringComparer.Ordinal);
         foreach (var member in squad.Members)
         {
             var unit = simulation.GetUnit(member.UnitId);
@@ -792,11 +832,22 @@ internal static class SquadAlerts
 
             if (unit != leader)
             {
-                // The briefing is a report (ADR 0019): each enemy the member does not know of yet; its own contacts stay.
+                // The briefing is a report (ADR 0019): each enemy the member does not know of yet; its own contacts stay. The
+                // leader says each enemy once, the same to every member, with the report error only for one it sees (B4).
                 foreach (var contact in leader.Belief.Contacts.Where(c => !unit.Belief.ByEnemy.ContainsKey(c.EnemyId)))
                 {
-                    Perceive.Reported(unit, contact.EnemyId, contact.Position, now);
-                    simulation.Log(new SpotReceived(now, unit.Id, leader.Id, contact.EnemyId, contact.Position));
+                    if (!briefed.TryGetValue(contact.EnemyId, out var said))
+                    {
+                        said = ReportError.Say(simulation, leader, contact);
+                        briefed.Add(contact.EnemyId, said);
+                    }
+
+                    Perceive.Reported(unit, contact.EnemyId, said.Position, said.Radius, now);
+                    simulation.Log(new SpotReceived(now, unit.Id, leader.Id, contact.EnemyId, said.Position)
+                    {
+                        Radius = said.Radius,
+                        Actual = simulation.GetUnit(contact.EnemyId).Position.Xy,
+                    });
                 }
             }
 
