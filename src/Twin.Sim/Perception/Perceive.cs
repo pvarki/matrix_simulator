@@ -76,11 +76,16 @@ internal static class Perceive
     /// </summary>
     public static bool Noticed(Unit unit, string enemyId) => unit.KnownOnlyFromFire.Remove(enemyId);
 
-    /// <summary>The unit forgets its contact of <paramref name="enemyId"/>.</summary>
+    /// <summary>
+    /// The unit forgets its contact of <paramref name="enemyId"/>, and its spotting of it: seeing the enemy again is
+    /// spotting it anew.
+    /// </summary>
     public static void Dropped(Unit unit, string enemyId)
     {
         unit.Belief.Forget(enemyId);
         unit.KnownOnlyFromFire.Remove(enemyId);
+        unit.Spotted.Remove(enemyId);
+        unit.SpotProgress.Remove(enemyId);
     }
 
     /// <summary><see cref="ContactSource.Observed"/> if the unit observes the enemy now, else <paramref name="source"/>.</summary>
