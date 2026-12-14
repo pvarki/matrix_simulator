@@ -171,17 +171,33 @@ internal static class SquadAdvancing
 
     /// <summary>
     /// True if a bound to <paramref name="spots"/> would move none of the members of <paramref name="team"/>, a team that
-    /// has bounded in this advance: each member in action is <see cref="Immobile"/>, still on its way from its last bound,
-    /// or already at its spot. Members unable to move do not hold a bound up (AD2), so such a bound would count as done at
-    /// once, and the leader would order it again and again: every tick for a team none of whose members can move, at every
-    /// delivery for one kept short of the objective (or of level) by a member that cannot. A bound that moves a member is
-    /// ordered whatever the fire situation (AD6), and so is a team's first bound.
+    /// has bounded in this advance, where it still has to go: each member in action is <see cref="Immobile"/>, still on a
+    /// route, already at its spot, or already where the bound is to take it (level with <paramref name="front"/> at
+    /// assault distance, within the objective's radius at the objective; AD7). Members unable to move do not hold a bound
+    /// up (AD2), so such a bound would count as done at once, and the leader would order it again and again: every tick
+    /// for a team none of whose members can move, at every delivery for one kept short of the objective or of level by a
+    /// member that cannot (at assault distance the others' spots shift a little whenever they move, as the team's place
+    /// does). A bound that
+    /// moves a member where it still has to go is ordered whatever the fire situation (AD6), and so is a team's first bound.
+    /// With every member in action level (or at the objective) the team's place is too, and no bound is looked for.
     /// </summary>
     private static bool MovesNobody(
-        Simulation simulation, Squad squad, SquadAdvance advance, string team, SortedDictionary<string, Vec2> spots) =>
-        advance.Bounded.Contains(team) &&
-        TeamMembers(simulation, squad, team).All(m => Immobile(m) || m.FiringRoute is not null ||
+        Simulation simulation, Squad squad, SquadAdvance advance, string team, SortedDictionary<string, Vec2> spots, double front,
+        bool atObjective)
+    {
+        if (!advance.Bounded.Contains(team))
+        {
+            return false;
+        }
+
+        var rules = simulation.Config.SquadDoctrine.Advance;
+        return TeamMembers(simulation, squad, team).All(m => Immobile(m) || m.FiringRoute is not null || There(m.Position.Xy) ||
             (spots.TryGetValue(m.Id, out var spot) && m.Position.Xy.DistanceTo(spot) <= 1e-6));
+
+        bool There(Vec2 at) => advance.AtAssaultDistance
+            ? front - advance.Progress(at) <= rules.InLineDepthMeters + 1e-6
+            : atObjective && at.DistanceTo(advance.Objective) <= rules.ObjectiveRadiusMeters + 1e-6;
+    }
 
     /// <summary>
     /// True if the way from <paramref name="leader"/> to <paramref name="destination"/> lies 90° or more off the bearing to
@@ -547,7 +563,7 @@ internal static class SquadAdvancing
                     continue;
                 }
 
-                if (MovesNobody(simulation, squad, advance, team, found.Spots))
+                if (MovesNobody(simulation, squad, advance, team, found.Spots, front, atObjective))
                 {
                     waitForTeamBehind |= front - advance.Progress(place) > rules.InLineDepthMeters + 1e-6;
                     continue;
@@ -613,7 +629,7 @@ internal static class SquadAdvancing
                 var team = advance.Turns[(advance.NextTurn + k) % advance.Turns.Count];
                 if (!places.TryGetValue(team, out var place) ||
                     Search(simulation, squad, open, team, place, front, atObjective, enemies, requireFire) is not { } found ||
-                    MovesNobody(simulation, squad, advance, team, found.Spots))
+                    MovesNobody(simulation, squad, advance, team, found.Spots, front, atObjective))
                 {
                     continue;
                 }
