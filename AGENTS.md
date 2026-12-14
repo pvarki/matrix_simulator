@@ -36,7 +36,7 @@ The world model is 2.5D: one ground height per map position (ADR 0004).
 2. **The simulation knows nothing about Godot.** No engine, UI or rendering code in `src/Twin.Sim`.
    Game rules never go in `src/Twin.Client`. (ADR 0002, enforced by `tests/Twin.Architecture.Tests`)
 3. **The simulation is deterministic.** No `DateTime.Now`, `Stopwatch`, `System.Random`, `Guid.NewGuid`,
-   threads, `Dictionary`/`HashSet` iteration. Use `Simulation.TimeSeconds`, `Simulation.Random`,
+   threads, `Dictionary`/`HashSet` iteration. Use `Simulation.TimeSeconds`, the keyed random streams of ADR 0018 (`Simulation.RandomFor`),
    `SortedDictionary`/`List`. (ADR 0005, enforced by architecture and determinism tests)
 4. **Coordinates:** meters; X east, Y north, Z up. Conversion to Godot happens only in
    `src/Twin.Client/CoordinateMapper.cs`. (ADR 0003)
