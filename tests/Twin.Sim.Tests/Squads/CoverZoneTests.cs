@@ -14,6 +14,11 @@ namespace Twin.Sim.Tests.Squads;
 /// lone enemy gets 10 m. The strip is cut into equal parts no longer than 5 m; the aim points are their middles, starting
 /// at the end nearer the bounding team.
 /// </para>
+/// <para>
+/// The rest of the group (CF3b), where fire shifts when own troops block the zone: the known enemies beyond the zone's far
+/// end, linked to its enemies by steps of at most 25 m. Their strip lies along the zone's, from 5 m short of the nearest
+/// of them to 5 m beyond the farthest, cut the same way, starting at the end nearer the zone.
+/// </para>
 /// </summary>
 public class CoverZoneTests
 {
@@ -121,4 +126,31 @@ public class CoverZoneTests
     [Fact]
     public void No_known_enemy_gives_no_zone() =>
         Assert.Null(Zone(Gunner, TeamOnTheRight));
+
+    [Fact]
+    public void The_rest_of_the_group_lies_beyond_the_zones_far_end()
+    {
+        // The zone holds (40, 250) and (20, 250). (0, 250) is 20 m on from (20, 250) and (-20, 250) 20 m further, so they
+        // are the rest of the group; (-100, 250) is 80 m off and is not.
+        var zone = Zone(Gunner, TeamOnTheRight, new Vec2(40, 250), new Vec2(20, 250), new Vec2(0, 250), new Vec2(-20, 250),
+            new Vec2(-100, 250));
+
+        Assert.NotNull(zone);
+        Near(new Vec2(15, 250), zone.To);
+        Assert.Equal(6, zone.RestAimPoints.Count); // 5 to -25: 30 m in six parts of 5 m
+        double[] xs = [2.5, -2.5, -7.5, -12.5, -17.5, -22.5];
+        for (var i = 0; i < xs.Length; i++)
+        {
+            Near(new Vec2(xs[i], 250), zone.RestAimPoints[i]);
+        }
+    }
+
+    [Fact]
+    public void A_group_that_fits_in_the_zone_has_no_rest()
+    {
+        var zone = Zone(Gunner, TeamOnTheRight, new Vec2(40, 250), new Vec2(20, 250));
+
+        Assert.NotNull(zone);
+        Assert.Empty(zone.RestAimPoints);
+    }
 }

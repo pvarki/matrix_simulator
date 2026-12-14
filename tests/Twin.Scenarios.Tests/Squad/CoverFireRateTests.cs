@@ -80,10 +80,13 @@ public class CoverFireRateTests
         sim.RunUntil(s => SpecAdvance.Bounds(s).Count(b => b.Time >= ordered) >= 2, TimeSpan.FromMinutes(25), "rj has ordered two bounds");
         var bounds = SpecAdvance.Bounds(sim).Where(b => b.Time >= ordered).ToList();
 
-        var times = SpecCoverFire.Bursts(sim, "kk").Where(b => b.Time >= bounds[0].Time && b.Time < bounds[1].Time).Select(b => b.Time).ToList();
+        // Every burst, aimed or direction, after the bound's tick (it is ordered after fire) and before the next bound's.
+        bool InBound(double time) => time > bounds[0].Time && time < bounds[1].Time;
+        var times = SpecCoverFire.Bursts(sim, "kk").Select(b => b.Time).Concat(sim.ShotsBy("kk").Select(e => e.Time)).Where(InBound).ToList();
         var gaps = Gaps(times);
 
-        Assert.True(times.Count >= 4, $"kk fired {times.Count} direction bursts in the point team's bound");
+        Assert.True(times.Count >= 4, $"kk fired {times.Count} bursts in the point team's bound");
+        Assert.Contains(SpecCoverFire.Bursts(sim, "kk"), b => InBound(b.Time)); // it is the cover fire
         Assert.All(gaps, g => Assert.True(g >= SpecCoverFire.CoverSecondsPerBurst - Epsilon, $"a gap of {g} s"));
         Assert.Contains(gaps, g => Math.Abs(g - SpecCoverFire.CoverSecondsPerBurst) < Epsilon);
     }

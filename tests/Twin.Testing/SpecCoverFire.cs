@@ -36,6 +36,15 @@ public static partial class SpecCoverFire
     public const double HitFactor = 0.1;
 
     /// <summary>
+    /// With an enemy in sight in the strip it covers, this share of the machine gunner's bursts are aimed at it: every
+    /// other burst, starting with a direction burst (CF11).
+    /// </summary>
+    public const double AimedShare = 0.5;
+
+    /// <summary>When own troops block fire at the whole enemy group, the gunner looks this far to either side for a place to fire from, in metres (CF5).</summary>
+    public const double SidestepMeters = 10;
+
+    /// <summary>
     /// The name of the squad leader's cover command to its machine gunner, as it starts <see cref="CommandIssued.Command"/>
     /// (CF4).
     /// </summary>
@@ -49,7 +58,9 @@ public static partial class SpecCoverFire
         ZoneMarginMeters: ZoneMarginMeters,
         BurstSpacingMeters: BurstSpacingMeters,
         HitRadiusMeters: HitRadiusMeters,
-        HitFactor: HitFactor);
+        HitFactor: HitFactor,
+        AimedShare: AimedShare,
+        SidestepMeters: SidestepMeters);
 
     /// <summary><see cref="SpecAdvance.Doctrine"/> (bounds, spotting) with the cover fire rules above.</summary>
     public static SquadDoctrine Doctrine { get; } = SpecAdvance.Doctrine with { CoverFire = Rules };

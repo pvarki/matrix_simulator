@@ -11,8 +11,11 @@ namespace Twin.Scenarios.Tests.Squad;
 /// 2026-12-14). While another team of its squad bounds, the machine gunner fires its bursts at aim points across a cover
 /// zone: the known enemies within 25 m of the enemy nearest the bounding team and the gunner, and 5 m beyond, cut into
 /// parts of at most 5 m. With each bound the squad leader commands the zone (<c>CoverBound</c>); until the command arrives
-/// the gunner covers the zone it works out itself. A burst at an aim point suppresses the enemy near it, seen or not, and
-/// nobody far from it. Return fire at its own attacker comes first, as do hold fire, the reserve and 0003's fire sector.
+/// the gunner covers the zone it works out itself. With an enemy in sight in the zone, every other burst is aimed at it. A
+/// burst at an aim point suppresses the enemy near it, seen or not, and nobody far from it. Return fire at its own attacker
+/// comes first, as do hold fire, the reserve and 0003's fire sector. When own troops block the zone, fire shifts to the
+/// rest of the enemy group; when they block the whole group, the gunner steps aside to a place it can fire from, and its
+/// team bounds next (developer, 2026-12-14).
 /// <para>
 /// The layout: open flat ground 240 m × 320 m, as in <see cref="CaterpillarAdvanceTests"/>. The reference squad stands in
 /// a row facing north from rj at (100, 41), 3 m apart: the command team (rj, j1, j2) at x 100–106, the point team (pj,
@@ -25,7 +28,9 @@ namespace Twin.Scenarios.Tests.Squad;
 /// <para>
 /// Seen from kk at (121, 41), with the point team at its places, the zone is anchored at red-a and reaches 5 m beyond
 /// red-a and red-b, across kk's line of fire to red-a: from about (165.10, 282.00), the end nearer the point team, to
-/// about (184.50, 278.04). Its four aim points lie about 4.95 m apart.
+/// about (184.50, 278.04). Its four aim points lie about 4.95 m apart. With two more red fighters further east, red-c at
+/// (200, 281) and red-d at (220, 281), the rest of the group runs along the same line from about (193.90, 276.12) to
+/// about (222.90, 270.20).
 /// </para>
 /// </summary>
 public class CoverFireTests
@@ -39,6 +44,8 @@ public class CoverFireTests
     private static readonly Vec2 RedB = new(180, 281);
     private static readonly Vec2 ZoneFrom = new(165.10, 282.00);
     private static readonly Vec2 ZoneTo = new(184.50, 278.04);
+    private static readonly Vec2 RestFrom = new(193.90, 276.12);
+    private static readonly Vec2 RestTo = new(222.90, 270.20);
 
     private static WeaponProfile NeverHits(SquadMemberSpec member) =>
         SpecSuppression.NeverHits(member.UnitId == "kk" ? SpecSuppression.MachineGun : SpecShooting.Rifle);
@@ -119,8 +126,12 @@ public class CoverFireTests
         return (bounds[0], bounds[1]);
     }
 
+    // A bound is ordered after fire in its tick (ADR 0013), so the bound's bursts come after its tick and before the next's.
     private static List<DirectionFired> BurstsDuring(ScenarioRun sim, SpecAdvance.Bound first, SpecAdvance.Bound second) =>
-        SpecCoverFire.Bursts(sim, "kk").Where(e => e.Time >= first.Time && e.Time < second.Time).ToList();
+        SpecCoverFire.Bursts(sim, "kk").Where(e => e.Time > first.Time && e.Time < second.Time).ToList();
+
+    private static List<ShotFired> ShotsDuring(ScenarioRun sim, SpecAdvance.Bound first, SpecAdvance.Bound second) =>
+        sim.ShotsBy("kk").Where(e => e.Time > first.Time && e.Time < second.Time).ToList();
 
     private static SpecCoverFire.Cover CoverOf(ScenarioRun sim, SpecAdvance.Bound bound) =>
         Assert.Single(SpecCoverFire.Covers(sim), c => Math.Abs(c.Time - bound.Time) < 1e-9);
@@ -139,6 +150,27 @@ public class CoverFireTests
         Assert.All(bursts, b => Assert.True(SpecCoverFire.DistanceToSegment(b.AimPoint, ZoneFrom, ZoneTo) < 0.5,
             $"a burst at {b.AimPoint} lies off the zone"));
         Assert.True(bursts.Select(b => b.AimPoint).Distinct().Count() >= 2, "kk walks its bursts across the zone");
+    }
+
+    [Fact]
+    public void With_an_enemy_in_sight_in_the_zone_every_other_burst_is_aimed_at_it()
+    {
+        var sim = Squad(); // kk sees red-a and red-b
+
+        var (first, second) = FirstBound(sim);
+
+        // kk's bursts in the bound, in order: true for a direction burst, false for an aimed one.
+        var direction = BurstsDuring(sim, first, second).Select(b => (b.Time, Direction: true))
+            .Concat(ShotsDuring(sim, first, second).Select(e => (e.Time, Direction: false)))
+            .OrderBy(b => b.Time).Select(b => b.Direction).ToList();
+        Assert.True(direction.Count >= 6, $"kk fired {direction.Count} bursts in the bound");
+        for (var i = 0; i < direction.Count; i++)
+        {
+            Assert.True(direction[i] == (i % 2 == 0), $"burst {i} should be {(i % 2 == 0 ? "a direction" : "an aimed")} burst");
+        }
+
+        // The aimed ones go at the enemy in sight nearest the bounding team's end of the zone.
+        Assert.All(ShotsDuring(sim, first, second), e => Assert.Equal((FireMode.Aimed, "red-a"), (e.Mode, e.TargetId)));
     }
 
     [Fact]
@@ -240,6 +272,7 @@ public class CoverFireTests
         var (first, second) = FirstBound(sim);
 
         Assert.NotEmpty(BurstsDuring(sim, first, second));
+        Assert.Empty(ShotsDuring(sim, first, second)); // nobody in sight: none aimed
         Assert.Contains(sim.Events.OfType<SuppressionStarted>(), e => e.AgentId == "red-a" && e.Time >= first.Time);
         Assert.DoesNotContain(sim.Events.OfType<SuppressionStarted>(), e => e.AgentId == "red-c");
         Assert.False(sim.Simulation.KnowsOf("kk", "red-c"));
@@ -271,14 +304,49 @@ public class CoverFireTests
     }
 
     [Fact]
-    public void No_direction_fire_into_own_troops()
+    public void With_no_place_nearby_clear_of_own_troops_the_machine_gunner_holds_its_fire_and_its_team_bounds_next()
     {
-        // 0003's fire sector at its default 30°: a blue fighter stands in kk's line of fire to the zone.
+        // 0003's fire sector at its default 30°: a blue fighter stands in kk's line of fire to the zone, 120 m out. No place
+        // within 10 m to either side of kk clears it.
         var sim = Squad(narrowSector: false, friend: ("blue-ahead", new Vec2(150, 160)));
 
         var (first, second) = FirstBound(sim);
 
         Assert.Empty(BurstsDuring(sim, first, second));
+        Assert.True(sim.PositionAt("kk", second.Time).DistanceTo(Gunner) < 1, $"kk moved to {sim.PositionAt("kk", second.Time)}");
+        Assert.Equal(SpecSquad.SupportTeam, second.Team);
+    }
+
+    [Fact]
+    public void When_own_troops_block_the_zone_the_machine_gunner_shifts_its_fire_to_the_rest_of_the_group()
+    {
+        // A blue fighter 80 m out, 6° east of north from kk: within 10° of every aim point of the zone, but not of the rest.
+        var sim = Squad(reds: [("red-a", RedA), ("red-b", RedB), ("red-c", new Vec2(200, 281)), ("red-d", new Vec2(220, 281))],
+            friend: ("blue-ahead", new Vec2(129.4, 120.6)));
+
+        var (first, second) = FirstBound(sim);
+
+        var bursts = BurstsDuring(sim, first, second);
+        Assert.NotEmpty(bursts);
+        Assert.All(bursts, b => Assert.True(SpecCoverFire.DistanceToSegment(b.AimPoint, RestFrom, RestTo) < 0.5,
+            $"a burst at {b.AimPoint} lies off the rest of the group"));
+        Assert.True(sim.PositionAt("kk", second.Time).DistanceTo(Gunner) < 1, "kk has something to fire at, so it stays");
+        Assert.Equal(SpecSquad.CommandTeam, second.Team); // the turns go on as before
+    }
+
+    [Fact]
+    public void When_own_troops_block_the_whole_group_the_machine_gunner_steps_aside_and_its_team_bounds_next()
+    {
+        // A blue fighter 30 m out, in the middle of kk's line of fire to the zone: within 10° of every aim point. A few
+        // metres to either side clear part of the zone. Ahead, where the support team will bound, nothing blocks it.
+        var sim = Squad(friend: ("blue-ahead", new Vec2(127.5, 70.3)));
+
+        var (first, second) = FirstBound(sim);
+
+        var aside = sim.PositionAt("kk", second.Time);
+        Assert.InRange(aside.DistanceTo(Gunner), 1, SpecCoverFire.SidestepMeters);
+        Assert.NotEmpty(BurstsDuring(sim, first, second));
+        Assert.Equal(SpecSquad.SupportTeam, second.Team);
     }
 
     [Fact]
