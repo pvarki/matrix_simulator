@@ -18,7 +18,8 @@ internal static class Perceive
 
     /// <summary>
     /// The unit still observes its contact of <paramref name="enemyId"/>, where it believes it: refreshed now. Every tick, so
-    /// the state hash sees the time; the snapshot shows an observed contact at the current time anyway.
+    /// the state hash and the snapshot see the time. The replay gives an observed contact the snapshot's time, which this
+    /// matches.
     /// </summary>
     public static void StillObserved(Unit unit, string enemyId, double now)
     {
