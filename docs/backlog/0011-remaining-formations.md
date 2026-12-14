@@ -158,7 +158,8 @@ accepted. The product owner has not confirmed them yet.
   notion of urgency yet.
 - **Open: the RJ's route squeezes a wide formation (found 2026-12-07).** The RJ plans the shortest route through the
   corridor, so round a bend it cuts the corner and then follows the corridor's inner edge. Slots on the far side of the
-  edge are tucked in onto its path: in a 100 m corridor the open line's right wing becomes a short file behind the RJ.
+  edge give way toward its path: in a 100 m corridor the open line's right wing is folded back into a file behind the
+  end of the line, along the outer limit (see "Where slots give way" below).
   File and wedge are affected the same way, the open line most. A fix (plan the RJ's route in a zone narrowed by the
   formation's half-width) changes every formation's route, so it is left out of O1 and needs its own spec.
 - **T2** (event-log version for the new enum member): an amendment to ADR 0014 rule 2, a new enum member needs no
@@ -178,8 +179,26 @@ accepted. The product owner has not confirmed them yet.
   point and the 40 m direction disagree so much round a bend that a wing steps back (against OL1). At 25 m the neighbour
   stays within 18 m. File and wedge are unchanged while nobody moves in the open line. The rest is left for the open
   route question above. The reviewer confirmed this compromise and the 18 m limit (2026-12-12).
-  The order across the line is not guaranteed round a bend: on the L corridor of `OpenLineBendLayOffTests` the RJ's
-  neighbours' slots come up to about 2 m past the RJ, kk onto j1's side and j1 onto kk's side.
+  Round a bend the RJ's neighbours' slots came up to about 2 m past the RJ, kk onto j1's side and j1 onto kk's side.
+  *(Review of PR 71, 2026-12-14: before it gives way, every open-line slot is now kept on its own side of the RJ,
+  measured along the line: the k-th slot outward at least k minimum gaps (k m) from it. The neighbour can still be up
+  to 18 m from the RJ round a bend.)*
+- **Where slots give way (review of PR 71, decided 2026-12-14):** every open-line slot is level with the RJ, so slots
+  that had to move toward its path all stopped at the same point and the members stood on it. Now:
+  - *At a forest edge or a hard boundary* (the slot would leave the forest sideways or cross the boundary): on each
+    side, outward from the RJ, the first such member stands at the edge, level with the line; each further one stands
+    one open-line interval (8 m) behind the one before it, along the edge, as a wedge's arm does there. If the first
+    one's point is within 1 m of its inner neighbour's slot, it is the first one behind.
+  - *At the corridor's outer limit:* the part of the line beyond the limit is folded back along the path the RJ walked:
+    a slot lies as far back on that path as it lay beyond the limit, and stays at the limit. This also applies where
+    a forest edge lies beyond the limit. The stepped rule above was
+    tried here first, but the number of slots beyond the limit changes from step to step as the RJ's route nears it,
+    so slots jumped 8 m and the inside wing turned back (against OL1).
+  - *In impassable terrain* (a building, OL4): unchanged, the slot moves to the nearest usable point.
+
+  A member out of action that still follows keeps its place in the file, so the others stand behind an empty place
+  (with T1). Tests: `OpenLineGiveWayTests`. Measured on the L corridor of `OpenLineTests` after the first minute: two slots of one
+  wing were within 0.5 m of each other on 460 of 613 steps before; now no two slots are under 1 m apart on any step.
 - **Scenario start (review of PR 71):** a squad in a scenario file starts compressed to fit the corridor's inner zone,
   or as a file, as on the move (OL3). Before, an open line started uncompressed and could start outside the inner zone.
 
@@ -195,6 +214,9 @@ accepted. The product owner has not confirmed them yet.
   moving in an open line (SM13). A squad in the open line changes to another formation the same way.
 - **OL3 narrow corridor:** an open line wider than the inner zone is compressed evenly (the RJ still on its path); one
   that would leave less than 1 m between neighbours becomes a file.
+- **Giving way (review of PR 71):** in a forest strip narrower than the line, and round the bends of a corridor, no two
+  members' slots are closer than 1 m; the members whose slots are outside the strip follow in a file along its edge,
+  8 m apart, behind the end of the line.
 - **OL4 impassable slot:** a slot in impassable terrain moves toward the RJ's path to the nearest usable point; on the
   move, members whose slots cross a building go round it and rejoin the line.
 - **OL5 watch:** on the move everyone observes ahead and faces ahead; only the two ends also observe their flank, the
