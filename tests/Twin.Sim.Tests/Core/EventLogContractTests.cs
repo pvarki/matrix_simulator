@@ -49,6 +49,8 @@ namespace Twin.Sim.Tests.Core;
 /// Backlog 0015 B3 appends: blue2 is fired upon by red1 and believes it at (58, 83), 12 m uncertain (67); blue2 reports
 /// contact with red1, which is at (60, 80) and which it believes at (58, 83) (68; `believed` is optional: line 30 has
 /// none); blue1 forgets red1 (69).
+/// Backlog 0015 B4 appends: blue1 hears blue2 report red1 where blue2 believes it, (58, 83), 18 m uncertain, while red1
+/// is at (60, 80) (70; `radius` and `actual` are optional: line 21 has neither).
 /// </para>
 /// </summary>
 public class EventLogContractTests
@@ -166,6 +168,27 @@ public class EventLogContractTests
         Assert.Equal(new Vec2(60, 80), report.AttackerPosition);
         Assert.Equal(new Vec2(58, 83), report.Believed);
         Assert.Null(Assert.IsType<ContactReported>(log.First(e => e is ContactReported)).Believed); // line 30
+    }
+
+    [Fact]
+    public void The_golden_v1_log_replays_a_report_with_its_radius_and_keeps_the_truth_beside_it()
+    {
+        // Backlog 0015 B4.9: line 70 sets blue1's contact of red1 where blue2 reported it, with the report's radius, from
+        // its time; `actual` is where red1 truly was. Line 21, written before B4, has no radius (0) and no actual.
+        var log = EventLog.FromJsonLines(GoldenV1);
+
+        Assert.Equal(
+            [
+                new KnownEnemySnapshot("blue1", "red1", new Vec2(58, 83)) { Source = ContactSource.Reported, TimeSeconds = 123, Radius = 18 },
+                new KnownEnemySnapshot("blue2", "red1", new Vec2(58, 83)) { Source = ContactSource.FiredUpon, TimeSeconds = 119, Radius = 12 },
+            ],
+            EventReplay.SnapshotAt(log, 123).KnownEnemies);
+        var report = Assert.IsType<SpotReceived>(log.Single(e => e is SpotReceived { Time: 123 }));
+        Assert.Equal(18, report.Radius);
+        Assert.Equal(new Vec2(60, 80), report.Actual);
+        var older = Assert.IsType<SpotReceived>(log.First(e => e is SpotReceived)); // line 21
+        Assert.Null(older.Radius);
+        Assert.Null(older.Actual);
     }
 
     [Fact]

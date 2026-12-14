@@ -67,3 +67,4 @@
 {"v":1,"type":"FiredUpon","time":119,"agent":"blue2","enemy":"red1","believed":[58,83],"radius":12}
 {"v":1,"type":"ContactReported","time":120,"agent":"blue2","attacker":"red1","attackerPosition":[60,80],"believed":[58,83]}
 {"v":1,"type":"ContactForgotten","time":121,"agent":"blue1","enemy":"red1"}
+{"v":1,"type":"SpotReceived","time":123,"agent":"blue1","reporter":"blue2","enemy":"red1","enemyPosition":[58,83],"radius":18,"actual":[60,80]}

@@ -5,7 +5,7 @@ using Twin.Sim.Geometry;
 namespace Twin.Testing;
 
 /// <summary>
-/// The values of backlog 0015 B3 (fired-upon contacts with error, ageing and forgetting; ADR 0019 Q1, Q2) as the tests
+/// The values of backlog 0015 B3 and B4 (fired-upon contacts and reports with error, ageing and forgetting; ADR 0019 Q1, Q2) as the tests
 /// use them. All are **[PROPOSAL]** placeholders (2026-12-10): tests read them from here, so calibrating them later does
 /// not change what a test checks. <see cref="SpecSpotting.Observation"/> states them, and the simulation's defaults must
 /// equal them (<c>SpecDefaultsTests</c>).
@@ -41,6 +41,18 @@ public static class SpecBelief
     /// </summary>
     public const double OpenLineErrorFactor = 0.5;
 
+    /// <summary>
+    /// A first-hand report's bearing is within this many degrees of where the reporter believes the enemy (backlog 0015
+    /// B4). [PROPOSAL]
+    /// </summary>
+    public const double ReportBearingErrorDegrees = 10;
+
+    /// <summary>
+    /// A first-hand report's range is within this fraction of the range from the reporter to where it believes the enemy
+    /// (backlog 0015 B4). [PROPOSAL]
+    /// </summary>
+    public const double ReportRangeErrorFraction = 0.2;
+
     /// <summary>Tests on believed positions hold for each of these seeds (backlog 0015 B3.8). [PROPOSAL]</summary>
     public static IReadOnlyList<ulong> Seeds { get; } = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
@@ -50,8 +62,21 @@ public static class SpecBelief
     /// <summary><see cref="Rules"/> with exact belief: no position error. Ageing and forgetting stay as above.</summary>
     public static CombatRules Exact => Rules with
     {
-        Observation = Rules.Observation with { FiredUponBearingErrorDegrees = 0, FiredUponRangeErrorFraction = 0 },
+        Observation = Rules.Observation with
+        {
+            FiredUponBearingErrorDegrees = 0,
+            FiredUponRangeErrorFraction = 0,
+            ReportBearingErrorDegrees = 0,
+            ReportRangeErrorFraction = 0,
+        },
     };
+
+    /// <summary>
+    /// The radius a first-hand report starts with, <paramref name="rangeMeters"/> from the reporter to where it believes the
+    /// enemy: the larger error extent, <c>max(r · sin(bearing error), range error · r)</c> (backlog 0015 B4).
+    /// </summary>
+    public static double ReportRadius(double rangeMeters) =>
+        Math.Max(rangeMeters * Math.Sin(ReportBearingErrorDegrees * Math.PI / 180), ReportRangeErrorFraction * rangeMeters);
 
     /// <summary>
     /// The starting radius of a fired-upon contact set from <paramref name="rangeMeters"/> away; smaller over an

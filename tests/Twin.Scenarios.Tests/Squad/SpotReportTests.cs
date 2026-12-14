@@ -39,7 +39,12 @@ public class SpotReportTests
         var report = sim.ReportsOf("red")[0];
         Assert.Equal("j2", report.AgentId);
         Assert.Equal(ReportMethod.Voice, report.Method);
-        Assert.Equal(sim.Unit("red").Position.Xy, report.EnemyPosition);
+        // Backlog 0015 B4: the report carries the report error around where j2 sees red (ReportErrorTests).
+        var here = sim.Unit("j2").Position.Xy;
+        var red = sim.Unit("red").Position.Xy;
+        Assert.InRange(SpecBelief.BearingErrorDegrees(here, report.EnemyPosition, red), 0, SpecBelief.ReportBearingErrorDegrees + 1e-6);
+        Assert.InRange(report.EnemyPosition.DistanceTo(here), red.DistanceTo(here) * (1 - SpecBelief.ReportRangeErrorFraction) - 1e-6,
+            red.DistanceTo(here) * (1 + SpecBelief.ReportRangeErrorFraction) + 1e-6);
         sim.ShouldBeAt(report, SpecSquad.ExperiencedReactionSeconds, spotted.Time, "j2's report");
     }
 
