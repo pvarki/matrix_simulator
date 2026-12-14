@@ -2,7 +2,8 @@
 
 **Status:** A1, A1b and A1c specified, tests reviewed and implemented (2026-12-02). A2e (breaking contact) specified and
 implemented 2026-12-03, tests reviewed by the developer with A2e2; refined 2026-12-04 (A2e2, BC3b, BC4b, BC8, BC9;
-specified, tests reviewed and implemented 2026-12-04); A2f decided, not yet specified. Model
+specified, tests reviewed and implemented 2026-12-04); A2f decided, not yet specified; A2g (findings of the
+`st3-forest` demo) decided 2026-12-07, not yet specified. Model
 described by the product owner on 2026-12-02. Builds on [0004](0004-squad-movement-and-leadership.md) (squad, chain of command, S5b fire
 control) and [0005](0005-firing-positions-in-contact.md) (firing positions, the team position search). It replaces
 0004's part **S6a** (bounding forward), and breaking contact on the platoon leader's order (A2e) takes over that part
@@ -60,6 +61,7 @@ Each part is its own spec → review → implement cycle and pull request.
 | **A2e** | Breaking contact (*irti*): the `BreakContact` order, by bounds back to a rally point until out of contact; the contact dropped; a reconnoitring squad fired on strikes a weak enemy or breaks contact from a strong one (BC1–BC7; resolves Q13 with A2f) |
 | **A2e2** | The A2e review's refinements: the platoon leader's intent (to the point or entirely), the decision at the rally point still in contact, a new contact on the way, only following members count (BC3b, BC4b, BC8, BC9; decided, specified and implemented 2026-12-04) |
 | **A2f** | Moving concealed: a move back in contact breaks contact and moves by a concealed route when there is one; the platoon leader chooses how a move in contact is made (CM1–CM3; decided, not yet specified) |
+| **A2g** | Found in the `st3-forest` demo: in contact the teams behind come level all at once, on fixed sides for now; a bound's way keeps out of the enemy's sight and takes a concealed route; open field is heavily avoided; an objective order approaches concealed before contact (CL1, CL2, EW1–EW4; decided 2026-12-07, not yet specified) |
 | **A3** | The finer choice of team: in line, the team nearest the best intermediate point; bringing a team level to support another (the "weighty reason") |
 | **A4** | A bound under fire: the team leader judges whether its team can go and the RJ urges the others to fire harder (open question Q1); an inexperienced team's bound ends on its team leader's word (0004 BO3); a suppressed member stays and follows (BO4); a team that cannot bound reports it and the next one goes (BO5) |
 | **A5** | The st1 ambush and patrol demos advance; the Godot replay shows the objective, the bounding team and its intermediate point |
@@ -601,6 +603,47 @@ API the A2e tests need:
   break contact to (`BreakContact(point)`, then the move), for example to hide the move to a flank rather than bound
   there straight.
 
+## A2g: coming level, and keeping out of the enemy's sight (st3-forest demo; developer, 2026-12-07; decided, not yet specified)
+Found in the `st3-forest` demo (0009, on main at `599d9c9`): a red squad of nine attacks a blue squad's forest block
+across a field (`Attack`, AW11). Before contact red keeps to the forest. Once in contact, at t = 884 s:
+1. **Only one team fights.** Red moves in file. The first bound goes to the point team (AD4's order), already in front
+   and under fire; the command team's turn comes 83 s later, the support team's 105 s later. Until then one team of
+   three fights the whole blue squad. The model's item 4 (a team left behind moves first) is part A3, not implemented.
+2. **A bound crosses a field.** The support team bounds across a field clearing inside the forest to (391, 633).
+3. **A flank through the kill zone.** The point team bounds to better terrain, a forest tongue at (437, 726), by a
+   strip of field that opens onto the field in front of blue.
+
+Items 2 and 3 have one cause: a bound's way is the straight line, and its score (AD3) takes off `1` per metre of open
+ground whether the enemy sees it or not, while a spot gains `+20` for cover and `+10` for concealment. Twenty metres of
+field in the enemy's sight cost less than a good spot beyond it.
+
+- **CL1 In contact, the teams behind come level first, all at once** (decided). When an advance by bounds starts in
+  contact (A1, A2, AW11, AW16b) and the teams are not in line (`InLineDepthMeters`), for example in file, every team
+  behind the front team bounds level with it at the same time: each to the best position (AD3) within
+  `InLineDepthMeters` of the front team's progress from which it can fire at the enemy. The front team holds and fires.
+  The turns of AD4 begin once the teams are in line. This takes over A3's "a team left behind moves first" for the start
+  of an advance; the rest of A3 stays open.
+- **CL2 Fixed sides, for now** (decided). Coming level, the command team goes to the left of the front team and the
+  support team to its right, facing the enemy (with the command team in front, the point team takes the left). **To change** once the planner comes: then the terrain or the plan decides the side.
+- **EW1 A bound's way keeps out of the enemy's sight** (decided). A bound's way may be in the sight of a known enemy's
+  last known position (a crouching fighter, as for spotting; CM2) for at most `ExposedShare` of its length. A spot
+  that no such way reaches is not a candidate. If no team has one, AD5's fallback applies as now.
+- **EW2 A team bounds by a concealed route** (decided). The team takes the concealed route of CM2 to its spot when the
+  straight way is too exposed, even if it is longer. The route finding is CM2's, shared with A2f.
+- **EW3 Open field is heavily avoided** (decided). Under EW1's limit, a bound's score takes off
+  `ExposedWayWeightPerMeter` (**[PROPOSAL]** 10) per metre of each member's way that is open ground in a known enemy's
+  sight, and `OpenWayWeightPerMeter` (**[PROPOSAL]** 3) per metre of open ground out of sight (today both are 0005's
+  `1`).
+- **EW4 Before contact, an objective order approaches concealed** (decided). `Attack` and `TakeObjective` given before
+  contact move toward the objective by a route on which a crouching fighter is out of sight of the objective (its point
+  and the ground within `ObjectiveRadiusMeters` of it: where the enemy is expected) except for at most `ExposedShare`
+  of its length. With no such route the move is a normal movement order (AC1). A corridor still binds the route (AC1).
+
+To specify: whether EW1–EW3 also apply to AW16b's bounds past an enemy and BC7's bounds back (likely yes: the same
+bound search); how a team's members follow a concealed route (in file behind the team leader, as 0004's formation);
+whether CL1 applies when the advance starts with the teams already deployed but not in line. A test layout: the
+`st3-forest` ground made synthetic, a forest edge with a field strip and a clearing.
+
 ## API the A1 tests need
 - `TakeObjective(Vec2 Objective)`: a public squad order (`Twin.Sim.Orders`), validated in `OrderValidator`, applied in
   `OrderSystem`.
@@ -742,4 +785,6 @@ API the A2e tests need:
 | `NearRouteMaxMeters` | 100 m **[PROPOSAL]** | ...but never farther than this from it (AW14, Q8) |
 | `OutOfContactSeconds` | 60 s **[PROPOSAL]** | A squad breaking contact is out of contact once no member has been in sight of an enemy or shot at for this long (BC3; 0004 S6b) |
 | `SameEnemyDegrees` | 45° **[PROPOSAL]** | After breaking contact, the RJ takes a new enemy seen within this angle of the bearing to the old enemy's last known positions for that enemy (BC4b; Q17) |
-| `ExposedShare` | 20 % **[PROPOSAL]** | A concealed route may be in the enemy's sight for at most this share of its length (A2f, CM2; not yet specified) |
+| `ExposedShare` | 20 % **[PROPOSAL]** | A concealed route may be in the enemy's sight for at most this share of its length (A2f, CM2; also a bound's way, EW1, and the approach before contact, EW4; not yet specified) |
+| `ExposedWayWeightPerMeter` | 10 **[PROPOSAL]** | A bound's score loses this per metre of each member's way over open ground in a known enemy's sight (A2g, EW3) |
+| `OpenWayWeightPerMeter` | 3 **[PROPOSAL]** | ...and this per metre of open ground out of the enemy's sight (A2g, EW3; today 0005's `OpenGroundWeightPerMeter`, 1) |
