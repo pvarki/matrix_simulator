@@ -3,7 +3,7 @@
 **Status:** A1, A1b and A1c specified, tests reviewed and implemented (2026-12-02). A2e (breaking contact) specified and
 implemented 2026-12-03, tests reviewed by the developer with A2e2; refined 2026-12-04 (A2e2, BC3b, BC4b, BC8, BC9;
 specified, tests reviewed and implemented 2026-12-04); A2f decided, not yet specified; A2g (findings of the
-`st3-forest` demo) decided 2026-12-07, not yet specified. Model
+`st3-forest` demo) decided 2026-12-07; its EW1–EW3 with EW5 and EW6 specified 2026-12-14. Model
 described by the product owner on 2026-12-02. Builds on [0004](0004-squad-movement-and-leadership.md) (squad, chain of command, S5b fire
 control) and [0005](0005-firing-positions-in-contact.md) (firing positions, the team position search). It replaces
 0004's part **S6a** (bounding forward), and breaking contact on the platoon leader's order (A2e) takes over that part
@@ -61,7 +61,7 @@ Each part is its own spec → review → implement cycle and pull request.
 | **A2e** | Breaking contact (*irti*): the `BreakContact` order, by bounds back to a rally point until out of contact; the contact dropped; a reconnoitring squad fired on strikes a weak enemy or breaks contact from a strong one (BC1–BC7; resolves Q13 with A2f) |
 | **A2e2** | The A2e review's refinements: the platoon leader's intent (to the point or entirely), the decision at the rally point still in contact, a new contact on the way, only following members count (BC3b, BC4b, BC8, BC9; decided, specified and implemented 2026-12-04) |
 | **A2f** | Moving concealed: a move back in contact breaks contact and moves by a concealed route when there is one; the platoon leader chooses how a move in contact is made (CM1–CM3; decided, not yet specified) |
-| **A2g** | Found in the `st3-forest` demo: in contact the teams behind come level all at once, on fixed sides for now; a bound's way keeps out of the enemy's sight and takes a concealed route; open field is heavily avoided; an objective order approaches concealed before contact (CL1, CL2, EW1–EW4; decided 2026-12-07, not yet specified) |
+| **A2g** | Found in the `st3-forest` demo: in contact the teams behind come level all at once, on fixed sides for now; a bound's way keeps out of the enemy's sight and takes a concealed route; open field is heavily avoided; an objective order approaches concealed before contact (CL1, CL2, EW1–EW4; decided 2026-12-07); with no concealed bound the RJ asks its platoon leader, breaking contact goes anyway (EW5, EW6; EW1–EW3, EW5, EW6 specified 2026-12-14) |
 | **A3** | The finer choice of team: in line, the team nearest the best intermediate point; bringing a team level to support another (the "weighty reason") |
 | **A4** | A bound under fire: the team leader judges whether its team can go and the RJ urges the others to fire harder (open question Q1); an inexperienced team's bound ends on its team leader's word (0004 BO3); a suppressed member stays and follows (BO4); a team that cannot bound reports it and the next one goes (BO5) |
 | **A5** | The st1 ambush and patrol demos advance; the Godot replay shows the objective, the bounding team and its intermediate point |
@@ -639,10 +639,58 @@ field in the enemy's sight cost less than a good spot beyond it.
   and the ground within `ObjectiveRadiusMeters` of it: where the enemy is expected) except for at most `ExposedShare`
   of its length. With no such route the move is a normal movement order (AC1). A corridor still binds the route (AC1).
 
-To specify: whether EW1–EW3 also apply to AW16b's bounds past an enemy and BC7's bounds back (likely yes: the same
-bound search); how a team's members follow a concealed route (in file behind the team leader, as 0004's formation);
-whether CL1 applies when the advance starts with the teams already deployed but not in line. A test layout: the
-`st3-forest` ground made synthetic, a forest edge with a field strip and a clearing.
+To specify: whether CL1 applies when the advance starts with the teams already deployed but not in line. (Resolved on
+2026-12-14, below: EW1–EW3 apply to every bound; a team follows a concealed route in file behind its team leader.)
+
+### A2g, first part: EW1–EW3, asking the platoon leader (EW5), breaking contact (EW6); specified 2026-12-14
+Seen again in `./dev replay st3-hilltop` (main at `cde4a5b`, seed 1): red's command team bounds about 60 m across the
+open field toward the hilltop, 73–81 % of each member's way in blue's sight. Decided by the developer on 2026-12-14:
+EW1, EW2 and EW3 together, with EW5 and EW6 below; CL1, CL2 and EW4 come later. The rules apply to every bound: A1's,
+the strike (A2), `Attack` (AW11), AW16b's bounds past an enemy and on a move back, and breaking contact (BC2, BC7).
+
+- **In sight.** A point of a way is in a known enemy's sight when a crouching fighter there (its aim point) is visible
+  from the enemy's eye at its last known position in the RJ's picture, as for spotting: ridges block, forest by its
+  transmission (CM2).
+- **EW1** Each member's way to its spot may be in sight for at most `ExposedShare` of its length. A spot that no such
+  way reaches is not a candidate.
+- **EW2** If a member's straight way is too exposed, the team goes by a concealed route, when there is one. The team
+  leader leads; the others follow in file, in squad order, a squad interval apart (as 0004's file); at the end each
+  goes to its own spot. The route may be longer than the straight way. It stays within `BoundMaxMeters` of the team's
+  place and inside the corridor the squad keeps, on ground the members can walk. When every member's straight way
+  passes EW1, the team goes straight, in its line, as before.
+- **EW3** Among the candidates, a bound's score (AD3) loses `ExposedWayWeightPerMeter` per metre of each member's way
+  over open ground in sight, and `OpenWayWeightPerMeter` per metre of open ground out of sight (both were 0005's `1`).
+  The length of the way itself still costs nothing.
+- **Order of the search.** AD4 and AD5 as before, but over the candidates that pass EW1: first a spot from which the
+  team can fire, then one without (AD5). Only if no team has either do EW5 and EW6 apply.
+- **EW5 No concealed bound: the RJ asks its platoon leader** (developer, 2026-12-14). In an advance (every mode but
+  breaking contact and a move back), the RJ never bounds a team into the enemy's sight on its own. When no team has a
+  candidate, it asks its platoon leader (`ExposedBoundRequested`) and holds and fires while it waits.
+  - **Grant** (`ExposedBoundAnswered`, `Grant`): for the rest of the advance a concealed route may leave the corridor
+    and reach `DetourMaxMeters` from the team's place. If there is still no concealed bound, the bounds go as before
+    A2g (AD3–AD5: straight, open ground at `1` per metre). The platoon leader decides that the squad crosses, not the
+    RJ.
+  - **Denial, or no answer** within the permission timeout (0004 S2b): the squad holds and fires where it is; nobody
+    goes onto the field. The RJ does not ask again during this advance, but keeps looking for a concealed bound every
+    `RetrySeconds` and takes one if it appears.
+  - For the planner: the request is the squad's refusal, the place where a planner (or a person) chooses between a
+    longer way round, crossing anyway and holding.
+- **EW6 Breaking contact goes anyway** (developer, 2026-12-14). Breaking contact and a move back prefer a concealed way,
+  as EW1–EW3 say. With none, the teams bound back as before A2g, without asking. **To do with the planner:** a
+  situation assessment may judge that holding, supported by other squads, is better than crossing open ground; only
+  when no other course of action is left must the squad cross.
+- **The older 0006 tests** run on open flat ground, where every way is in sight. Each gets a platoon leader that grants
+  EW5's request at once, so it keeps testing what it tested.
+
+Tests: `CaterpillarAdvanceConcealedTests.cs` (EW1–EW3), `CaterpillarAdvanceExposedTests.cs` (EW5) and
+`BreakContactConcealedTests.cs` (EW6) in `tests/Twin.Scenarios.Tests/Squad`.
+
+API the A2g tests need:
+- `AdvanceRules`: `ExposedShare`, `ExposedWayWeightPerMeter`, `OpenWayWeightPerMeter`, `DetourMaxMeters`.
+- Events `ExposedBoundRequested(Time, AgentId)` and `ExposedBoundAnswered(Time, AgentId, Answer)`; on a timeout the
+  answer is `NoAnswer`.
+- `ScriptedLeader.ExposedBound`, a `ScriptedAnswer(Answer, DelaySeconds)`: how the platoon leader answers EW5's request
+  (null: as it answers every other request). The test kit sets it with `Scenario.WithExposedBoundAnswer`.
 
 ## API the A1 tests need
 - `TakeObjective(Vec2 Objective)`: a public squad order (`Twin.Sim.Orders`), validated in `OrderValidator`, applied in
@@ -788,3 +836,4 @@ whether CL1 applies when the advance starts with the teams already deployed but 
 | `ExposedShare` | 20 % **[PROPOSAL]** | A concealed route may be in the enemy's sight for at most this share of its length (A2f, CM2; also a bound's way, EW1, and the approach before contact, EW4; not yet specified) |
 | `ExposedWayWeightPerMeter` | 10 **[PROPOSAL]** | A bound's score loses this per metre of each member's way over open ground in a known enemy's sight (A2g, EW3) |
 | `OpenWayWeightPerMeter` | 3 **[PROPOSAL]** | ...and this per metre of open ground out of the enemy's sight (A2g, EW3; today 0005's `OpenGroundWeightPerMeter`, 1) |
+| `DetourMaxMeters` | 200 m **[PROPOSAL]** | With the platoon leader's grant, a concealed route may reach this far from the team's place (A2g, EW5) |
