@@ -44,7 +44,10 @@ public static partial class SpecAdvance
     /// <summary>The name of the squad leader's bound command, as it starts <see cref="CommandIssued.Command"/> (AD6).</summary>
     public const string BoundCommand = "Bound";
 
-    /// <summary>A member's way to its spot may be in a known enemy's sight for at most this share of its length (A2g, EW1).</summary>
+    /// <summary>
+    /// A member's way to its spot may be in a known enemy's sight for at most this share of the bound's progress along the
+    /// axis (A2g, EW1). The tests measure a share of the walked way's length, which the stricter rule meets.
+    /// </summary>
     public const double ExposedShare = 0.2;
 
     /// <summary>A bound's score loses this per metre of a member's way over open ground in a known enemy's sight (A2g, EW3).</summary>

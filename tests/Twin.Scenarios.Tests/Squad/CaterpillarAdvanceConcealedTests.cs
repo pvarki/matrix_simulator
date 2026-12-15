@@ -7,8 +7,9 @@ namespace Twin.Scenarios.Tests.Squad;
 
 /// <summary>
 /// Bounding out of the enemy's sight (backlog 0006, part A2g, EW1 and EW2): no member's way to its bound's spot may lie
-/// in a known enemy's sight for more than <see cref="SpecAdvance.ExposedShare"/> of its length; a team with no such
-/// straight way goes round by a concealed route, in file behind its team leader.
+/// in a known enemy's sight for more than <see cref="SpecAdvance.ExposedShare"/> of the bound's progress along the axis
+/// (these tests check a share of the way's length, which the stricter rule meets); a team with no such straight way goes
+/// round by a concealed route, in file behind its team leader.
 /// <para>
 /// The reference squad stands in a row facing north from rj at (100, 41), 3 m apart: the command team (rj, j1, j2) at
 /// x 100–106, the point team (pj, k1, k2) at x 109–115, the support team (vj, kk, t1) at x 118–124; the point team bounds
