@@ -539,7 +539,8 @@ internal sealed class SpotReportSystem : ISimSystem
                 continue; // seeing beats hearing (B4)
             }
 
-            if (hearer.Belief.ByEnemy.GetValueOrDefault(report.EnemyId) is not { } known)
+            // An enemy the hearer knows only from fire it received is news too: the report is how it learns of it (B3).
+            if (hearer.Belief.ByEnemy.GetValueOrDefault(report.EnemyId) is not { } known || hearer.KnownOnlyFromFire.Contains(report.EnemyId))
             {
                 simulation.Log(new SpotReceived(now, hearer.Id, speaker.Id, report.EnemyId, report.EnemyPosition)
                 {
