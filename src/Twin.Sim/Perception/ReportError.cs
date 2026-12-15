@@ -16,9 +16,14 @@ internal static class ReportError
     /// has seen the enemy (<see cref="ContactSource.Observed"/>, <see cref="ContactSource.LastSeen"/>), the position is
     /// where it believes the enemy, turned by a bearing error and stretched by a range error, both uniform and drawn once
     /// from its <see cref="RandomPurpose.ReportError"/> stream; the radius is at least the error size
-    /// (<see cref="Combat.ObservationRules.ReportRadius"/>). Otherwise, it passes on its belief as it is, with its radius
-    /// grown to now (<see cref="Combat.ObservationRules.RadiusAt"/>).
+    /// (<see cref="Combat.ObservationRules.ReportRadius"/>). The draw is once per sighting (B4.11): while the speaker's
+    /// belief is within <see cref="Squads.SquadDoctrine.TrackReportMeters"/> of where it believed the enemy when it last
+    /// drew, it says the position it said then (<see cref="Unit.SaidAt"/>). Otherwise, it passes on its belief as it is,
+    /// with its radius grown to now (<see cref="Combat.ObservationRules.RadiusAt"/>).
     /// </summary>
+    /// <remarks>
+    /// Not a pure query: a draw is remembered in <see cref="Unit.SaidAt"/>. Call it only when the words are spoken.
+    /// </remarks>
     public static (Vec2 Position, double Radius) Say(Simulation simulation, Unit speaker, Contact contact)
     {
         var rules = simulation.Config.Combat.Observation;
@@ -36,12 +41,19 @@ internal static class ReportError
             return (contact.Position, radius);
         }
 
+        if (speaker.SaidAt.TryGetValue(contact.EnemyId, out var already) &&
+            already.Around.DistanceTo(contact.Position) <= simulation.Config.SquadDoctrine.TrackReportMeters)
+        {
+            return (already.Said, radius); // the same sighting: the same words (B4.11)
+        }
+
         var random = simulation.RandomFor(speaker.Id, RandomPurpose.ReportError);
         var turn = ((2 * random.NextDouble()) - 1) * rules.ReportBearingErrorDegrees * Math.PI / 180;
         var stretch = 1 + (((2 * random.NextDouble()) - 1) * rules.ReportRangeErrorFraction);
         var (sin, cos) = Math.SinCos(turn);
-        var said = here + (new Vec2((offset.X * cos) - (offset.Y * sin), (offset.X * sin) + (offset.Y * cos)) * stretch);
-        return (OnTheMap(simulation, said), radius);
+        var said = OnTheMap(simulation, here + (new Vec2((offset.X * cos) - (offset.Y * sin), (offset.X * sin) + (offset.Y * cos)) * stretch));
+        speaker.SaidAt[contact.EnemyId] = (contact.Position, said);
+        return (said, radius);
     }
 
     /// <summary>

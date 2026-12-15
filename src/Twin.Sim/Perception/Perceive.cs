@@ -86,8 +86,8 @@ internal static class Perceive
     public static bool Noticed(Unit unit, string enemyId) => unit.KnownOnlyFromFire.Remove(enemyId);
 
     /// <summary>
-    /// The unit forgets its contact of <paramref name="enemyId"/>, and its spotting of it: seeing the enemy again is
-    /// spotting it anew.
+    /// The unit forgets its contact of <paramref name="enemyId"/>, its spotting of it and what it said of it: seeing the
+    /// enemy again is spotting it anew, and its next report draws anew (backlog 0015 B4.11).
     /// </summary>
     public static void Dropped(Unit unit, string enemyId)
     {
@@ -95,5 +95,6 @@ internal static class Perceive
         unit.KnownOnlyFromFire.Remove(enemyId);
         unit.Spotted.Remove(enemyId);
         unit.SpotProgress.Remove(enemyId);
+        unit.SaidAt.Remove(enemyId);
     }
 }

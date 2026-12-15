@@ -752,6 +752,7 @@ internal static class SquadAlerts
     /// A squad member sees a known enemy at <paramref name="position"/>: farther than
     /// <see cref="SquadDoctrine.TrackReportMeters"/> from where it last reported or learned it, it reports the move as it
     /// would a spotting, its reaction time later (backlog 0006 A2c, ET2). Not a new contact: nobody stops or halts (ET3).
+    /// The move report draws the report error anew: the unit's earlier words are cleared (backlog 0015 B4.10, B4.11).
     /// </summary>
     public static void ReportMove(Simulation simulation, Unit unit, string enemyId, Vec2 position)
     {
@@ -764,6 +765,7 @@ internal static class SquadAlerts
         }
 
         unit.ReportedAt[enemyId] = position;
+        unit.SaidAt.Remove(enemyId); // the move report draws anew (B4.10, B4.11)
         var due = simulation.TimeSeconds + simulation.Config.SquadDoctrine.ReactionSeconds(unit.Combatant!.Experience);
         squad.PendingReports.Add(new Squad.SpotReport(unit.Id, enemyId, position, due, IsRelay: false));
     }
@@ -853,7 +855,8 @@ internal static class SquadAlerts
             if (unit != leader)
             {
                 // The briefing is a report (ADR 0019): each enemy the member does not know of yet; its own contacts stay. The
-                // leader says each enemy once, the same to every member, with the report error only for one it sees (B4).
+                // leader says each enemy once, the same to every member, with the report error only for one it sees or has
+                // seen, and the position it already said if it reported the enemy (B4.11).
                 foreach (var contact in leader.Belief.Contacts.Where(c => !unit.Belief.ByEnemy.ContainsKey(c.EnemyId)))
                 {
                     if (!briefed.TryGetValue(contact.EnemyId, out var said))
@@ -933,6 +936,7 @@ internal static class SquadAlerts
                 unit.SpotProgress.Remove(enemyId);
                 unit.ReportedAt.Remove(enemyId);
                 unit.HeardNewsAt.Remove(enemyId);
+                unit.SaidAt.Remove(enemyId);
                 unit.Reported.Remove(enemyId);
             }
 
