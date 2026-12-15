@@ -140,6 +140,13 @@ into sight; a denial, or no answer within the permission timeout, keeps the squa
 `ScriptedLeader` gets no answer, so it waits out the timeout (120 s by default) and then holds for the rest of the
 advance. Breaking contact and moving back, each team bounds concealed if it can and otherwise as before, without asking.
 
+A team under fire on its bound goes on by rushes, one member at a time (0006 A4): the one with the longest way left
+first, the next when the last lies prone again. A rush lasts 3–5 s from getting up to lying down and runs at 2.5 × walking
+speed; the member picks where it ends from its own picture of the enemy (cover, concealment, height, and a view of an
+enemy to cover the next rush). A team none of whose members can rush stops and reports `BoundImpossible`, and gets no
+bound until one can. When every team has reported, the RJ looks again after `RetrySeconds` and then reports
+`SquadCannotMoveReported` to its platoon leader, once.
+
 ### Firing positions (0005)
 Members and teams in contact look for better firing positions (cover, concealment, height), and the RJ grants a team's
 move on fire superiority.
@@ -167,6 +174,9 @@ order.
 | `ExposedWayWeightPerMeter` | 10 | A bound's score loses this per metre of a member's way over open ground in sight (EW3) |
 | `OpenWayWeightPerMeter` | 3 | ... and this per metre of open ground out of sight (EW3) |
 | `DetourMaxMeters` | 200 | With the platoon leader's leave, a concealed route may reach this far from the team's place (EW5) |
+| `RushMinSeconds` | 3 | A rush of a bound under fire lasts at least this long, getting up and lying down included (0006 A4, BF2) |
+| `RushMaxSeconds` | 5 | ... and at most this long |
+| `RushSpeedFactor` | 2.5 | A rush runs at this times walking speed (BF2) |
 
 ### `ObservationRules` (0004 S5a1, accepted starting values)
 | Name | Value | Meaning |
