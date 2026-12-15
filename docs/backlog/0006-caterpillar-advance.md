@@ -4,8 +4,7 @@
 implemented 2026-12-03, tests reviewed by the developer with A2e2; refined 2026-12-04 (A2e2, BC3b, BC4b, BC8, BC9;
 specified, tests reviewed and implemented 2026-12-04); A2f decided, not yet specified; A2g (findings of the
 `st3-forest` demo) decided 2026-12-07; its EW1–EW3 with EW5 and EW6 specified 2026-12-14, implemented 2026-12-15; A4
-(a bound under fire, BF1–BF4) decided, specified and implemented 2026-12-15 (one BF4 test is open: its layout leaves
-the support team suppressed too). Model
+(a bound under fire, BF1–BF4) decided, specified and implemented 2026-12-15. Model
 described by the product owner on 2026-12-02. Builds on [0004](0004-squad-movement-and-leadership.md) (squad, chain of command, S5b fire
 control) and [0005](0005-firing-positions-in-contact.md) (firing positions, the team position search). It replaces
 0004's part **S6a** (bounding forward), and breaking contact on the platoon leader's order (A2e) takes over that part
@@ -728,9 +727,9 @@ file never stalls.) Decided by the developer on 2026-12-15; for an advance by bo
   `PostureChangeSeconds` each (1 s), so it runs 1–3 s. It runs at `RushSpeedFactor` 2.5 × its walking speed on the
   ground it crosses (**[PROPOSAL]**, developer, 2026-12-15): about 3.3 m/s on open ground and 2.3 m/s in forest, so
   3–10 m a rush in the open and 2–7 m in forest. While it runs it is a target as a crouching fighter: size and aim
-  point (developer, 2026-12-15; motion in the hit and spotting model is a ticket of its own). Before it gets up, the
-  member picks the best place ahead of it on its way that it reaches in that time (BF2a). It goes prone there, and at
-  its spot too. The last rush ends at its spot.
+  point (developer, 2026-12-15; motion in the hit and spotting model is a ticket of its own, backlog 0018). Before it
+  gets up, the member picks the best place ahead of it on its way that it reaches in that time (BF2a). It goes prone
+  there, and at its spot too. The last rush ends at its spot.
 - **BF2a The rush place** (developer, 2026-12-15). The member picks it itself, from its own picture, just before it
   gets up.
   - Candidates: points of its way (straight, or its EW2 route) that it reaches running 1–3 s, every 2 m (0005's way
@@ -790,7 +789,10 @@ again, with at least one tick faster than crawling (`CrawlMaxMps` 0.3 m/s; crawl
   makes no rush for 30 s; the next bound goes to another team; the point team gets no bound while it is suppressed and
   one again when a member is free.
 - BF4: with the whole squad suppressed, `rj` reports `SquadCannotMoveReported` `RetrySeconds` after the last team's
-  report (a tick early, a second late), and only once; with the support team free, no report.
+  report (a tick early, a second late), and only once; with only the command and point teams under fire, the support
+  team gets the turn, and `rj` does not report before the support team has reported too and `RetrySeconds` have
+  passed. (That test first asked for no report at all, with the support team free; but the fire at the other two
+  passes it, 3–24 m behind them on the line of fire, and suppresses it as well. Changed by the developer, 2026-12-15.)
 - The best place of BF2, and that only the enemies a member knows of count, is not a scenario test: a layout where
   belief and truth differ and nothing else changes is fragile. It has unit tests on the code that picks the place, with
   a belief that differs from the truth: `tests/Twin.Sim.Tests/Squads/RushPlaceTests.cs`.
