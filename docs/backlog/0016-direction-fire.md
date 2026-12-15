@@ -186,6 +186,10 @@ The case where the place aside is better than any place ahead (the turns go on) 
 3. **Age of a position**: how old may a known position be (after 0015 B2)? Proposal: 120 s.
 4. **Riflemen** (D2), **ordered direction fire** (D3), **heard positions** (D4): wanted, and when?
 5. **Finnish terms** for direction fire, cover fire, the zone and the aim point.
+6. **No cover fire to give** (review of PR #99; left for later by the developer, 2026-12-15). During a bound cover fire
+   takes the place of free fire (CF1). When the gunner cannot give it (the terrain hides the whole zone, CF5, or own
+   troops block it and no place aside is found, CF5b), it now fires nothing for the rest of the bound, also not at an
+   enemy it sees outside the zone. The alternative: free fire at an enemy it sees until it can cover again.
 
 ## Values
 | Value | Start | Used by |
