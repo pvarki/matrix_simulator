@@ -89,7 +89,7 @@ internal static class PatrolDemo
     private static WeaponProfile MachineGun => WeaponProfile.MachineGun;
 
     // The reference squad of backlog 0004 (SpecSquad.Reference): role, team, experience, in squad order.
-    private static readonly (string Id, SquadRole Role, string Team, Experience Experience)[] Blue =
+    internal static readonly (string Id, SquadRole Role, string Team, Experience Experience)[] Blue =
     [
         ("rj", SquadRole.SquadLeader, "command", Experience.Regular),
         ("j1", SquadRole.Rifleman, "command", Experience.Conscript),

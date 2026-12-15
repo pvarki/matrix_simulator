@@ -44,11 +44,11 @@ namespace Twin.Sim.Tests.Core;
 /// the kind is optional and not written for primary positions: lines 57 to 59 have none); and skips the right exchange
 /// positions, the flank held by blue1 (63). Its stage E2 appends: blue2 logs that its squad is prepared, having remembered
 /// its primary, left exchange and backup positions, in that order (64).
-/// Backlog 0022 appends the run's metadata (65). Backlog 0015 B2 appends: blue1 loses sight of red1 (66), so its contact
-/// is last seen from then on.
-/// Backlog 0015 B3 appends: blue2 is fired upon by red1 and believes it at (58, 83), 12 m uncertain (67); blue2 reports
-/// contact with red1, which is at (60, 80) and which it believes at (58, 83) (68; `believed` is optional: line 30 has
-/// none); blue1 forgets red1 (69).
+/// Backlog 0022 appends the run's metadata, RunStarted (65). Backlog 0015 B2 appends: blue1 loses sight of red1 (66), so
+/// its contact is last seen from then on. Backlog 0011 O1 appends: blue2 changes squad s1 to the open line (67).
+/// Backlog 0015 B3 appends: blue2 is fired upon by red1 and believes it at (58, 83), 12 m uncertain (68); blue2 reports
+/// contact with red1, which is at (60, 80) and which it believes at (58, 83) (69; `believed` is optional: line 30 has
+/// none); blue1 forgets red1 (70).
 /// </para>
 /// </summary>
 public class EventLogContractTests
@@ -141,7 +141,7 @@ public class EventLogContractTests
     public void The_golden_v1_log_replays_contact_sources_and_times()
     {
         // Backlog 0015 B2.6: after line 66 blue1's contact of red1 is last seen where line 55 tracked it, from the time it
-        // lost sight; blue2's stays the report of line 21. (Changed with B3: at 118.5, before line 67.)
+        // lost sight; blue2's stays the report of line 21. (Changed with B3: at 118.5, before line 68.)
         var snapshot = EventReplay.SnapshotAt(EventLog.FromJsonLines(GoldenV1), 118.5);
 
         Assert.Equal(
@@ -155,8 +155,8 @@ public class EventLogContractTests
     [Fact]
     public void The_golden_v1_log_replays_fired_upon_and_forgotten_contacts()
     {
-        // Backlog 0015 B3.6: line 67 sets blue2's contact of red1 where blue2 believes it, with its radius, from its time;
-        // line 69 forgets blue1's. The contact report of line 68 carries the believed position but sets no contact.
+        // Backlog 0015 B3.6: line 68 sets blue2's contact of red1 where blue2 believes it, with its radius, from its time;
+        // line 70 forgets blue1's. The contact report of line 69 carries the believed position but sets no contact.
         var log = EventLog.FromJsonLines(GoldenV1);
 
         Assert.Equal(

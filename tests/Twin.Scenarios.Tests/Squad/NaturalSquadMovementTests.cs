@@ -23,7 +23,8 @@ public class NaturalSquadMovementTests
     // Open flat ground, 500 × 200 m. The squad stands in a row on the corridor's centerline (y = 101), the leader rj at its
     // west end (x = 80), the others 3 m apart eastward in squad order. The corridor runs east to B = (420, 101), 80 m wide.
     // In file the point team (pj, k1, k2) belongs 30, 20 and 10 m ahead of rj; the rest 10–50 m behind it. So pj and k1
-    // stand behind their slots, and k2, j1, j2, vj, kk and t1 stand ahead of theirs.
+    // stand behind their slots, and k2, j1, j2, vj, kk and t1 stand ahead of theirs. In the open line (backlog 0011)
+    // everyone belongs level with rj, so all eight stand ahead of their slots.
     private static readonly Vec2 Start = new(80, 101);
     private static readonly Vec2 B = new(420, 101);
 
@@ -95,6 +96,7 @@ public class NaturalSquadMovementTests
     [Theory]
     [InlineData(SquadFormation.File)]
     [InlineData(SquadFormation.Wedge)]
+    [InlineData(SquadFormation.OpenLine)]
     public void SM12_a_member_ahead_of_its_slot_never_walks_back_toward_it(SquadFormation formation)
     {
         // The route runs straight east, so walking back is any step west. Checked while rj has its order: once it has
@@ -118,6 +120,7 @@ public class NaturalSquadMovementTests
     [Theory]
     [InlineData(SquadFormation.File)]
     [InlineData(SquadFormation.Wedge)]
+    [InlineData(SquadFormation.OpenLine)]
     public void SM13_on_open_ground_the_leader_never_halts_once_it_has_moved_off(SquadFormation formation)
     {
         var sim = SquadInARow(formation);
