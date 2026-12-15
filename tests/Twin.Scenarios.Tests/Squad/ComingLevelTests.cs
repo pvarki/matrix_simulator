@@ -439,13 +439,31 @@ public class ComingLevelTests
         var facing = (Reds.Select(r => r.At).MinBy(r => r.DistanceTo(front)) - front).Normalized();
         var slice = SpecComingLevel.SliceOf(front, facing, offset: 1);
 
-        sim.RunUntil(s => SpecAdvance.Bounds(s).Count > 1, TenMinutes, "rj orders the second bound");
+        // Checked at the last tick before rj orders the second bound: the bound may be the command team's own, and rj sets
+        // off on it in the tick it orders it.
+        var before = new Dictionary<string, (bool Ready, Vec2 At, string State)>(StringComparer.Ordinal);
+        var beforeTime = 0.0;
+        sim.RunUntil(s =>
+        {
+            if (SpecAdvance.Bounds(s).Count > 1)
+            {
+                return true;
+            }
 
-        var second = SpecAdvance.Bounds(sim)[1];
+            beforeTime = s.TimeSeconds;
+            foreach (var id in CommandTeam)
+            {
+                before[id] = (SpecComingLevel.Ready(s, id), s.Unit(id).Position.Xy, $"{s.Unit(id).Activity}, {s.Unit(id).Posture}");
+            }
+
+            return false;
+        }, TenMinutes, "rj orders the second bound");
+
         Assert.All(CommandTeam, id =>
         {
-            Assert.True(SpecComingLevel.Ready(sim, id), $"{id} is not ready to fire at t={second.Time}: {sim.Unit(id).Activity}, {sim.Unit(id).Posture}");
-            Assert.True(slice.Contains(sim.Unit(id).Position.Xy, ToleranceMeters), $"{id} is out of its team's slice: {Where(sim, [id])}");
+            var (ready, at, state) = before[id];
+            Assert.True(ready, $"{id} is not ready to fire at t={beforeTime}: {state}");
+            Assert.True(slice.Contains(at, ToleranceMeters), $"{id} is out of its team's slice at t={beforeTime}: {at}");
         });
     }
 
