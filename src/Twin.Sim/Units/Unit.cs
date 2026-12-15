@@ -1,3 +1,4 @@
+using Twin.Sim.Belief;
 using Twin.Sim.Combat;
 using Twin.Sim.Geometry;
 using Twin.Sim.Movement;
@@ -222,8 +223,11 @@ public sealed class Unit
     /// <summary>Enemies the unit has spotted itself: only these does it fire at.</summary>
     internal SortedSet<string> Spotted { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>Enemies the unit knows of, spotted or reported, with their last known position.</summary>
-    internal SortedDictionary<string, Vec2> KnownEnemies { get; } = new(StringComparer.Ordinal);
+    /// <summary>
+    /// What the unit believes of the enemies it knows of: its contacts (docs/adr/0019). Only perception writes it
+    /// (<c>Twin.Sim.Perception</c>).
+    /// </summary>
+    public AgentBelief Belief { get; } = new();
 
     /// <summary>
     /// The route to a firing position a squad member in contact is on its way to (backlog 0005), starting where it set
@@ -381,10 +385,13 @@ public sealed class Unit
             hash.Add(entry.Key);
             hash.Add(entry.Value);
         });
-        hash.AddAll(KnownEnemies, entry =>
+        hash.AddAll(Belief.Contacts, contact =>
         {
-            hash.Add(entry.Key);
-            hash.Add(entry.Value);
+            hash.Add(contact.EnemyId);
+            hash.Add(contact.Position);
+            hash.Add(contact.TimeSeconds);
+            hash.Add((long)contact.Source);
+            hash.Add(contact.Radius);
         });
         hash.AddAll(ReportedAt, entry =>
         {

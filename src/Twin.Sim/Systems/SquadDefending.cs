@@ -571,7 +571,7 @@ internal static class SquadDefending
     }
 
     internal static bool KnowsOfAnEnemy(Simulation simulation, Unit unit) =>
-        unit.KnownEnemies.Keys.Any(id => simulation.GetUnit(id).Health != Health.OutOfAction);
+        unit.Belief.EnemyIds.Any(id => simulation.GetUnit(id).Health != Health.OutOfAction);
 
     private static double Weight(SquadMember member) => member.Role == SquadRole.MachineGunner ? MachineGunnerWeight : 1;
 
