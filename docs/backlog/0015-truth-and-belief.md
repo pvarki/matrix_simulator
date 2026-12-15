@@ -111,15 +111,17 @@ after they land, or rebases onto them.
 Rule (Hugo, 2026-12-14): an error is drawn only where something seen is put into words for the first time. A report is
 never more precise than the speaker's own belief, and errors do not add up or change along the chain: a report is
 passed on word for word.
-1. A spot report or a move report (ET2) from a member that observes the enemy carries the report error: the speaker
-   draws it once from its `ReportError` stream, around where it believes the enemy when it speaks.
+1. A report from a member that sees or has seen the enemy (its contact is observed or last seen) carries the report
+   error: the speaker draws it from its `ReportError` stream, around where it believes the enemy when it speaks. The
+   rule follows the contact's source, not its radius (Hugo, 2026-12-15).
 2. Every squad mate who hears the report gets the same position and radius.
-3. A relay, a repeat and the drill's contact report add no error: they pass on the speaker's belief as it is. A repeat
-   of a report draws nothing new; the hearers' position changes only when the speaker's belief changes.
+3. A relay, a repeat, and any report of a fired-upon or reported contact add no error: they pass on the speaker's
+   belief as it is. The drill's contact report about an enemy the member sees or has seen is a first-hand report (item
+   1). A repeat of a report draws nothing new; the hearers' position changes only when the speaker's belief changes.
 4. A heard report's radius is at least the speaker's own: the report error size (`0.2 · r`) for a first-hand report,
    the speaker's contact radius for a relayed or fired-upon one.
 5. The leader's briefing at the end of a halt is a report too: every member that did not already know the enemy gets
-   the same position. It draws the report error only for an enemy the leader observes itself.
+   the same position. It carries the report error only for an enemy the leader sees or has seen itself.
 6. A report about an enemy the hearer observes changes nothing: seeing beats hearing.
 7. A relay stops once the leader has heard this report or a newer one of that enemy, or observes it; the relaying member
    is the nearest one with a contact of the enemy.
@@ -128,6 +130,8 @@ passed on word for word.
    optional `actual` field, the enemy's true position. The golden log gets a line with them.
 10. A spotter's belief changes, for a new draw, when it makes a new move report (the enemy
     moved more than `TrackReportMeters`, 10 m, ET2).
+11. One draw per sighting (Hugo, 2026-12-15): a speaker says the same position of an enemy in every first-hand report
+    (a spot report, the drill's contact report, the briefing) until it reports a move (item 10).
 
 ### B5. The remaining decisions
 1. In a drill, the watch turns toward the believed nearest attacker.

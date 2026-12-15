@@ -79,10 +79,11 @@ How each source sets the position:
 - **FiredUpon:** the agent is shot at by an enemy it does not observe. The position is the shooter's true position plus
   a random error, drawn as a bearing error and a range error from the agent.
 - **Reported:** a report from another agent: today a squad mate in voice range, later also reports up the chain of
-  command. A first-hand report (a spot or move report from an agent that observes the enemy) carries a random report
-  error around the reporter's believed position. Everything else is passed on word for word, so errors do not add up
-  or change along the chain, and a report is never more precise than the speaker's own belief (decided 2026-12-14,
-  backlog 0015 B4; this replaces "errors add up along the chain").
+  command. A first-hand report (from an agent whose contact is observed or last seen) carries a random report error
+  around the reporter's believed position, drawn once per sighting: the speaker says the same again, in a repeat, a drill
+  report or the briefing, until it reports a move. Everything else (a fired-upon or reported contact) is passed on word
+  for word, so errors do not add up or change along the chain, and a report is never more precise than the speaker's
+  own belief (decided 2026-12-14 and 2026-12-15, backlog 0015 B4; this replaces "errors add up along the chain").
 
 A heard shot (`ShotHeard`) creates no contact in v1, as today.
 
