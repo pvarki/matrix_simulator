@@ -140,6 +140,12 @@ which it can fire, and logs `PositionChosen`; with none it looks one slice farth
 fire stay. The turns begin once everyone is ready to fire. Not when breaking contact, moving back or at assault
 distance.
 
+The RJ looks again before every later bound (CL4), but then only a team with a member that cannot see an enemy, or reach
+it, comes level: one masked by its own team in front bounds past it in its turn. A member that a new contact drill stops
+on its way to its place goes on once it has reported (CL3). When two or more teams come level at once, each goes by rushes
+as on a bound under fire, one member at a time, the one farthest from its place first (CL5). A team coming level alone
+walks.
+
 A bound's way keeps out of the known enemies' sight (0006 A2g): each member may be in sight for at most `ExposedShare`
 of the bound's progress, and a team goes by a concealed route in file behind its team leader when the straight way is
 too exposed. Open ground costs a bound's score, most of all in sight. With no concealed bound the RJ asks its platoon
