@@ -512,7 +512,8 @@ most progress (farthest back from the enemy).
     the path its formation is laid along. The route ahead dropped the trail's 0.5 m steps one "jog" at a time
     (`SquadSlots.Append`), so the slots lay up to 100 m off, the members stopped out of the leader's voice range on
     seeing the enemy, and the leader waited for them for good. The route ahead now drops at most `JogMeters` (3 m) of
-    the path.
+    the path. *(Since 2026-12-13 a leader whose own order turns it about starts its walked path again where it
+    stands: see 0004 S2e, "An about turn re-forms the squad".)*
 - As implemented (A2e2, 2026-12-04):
   - BC8: the intent is on the order and the advance (`SquadAdvance.Intent`, in the state hash); `OrderValidator` refuses
     an undefined intent.

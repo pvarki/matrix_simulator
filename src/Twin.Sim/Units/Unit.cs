@@ -1,3 +1,4 @@
+using Twin.Sim.Belief;
 using Twin.Sim.Combat;
 using Twin.Sim.Geometry;
 using Twin.Sim.Movement;
@@ -201,6 +202,9 @@ public sealed class Unit
 
     internal double FlashUntil { get; set; } = double.NegativeInfinity;
 
+    /// <summary>When the unit last fired; a soldier that fired recently does not dig (backlog 0014).</summary>
+    internal double LastShotAt { get; set; } = double.NegativeInfinity;
+
     /// <summary>Agents that have shot at this one, in the order they first did (the duty to return fire).</summary>
     internal List<string> Attackers { get; } = [];
 
@@ -222,8 +226,11 @@ public sealed class Unit
     /// <summary>Enemies the unit has spotted itself: only these does it fire at.</summary>
     internal SortedSet<string> Spotted { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>Enemies the unit knows of, spotted or reported, with their last known position.</summary>
-    internal SortedDictionary<string, Vec2> KnownEnemies { get; } = new(StringComparer.Ordinal);
+    /// <summary>
+    /// What the unit believes of the enemies it knows of: its contacts (docs/adr/0019). Only perception writes it
+    /// (<c>Twin.Sim.Perception</c>).
+    /// </summary>
+    public AgentBelief Belief { get; } = new();
 
     /// <summary>
     /// The route to a firing position a squad member in contact is on its way to (backlog 0005), starting where it set
@@ -278,6 +285,12 @@ public sealed class Unit
     /// <see cref="Squads.SquadDoctrine.TrackReportMeters"/> from there is reported (backlog 0006 A2c, ET2).
     /// </summary>
     internal SortedDictionary<string, Vec2> ReportedAt { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Enemies the unit knows of only from fire it received, which its squad alert has not taken in yet (backlog 0015
+    /// B3): spotting or hearing of one of them, or reporting contact with it, is still news. Written by perception.
+    /// </summary>
+    internal SortedSet<string> KnownOnlyFromFire { get; } = new(StringComparer.Ordinal);
 
     /// <summary>Enemies the unit has reported or relayed: a member reports a new enemy once.</summary>
     internal SortedSet<string> Reported { get; } = new(StringComparer.Ordinal);
@@ -387,10 +400,14 @@ public sealed class Unit
             hash.Add(entry.Key);
             hash.Add(entry.Value);
         });
-        hash.AddAll(KnownEnemies, entry =>
+        hash.AddAll(Belief.Contacts, contact =>
         {
-            hash.Add(entry.Key);
-            hash.Add(entry.Value);
+            hash.Add(contact.EnemyId);
+            hash.Add(contact.Position);
+            hash.Add(contact.TimeSeconds);
+            hash.Add((long)contact.Source);
+            hash.Add(contact.Radius);
+            hash.Add(contact.Posture is { } posture ? (long)posture : -1);
         });
         hash.AddAll(ReportedAt, entry =>
         {
@@ -407,8 +424,10 @@ public sealed class Unit
         hash.Add(PinnedUntil);
         hash.Add(NextShotTime);
         hash.Add(FlashUntil);
+        hash.Add(LastShotAt);
         hash.AddAll(Attackers, hash.Add);
         hash.AddAll(KnownAttackers, hash.Add);
+        hash.AddAll(KnownOnlyFromFire, hash.Add);
         hash.Add(UnderFireAt);
         hash.Add(Drill is not null);
         Drill?.AddTo(hash);

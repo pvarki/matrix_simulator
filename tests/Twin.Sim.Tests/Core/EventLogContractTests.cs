@@ -1,3 +1,4 @@
+using Twin.Sim.Belief;
 using Twin.Sim.Combat;
 using Twin.Sim.Events;
 using Twin.Sim.Geometry;
@@ -42,9 +43,17 @@ namespace Twin.Sim.Tests.Core;
 /// places the squad for its left exchange positions against a threat to the north (61) and finds them good enough (62;
 /// the kind is optional and not written for primary positions: lines 57 to 59 have none); and skips the right exchange
 /// positions, the flank held by blue1 (63). Its stage E2 appends: blue2 logs that its squad is prepared, having remembered
-/// its primary, left exchange and backup positions, in that order (64). Backlog 0022 appends the run's start (65).
-/// Backlog 0006's part A2g appends: blue2 asks its platoon leader for leave to bound into the enemy's sight (66) and is
-/// denied (67).
+/// its primary, left exchange and backup positions, in that order (64).
+/// Backlog 0022 appends the run's metadata, RunStarted (65). Backlog 0015 B2 appends: blue1 loses sight of red1 (66), so
+/// its contact is last seen from then on. Backlog 0011 O1 appends: blue2 changes squad s1 to the open line (67).
+/// Backlog 0015 B3 appends: blue2 is fired upon by red1 and believes it at (58, 83), 12 m uncertain (68); blue2 reports
+/// contact with red1, which is at (60, 80) and which it believes at (58, 83) (69; `believed` is optional: line 30 has
+/// none); blue1 forgets red1 (70).
+/// Backlog 0014 appends: blue2's pit pit-1 at (12, 20) reaches half protection, the replay's marker (71). Its stage P2
+/// appends: blue2 chooses a defensive position in a pit dug for an hour, its score's pit term 0.75 (72; the term is
+/// optional and written only when not 0: lines 51 to 56 have none).
+/// Backlog 0006's part A2g appends: blue2 asks its platoon leader for leave to bound into the enemy's sight (73) and is
+/// denied (74).
 /// </para>
 /// </summary>
 public class EventLogContractTests
@@ -107,8 +116,13 @@ public class EventLogContractTests
 
         Assert.Equal(
             [
-                new KnownEnemySnapshot("blue1", "red1", new Vec2(60, 80)), // line 19
-                new KnownEnemySnapshot("blue2", "red1", new Vec2(61, 79)), // line 21
+                // line 19; an observed contact is refreshed every tick, so its time is the snapshot's (backlog 0015 B2), and its
+                // posture is the one blue1 sees: line 46 (B3)
+                new KnownEnemySnapshot("blue1", "red1", new Vec2(60, 80))
+                {
+                    Source = ContactSource.Observed, TimeSeconds = 100, Radius = 0, Posture = Posture.Crouching,
+                },
+                new KnownEnemySnapshot("blue2", "red1", new Vec2(61, 79)) { Source = ContactSource.Reported, TimeSeconds = 11, Radius = 0 }, // line 21
             ],
             snapshot.KnownEnemies);
 
@@ -126,6 +140,37 @@ public class EventLogContractTests
         Assert.Equal(Unit.InitialWatchDirection, red1.Direction);                            // line 3, never changed
         Assert.Empty(red1.Sectors);
         Assert.False(red1.WatchesAir);
+    }
+
+    [Fact]
+    public void The_golden_v1_log_replays_contact_sources_and_times()
+    {
+        // Backlog 0015 B2.6: after line 66 blue1's contact of red1 is last seen where line 55 tracked it, from the time it
+        // lost sight; blue2's stays the report of line 21. (Changed with B3: at 118.5, before line 68.)
+        var snapshot = EventReplay.SnapshotAt(EventLog.FromJsonLines(GoldenV1), 118.5);
+
+        Assert.Equal(
+            [
+                new KnownEnemySnapshot("blue1", "red1", new Vec2(62, 80)) { Source = ContactSource.LastSeen, TimeSeconds = 118, Radius = 0 },
+                new KnownEnemySnapshot("blue2", "red1", new Vec2(61, 79)) { Source = ContactSource.Reported, TimeSeconds = 11, Radius = 0 },
+            ],
+            snapshot.KnownEnemies);
+    }
+
+    [Fact]
+    public void The_golden_v1_log_replays_fired_upon_and_forgotten_contacts()
+    {
+        // Backlog 0015 B3.6: line 68 sets blue2's contact of red1 where blue2 believes it, with its radius, from its time;
+        // line 70 forgets blue1's. The contact report of line 69 carries the believed position but sets no contact.
+        var log = EventLog.FromJsonLines(GoldenV1);
+
+        Assert.Equal(
+            [new KnownEnemySnapshot("blue2", "red1", new Vec2(58, 83)) { Source = ContactSource.FiredUpon, TimeSeconds = 119, Radius = 12 }],
+            EventReplay.SnapshotAt(log, 122).KnownEnemies);
+        var report = Assert.IsType<ContactReported>(log.Single(e => e is ContactReported { Time: 120 }));
+        Assert.Equal(new Vec2(60, 80), report.AttackerPosition);
+        Assert.Equal(new Vec2(58, 83), report.Believed);
+        Assert.Null(Assert.IsType<ContactReported>(log.First(e => e is ContactReported)).Believed); // line 30
     }
 
     [Fact]

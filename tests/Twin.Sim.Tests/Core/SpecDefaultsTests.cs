@@ -51,6 +51,23 @@ public class SpecDefaultsTests
         Assert.False(SpecSquad.Doctrine.DefencePreparation.Enabled);
 
     [Fact]
+    public void DiggingRules_defaults_equal_backlog_spec() =>
+        Assert.Equal(SpecDigging.Rules, DiggingRules.Default);
+
+    /// <summary>Soldiers dig unasked (backlog 0014, decided 2026-12-07: any idle soldier).</summary>
+    [Fact]
+    public void The_simulation_digs_by_default() =>
+        Assert.Equal(DiggingRules.Default, new SimulationConfig().Digging);
+
+    /// <summary>The test kit switches digging off, so tests written before backlog 0014 keep their meaning.</summary>
+    [Fact]
+    public void The_test_kit_digs_only_when_a_test_asks()
+    {
+        Assert.False(Scenario.Create().Build().Simulation.Config.Digging.Enabled);
+        Assert.True(Scenario.Create().WithDigging().Build().Simulation.Config.Digging.Enabled);
+    }
+
+    [Fact]
     public void Infantry_movement_defaults_equal_spec_v01() =>
         Assert.Equal(SpecV01.Infantry, MovementProfile.Infantry);
 

@@ -13,8 +13,8 @@ namespace Twin.Client;
 /// <summary>
 /// Draws one moment of a recorded run: the corridor, cliffs, each agent's planned route and the trail it has walked,
 /// permission requests, recent shots, observation (watch sectors, fresh sightings and spot reports, where each side
-/// believes the enemy is) and the agents themselves as dots in their side's colour. Everything comes from the event log
-/// and the scenario; pure presentation.
+/// believes the enemy is), the pits dug in and the agents themselves as dots in their side's colour. Everything comes
+/// from the event log and the scenario; pure presentation.
 /// </summary>
 public partial class ReplayLayer : Node2D
 {
@@ -26,6 +26,14 @@ public partial class ReplayLayer : Node2D
 
     // How far a watch sector is drawn from its agent.
     private const double SectorMeters = 25;
+
+    // A pit dug in (backlog 0014) is a ring PitMeters across on the ground, but never under PitMinPixels: wide enough to
+    // show around a soldier sitting in it (its dot and outline at most 16.5 px across), the ring of its remembered
+    // position (13.5 px) and a squad leader's ring (22 px). The replay draws 1 px per metre and zooms with the camera,
+    // so there the minimum always applies.
+    private const double PitMeters = 1.5;
+    private const float PitMinPixels = 26f;
+    private static readonly Color PitColor = new(0.22f, 0.16f, 0.1f, 0.9f);
 
     /// <summary>How <see cref="CommandIssued"/> writes the order to go back to the primary positions (backlog 0013).</summary>
     private const string ReturnToPositionsCommand = "ReturnToPositions";
@@ -84,6 +92,7 @@ public partial class ReplayLayer : Node2D
         var primaries = new SortedDictionary<string, (SquadDefenceAssigned Assigned, SquadDefenceReady? Ready)>(StringComparer.Ordinal);
         var remembered = new SortedDictionary<string, SortedDictionary<PositionKind, SquadPositionsRemembered>>(StringComparer.Ordinal);
         var prepared = new SortedSet<string>(StringComparer.Ordinal);
+        var pits = new List<Vec2>();
         var positions = Snapshot.Agents.ToDictionary(a => a.Id, a => a.Position.Xy, StringComparer.Ordinal);
         var sides = Snapshot.Agents.ToDictionary(a => a.Id, a => a.Side, StringComparer.Ordinal);
         DrawSectors(sides);
@@ -160,6 +169,9 @@ public partial class ReplayLayer : Node2D
                     // The squad goes back to its primary positions after a rehearsal (backlog 0013): show that placement again.
                     defences[back.SquadId] = primary;
                     break;
+                case PitDug dug:
+                    pits.Add(dug.Position);
+                    break;
                 case CasualtyOccurred casualty:
                     var c = _mapper.ToScreen(casualty.Position);
                     DrawLine(c - new Vector2(6, 6), c + new Vector2(6, 6), Colors.DarkRed, 2.5f);
@@ -182,6 +194,12 @@ public partial class ReplayLayer : Node2D
             {
                 DrawRemembered(set, SideColor(sides.GetValueOrDefault(set.AgentId)), font);
             }
+        }
+
+        var pitRadius = Math.Max(_mapper.ToScreenLength(PitMeters), PitMinPixels) / 2;
+        foreach (var pit in pits)
+        {
+            DrawArc(_mapper.ToScreen(pit), pitRadius, 0, Mathf.Tau, 32, PitColor, 2f);
         }
 
         foreach (var request in requests)
