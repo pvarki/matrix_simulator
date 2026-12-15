@@ -24,6 +24,11 @@ internal static class SquadLevelling
         Simulation simulation, Squad squad, Unit leader, SquadAdvance advance, SortedDictionary<string, Vec2> places, double front,
         IReadOnlyList<FiringPositionSearch.Target> enemies)
     {
+        if (enemies.Count == 0)
+        {
+            return false;
+        }
+
         var rules = simulation.Config.SquadDoctrine.Advance;
         var frontTeam = places.First(p => advance.Progress(p.Value) >= front - Tolerance.Epsilon).Key;
         var frontPlace = places[frontTeam];
@@ -31,7 +36,7 @@ internal static class SquadLevelling
             .Where(team => team != frontTeam && front - advance.Progress(places[team]) > rules.InLineDepthMeters + 1e-6 &&
                 Members(simulation, squad, team).Any(m => !FiringPositionSearch.CanFireFrom(simulation, m, m.Position.Xy, enemies)))
             .ToList();
-        if (coming.Count == 0 || enemies.Count == 0)
+        if (coming.Count == 0)
         {
             return false;
         }
@@ -48,7 +53,12 @@ internal static class SquadLevelling
             .Distinct(StringComparer.Ordinal)
             .Where(team => team == frontTeam || coming.Contains(team))
             .ToList();
-        var widths = line.ToDictionary(team => team, team => Members(simulation, squad, team).Count * interval, StringComparer.Ordinal);
+        var widths = new SortedDictionary<string, double>(StringComparer.Ordinal);
+        foreach (var team in line)
+        {
+            widths[team] = Members(simulation, squad, team).Count * interval;
+        }
+
         var across = new SortedDictionary<string, double>(StringComparer.Ordinal) { [frontTeam] = 0 };
         var at = line.IndexOf(frontTeam);
         var edge = widths[frontTeam] / 2;
@@ -81,7 +91,8 @@ internal static class SquadLevelling
     /// <summary>
     /// True once every member the coming-level orders move is ready to fire (AD2's rule): each order has reached it, and a
     /// member able to move has arrived, stopped and taken a firing posture. A member the order never reached (it lapsed with
-    /// no team leader to pass it on) does not hold the turns up.
+    /// no team leader to pass it on) does not hold the turns up, nor does one that cannot move now: pinned, or suppressed
+    /// more than lightly (it would not crawl on).
     /// </summary>
     public static bool Ready(Simulation simulation, Squad squad, SquadAdvance advance)
     {
@@ -94,7 +105,8 @@ internal static class SquadLevelling
                     return false;
                 }
 
-                if (!advance.LevelTaken.Contains(unit.Id) || unit.Health == Health.Pinned || unit.IsHeavilySuppressed)
+                if (!advance.LevelTaken.Contains(unit.Id) || unit.Health == Health.Pinned ||
+                    (unit.IsSuppressed && !CombatQueries.IsLightlySuppressed(simulation, unit)))
                 {
                     continue; // the order lapsed for it, or it is unable to move: it does not hold the turns up
                 }
@@ -116,20 +128,19 @@ internal static class SquadLevelling
     /// <see cref="PositionChosen"/>. With none, a member coming level takes the best place in its slice; one of the front
     /// team stays.
     /// </summary>
-    public static void Take(Simulation simulation, Squad squad, Unit unit, ComeLevel order)
+    public static void Take(Simulation simulation, Squad squad, SquadAdvance advance, Unit unit, ComeLevel order)
     {
         ContactDrillSystem.End(simulation, unit); // the leader's order answers the fire, as a bound does
         ContactDrillSystem.Answer(unit);
         unit.ReportedCannotFire = null;
         unit.WatchDirection = order.Facing;
-        var advance = squad.Advance;
-        advance?.LevelTaken.Add(unit.Id);
+        advance.LevelTaken.Add(unit.Id);
 
         // Where the others will be: a member of a team in these orders counts where it is going once it has chosen, a member
         // of the front team where it stands until then (it stays, or moves within its slice), and a member coming level not
         // at all until it has chosen. The others count where they stand.
-        var fronts = new SortedSet<string>(advance?.Levels.Where(l => l.Front).Select(l => l.Team) ?? [], StringComparer.Ordinal);
-        var levelTeams = new SortedSet<string>(advance?.Levels.Select(l => l.Team) ?? [], StringComparer.Ordinal);
+        var fronts = new SortedSet<string>(advance.Levels.Where(l => l.Front).Select(l => l.Team), StringComparer.Ordinal);
+        var levelTeams = new SortedSet<string>(advance.Levels.Select(l => l.Team), StringComparer.Ordinal);
         var moving = new SortedSet<string>(StringComparer.Ordinal); // their places are in friends instead
         var friends = new List<Vec2>();
         var teammates = new List<Vec2>();
@@ -149,7 +160,7 @@ internal static class SquadLevelling
             }
 
             moving.Add(other.Id);
-            if (advance?.LevelTaken.Contains(other.Id) == true || fronts.Contains(member.Team))
+            if (advance.LevelTaken.Contains(other.Id) || fronts.Contains(member.Team))
             {
                 friends.Add(goingTo);
                 teammates.Add(goingTo);
@@ -217,7 +228,5 @@ internal static class SquadLevelling
             .Where(t => t.Enemy.Health != Health.OutOfAction)];
     }
 
-    private static List<Unit> Members(Simulation simulation, Squad squad, string team) =>
-        [.. squad.Members.Where(m => m.Team == team && squad.IsFollowing(m.UnitId)).Select(m => simulation.GetUnit(m.UnitId))
-            .Where(u => u.Health != Health.OutOfAction)];
+    private static List<Unit> Members(Simulation simulation, Squad squad, string team) => SquadAdvancing.TeamMembers(simulation, squad, team);
 }

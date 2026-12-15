@@ -129,18 +129,21 @@ internal static class SquadAdvancing
             ExposedAskedAt = advance.ExposedAskedAt, // the platoon leader's leave (A2g, EW5) is for the rest of the advance
             ExposedAnswer = advance.ExposedAnswer,
             CannotMoveReported = advance.CannotMoveReported, // a new target does not free a team that cannot rush (A4, BF3-BF4)
-            LevelChecked = advance.LevelChecked, // the teams come level once an advance (A2g, CL1)
         };
-        squad.Advance.Levels.AddRange(advance.Levels);
-        squad.Advance.LevelTaken.UnionWith(advance.LevelTaken);
         foreach (var (team, at) in advance.CannotBound)
         {
             squad.Advance.CannotBound[team] = at;
         }
         if (KnownEnemies(simulation, leader).Count == 0)
         {
-            MoveInFormation(simulation, squad, leader, target);
+            MoveInFormation(simulation, squad, leader, target); // the next contact starts the bounds afresh, coming level too
+            return;
         }
+
+        // The teams come level once an advance (A2g, CL1): a new target keeps the stage under way, or that it is over.
+        squad.Advance.LevelChecked = advance.LevelChecked;
+        squad.Advance.Levels.AddRange(advance.Levels);
+        squad.Advance.LevelTaken.UnionWith(advance.LevelTaken);
     }
 
     /// <summary>
@@ -248,6 +251,7 @@ internal static class SquadAdvancing
 
         EndBound(advance);
         advance.Levels.Clear();
+        advance.LevelTaken.Clear();
         advance.CannotBound.Clear(); // a held squad makes no bounds: the teams hold and fire alike
         advance.CannotMoveReported = false;
         advance.Request = null;
@@ -1469,7 +1473,8 @@ internal static class SquadAdvancing
     private static List<Unit> InAction(Simulation simulation, Squad squad) =>
         [.. squad.Members.Where(m => squad.IsFollowing(m.UnitId)).Select(m => simulation.GetUnit(m.UnitId)).Where(u => u.Health != Health.OutOfAction)];
 
-    private static List<Unit> TeamMembers(Simulation simulation, Squad squad, string team) =>
+    /// <summary>The members of <paramref name="team"/> that follow the squad and are in action.</summary>
+    internal static List<Unit> TeamMembers(Simulation simulation, Squad squad, string team) =>
         [.. squad.Members.Where(m => m.Team == team && squad.IsFollowing(m.UnitId)).Select(m => simulation.GetUnit(m.UnitId))
             .Where(u => u.Health != Health.OutOfAction)];
 

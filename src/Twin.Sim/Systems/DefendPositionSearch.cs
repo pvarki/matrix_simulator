@@ -239,13 +239,13 @@ internal static class DefendPositionSearch
     /// <summary>
     /// Walks the grid from the fighter toward <paramref name="area"/> and collects the reachable points of the area it
     /// can stand on (0007): within a box around the fighter and the area, or, finding none, the whole radius. With
-    /// <paramref name="also"/>, only the points it holds for.
+    /// <paramref name="accept"/>, only the points it accepts.
     /// </summary>
     private static (CoverSearch.Grid Grid, SortedDictionary<(int I, int J), (int Node, int Index)> Cells, List<(int I, int J)> Order) WalkArea(
         Simulation simulation, Unit agent, Orders.DefenceArea area, IWorldQuery world, IReadOnlyList<CrossingPermit> permits,
-        Func<Vec2, bool>? also = null)
+        Func<Vec2, bool>? accept = null)
     {
-        Func<Vec2, bool> candidate = also is null ? area.Contains : p => area.Contains(p) && also(p);
+        Func<Vec2, bool> candidate = accept is null ? area.Contains : p => area.Contains(p) && accept(p);
         var spacing = simulation.Config.Combat.Doctrine.Drill.SearchGridMeters;
         var (southWest, northEast) = area.Bounds;
         var start = agent.Position.Xy;
