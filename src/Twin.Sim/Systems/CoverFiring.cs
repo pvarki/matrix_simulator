@@ -369,7 +369,7 @@ internal static class CoverFiring
     private static Vec3 AimAt(Simulation simulation, IWorldQuery world, Vec2 aim) =>
         aim.WithZ(world.GroundHeight(aim.X, aim.Y) + simulation.Config.Combat.For(Posture.Crouching).EyeHeight);
 
-    /// <summary>The known positions of the enemies in action the unit knows of, by id.</summary>
+    /// <summary>The believed positions of the enemies in action the unit has a contact of, by enemy id (ADR 0019).</summary>
     private static List<Vec2> Known(Simulation simulation, Unit unit) =>
-        [.. unit.KnownEnemies.Where(e => simulation.GetUnit(e.Key).Health != Health.OutOfAction).Select(e => e.Value)];
+        [.. unit.Belief.Contacts.Where(c => simulation.GetUnit(c.EnemyId).Health != Health.OutOfAction).Select(c => c.Position)];
 }
