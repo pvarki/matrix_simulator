@@ -10,8 +10,8 @@ using Twin.Sim.World;
 namespace Twin.Testing;
 
 /// <summary>
-/// Backlog 0006 part A2g, CL1 and CL2 (coming level), as the tests use it: the squad leader's <c>Level</c> orders, the
-/// slices of the line, and whether a fighter can fire at the enemy.
+/// Backlog 0006 part A2g, CL1–CL5 (coming level), as the tests use it: the squad leader's <c>Level</c> orders, when they
+/// reached a team, the slices of the line, and whether a fighter can fire at the enemy.
 /// </summary>
 public static partial class SpecComingLevel
 {
@@ -21,8 +21,10 @@ public static partial class SpecComingLevel
     /// </summary>
     public const string LevelCommand = "Level";
 
-    /// <summary>A coming-level order (CL1): when, by whom, to which team, and the middle of the team's slice.</summary>
-    public sealed record Level(double Time, string LeaderId, string Team, Vec2 Point);
+    /// <summary>
+    /// A coming-level order (CL1): when, by whom, to which team, the middle of the team's slice, and the logged command.
+    /// </summary>
+    public sealed record Level(double Time, string LeaderId, string Team, Vec2 Point, CommandIssued Command);
 
     /// <summary>
     /// A slice of the line (CL2): its middle, the direction the squad faces, and its width across that direction. It
@@ -63,10 +65,40 @@ public static partial class SpecComingLevel
             var point = new Vec2(
                 double.Parse(match.Groups["x"].Value, CultureInfo.InvariantCulture),
                 double.Parse(match.Groups["y"].Value, CultureInfo.InvariantCulture));
-            levels.Add(new Level(command.Time, command.AgentId, match.Groups["team"].Value, point));
+            levels.Add(new Level(command.Time, command.AgentId, match.Groups["team"].Value, point, command));
         }
 
         return levels;
+    }
+
+    /// <summary>
+    /// When <paramref name="level"/> had reached every member of its team in action (CL5: a team's first rush waits for
+    /// that): the last <see cref="CommandReceived"/> for it among them. The member that issued it, the squad leader, has it
+    /// at once. Null while it has not reached them all.
+    /// </summary>
+    public static double? ReachedTeamAt(ScenarioRun sim, Level level, string squadId = "r1")
+    {
+        ArgumentNullException.ThrowIfNull(sim);
+        ArgumentNullException.ThrowIfNull(level);
+        var reached = level.Time;
+        foreach (var id in SpecAdvance.TeamMembers(sim, level.Team, squadId))
+        {
+            if (id == level.LeaderId || sim.Unit(id).Health == Health.OutOfAction)
+            {
+                continue;
+            }
+
+            var received = sim.Events.OfType<CommandReceived>()
+                .FirstOrDefault(e => e.AgentId == id && e.CommandId == level.Command.CommandId);
+            if (received is null)
+            {
+                return null;
+            }
+
+            reached = Math.Max(reached, received.Time);
+        }
+
+        return reached;
     }
 
     /// <summary>
