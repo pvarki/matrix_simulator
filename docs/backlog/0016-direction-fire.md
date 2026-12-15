@@ -169,6 +169,7 @@ Notes for the developers:
 | `When_own_troops_block_the_zone_the_machine_gunner_shifts_its_fire_to_the_rest_of_the_group` | CF3b, CF5 |
 | `When_own_troops_block_the_whole_group_the_machine_gunner_steps_aside_and_its_team_bounds_next` | CF5b |
 | `CoverFireSideStepTests` (2): no step aside across a cliff; with a cliff on one side, to the other | CF5b |
+| `CoverFireEffectTests` (5): a burst may hit an enemy in sight and puts one near it under fire, forest weakens it; none out of range; none after a cease fire | CF1, CF5, CF6 |
 | `No_direction_fire_at_a_zone_the_terrain_hides_from_the_machine_gunner` | CF5 |
 | `Cover_fire_keeps_the_reserve` | CF7 |
 | `Direction_fire_is_heard_like_any_burst` | CF7 |
