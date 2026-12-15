@@ -1,4 +1,5 @@
 using Twin.Sim.Combat;
+using Twin.Sim.Events;
 using Twin.Sim.Geometry;
 using Twin.Sim.Orders;
 using Twin.Testing;
@@ -69,7 +70,8 @@ public class BoundUnderFireTests
 
     /// <summary>
     /// A machine gun for each of <paramref name="targets"/>, 220 m west, 10 m apart: each fires at its own target once
-    /// rj knows of them all, and the squad takes the objective once every target is suppressed.
+    /// rj knows of them all, and the squad takes the objective once every target is suppressed. A gun fires 100 bursts
+    /// and is then empty, about four minutes after it opened fire.
     /// </summary>
     private static ScenarioRun Suppressed(string[] targets)
     {
@@ -122,9 +124,6 @@ public class BoundUnderFireTests
 
         /// <summary>True if the rush ends where the member ended its bound.</summary>
         public bool EndsAtSpot(SpecAdvance.Rush rush) => rush.To.DistanceTo(Spot(rush.UnitId)) <= AtSpotMeters;
-
-        /// <summary>The member's posture at <paramref name="time"/> (the sample of that tick).</summary>
-        public Posture PostureAt(string id, double time) => Samples[id].Last(s => s.Time <= time + 1e-9).Posture;
 
         /// <summary>The member's position at <paramref name="time"/>.</summary>
         public Vec2 PositionAt(string id, double time) => Samples[id].Last(s => s.Time <= time + 1e-9).Position;
@@ -182,14 +181,14 @@ public class BoundUnderFireTests
         {
             var last = rushes[i - 1];
             var next = rushes[i];
+            Assert.True(last.EndsProne, $"{last.UnitId} never lay prone again after its rush at t = {last.Start} s");
             Assert.True(next.Start >= last.End,
                 $"{next.UnitId} set off at t = {next.Start} s while {last.UnitId} was still rushing (until {last.End} s)");
-            Assert.Equal(Posture.Prone, run.PostureAt(last.UnitId, next.Start));
         }
     }
 
     [Fact]
-    public void BF2_a_rush_lasts_three_to_five_seconds_unless_it_ends_at_the_members_spot()
+    public void BF2_a_rush_lasts_three_to_five_seconds_from_getting_up_to_lying_prone_unless_it_ends_at_the_members_spot()
     {
         var run = PointTeamUnderFire();
 
@@ -203,20 +202,24 @@ public class BoundUnderFireTests
     {
         var run = PointTeamUnderFire();
 
-        var rushes = run.Rushes().Where(r => r.Seconds >= 2).ToList();
+        var rushes = run.Rushes().Where(r => r.RunSeconds >= 1).ToList();
         Assert.NotEmpty(rushes);
         var expected = SpecAdvance.RushSpeedFactor * SpecV01.Infantry.OpenMps;
-        Assert.All(rushes, r => Assert.InRange(r.Meters / r.Seconds, 0.85 * expected, 1.1 * expected));
+        Assert.All(rushes, r => Assert.InRange(r.TopMps, 0.9 * expected, 1.1 * expected));
     }
 
     [Fact]
-    public void BF2_after_a_rush_the_member_lies_prone_at_its_place()
+    public void BF2_after_a_rush_the_member_lies_prone_at_once()
     {
         var run = PointTeamUnderFire();
 
         var rushes = run.Rushes().Where(r => !run.EndsAtSpot(r)).ToList();
         Assert.True(rushes.Count > 0, "every member went to its spot in one go: no rush stopped short of it");
-        Assert.All(rushes, r => Assert.Equal(Posture.Prone, run.PostureAt(r.UnitId, r.End + SpecShooting.Rules.PostureChangeSeconds + TickSeconds)));
+        Assert.All(rushes, r =>
+        {
+            Assert.True(r.EndsProne, $"{r.UnitId} never lay prone again after its rush at t = {r.Start} s");
+            Assert.InRange(r.End - r.RunEnd, 0, SpecShooting.Rules.PostureChangeSeconds + TickSeconds);
+        });
     }
 
     [Fact]
