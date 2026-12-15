@@ -254,15 +254,15 @@ internal static class SquadLevelling
         var known = new SortedDictionary<string, Vec2>(StringComparer.Ordinal);
         if (squad.LeaderId is { } leaderId && simulation.TryGetUnit(leaderId, out var leader))
         {
-            foreach (var (id, at) in leader.KnownEnemies)
+            foreach (var contact in leader.Belief.Contacts)
             {
-                known[id] = at;
+                known[contact.EnemyId] = contact.Position;
             }
         }
 
-        foreach (var (id, at) in unit.KnownEnemies)
+        foreach (var contact in unit.Belief.Contacts)
         {
-            known[id] = at;
+            known[contact.EnemyId] = contact.Position;
         }
 
         return [.. known
