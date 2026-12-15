@@ -803,7 +803,8 @@ Tests: in `ComingLevelTests.cs`, on the same ground as CL1 and CL2.
   the first bound: in each team no two members walk or rush in the same tick, each rush is made by the member with the
   longest way left, the next member sets off only when the last lies prone, a rush that does not end at the place lasts
   `RushMinSeconds`–`RushMaxSeconds`, and the two teams move at the same time. With only the command team coming level
-  (the staggered layout), its members walk together. That last test passes already and guards the single team.
+  (the staggered layout), its members walk together. Two of these tests passed before CL5 was implemented: the two
+  teams moving at the same time (they walked at once before), and the single team walking together, which guards it.
 - Other tests that start an advance or bound past a team that cannot fire may change with CL4, as with CL1. Such changes
   need the developer's approval. None did, once CL4 was narrowed to sight.
 - CL4's second test checks the command team at the last tick before the next bound (changed 2026-12-15, approved by the
