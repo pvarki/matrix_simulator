@@ -137,7 +137,8 @@ A2g, CL1): the RJ orders every such team `Level` at once and tells the front tea
 line in the open line's order (from the left: support, command, point), each its members × the squad interval wide and
 reaching `InLineDepthMeters` ahead and behind. Each member chooses its own place in its slice with 0007's search, one from
 which it can fire, and logs `PositionChosen`; with none it looks one slice farther out. Members of the front team that can
-fire stay. The turns begin once everyone is ready to fire.
+fire stay. The turns begin once everyone is ready to fire. Not when breaking contact, moving back or at assault
+distance.
 
 A bound's way keeps out of the known enemies' sight (0006 A2g): each member may be in sight for at most `ExposedShare`
 of the bound's progress, and a team goes by a concealed route in file behind its team leader when the straight way is

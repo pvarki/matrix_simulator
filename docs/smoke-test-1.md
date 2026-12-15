@@ -84,7 +84,8 @@ for orders. Squads (backlog 0004) add `SquadFormed` (with the teams and their fi
 replay rebuilds each squad's leader, team leaders and formation. A
 leader's place is empty from its `HealthChanged` to `OutOfAction` until its successor's change event. Firing positions
 (backlog 0005) add `CannotFireReported`, `TeamMoveRequested` and `TeamMoveAnswered`; the caterpillar advance (backlog
-0006) adds `AdvanceEnded` (each bound is a `CommandIssued`, `Bound <team> (<x>, <y>)`), and a completed `MoveTo` now logs
+0006) adds `AdvanceEnded` (each bound is a `CommandIssued`, `Bound <team> (<x>, <y>)`; coming level is `Level <team>
+(<x>, <y>)` for each team and `Hold <team> (<x>, <y>)` for the front team), and a completed `MoveTo` now logs
 `Arrived` too, as a corridor move does.
 
 To look at a run, `./dev replay st1` runs the scenario until the agent is idle or blocked (at most 2 h of simulated

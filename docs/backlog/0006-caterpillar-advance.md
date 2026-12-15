@@ -62,7 +62,7 @@ Each part is its own spec → review → implement cycle and pull request.
 | **A2e** | Breaking contact (*irti*): the `BreakContact` order, by bounds back to a rally point until out of contact; the contact dropped; a reconnoitring squad fired on strikes a weak enemy or breaks contact from a strong one (BC1–BC7; resolves Q13 with A2f) |
 | **A2e2** | The A2e review's refinements: the platoon leader's intent (to the point or entirely), the decision at the rally point still in contact, a new contact on the way, only following members count (BC3b, BC4b, BC8, BC9; decided, specified and implemented 2026-12-04) |
 | **A2f** | Moving concealed: a move back in contact breaks contact and moves by a concealed route when there is one; the platoon leader chooses how a move in contact is made (CM1–CM3; decided, not yet specified) |
-| **A2g** | Found in the `st3-forest` demo: in contact the teams behind come level all at once, on fixed sides for now; a bound's way keeps out of the enemy's sight and takes a concealed route; open field is heavily avoided; an objective order approaches concealed before contact (CL1, CL2, EW1–EW4; decided 2026-12-07); with no concealed bound the RJ asks its platoon leader, breaking contact goes anyway (EW5, EW6; EW1–EW3, EW5, EW6 specified 2026-12-14, implemented 2026-12-15; CL1, CL2 specified and implemented 2026-12-15) |
+| **A2g** | Found in the `st3-forest` demo: in contact the teams behind that cannot fire come level all at once, in the open line's order; a bound's way keeps out of the enemy's sight and takes a concealed route; open field is heavily avoided; an objective order approaches concealed before contact (CL1, CL2, EW1–EW4; decided 2026-12-07); with no concealed bound the RJ asks its platoon leader, breaking contact goes anyway (EW5, EW6; EW1–EW3, EW5, EW6 specified 2026-12-14, implemented 2026-12-15; CL1, CL2 specified and implemented 2026-12-15) |
 | **A3** | The finer choice of team: in line, the team nearest the best intermediate point; bringing a team level to support another (the "weighty reason") |
 | **A4** | A bound under fire: the team leader judges whether its team can go and the RJ urges the others to fire harder (open question Q1); an inexperienced team's bound ends on its team leader's word (0004 BO3); a suppressed member stays and follows (BO4); a team that cannot bound reports it and the next one goes (BO5); BF1–BF4 decided and specified 2026-12-15 |
 | **A5** | The st1 ambush and patrol demos advance; the Godot replay shows the objective, the bounding team and its intermediate point |
@@ -604,7 +604,7 @@ API the A2e tests need:
   break contact to (`BreakContact(point)`, then the move), for example to hide the move to a flank rather than bound
   there straight.
 
-## A2g: coming level, and keeping out of the enemy's sight (st3-forest demo; developer, 2026-12-07; decided, not yet specified)
+## A2g: coming level, and keeping out of the enemy's sight (st3-forest demo; developer, 2026-12-07; specified and implemented 2026-12-15)
 Found in the `st3-forest` demo (0009, on main at `599d9c9`): a red squad of nine attacks a blue squad's forest block
 across a field (`Attack`, AW11). Before contact red keeps to the forest. Once in contact, at t = 884 s:
 1. **Only one team fights.** Red moves in file. The first bound goes to the point team (AD4's order), already in front
@@ -623,7 +623,8 @@ field in the enemy's sight cost less than a good spot beyond it.
   behind the front team bounds level with it at the same time: each to the best position (AD3) within
   `InLineDepthMeters` of the front team's progress from which it can fire at the enemy. The front team holds and fires.
   The turns of AD4 begin once the teams are in line. This takes over A3's "a team left behind moves first" for the start
-  of an advance; the rest of A3 stays open.
+  of an advance; the rest of A3 stays open. (Changed on 2026-12-15: only a team that cannot fire comes level, and each
+  member chooses its own place in its team's slice; see "A2g, second part" below.)
 - **CL2 Fixed sides, for now** (decided). Coming level, the command team goes to the left of the front team and the
   support team to its right, facing the enemy (with the command team in front, the point team takes the left). **To change** once the planner comes: then the terrain or the plan decides the side.
   (Changed on 2026-12-15: the open line's order, see "A2g, second part" below.)
@@ -749,9 +750,12 @@ in its slice (within 1 m) when the first bound is ordered.
 To note:
 - The demo case, contact on the move in file (`st3-forest`), is checked in the replay, not in a test.
 - Tests that start an advance with a team in file behind another may change: `BoundUnderFireTests` stands the squad in a
-  row along the axis. Such changes need the developer's approval.
+  row along the axis. Such changes need the developer's approval. (Changed on 2026-12-15, approved by the developer:
+  for the point team's bound under fire the support team stands level with the command team, so the point team still
+  bounds at once, while red-a can fire.)
 
-API the CL tests need: the RJ logs `CommandIssued` with the text `Level <team> (<x>, <y>)`. The kit can place a squad
+API the CL tests need: the RJ logs `CommandIssued` with the text `Level <team> (<x>, <y>)` (the middle of the team's
+slice), and `Hold <team> (<x>, <y>)` for the front team (added in the implementation). The kit can place a squad
 member by member (`Scenario.WithSquadPlaced`), and `SpecComingLevel` reads the `Level` commands and checks
 who can fire.
 
@@ -933,7 +937,15 @@ Settled in the implementation, for the developer to confirm (no test pins them):
   the others and out of their lines of fire. Only places from which the member can fire are candidates.
 - **No place anywhere:** a member coming level takes the best place in its slice whether or not it can fire there, and
   does not keep looking yet. A front team member stays.
-- **No time limit.** The RJ waits until every member is ready, as it does after a bound.
+- **No time limit.** The RJ waits until every member is ready, as it does after a bound. A member that cannot move (pinned,
+  or suppressed more than lightly) does not hold the turns up, nor one the order never reached. The stage has nothing like
+  A4's rushes or reports: under fire it ends when the members that can move are ready.
+- **A new contact drill** stops a member on its way to its place, and it is not sent on again: it may hold outside its
+  slice (as in A4 before the rushes).
+- **A new target with no enemy known** (the squad moves on in formation) starts the advance afresh: the next contact
+  looks again whether a team must come level.
+- **Demos** (seed 1): the stage lasts 37 s in `st3-forest` (red), 29 s in `st3-hilltop` (red) and 104 s in `st1-ambush`
+  (blue, ambushed in file in the corridor), from the `Level` orders to the first bound.
 
 ## Open questions
 - **Q1 May the team go? Needs more thought (2026-12-02).** The RJ gives the bound whatever the situation (AD6), but the
