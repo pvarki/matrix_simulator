@@ -3,7 +3,7 @@
 **Status:** A1, A1b and A1c specified, tests reviewed and implemented (2026-12-02). A2e (breaking contact) specified and
 implemented 2026-12-03, tests reviewed by the developer with A2e2; refined 2026-12-04 (A2e2, BC3b, BC4b, BC8, BC9;
 specified, tests reviewed and implemented 2026-12-04); A2f decided, not yet specified; A2g (findings of the
-`st3-forest` demo) decided 2026-12-07; its EW1–EW3 with EW5 and EW6 specified 2026-12-14, implemented 2026-12-15; CL1 and CL2 specified 2026-12-15; A4
+`st3-forest` demo) decided 2026-12-07; its EW1–EW3 with EW5 and EW6 specified 2026-12-14, implemented 2026-12-15; CL1 and CL2 specified and implemented 2026-12-15; A4
 (a bound under fire, BF1–BF4) decided, specified and implemented 2026-12-15. Model
 described by the product owner on 2026-12-02. Builds on [0004](0004-squad-movement-and-leadership.md) (squad, chain of command, S5b fire
 control) and [0005](0005-firing-positions-in-contact.md) (firing positions, the team position search). It replaces
@@ -62,7 +62,7 @@ Each part is its own spec → review → implement cycle and pull request.
 | **A2e** | Breaking contact (*irti*): the `BreakContact` order, by bounds back to a rally point until out of contact; the contact dropped; a reconnoitring squad fired on strikes a weak enemy or breaks contact from a strong one (BC1–BC7; resolves Q13 with A2f) |
 | **A2e2** | The A2e review's refinements: the platoon leader's intent (to the point or entirely), the decision at the rally point still in contact, a new contact on the way, only following members count (BC3b, BC4b, BC8, BC9; decided, specified and implemented 2026-12-04) |
 | **A2f** | Moving concealed: a move back in contact breaks contact and moves by a concealed route when there is one; the platoon leader chooses how a move in contact is made (CM1–CM3; decided, not yet specified) |
-| **A2g** | Found in the `st3-forest` demo: in contact the teams behind come level all at once, on fixed sides for now; a bound's way keeps out of the enemy's sight and takes a concealed route; open field is heavily avoided; an objective order approaches concealed before contact (CL1, CL2, EW1–EW4; decided 2026-12-07); with no concealed bound the RJ asks its platoon leader, breaking contact goes anyway (EW5, EW6; EW1–EW3, EW5, EW6 specified 2026-12-14, implemented 2026-12-15; CL1, CL2 specified 2026-12-15) |
+| **A2g** | Found in the `st3-forest` demo: in contact the teams behind come level all at once, on fixed sides for now; a bound's way keeps out of the enemy's sight and takes a concealed route; open field is heavily avoided; an objective order approaches concealed before contact (CL1, CL2, EW1–EW4; decided 2026-12-07); with no concealed bound the RJ asks its platoon leader, breaking contact goes anyway (EW5, EW6; EW1–EW3, EW5, EW6 specified 2026-12-14, implemented 2026-12-15; CL1, CL2 specified and implemented 2026-12-15) |
 | **A3** | The finer choice of team: in line, the team nearest the best intermediate point; bringing a team level to support another (the "weighty reason") |
 | **A4** | A bound under fire: the team leader judges whether its team can go and the RJ urges the others to fire harder (open question Q1); an inexperienced team's bound ends on its team leader's word (0004 BO3); a suppressed member stays and follows (BO4); a team that cannot bound reports it and the next one goes (BO5); BF1–BF4 decided and specified 2026-12-15 |
 | **A5** | The st1 ambush and patrol demos advance; the Godot replay shows the objective, the bounding team and its intermediate point |
@@ -742,7 +742,7 @@ fire at the enemy. 0007's defensive positions choose the places, as 0009 does.
   team's slice in the same way; with none, they stay.
 - **The turns** of AD4 begin when every member that moved is ready to fire (AD2's rule) or has found no place.
 
-Tests: `ComingLevelTests.cs` in `tests/Twin.Scenarios.Tests/Squad`, on flat ground with a bank or a wall where a test
+Implemented 2026-12-15 (`SquadLevelling`; notes below). Tests: `ComingLevelTests.cs` in `tests/Twin.Scenarios.Tests/Squad`, on flat ground with a bank or a wall where a test
 needs one. The squad stands in file as it walks, or in a layout the test places. In the tests, every member must be ready
 in its slice (within 1 m) when the first bound is ordered.
 
@@ -920,6 +920,20 @@ API the A4 tests need:
   73–100 % on four of nine bounds). Red's command and support teams went through the forest south of the field to the
   hilltop's edge, about as far as before; the point team held its first positions. Out of action at the end: blue 1/9,
   red 1/9 (before: blue 4/9, red 1/9).
+
+## Implementation notes, A2g second part: coming level (2026-12-15)
+Settled in the implementation, for the developer to confirm (no test pins them):
+- **Once an advance.** The RJ looks when the bounds would start: at once on an order in contact, or at the first contact
+  of a squad that came in formation. A strike's new target keeps what it found. Not when breaking contact, moving back,
+  or at assault distance.
+- **Can fire,** for the RJ and for a place: crouching, at an enemy the RJ or the member knows of, where it was last
+  seen. Teammates count where they are going once they have chosen, the front team where it stands until then, and a
+  member coming level not at all until it has chosen.
+- **The choice** is 0007's tactical score over a 60° sector toward the nearest enemy, spaced at the squad interval from
+  the others and out of their lines of fire. Only places from which the member can fire are candidates.
+- **No place anywhere:** a member coming level takes the best place in its slice whether or not it can fire there, and
+  does not keep looking yet. A front team member stays.
+- **No time limit.** The RJ waits until every member is ready, as it does after a bound.
 
 ## Open questions
 - **Q1 May the team go? Needs more thought (2026-12-02).** The RJ gives the bound whatever the situation (AD6), but the

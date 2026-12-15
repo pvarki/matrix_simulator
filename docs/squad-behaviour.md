@@ -132,6 +132,13 @@ Teams bound past each other in turn (point, command, support), each to the best 
 waiting until the last is ready to fire. Ends when the whole squad holds the objective, or at assault distance for an
 objective near the enemy.
 
+When the bounds start in contact, a team behind the front team whose members cannot all fire comes level first (0006
+A2g, CL1): the RJ orders every such team `Level` at once and tells the front team to `Hold`. The teams take slices of the
+line in the open line's order (from the left: support, command, point), each its members × the squad interval wide and
+reaching `InLineDepthMeters` ahead and behind. Each member chooses its own place in its slice with 0007's search, one from
+which it can fire, and logs `PositionChosen`; with none it looks one slice farther out. Members of the front team that can
+fire stay. The turns begin once everyone is ready to fire.
+
 A bound's way keeps out of the known enemies' sight (0006 A2g): each member may be in sight for at most `ExposedShare`
 of the bound's progress, and a team goes by a concealed route in file behind its team leader when the straight way is
 too exposed. Open ground costs a bound's score, most of all in sight. With no concealed bound the RJ asks its platoon
