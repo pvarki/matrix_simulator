@@ -100,8 +100,9 @@ internal sealed class SquadSystem : ISimSystem
         var doctrine = simulation.Config.SquadDoctrine;
         var commandId = simulation.NextCommandId();
         simulation.Log(new CommandIssued(now, leader.Id, squad.Id, commandId, command.ToString()));
-        if (command is SetSquadFormation formation)
+        if (command is SetSquadFormation formation && formation.Formation != squad.Formation)
         {
+            // Only a change is logged; a command for the formation the squad is in still goes out to the members.
             squad.Formation = formation.Formation;
             simulation.Log(new FormationChanged(now, leader.Id, squad.Id, formation.Formation));
         }

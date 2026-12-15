@@ -34,7 +34,7 @@ public sealed record SquadMember(string UnitId, SquadRole Role, string Team);
 /// A squad to form from agents already on the map (<see cref="Simulation.AddSquad"/>). It needs exactly one
 /// <see cref="SquadRole.SquadLeader"/>, at most one <see cref="SquadRole.SecondInCommand"/>, and in every team at least one
 /// member and exactly one leader (the squad leader, the second-in-command or a team leader). Members are fighters on one
-/// side, each in one squad only.
+/// side, each in one squad only. The formation must be a defined <see cref="SquadFormation"/>.
 /// </summary>
 /// <param name="Id">The squad's id, unique in the simulation.</param>
 /// <param name="Teams">The team names. (The formation order of teams follows the roles: see <see cref="FormationSlots"/>.)</param>
@@ -50,8 +50,17 @@ public enum SquadFormation
     /// <summary>Jono: everyone on the leader's path, one interval apart.</summary>
     File,
 
-    /// <summary>Kiila: one squad wedge with the first member at its apex and the leader on its axis.</summary>
+    /// <summary>
+    /// Kiila: one squad wedge, the open line folded back at its middle member (the apex); the leader keeps its own place
+    /// in the folded line (see <see cref="FormationSlots"/>).
+    /// </summary>
     Wedge,
+
+    /// <summary>
+    /// Avorivi: everyone level with the leader in the line order, <see cref="SquadDoctrine.OpenLineIntervalMeters"/>
+    /// apart; the leader walks its own place in the line (backlog 0011 O1).
+    /// </summary>
+    OpenLine,
 }
 
 /// <summary>
@@ -132,6 +141,19 @@ public sealed record SquadDoctrine(
     /// <see cref="StragglerMeters"/>; the others take their places on the move (backlog 0004 S2e). ⚠ Provisional.
     /// </summary>
     public double MoveOffShare { get; init; } = 2.0 / 3;
+
+    /// <summary>
+    /// Distance between neighbours in the open line on the move (backlog 0011 O1, Q4). File and wedge keep
+    /// <see cref="IntervalMeters"/>, and so does the forest-edge line. ⚠ Provisional: decided by the developer, not yet
+    /// confirmed by the product owner.
+    /// </summary>
+    public double OpenLineIntervalMeters { get; init; } = 8;
+
+    /// <summary>The interval a formation's slots are laid out with: <see cref="OpenLineIntervalMeters"/> for the open
+    /// line, <see cref="IntervalMeters"/> otherwise.</summary>
+    /// <param name="formation">The formation.</param>
+    public double IntervalFor(SquadFormation formation) =>
+        formation == SquadFormation.OpenLine ? OpenLineIntervalMeters : IntervalMeters;
 
     /// <summary>
     /// A member reports a known enemy it sees this many metres from where it last reported or learned it, and the report is

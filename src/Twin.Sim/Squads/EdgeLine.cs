@@ -28,16 +28,22 @@ internal sealed class EdgeLine(
     /// <summary>The command that deploys the squad to this line.</summary>
     public DeployAtForestEdge Command { get; } = command;
 
-    /// <summary>The leader's spot: its point on its route, 5 m inside the edge.</summary>
+    /// <summary>The leader's spot: its point on its route, 5 m inside the edge, or nearer the edge where it had to stop there.</summary>
     public Vec2 LeaderAt { get; } = leaderAt;
 
-    /// <summary>Out of the forest: perpendicular to the edge, a unit vector.</summary>
+    /// <summary>
+    /// Out of the forest, a unit vector: perpendicular to the edge, or toward the route's crossing where the edge gives
+    /// no usable direction.
+    /// </summary>
     public Vec2 Outward { get; } = outward;
 
     /// <summary>Along the edge to the left when facing out, a unit vector.</summary>
     public Vec2 Left => new(-Outward.Y, Outward.X);
 
-    /// <summary>Every member's spot, the leader's included.</summary>
+    /// <summary>
+    /// Each member's spot, the leader's included. A member with no usable spot in any line has none here: it keeps its
+    /// formation slot, or stays where it is if the leader has no path to lay a formation along.
+    /// </summary>
     public SortedDictionary<string, Vec2> Spots { get; } = spots;
 
     /// <summary>The farthest first-line spot from the leader: the permit to leave the forest covers this much more.</summary>
