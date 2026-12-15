@@ -44,8 +44,8 @@ namespace Twin.Sim.Tests.Core;
 /// the kind is optional and not written for primary positions: lines 57 to 59 have none); and skips the right exchange
 /// positions, the flank held by blue1 (63). Its stage E2 appends: blue2 logs that its squad is prepared, having remembered
 /// its primary, left exchange and backup positions, in that order (64).
-/// Backlog 0022 appends the run's metadata (65). Backlog 0015 B2 appends: blue1 loses sight of red1 (66), so its contact
-/// is last seen from then on.
+/// Backlog 0022 appends the run's metadata, RunStarted (65). Backlog 0015 B2 appends: blue1 loses sight of red1 (66), so
+/// its contact is last seen from then on. Backlog 0011 O1 appends: blue2 changes squad s1 to the open line (67).
 /// </para>
 /// </summary>
 public class EventLogContractTests

@@ -45,6 +45,7 @@ public class SquadForestPermitTests
     [Theory]
     [InlineData(SquadFormation.File)]
     [InlineData(SquadFormation.Wedge)]
+    [InlineData(SquadFormation.OpenLine)]
     public void A_permit_to_leave_the_forest_covers_every_later_forest_edge_crossing_of_the_order(SquadFormation formation)
     {
         var world = ForestThenAStripOfTrees();
