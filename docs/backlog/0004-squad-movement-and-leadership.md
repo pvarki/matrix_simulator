@@ -764,6 +764,13 @@ advanced. Causes, from the event log:
   swings the far slots. The smoothed direction is also the way members face, so observation sectors turn with it, not
   with each jog. *(Implementation, 2026-12-02: the tests were drafted with half an interval; on the 45° turns of
   a cell-center route that turned the formation so fast that the inner flank's slots ran backward.)*
+- **An about turn re-forms the squad** *(found in a review, 2026-12-13)*: when the RJ's own movement order takes it
+  more than 90° away from the way it walked, its walked path starts again where it stands, so the formation is laid out
+  straight behind it in the new direction (the file's rear behind it, the point team ahead). Up to 90° the turn is a
+  bend and the rear follows the walked path round it. The two directions are taken over 6 m of the trail and of the
+  route ahead, and a step back of 3 m or less is a route's jog, not a turn. Before, the rear's slots lay ahead of the
+  RJ for about 64 m after the turn, wedge slots coincided, and slots then jumped up to 75 m in one step. The 90° limit
+  and the 6 m are the developer's choice. Tests: `SquadAboutTurnTests`.
 - **No shuffling** *(found in the implementation)*: while the RJ is on its way, a member within 1 m of where it heads
   does not step against its last step; it waits a moment instead. On the inside of a turn its slot shuffles to and fro
   by centimetres. Once the RJ has arrived, every member walks the last bit into its slot.
