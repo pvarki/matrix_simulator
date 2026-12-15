@@ -1037,6 +1037,21 @@ API the A4 tests need:
   73–100 % on four of nine bounds). Red's command and support teams went through the forest south of the field to the
   hilltop's edge, about as far as before; the point team held its first positions. Out of action at the end: blue 1/9,
   red 1/9 (before: blue 4/9, red 1/9).
+- **Unpinned:** no test fails if one of these rules is removed (found in the review of #105). They stay without a test
+  and are left to the next pair (developer, 2026-12-16):
+  - EW5: a scripted platoon leader with no answer of its own to this request answers it as every other request
+    (`ScriptedLeader.ExposedBoundAnswer`). The tests set `ExposedBound` through the kit, but the demos (`st1-patrol`,
+    `st3-forest` and the others) and the scenario files use this fallback.
+  - EW5: after a denial or no answer, at assault distance the advance ends instead of holding (AB5;
+    `SquadAdvancing.AskToBoundIntoSight`).
+  - EW6: a team takes a concealed bound it cannot fire from rather than an open one it could fire from
+    (`SquadAdvancing.FindBound`).
+  - EW5: the request and its answer carry over when the advance turns to a new target (`SquadAdvancing.Retarget`).
+  - EW2: a file does not wait for a member out of action, pinned or heavily suppressed
+    (`FiringPositionSystem.HeldInFile`).
+  - EW2: a concealed route does not cross a cliff (ADR 0010; `TeamRoutes.Walkable` in `ConcealedWays.cs`). No A2g
+    layout has a cliff.
+  - EW3: the weights (`WayMeasure.Cost`), already marked "Not tested on its own" above.
 
 ## Implementation notes, A2g second part: coming level (2026-12-15)
 Settled in the implementation, for the developer to confirm (no test pins them):
