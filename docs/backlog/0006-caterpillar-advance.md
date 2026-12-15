@@ -722,13 +722,15 @@ file never stalls.) Decided by the developer on 2026-12-15; for an advance by bo
   the team goes on by short rushes, one member at a time: two cover while one rushes, as the squad's teams do (AD4–AD6)
   at team size. The member with the longest way left to its spot rushes first, past the others; the next goes when the
   last is down at its place, ready to fire. Each keeps to its own way (straight, or its concealed route, EW2).
-- **BF2 A rush lasts 3–5 s** (the doctrine's; `RushMinSeconds` 3, `RushMaxSeconds` 5 **[PROPOSAL]**): the time it
-  runs; getting up and lying down come on top. It runs at `RushSpeedFactor` 2.5 × its walking speed on the ground it
-  crosses (**[PROPOSAL]**, developer, 2026-12-15): about 3.3 m/s on open ground and 2.3 m/s in forest, 10–16 m a rush. A
-  member running is aimed at as crouching. Before it sets off, the member picks the best place ahead of it on its way,
-  between 3 and 5 s of rushing away, by 0005's score (cover, concealment, height) against the enemies **it knows of**.
-  Its own picture only: an enemy it does not know of does not change its choice, and where an enemy really is matters
-  only to the fire. It goes prone there. The last rush ends at its spot.
+- **BF2 A rush lasts 3–5 s, from getting up to lying prone again** (`RushMinSeconds` 3, `RushMaxSeconds` 5
+  **[PROPOSAL]**): "I'm up, he sees me, I'm down" (developer, 2026-12-15). Getting up and lying down take
+  `PostureChangeSeconds` each (1 s), so it runs 1–3 s. It runs at `RushSpeedFactor` 2.5 × its walking speed on the
+  ground it crosses (**[PROPOSAL]**, developer, 2026-12-15): about 3.3 m/s on open ground and 2.3 m/s in forest, so
+  3–10 m a rush in the open and 2–7 m in forest. While it runs it is a target as a crouching fighter (size and aim
+  point; **[PROPOSAL]**, open). Before it gets up, the member picks the best place ahead of it on its way that it
+  reaches in that time, by 0005's score (cover, concealment, height) against the enemies **it knows of**. Its own
+  picture only: an enemy it does not know of does not change its choice, and where an enemy really is matters only to
+  the fire. It goes prone there, and at its spot too. The last rush ends at its spot.
 - **BF3 Fire the team cannot get through: it holds and reports.** When no member of the team can rush (each one in
   action is suppressed: lightly suppressed members can still crawl, more heavily suppressed or pinned ones cannot move,
   0003), the team stops its bound where it is and its team leader reports `BoundImpossible` to the RJ (0004 BO5). The
@@ -746,13 +748,14 @@ file never stalls.) Decided by the developer on 2026-12-15; for an advance by bo
 Tests: `tests/Twin.Scenarios.Tests/Squad/BoundUnderFireTests.cs`, kit `tests/Twin.Testing/SpecAdvanceUnderFire.cs`. On
 open flat ground the reference squad stands in a row along the axis, so the point team is in file and its last member
 has the longest way. Every weapon misses, so fire suppresses but hurts nobody. The kit records each member tick by
-tick and cuts the record into rushes: stretches faster than crawling (`CrawlMaxMps` 0.3 m/s; crawling on open ground
-is 0.13 m/s).
+tick and cuts the record into rushes: from the last tick a member lay prone and still to the first tick it lies so
+again, with at least one tick faster than crawling (`CrawlMaxMps` 0.3 m/s; crawling on open ground is 0.13 m/s).
 - BF1: one shot puts the point team under fire on its bound. From then on no two members walk or rush in the same
   tick; each rush is made by the member with the longest way left (0.5 m slack); the next sets off only when the last
   lies prone; every member reaches its spot.
-- BF2: a rush that does not end at the spot lasts `RushMinSeconds`–`RushMaxSeconds`, a tick slack at each end; a rush
-  of 2 s or more runs at 0.85–1.1 × `RushSpeedFactor` × 1.3 m/s; after a rush the member lies prone.
+- BF2: a rush that does not end at the spot lasts `RushMinSeconds`–`RushMaxSeconds` from getting up to lying prone, a
+  tick slack at each end; in its fastest tick (of a rush that runs 1 s or more) it runs at 0.9–1.1 × `RushSpeedFactor` ×
+  1.3 m/s; once it stops running, it lies prone within `PostureChangeSeconds` and a tick.
 - BF3: a machine gun keeps each point team member suppressed: `pj` reports `BoundImpossible` for its team, which then
   makes no rush for 30 s; the next bound goes to another team; the point team gets no bound while it is suppressed and
   one again when a member is free.
