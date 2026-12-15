@@ -282,26 +282,28 @@ Two reviews: xenial requested changes, Valdorama42 commented. Their points were 
   to 565 ms after), and `./dev check` passed.
 
 ## Findings after merging main again (2026-12-15)
+Main was merged in twice that day: first up to #91, then #102 (0015 B3).
 - **Conflicts.** `FireSystem` keeps `CombatQueries.HitProbability` and draws the hit from main's keyed stream,
-  `RandomFor(shooter, Fire)` (#76, ADR 0018). In the golden log main now has `RunStarted` (65), `ContactLost` (66) and
-  `FormationChanged` (67), so this ticket's lines move to t = 120 and 121 (lines 68 and 69). ADR 0013's table takes
-  main's rows 8 and 9 and this ticket's rows 10 and 11.
+  `RandomFor(shooter, Fire)` (#76, ADR 0018). In the golden log main has added six lines since this ticket's: `RunStarted`
+  (65), `ContactLost` (66), `FormationChanged` (67), `FiredUpon` (68), `ContactReported` (69) and `ContactForgotten` (70).
+  This ticket's lines move to t = 122 and 123 (lines 71 and 72). #102 moved the search grid from `CoverSearch.Grid` to
+  `Decisions/SearchGrid`; this ticket's `Spacing`, `CanStepOff` and `MayCross` moved with it, unchanged. In ADR 0013's
+  table, row 10 has both sides' additions; the other rows are taken from whichever side changed them.
 - **`SpotsLooked`** now has a test (`PitSpotsLookedTests`): a pit at the bare search's own lattice point leaves the count
   as it is (52). With the old counting it is 53.
-- **The demos, against main.** Every random draw has changed (#76), so the earlier numbers no longer hold. `st1-combat`,
+- **The demos, against main at #102.** Every random draw has changed since the numbers above (#76). `st1-combat`,
   `st1-ambush`, `st1-patrol`, `st1-hill`, `st1-contact` and `st3-defend` are byte-identical to main (apart from
   `RunStarted`). `st3-contact` differs only in the pit term of position scores. The rest change:
   - `st3-hilltop`: prepared at 1930 s (main: 1967 s), all nine primary pits dug in between 3656.5 and 3896.5 s, red
-    moves at 3897.5 s and the first shot is at 3965 s. 1536 shots, 25 hits; blue loses 7 out of action, red 4. The run
-    ends at 7832.5 s. Of the 15 hits on blue, six struck three soldiers (j2, t1, rj) standing in dug-in pits (a pit cuts the chance by 90%,
-    not to nothing). The rest struck soldiers who were moving, pinned outside a pit, or 2 m from a marked pit.
+    moves at 3897.5 s and the first shot is at 3965 s. 1360 shots, 12 hits; blue loses 5 out of action, red none. The
+    run ends at 7381 s. Of the 10 hits on blue, six struck a soldier standing in a dug-in pit (a pit cuts the chance by
+    90%, not to nothing).
   - `st3-forest`: no pit reaches 50%. The position scores' pit term changes the squad's places, so the fight differs:
-    1013 shots and 12 hits (main: 1430 and 10), 3 out of action (main: 4), ending at 1562.5 s (main: 1732 s).
-  - `st3-attack`: position scores first, then red's moves from 138.5 s. 552 shots and 12 hits (main: 614 and 13), red
-    loses 6 out of action as on main.
+    615 shots and 7 hits (main: 1073 and 6), ending at 1228.5 s (main: 1262 s).
+  - `st3-attack`: 336 shots and 11 hits (main: 363 and 10); red loses 5 out of action, as on main.
   - `st3-squad`: only the scores of the squad's places change; no shots on either branch.
-- **SM10 under load:** its 17 s budget failed in one `./dev check` run (18.2 s). Alone it took 16.8 and 17.3 s. Main
-  without this ticket took 19.1 and 20.3 s on the same machine, so digging is not the cause.
+- **Wall-clock tests under load:** SM10 (17 s budget) and C17 (1 s a tick) failed in full `./dev check` runs. Alone,
+  both pass, and the branch takes as long as main: SM10 about 16 s and C17's slowest tick about 355 ms on both.
 
 ## Stages (each a small pull request, tests first)
 | Stage | Content |
@@ -339,7 +341,7 @@ P2:
 10. A fighter in a pit dug for an hour stays in it in calm time, where without that pit it moves into a shallower one
     nearby (DPP6).
 11. `PositionScore`'s `pit` round-trips through the log, written last and only when not zero, and logs without it
-    still read (`PitScoreEventLogTests`); a golden v1 line is appended (69).
+    still read (`PitScoreEventLogTests`); a golden v1 line is appended (72).
     Added while implementing: a pit worth less than 0.03 is not looked at; one worth more is
     (`DefendPositionShallowPitTests`). A fighter in forest is not led out onto a pit beyond the edge; pits out of reach
     take no place among the five; the search looks at five pits, not six (`DefendPositionPitReachTests`).
