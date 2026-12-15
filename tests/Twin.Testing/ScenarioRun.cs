@@ -49,6 +49,17 @@ public sealed class ScenarioRun
         Events.OfType<ShotFired>().Where(e => e.AgentId == shooterId).ToList();
 
     /// <summary>
+    /// Runs until <paramref name="shooterId"/> fires again, within <paramref name="timeout"/> of simulated time (default one
+    /// minute), and returns that shot.
+    /// </summary>
+    public ShotFired RunUntilNextShot(string shooterId, TimeSpan? timeout = null)
+    {
+        var before = ShotsBy(shooterId).Count;
+        RunUntil(s => s.ShotsBy(shooterId).Count > before, timeout ?? TimeSpan.FromMinutes(1), shooterId + " fires");
+        return ShotsBy(shooterId)[^1];
+    }
+
+    /// <summary>
     /// Where a unit was (horizontally) after the tick at simulated time <paramref name="timeSeconds"/>, from its trail.
     /// Time 0 is the position when the run was built.
     /// </summary>

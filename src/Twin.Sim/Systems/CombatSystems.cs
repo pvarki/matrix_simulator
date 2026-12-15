@@ -2,6 +2,7 @@ using Twin.Sim.Combat;
 using Twin.Sim.Events;
 using Twin.Sim.Geometry;
 using Twin.Sim.Orders;
+using Twin.Sim.Perception;
 using Twin.Sim.Units;
 using Twin.Sim.World;
 
@@ -371,11 +372,13 @@ internal sealed class FireSystem : ISimSystem
     }
 
     /// <summary>
-    /// The agent is under fire: the shooter becomes an attacker (the duty to return fire). Fire from an attacker not yet
+    /// The agent is under fire: it places the shooter as the fire tells it (backlog 0015 B3), and the shooter becomes an
+    /// attacker (the duty to return fire). Fire from an attacker not yet
     /// answered by a drill or an order may start the drill; so a leader's order given under fire stands.
     /// </summary>
     private static void UnderFire(Simulation simulation, Unit agent, Unit shooter, double now)
     {
+        ContactAgeing.FiredUpon(simulation, agent, shooter);
         agent.UnderFireAt = now;
         if (!agent.Attackers.Contains(shooter.Id))
         {

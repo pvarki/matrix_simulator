@@ -10,7 +10,7 @@ value to confirm.
 ## What exists (on `main`, 2026-12-04)
 Built and tested in 0004 S2a–S2c:
 - **Two formations:** `SquadFormation.File` (jono) and `SquadFormation.Wedge` (kiila). `SetSquadFormation(formation)`
-  is issued to the squad leader, which logs `FormationChanged` once when it gives the command; each member changes
+  is issued to the squad leader, which logs `FormationChanged` once when it gives the command (not when the squad is already in that formation); each member changes
   slot when it acts on the command, after its command delay (`CommandReceived`). A scenario
   sets the starting formation with the `formation` key of its `squad` section.
 - **Slots** are worked out from the members' roles and teams (`FormationSlots.For`), not read from a table:
