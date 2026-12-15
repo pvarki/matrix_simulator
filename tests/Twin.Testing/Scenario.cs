@@ -180,6 +180,25 @@ public sealed class Scenario
         return this;
     }
 
+    /// <summary>
+    /// As <see cref="WithSquad"/>, but each member stands where <paramref name="place"/> puts it (backlog 0006 CL1: a squad
+    /// in file, or teams deployed apart). <see cref="SpecComingLevel.InFile"/> gives the file a squad walks in.
+    /// </summary>
+    public Scenario WithSquadPlaced(
+        SquadSpec squad, Func<SquadMemberSpec, Vec2> place, Side side = Side.Blue, RulesOfEngagement rules = RulesOfEngagement.HoldFire,
+        WeaponProfile? weapon = null, Func<SquadMemberSpec, WeaponProfile>? weapons = null)
+    {
+        ArgumentNullException.ThrowIfNull(squad);
+        ArgumentNullException.ThrowIfNull(place);
+        foreach (var member in squad.Members)
+        {
+            WithFighter(member.UnitId, place(member), side, rules, weapons?.Invoke(member) ?? weapon, experience: member.Experience);
+        }
+
+        _squads.Add(squad.Definition);
+        return this;
+    }
+
     /// <summary>Sets the squad command delays. Tests pass <see cref="SpecSquad.Doctrine"/>.</summary>
     public Scenario WithSquadDoctrine(SquadDoctrine doctrine)
     {
