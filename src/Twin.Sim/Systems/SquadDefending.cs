@@ -123,9 +123,10 @@ internal static class SquadDefending
         {
             var candidate = defence.Places[defence.Candidates.Count];
             var standing = lineUp.SelectMany(team => inAction.Where(m => m.Team == team)).ToList();
+            var aside = DefencePreparation.PitsSetAside(simulation, leader);
             for (var n = 0; n < standing.Count && defence.Looks.Count < standing.Count; n++)
             {
-                defence.Looks.Add(LookAt(simulation, defence.Current, standing, candidate, defence.Looks.Count));
+                defence.Looks.Add(LookAt(simulation, defence.Current, standing, candidate, defence.Looks.Count, aside));
             }
 
             if (defence.Looks.Count >= standing.Count)
@@ -368,8 +369,9 @@ internal static class SquadDefending
 
         var order = defence.Current;
         var left = Left(order.Threat);
+        var aside = DefencePreparation.PitsSetAside(simulation, leader);
         var looks = inAction.Select(m =>
-            InPlace(order, place, m.Unit.Position.Xy) && DefendPositionSearch.LookForSquad(simulation, m.Unit, m.Unit.Position.Xy, order.Area, order.Threat) is { } look
+            InPlace(order, place, m.Unit.Position.Xy) && DefendPositionSearch.LookForSquad(simulation, m.Unit, m.Unit.Position.Xy, order.Area, order.Threat, aside) is { } look
                 ? new SpotLook(m.Unit.Id, Weight(m.Member), look.Score.Total, look.Score.FieldOfFire, m.Unit.Position.Xy, look.Seen)
                 : new SpotLook(m.Unit.Id, Weight(m.Member), 0, 0, null, [])).ToList();
         var members = inAction.Select((m, i) => new MemberPlaceScore(m.Unit.Id, looks[i].Score, looks[i].FieldOfFire, looks[i].Weight)).ToList();
@@ -492,9 +494,11 @@ internal static class SquadDefending
     /// spots in its share, a quick look at each it can stand on, and a full look at the most promising (as a fighter's
     /// own search does), so that a place costs about a third of full looks at every spot. It judges whether the
     /// ground offers the member a good spot; it does not tell the member where to stand. A share with no spot in the area
-    /// that the member can stand on brings nothing.
+    /// that the member can stand on brings nothing. The pits in <paramref name="aside"/> count for nothing
+    /// (<see cref="DefencePreparation.PitsSetAside"/>, asked for the leader).
     /// </summary>
-    private static SpotLook LookAt(Simulation simulation, DefendArea order, List<SquadMember> standing, DefencePlace place, int k)
+    private static SpotLook LookAt(
+        Simulation simulation, DefendArea order, List<SquadMember> standing, DefencePlace place, int k, IReadOnlyList<Pit> aside)
     {
         var forward = order.Threat.Centre.Normalized();
         var left = Left(order.Threat);
@@ -511,7 +515,7 @@ internal static class SquadDefending
                 var along = place.BackMeters + (depth * ((j + 0.5) / LatticeDeep));
                 var point = order.Area.Centre + (left * across) + (forward * along);
                 if (!order.Area.Contains(point) || !SquadSlots.CanStand(simulation, unit, null, point) ||
-                    DefendPositionSearch.QuickLookForSquad(simulation, unit, point, order.Area, order.Threat) is not { } quick)
+                    DefendPositionSearch.QuickLookForSquad(simulation, unit, point, order.Area, order.Threat, aside) is not { } quick)
                 {
                     continue;
                 }
@@ -523,7 +527,7 @@ internal static class SquadDefending
             }
         }
 
-        return best is { Point: var spot } && DefendPositionSearch.LookForSquad(simulation, unit, spot, order.Area, order.Threat) is { } look
+        return best is { Point: var spot } && DefendPositionSearch.LookForSquad(simulation, unit, spot, order.Area, order.Threat, aside) is { } look
             ? new SpotLook(unit.Id, Weight(member), look.Score.Total, look.Score.FieldOfFire, spot, look.Seen)
             : new SpotLook(unit.Id, Weight(member), 0, 0, null, []);
     }

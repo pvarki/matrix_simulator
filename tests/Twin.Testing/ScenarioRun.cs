@@ -48,6 +48,30 @@ public sealed class ScenarioRun
     public IReadOnlyList<ShotFired> ShotsBy(string shooterId) =>
         Events.OfType<ShotFired>().Where(e => e.AgentId == shooterId).ToList();
 
+    /// <summary>Every pit on the map, dug or placed by the scenario (backlog 0014), in id order.</summary>
+    public IReadOnlyList<Pit> Pits => Simulation.Pits;
+
+    /// <summary>The pit <paramref name="unitId"/> stands in (backlog 0014), or null.</summary>
+    public Pit? PitOf(string unitId) => Simulation.PitOf(unitId);
+
+    /// <summary>
+    /// Runs for <paramref name="duration"/> (rounded up to whole ticks) and reads <paramref name="read"/> after every tick:
+    /// for checks that must hold on each tick, not only at the end.
+    /// </summary>
+    public IReadOnlyList<(double Time, T Value)> Sample<T>(TimeSpan duration, Func<ScenarioRun, T> read)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        var ticks = (int)Math.Ceiling(duration.TotalSeconds * Simulation.Config.TickRateHz);
+        var samples = new List<(double Time, T Value)>(ticks);
+        for (var i = 0; i < ticks; i++)
+        {
+            Step();
+            samples.Add((TimeSeconds, read(this)));
+        }
+
+        return samples;
+    }
+
     /// <summary>
     /// Runs until <paramref name="shooterId"/> fires again, within <paramref name="timeout"/> of simulated time (default one
     /// minute), and returns that shot.
@@ -139,8 +163,17 @@ public sealed class ScenarioRun
     /// none is logged within simulated <paramref name="timeout"/>.
     /// </summary>
     public T RunUntilLogged<T>(TimeSpan timeout, string? description = null)
+        where T : SimEvent =>
+        RunUntilLogged<T>(_ => true, timeout, description);
+
+    /// <summary>
+    /// As <see cref="RunUntilLogged{T}(TimeSpan, string?)"/>, for the first event of type <typeparamref name="T"/> that
+    /// <paramref name="match"/> accepts: the first <c>SquadPositionsRemembered</c> of a kind, for example.
+    /// </summary>
+    public T RunUntilLogged<T>(Func<T, bool> match, TimeSpan timeout, string? description = null)
         where T : SimEvent
     {
+        ArgumentNullException.ThrowIfNull(match);
         T? found = null;
         var seen = 0;
         RunUntil(
@@ -148,7 +181,7 @@ public sealed class ScenarioRun
             {
                 for (; found is null && seen < s.Events.Count; seen++)
                 {
-                    found = s.Events[seen] as T;
+                    found = s.Events[seen] is T e && match(e) ? e : null;
                 }
 
                 return found is not null;

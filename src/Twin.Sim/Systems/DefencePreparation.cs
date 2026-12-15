@@ -159,6 +159,43 @@ internal static class DefencePreparation
             : [];
 
     /// <summary>
+    /// The pits that count for nothing in a search for the squad's positions now (backlog 0014, review of PR #73): while
+    /// the squad looks for its exchange or backup positions, the pits within the pit radius of its members' remembered
+    /// primary spots. Otherwise the primary pits, which deepen while the squad prepares, would draw the exchange positions
+    /// back onto the primary ones. None in the primary step, none once the squad is prepared or the preparation stopped,
+    /// none outside a squad's defence, and, as with <see cref="Permits"/>, none for a member detached from its squad. Only
+    /// the squad's own paths ask for them: the members' searches for the positions it gives, and the leader's estimate of
+    /// a place (asked for the leader). A pit set aside still protects whoever stands still in it; it only scores nothing.
+    /// </summary>
+    internal static IReadOnlyList<Pit> PitsSetAside(Simulation simulation, Unit agent)
+    {
+        if (simulation.SquadOf(agent.Id) is not { Defence: { } defence } squad || !squad.IsFollowing(agent.Id) ||
+            !Preparing(simulation, defence) || defence.Kind == PositionKind.Primary)
+        {
+            return [];
+        }
+
+        var aside = new List<Pit>();
+        foreach (var member in squad.Members)
+        {
+            if (!simulation.GetUnit(member.UnitId).RememberedPositions.TryGetValue(PositionKind.Primary, out var primary))
+            {
+                continue;
+            }
+
+            foreach (var pit in simulation.PitsAt(primary.Spot))
+            {
+                if (!aside.Contains(pit))
+                {
+                    aside.Add(pit);
+                }
+            }
+        }
+
+        return aside;
+    }
+
+    /// <summary>
     /// True once a member that went back holds its spot: it has arrived, stands idle and has taken the posture it wants
     /// there (crouching, unless the squad was told otherwise). Only then does the leader start the next step, so the squad
     /// is seen back in its primary positions between two steps.

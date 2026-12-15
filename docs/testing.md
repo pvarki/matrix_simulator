@@ -21,7 +21,7 @@ All of `./dev test` should run in seconds. If it gets slow, the tests or the sim
 a test framework and lives in the test tree, so it is changed in the spec phase like any test code.
 
 ```csharp
-var sim = Scenario.Create()                     // 1 km flat map, 20 Hz, seed 1 by default
+var sim = Scenario.Create()                     // 1 km flat map, 20 Hz, seed 1, no digging (WithDigging) by default
     .WithTerrain(TestTerrain.Hill(peak: new(500, 500), heightMeters: 40))
     .WithUnit("alpha", at: new(100, 100), speedMps: 5)
     .Build();
