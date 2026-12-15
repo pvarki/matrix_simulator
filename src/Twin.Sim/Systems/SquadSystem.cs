@@ -77,7 +77,7 @@ internal sealed class SquadSystem : ISimSystem
         squad.WatchAssignmentDue = null;
         SquadAlerts.TakeBackWatch(simulation, squad);
         if (squad.LeaderId is not { } leaderId || simulation.GetUnit(leaderId) is not { Health: not Health.OutOfAction, Combatant: { } combatant } leader ||
-            leader.KnownEnemies.Count == 0)
+            leader.Belief.Count == 0)
         {
             return; // a successor that knows of enemies distributes fire and decides on taking over
         }
@@ -100,8 +100,9 @@ internal sealed class SquadSystem : ISimSystem
         var doctrine = simulation.Config.SquadDoctrine;
         var commandId = simulation.NextCommandId();
         simulation.Log(new CommandIssued(now, leader.Id, squad.Id, commandId, command.ToString()));
-        if (command is SetSquadFormation formation)
+        if (command is SetSquadFormation formation && formation.Formation != squad.Formation)
         {
+            // Only a change is logged; a command for the formation the squad is in still goes out to the members.
             squad.Formation = formation.Formation;
             simulation.Log(new FormationChanged(now, leader.Id, squad.Id, formation.Formation));
         }
@@ -140,7 +141,7 @@ internal sealed class SquadSystem : ISimSystem
     {
         var doctrine = simulation.Config.SquadDoctrine;
         var here = leader.Position.Xy;
-        var bearings = leader.KnownEnemies.Values.Select(p => p - here).Where(d => d.Length > Tolerance.Epsilon).Select(d => d.Normalized()).ToList();
+        var bearings = leader.Belief.Positions.Select(p => p - here).Where(d => d.Length > Tolerance.Epsilon).Select(d => d.Normalized()).ToList();
         if (bearings.Count == 0)
         {
             return;
@@ -392,13 +393,13 @@ internal sealed class SquadSystem : ISimSystem
             squad.LeaderId = takesOver;
             simulation.Log(new LeaderChanged(now, takesOver, squad.Id));
             var newLeader = simulation.GetUnit(takesOver);
-            if (newLeader.KnownEnemies.Count > 0 && CombatQueries.RulesOf(simulation, newLeader) != RulesOfEngagement.HoldFire && !squad.Quiet)
+            if (newLeader.Belief.Count > 0 && CombatQueries.RulesOf(simulation, newLeader) != RulesOfEngagement.HoldFire && !squad.Quiet)
             {
                 // A successor that knows of enemies distributes fire its reaction time after taking over (S5b).
                 squad.FireCommandDue = now + simulation.Config.SquadDoctrine.ReactionSeconds(newLeader.Combatant!.Experience);
             }
 
-            if (newLeader.KnownEnemies.Count > 0 && squad.Advance is null && !squad.HoldsOnOrder && !squad.Quiet)
+            if (newLeader.Belief.Count > 0 && squad.Advance is null && !squad.HoldsOnOrder && !squad.Quiet)
             {
                 // A successor that knows of enemies decides whether to strike its reaction time after taking over (0006 A2).
                 squad.StrikeDecisionAt = now + simulation.Config.SquadDoctrine.ReactionSeconds(newLeader.Combatant!.Experience);

@@ -11,4 +11,11 @@ namespace Twin.Sim.Belief;
 /// <param name="TimeSeconds">Simulation time when the belief was last refreshed.</param>
 /// <param name="Source">Where the belief came from.</param>
 /// <param name="Radius">How uncertain the position is, in meters; grows while the contact ages.</param>
-public sealed record Contact(string EnemyId, Vec2 Position, double TimeSeconds, ContactSource Source, double Radius);
+public sealed record Contact(string EnemyId, Vec2 Position, double TimeSeconds, ContactSource Source, double Radius)
+{
+    /// <summary>
+    /// The posture the agent believes the enemy in: the one it sees while it observes the enemy; null (unknown) otherwise,
+    /// as an enemy out of sight may change it unseen (backlog 0015 B3). Decisions take an unknown posture at its worst.
+    /// </summary>
+    public Combat.Posture? Posture { get; init; }
+}

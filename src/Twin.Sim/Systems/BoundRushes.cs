@@ -328,7 +328,7 @@ internal static class BoundRushes
             }
         }
 
-        var enemies = unit.KnownEnemies.Values.ToList();
+        var enemies = unit.Belief.Contacts.Select(c => c.Position).ToList();
         (int Segment, Vec2 Point, double Time, double Score, bool Sees, int Side)? best = null;
         foreach (var (segment, point, time) in along)
         {

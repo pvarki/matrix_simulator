@@ -1,4 +1,5 @@
 using Twin.Sim.Corridors;
+using Twin.Sim.Decisions;
 using Twin.Sim.Geometry;
 using Twin.Sim.Movement;
 using Twin.Sim.Squads;
@@ -135,7 +136,7 @@ internal sealed class TeamRoutes
     private readonly EnemySight _sight;
     private readonly List<MovementProfile> _profiles;
     private readonly double _maxSlope;
-    private readonly CoverSearch.CliffIndex? _cliffs;
+    private readonly CliffIndex? _cliffs;
     private readonly Corridor? _corridor;
     private readonly bool _corridorLimits;
     private readonly Vec2 _start;
@@ -183,7 +184,7 @@ internal sealed class TeamRoutes
         _maxLength = 2 * reach;
         _maxExposed = rules.ExposedShare * rules.BoundMaxMeters;
         ExposedWeight = 2 / Math.Max(rules.ExposedShare, 0.01);
-        _cliffs = _profiles.Any(p => !p.CanRappel) ? new CoverSearch.CliffIndex(world.Cliffs, _start, (_half + 1) * _spacing) : null;
+        _cliffs = _profiles.Any(p => !p.CanRappel) ? new CliffIndex(world.Cliffs, _start, (_half + 1) * _spacing) : null;
         if (_profiles.Count == members.Count)
         {
             Explore();
