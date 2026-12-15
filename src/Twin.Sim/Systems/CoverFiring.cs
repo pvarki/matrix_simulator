@@ -226,7 +226,9 @@ internal static class CoverFiring
     /// <summary>
     /// Own troops block fire at the whole group (CF5b): the gunner looks once for the nearest place to either side of its
     /// line of fire to the zone, up to the side step away, from which it could fire at an aim point, the side away from
-    /// the bounding team first, and moves there. Its team bounds next, found or not.
+    /// the bounding team first, and moves there. The place must be reachable as a bound's spot is (no cliff, slope too
+    /// steep, unpermitted hard boundary or the advance's corridor edge on the way; the forest edge does not stop it, backlog
+    /// 0006 AB3). Its team bounds next, found or not.
     /// </summary>
     private static void StepAside(Simulation simulation, Unit shooter, CoverTask task, CoverFireRules rules, IWorldQuery world)
     {
@@ -237,6 +239,11 @@ internal static class CoverFiring
 
         task.Blocked = true;
         if (task.From is not { } from || task.To is not { } to)
+        {
+            return;
+        }
+
+        if (simulation.SquadOf(shooter.Id) is not { } squad)
         {
             return;
         }
@@ -261,7 +268,7 @@ internal static class CoverFiring
             foreach (var side in new[] { away, away * -1 })
             {
                 var place = here + (side * (k * SidestepStepMeters));
-                if (world.IsInside(place.X, place.Y) && shooter.Profile is { } profile && profile.BaseSpeed(world.ClassAt(place.X, place.Y)) > 0 &&
+                if (FiringPositionSearch.Reachable(simulation, world, squad, shooter, place, squad.Advance?.Corridor, forestEdgeFree: true) &&
                     ClearAimPoints(simulation, shooter, task, place) > 0)
                 {
                     task.Aside = place;

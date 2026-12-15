@@ -105,9 +105,11 @@ Parts D0 and D1 are built now. The PO may change any of this; the values are sta
   entirely is not shifted.
 - **CF5b Stepping aside.** When own troops block the whole group (zone and rest), the gunner looks once for the nearest
   place up to 10 m to either side, in steps of 1 m across its line of fire to the zone's middle, from which at least
-  one aim point is clear (for a crouching fighter there); the side away from the bounding team first. It moves there
-  and fires from there. Whether or not it found one, its team bounds next, unless more aim points are clear from that
-  place than from its spot in its team's next bound. It does not step aside for terrain that hides the zone.
+  one aim point is clear (for a crouching fighter there) and which it can reach as a bound's spot: no cliff, slope too
+  steep, unpermitted hard boundary or edge of the advance's corridor on the way (review of PR #99). The side away from
+  the bounding team comes first. It moves there and fires from there. Whether or not it found one, its team bounds next,
+  unless more aim points are clear from that place than from its spot in its team's next bound. It does not step aside
+  for terrain that hides the zone.
 - **CF6 The effect, against the truth.** The rounds fly to the aim point. Every enemy within the pressure cutoff of the
   aim point gets 0003's bystander pressure at `√(m² + b²)`: `m` is the snap miss distance at that range, `b` its
   distance from the aim point. Forest on the way to the aim point weakens it by its transmission. Unlike fire at a unit,
@@ -166,6 +168,7 @@ Notes for the developers:
 | `With_no_place_nearby_clear_of_own_troops_the_machine_gunner_holds_its_fire_and_its_team_bounds_next` | CF5, CF5b (LF at 30°) |
 | `When_own_troops_block_the_zone_the_machine_gunner_shifts_its_fire_to_the_rest_of_the_group` | CF3b, CF5 |
 | `When_own_troops_block_the_whole_group_the_machine_gunner_steps_aside_and_its_team_bounds_next` | CF5b |
+| `CoverFireSideStepTests` (2): no step aside across a cliff; with a cliff on one side, to the other | CF5b |
 | `No_direction_fire_at_a_zone_the_terrain_hides_from_the_machine_gunner` | CF5 |
 | `Cover_fire_keeps_the_reserve` | CF7 |
 | `Direction_fire_is_heard_like_any_burst` | CF7 |

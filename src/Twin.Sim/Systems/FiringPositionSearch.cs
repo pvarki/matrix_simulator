@@ -362,7 +362,7 @@ internal static class FiringPositionSearch
     /// steep, no cliff it cannot rappel down, no unpermitted crossing of the corridor's hard boundaries, nor of the forest
     /// edge unless <paramref name="forestEdgeFree"/>.
     /// </summary>
-    private static bool Reachable(
+    internal static bool Reachable(
         Simulation simulation, IWorldQuery world, Squad squad, Unit member, Vec2 spot, Corridor? corridor, bool forestEdgeFree)
     {
         if (member.Profile is not { } profile || !world.IsInside(spot.X, spot.Y) ||
