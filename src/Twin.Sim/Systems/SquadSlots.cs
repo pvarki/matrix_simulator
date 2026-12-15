@@ -291,7 +291,8 @@ internal static class SquadSlots
         if (corridor is not null && maxAcross > corridor.Width / 2)
         {
             scale = corridor.Width / 2 / maxAcross;
-            if (SmallestLateralGap(slots) * scale < doctrine.MinimumGapMeters)
+            // A gap of exactly the minimum, up to rounding, still fits.
+            if (SmallestLateralGap(slots) * scale < doctrine.MinimumGapMeters - EqualDistanceMeters)
             {
                 slots = FormationSlots.For(SquadFormation.File, definition, doctrine.IntervalMeters);
                 scale = 1;

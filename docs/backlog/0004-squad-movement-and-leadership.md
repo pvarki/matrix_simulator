@@ -472,7 +472,8 @@ place each fighter with it), `Scenario.ForSquad`, `WithSquad`,
   rejected; to a member already following it changes nothing.
 - **Formation changes:** `SetSquadFormation(formation)` to the RJ, through the chain of command as in S1: each member
   takes its new slot when it acts on the command. The squad's formation at forming is `SquadDefinition.Formation`
-  (default file).
+  (default file); a value that is not a defined formation is refused at forming. A command for the formation the squad
+  is already in goes out to the members as any other, but logs no `FormationChanged` *(2026-12-13)*.
 
 #### Known limitations of S2a (inputs to the next parts)
 None of these is reached by an S2a scenario; each is recorded so its part decides it on purpose.

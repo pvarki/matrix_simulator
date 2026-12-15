@@ -31,6 +31,11 @@ internal static class SquadValidator
             throw Invalid(definition, "a squad needs teams and members.");
         }
 
+        if (!Enum.IsDefined(definition.Formation))
+        {
+            throw Invalid(definition, $"unknown formation {definition.Formation}.");
+        }
+
         if (definition.Teams.Distinct(StringComparer.Ordinal).Count() != definition.Teams.Count)
         {
             throw Invalid(definition, "team names must be unique.");

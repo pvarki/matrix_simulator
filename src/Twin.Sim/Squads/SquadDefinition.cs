@@ -34,7 +34,7 @@ public sealed record SquadMember(string UnitId, SquadRole Role, string Team);
 /// A squad to form from agents already on the map (<see cref="Simulation.AddSquad"/>). It needs exactly one
 /// <see cref="SquadRole.SquadLeader"/>, at most one <see cref="SquadRole.SecondInCommand"/>, and in every team at least one
 /// member and exactly one leader (the squad leader, the second-in-command or a team leader). Members are fighters on one
-/// side, each in one squad only.
+/// side, each in one squad only. The formation must be a defined <see cref="SquadFormation"/>.
 /// </summary>
 /// <param name="Id">The squad's id, unique in the simulation.</param>
 /// <param name="Teams">The team names. (The formation order of teams follows the roles: see <see cref="FormationSlots"/>.)</param>
@@ -50,7 +50,10 @@ public enum SquadFormation
     /// <summary>Jono: everyone on the leader's path, one interval apart.</summary>
     File,
 
-    /// <summary>Kiila: one squad wedge with the first member at its apex and the leader on its axis.</summary>
+    /// <summary>
+    /// Kiila: one squad wedge, the open line folded back at its middle member (the apex); the leader keeps its own place
+    /// in the folded line (see <see cref="FormationSlots"/>).
+    /// </summary>
     Wedge,
 
     /// <summary>
