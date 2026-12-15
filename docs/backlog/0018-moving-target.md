@@ -14,9 +14,10 @@ rushes pay off for the right reason: "I'm up, he sees me, I'm down".
 - Movement is what gives a fighter away. 0004 S5a1 left "movement reveals" to a later ticket (product owner,
   2026-11-18).
 - A posture takes effect only at the end of its 1 s change, so a fighter getting up still counts as prone, and one
-  going down still counts as crouching.
+  going down still counts as its old posture (crouching, after an A4 rush).
 - **Developer, 2026-12-15 (0006 A4 BF2):** for now a running fighter is hit and spotted as a crouching one (size 0.7,
-  aim point 0.7 m). Modelling motion is a ticket of its own: this one.
+  aim point 0.7 m). Modelling motion is a ticket of its own: this one. (The A4 branch's committed text still marks
+  the crouching target **[PROPOSAL]**, open; the decision goes in with A4's implementation.)
 
 ## What exists (on `main`, 2026-12-15, and 0006 A4 as specified)
 - **Hit (0002 F, 0003):** per round `P(hit) = P_range(d) · T · Size(posture) · S · W · A · K`. `Size` is 1.0
@@ -24,16 +25,19 @@ rushes pay off for the right reason: "I'm up, he sees me, I'm down".
   ground. No motion term.
 - **Spotting (0004 S5a1):** `t_spot = t_base · (1 + d / 100 m) · A(angle) / Size(posture) / T`, built up tick by tick.
   No motion term.
-- **Suppression (0003 SU4):** a round's pressure has `Cover(posture)`, 1.0 / 0.8 / 0.6. No motion term.
+- **Suppression (0003 SU4):** a round's pressure has `Cover(posture)` (`SuppressionRules.Cover`), 1.0 / 0.8 / 0.6. No
+  motion term.
 - **Posture change (0002 P):** takes `PostureChangeSeconds` (1 s), during which the fighter neither moves nor shoots.
   `Unit.Posture` changes at the end, so for that second the fighter is its old posture in every model. Getting up
   from prone it stays a prone target, and hidden behind a 0.5 m rise (0002 PO4); going down from crouching it stays a
   crouching one. A forced drop to prone (suppressed, pinned) is immediate.
 - **A rush (0006 A4 BF2, on `claude/0006-a4-bound-under-fire`, being implemented):** 3–5 s from getting up to lying
   prone: 1 s up, 1–3 s running at 2.5 × walking speed (about 3.3 m/s in the open, 2.3 m/s in forest), 1 s down. While
-  it runs it is a target as a crouching fighter (the developer's interim rule above).
+  it runs it is a target as a crouching fighter (the developer's interim rule above). In the A4 work the rusher's own
+  posture is `Crouching` while it runs, and `FiringPositionSystem` moves it.
 - **Motion is known:** `Unit.Velocity` holds each unit's velocity at the end of the last tick. Spotting and fire run
-  after movement in the step.
+  after most movement in the step, but before `FiringPositionSystem`, which moves fighters to firing positions, along
+  A2g bound routes and, in the A4 work, on every rush.
 
 So with A4 a rusher is a prone target while it gets up, the moment the enemy should see it, and a crouching one while
 it runs, across the enemy's front or straight at it alike. An enemy that has not spotted it yet barely does during the
@@ -48,24 +52,25 @@ rush (see the examples).
 
 ## Model **[PROPOSAL]**
 - **MT1 Motion.** A target's motion is its speed over the ground in the last tick (`Unit.Velocity`, X and Y). Its
-  **crossing speed** `v_x` is the part across the line from the shooter or observer to it. Slower than `StillMps`
+  **crossing speed** `v_cross` is the part across the line from the shooter or observer to it. Slower than `StillMps`
   (0.3 m/s) counts as still: crawling (0.13 m/s on open ground) draws no eye and spoils no aim.
-- **MT2 Harder to hit.** P(hit) per round gets a factor `M = 1 / (1 + v_x / CrossingHalfMps)`: crossing at 2 m/s halves
-  it. It stands for lead and tracking. Motion straight at the shooter or away from it does not count. Range does not
-  enter (Q2). Every shooter and fire mode alike (Q3).
+- **MT2 Harder to hit.** P(hit) per round gets a factor `M = 1 / (1 + v_cross / CrossingHalfMps)`: crossing at 2 m/s
+  halves it. It stands for lead and tracking. Motion straight at the shooter or away from it does not count. Range
+  does not enter (Q2). Every shooter and fire mode alike (Q3).
 - **MT3 Quicker to spot.** The spotting time is divided by `R = 1 + v / RevealMps`, `v` the target's speed in any
-  direction: walking on open ground (1.3 m/s) halves it, a rush cuts it to under a third. Still: `R = 1`. Progress
-  still builds up tick by tick, so a target that stops keeps what it has given away.
-- **MT4 A posture change is in between.** During the 1 s change the fighter's target values, aim height, size and cover,
-  go linearly from the old posture's to the new one's. Getting up it rises out of cover during the second; going down
-  it shrinks during it. For MT3 it counts as moving: `R = PostureChangeReveal` (2, as a walk). Its own eye stays at
-  the old posture, and it still neither moves nor shoots. A forced drop to prone stays immediate.
+  direction: walking on open ground (1.3 m/s) halves it, a rush in the open cuts it to under a third. Still: `R = 1`.
+  Progress still builds up tick by tick, so a target that stops keeps what it has given away.
+- **MT4 A posture change is in between.** During the 1 s change the fighter's eye height, aim height, size and cover
+  go linearly from the old posture's to the new one's, so its eyes stay above its aim point. Getting up it rises out
+  of cover during the second; going down it shrinks during it. For MT3 it counts as moving:
+  `R = PostureChangeReveal` (2, as a walk). It still neither moves nor shoots. A forced drop to prone stays immediate.
 - **MT5 The rush.** While a rusher runs, it is an upright target: a standing fighter's size, aim point and cover (1.0,
-  1.0 m, 1.0), with MT2 and MT3 from its real speed. This replaces A4's interim rule. Getting up and lying down are
-  MT4 between prone and upright. Nothing else of A4 changes (BF1–BF4, the rush's length and speed).
+  1.0 m, 1.0), with MT2 and MT3 from its real speed. This replaces A4's interim rule. Its own posture stays
+  `Crouching` as in A4 (eye 1.1 m, `PostureChanged`, the replay icon); only its target values change. Getting up and
+  lying down are MT4 between prone and upright. Nothing else of A4 changes (BF1–BF4, the rush's length and speed).
 - **MT6 Unchanged:** one random draw per shot (ADR 0018); only the target can be hit; suppression pressure, apart from
-  MT4–MT5's cover; decisions on belief (ADR 0019): BF2a's rush place, cover and firing-position searches keep their
-  fixed posture values and still targets.
+  MT4–MT5's cover; decisions on belief (ADR 0019): A4's choice of rush place, cover and firing-position searches keep
+  their fixed posture values and still targets.
 
 ### Worked examples
 A regular shooter and observer, open flat ground, 100 m, aimed rifle, target in the focus cone. Today a standing
@@ -95,13 +100,15 @@ spotted).
 ## What would change
 - **Not prototyped.** The numbers above are worked by hand from the formulas.
 - **Code:** `HitModel.Probability` and the spotting time in `SpottingSystem` take the target's motion; aim point, size
-  and cover come from one place that knows a posture change in progress (today `Unit.AimPoint` and
-  `CombatRules.For(Posture)`). Moves made after fire in the step (`SquadAdvanceSystem`, `FiringPositionSystem`) are
-  seen a tick late.
+  and cover come from one place that knows a posture change in progress (today `Unit.AimPoint`,
+  `CombatRules.For(Posture)` and `SuppressionRules.Cover(Posture)`). Moves made by `FiringPositionSystem`, a rush's
+  included, reach spotting and fire a tick late.
 - **Tests and demos:** every fight with walking or rushing targets. Walking squads are spotted sooner, so contact comes
   earlier and farther off; walking and running fighters are hit less. Seeded results and demo logs change, perhaps the
-  golden log. Tests with still targets keep their numbers. The kit's `SpecShooting` and `SpecSpotting.SpotSeconds` get
-  the motion terms.
+  golden log. Tests with still targets that keep their posture keep their numbers. Those where a fighter crouches,
+  gets up or lies down by choice may not: 0004 S5a1's halt and crouch (SP8, SP10), a fighter getting back up after
+  suppression, one settling into a firing position. The kit's `SpecShooting` and `SpecSpotting.SpotSeconds` get the
+  motion terms.
 - **Text:** 0002 F, 0004 S5a1 ("movement reveals") and 0006 A4 BF2 (the interim rule) point here.
 
 ## Acceptance criteria (scenario-test candidates, draft)
@@ -109,11 +116,13 @@ spotted).
 |---|---|---|
 | MT1 | `A_crawling_target_counts_as_still` | crawling across: P(hit) and spotting time as for a still prone target |
 | MT2 | `A_target_crossing_the_line_of_fire_is_hit_less_often` | pure: M at 1.3 and 3.25 m/s |
-| MT2 | `A_target_coming_straight_at_the_shooter_is_hit_as_if_still` | `v_x` = 0: M = 1 |
+| MT2 | `A_target_coming_straight_at_the_shooter_is_hit_as_if_still` | `v_cross` = 0: M = 1 |
 | MT3 | `A_walking_enemy_is_spotted_in_half_the_time` | SP1's layout, the enemy walking across: spotted after 1.25 s |
 | MT4 | `A_fighter_getting_up_behind_a_low_rise_is_seen_before_it_is_up` | 0002 PO4's 0.5 m rise: visible during the change |
-| MT4 | `A_fighter_lying_down_is_smaller_before_it_is_down` | at mid-change, size halfway between the postures |
+| MT4 | `A_fighter_lying_down_is_smaller_before_it_is_down` | at mid-change, size and cover halfway between the postures |
+| MT4 | `A_fighter_changing_posture_is_spotted_as_fast_as_a_walking_one` | SP1's layout: R = 2 during the change |
 | MT5 | `A_rusher_crossing_the_front_is_hit_less_often_than_one_coming_straight_on` | pure: upright size with M, both ways |
+| MT5 | `A_running_rusher_is_spotted_and_suppressed_as_an_upright_fighter` | size 1.0 with R in spotting; cover 1.0 in pressure |
 
 ## Questions
 Each has a proposed answer to agree to or change.
