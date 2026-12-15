@@ -1,5 +1,6 @@
 using Twin.Sim.Combat;
 using Twin.Sim.Corridors;
+using Twin.Sim.Decisions;
 using Twin.Sim.Events;
 using Twin.Sim.Geometry;
 using Twin.Sim.Units;
@@ -234,7 +235,7 @@ internal static class DefendPositionSearch
     /// Walks the grid from the fighter toward <paramref name="area"/> and collects the reachable points of the area it
     /// can stand on (0007): within a box around the fighter and the area, or, finding none, the whole radius.
     /// </summary>
-    private static (CoverSearch.Grid Grid, SortedDictionary<(int I, int J), (int Node, int Index)> Cells, List<(int I, int J)> Order) WalkArea(
+    private static (SearchGrid Grid, SortedDictionary<(int I, int J), (int Node, int Index)> Cells, List<(int I, int J)> Order) WalkArea(
         Simulation simulation, Unit agent, Orders.DefenceArea area, IWorldQuery world, IReadOnlyList<CrossingPermit> permits)
     {
         var spacing = simulation.Config.Combat.Doctrine.Drill.SearchGridMeters;
@@ -425,7 +426,7 @@ internal static class DefendPositionSearch
     private sealed record Team(IReadOnlyList<Vec2> Neighbours, IReadOnlyList<Vec2> All);
 
     private static Choice Search(
-        Looker looker, CoverSearch.Grid grid, SortedDictionary<(int I, int J), (int Node, int Index)> cells, List<(int I, int J)> order,
+        Looker looker, SearchGrid grid, SortedDictionary<(int I, int J), (int Node, int Index)> cells, List<(int I, int J)> order,
         IReadOnlyList<Pit> pits, int attempt = 0)
     {
         if (order.Count == 0)
@@ -554,12 +555,12 @@ internal static class DefendPositionSearch
     /// Walks the grid from the fighter (inside <paramref name="box"/> if given) and collects the reachable points of the
     /// area it can stand on, by their integer grid coordinates, in grid order (nearest the fighter first).
     /// </summary>
-    private static (CoverSearch.Grid Grid, SortedDictionary<(int I, int J), (int Node, int Index)> Cells, List<(int I, int J)> Order) Walk(
+    private static (SearchGrid Grid, SortedDictionary<(int I, int J), (int Node, int Index)> Cells, List<(int I, int J)> Order) Walk(
         Simulation simulation, Unit agent, Func<Vec2, bool> candidate, IWorldQuery world, double spacing, double radius,
         IReadOnlyList<CrossingPermit> permits, (Vec2 Min, Vec2 Max)? box)
     {
         // The order may cover the forest edge (backlog 0013's backup positions); otherwise the walk stays in the forest.
-        var grid = new CoverSearch.Grid(world, agent, spacing, radius, [], permits, box: box);
+        var grid = new SearchGrid(world, agent.Position.Xy, agent.Profile!, spacing, radius, [], permits, box: box);
         grid.Explore();
         var cells = new SortedDictionary<(int I, int J), (int Node, int Index)>();
         var order = new List<(int I, int J)>();
@@ -584,7 +585,7 @@ internal static class DefendPositionSearch
     /// first, as a hidden but blind spot can total as much as an open one that sees, and it is rejected in the end.
     /// </summary>
     private static List<((int I, int J) Cell, PositionScore Score)> QuickLooks(
-        Looker looker, CoverSearch.Grid grid, SortedDictionary<(int I, int J), (int Node, int Index)> cells, List<(int I, int J)> spots)
+        Looker looker, SearchGrid grid, SortedDictionary<(int I, int J), (int Node, int Index)> cells, List<(int I, int J)> spots)
     {
         var looks = new List<((int I, int J) Cell, PositionScore Score)>();
         foreach (var cell in spots)
@@ -602,7 +603,7 @@ internal static class DefendPositionSearch
     }
 
     private static (Vec2 Point, PositionScore Score, int Node, (int I, int J) Cell) Full(
-        Looker looker, CoverSearch.Grid grid, SortedDictionary<(int I, int J), (int Node, int Index)> cells, (int I, int J) cell)
+        Looker looker, SearchGrid grid, SortedDictionary<(int I, int J), (int Node, int Index)> cells, (int I, int J) cell)
     {
         var node = cells[cell].Node;
         var point = grid.Point(node);
@@ -629,12 +630,12 @@ internal static class DefendPositionSearch
 
     /// <summary>
     /// The way onto a pit's centre (backlog 0014): by way of the nearest of the four grid points around it that the walk
-    /// reached and from which the agent may step onto the centre (<see cref="CoverSearch.Grid.CanStepOff"/>: no leaving
+    /// reached and from which the agent may step onto the centre (<see cref="SearchGrid.CanStepOff"/>: no leaving
     /// the forest without a permit, no cliff, no slope too steep). The point is the grid point itself if the centre lies
     /// on it. Null if there is no such way.
     /// </summary>
     private static (Vec2 Point, int Node, (int I, int J) Cell)? WayOnto(
-        CoverSearch.Grid grid, SortedDictionary<(int I, int J), (int Node, int Index)> cells, Vec2 centre)
+        SearchGrid grid, SortedDictionary<(int I, int J), (int Node, int Index)> cells, Vec2 centre)
     {
         var i = (int)Math.Floor((centre.X - grid.Start.X) / grid.Spacing);
         var j = (int)Math.Floor((centre.Y - grid.Start.Y) / grid.Spacing);
@@ -662,7 +663,7 @@ internal static class DefendPositionSearch
     /// The way to <paramref name="point"/>: along the grid to <paramref name="node"/>, then onto the point if it lies off
     /// the grid (a pit's centre).
     /// </summary>
-    private static List<Vec2> RouteTo(CoverSearch.Grid grid, Vec2 point, int node)
+    private static List<Vec2> RouteTo(SearchGrid grid, Vec2 point, int node)
     {
         var route = grid.RouteTo(node);
         if (point != grid.Point(node))
