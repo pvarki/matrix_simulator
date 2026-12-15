@@ -21,7 +21,8 @@ namespace Twin.Sim.Systems;
 /// </list>
 /// A squad leader waiting for its squad keeps its planned route but does not move (backlog 0004). A squad leader that must
 /// ask to leave the forest first walks on along its reference route to a point inside the edge, commands its squad to
-/// deploy in an open line there, and asks once the line has formed or the deployment time is up (S2c).
+/// deploy in an open line there, and asks once the line has formed or the deployment time is up (S2c). Where the forest
+/// is too thin for any member to stand in a line, it walks to the last forest point of its route and asks at once.
 /// </summary>
 internal sealed class CorridorMovementSystem : ISimSystem
 {
@@ -230,10 +231,23 @@ internal sealed class CorridorMovementSystem : ISimSystem
         simulation.Log(new PathPlanned(simulation.TimeSeconds, unit.Id, progress.Route.Skip(1).ToList(), costSeconds));
     }
 
-    /// <summary>At its deployment point the leader commands the squad into its open line along the edge (S2c).</summary>
+    /// <summary>
+    /// At its deployment point the leader commands the squad into its open line along the edge (S2c). Where the squad has
+    /// able members following but none has a spot in any line (the forest is too thin to deploy in), it commands nothing
+    /// and asks at once; the members keep their formation slots.
+    /// </summary>
     private static void BeginDeployment(Simulation simulation, Unit unit, CorridorProgress progress, Squads.Squad squad)
     {
         var line = EdgeDeployment.Line(simulation, squad, unit.Position.Xy, progress.EdgeCrossing!.At);
+        var hasMembers = squad.Members.Any(m => m.UnitId != unit.Id && squad.IsFollowing(m.UnitId) &&
+            simulation.GetUnit(m.UnitId).Health != Combat.Health.OutOfAction);
+        if (hasMembers && line.Spots.Count < 2)
+        {
+            unit.Velocity = Vec3.Zero;
+            Request(simulation, unit, progress, progress.EdgeCrossing);
+            return;
+        }
+
         squad.EdgeDeployment = line;
         progress.Deployment = line;
         progress.State = CorridorState.Deploying;
@@ -244,8 +258,8 @@ internal sealed class CorridorMovementSystem : ISimSystem
     }
 
     /// <summary>
-    /// The leader asks to leave the forest once every able member that follows the squad stands in its spot
-    /// (<see cref="EdgeDeployed"/>), or when the deployment time is up.
+    /// The leader asks to leave the forest once every able member that follows the squad and has a spot in the line stands
+    /// in it (<see cref="EdgeDeployed"/>), or when the deployment time is up.
     /// </summary>
     private static void CheckDeployment(Simulation simulation, Unit unit, CorridorProgress progress)
     {
@@ -260,7 +274,7 @@ internal sealed class CorridorMovementSystem : ISimSystem
         var deployed = squad.Members.All(m =>
             m.UnitId == unit.Id || !squad.IsFollowing(m.UnitId) ||
             simulation.GetUnit(m.UnitId).Health == Combat.Health.OutOfAction ||
-            !line.Spots.TryGetValue(m.UnitId, out var spot) || // rejoined after the line was laid out: no spot to wait for
+            !line.Spots.TryGetValue(m.UnitId, out var spot) || // no spot in any line, or rejoined after it was laid out: nothing to wait for
             (line.Acted.Contains(m.UnitId) && simulation.GetUnit(m.UnitId).Position.Xy.DistanceTo(spot) <= InSpotMeters));
         if (deployed)
         {

@@ -200,7 +200,10 @@ public sealed record SquadFormed(
     SquadFormation Formation = SquadFormation.File)
     : SimEvent(Time, AgentId);
 
-/// <summary>A squad's leader commanded a formation (backlog 0004, S2a); members take it as the command reaches them.</summary>
+/// <summary>
+/// A squad's leader commanded a formation other than the one the squad was in (backlog 0004, S2a); members take it as the
+/// command reaches them. A command for the formation the squad is already in logs no change.
+/// </summary>
 /// <param name="Time">Simulated time.</param>
 /// <param name="AgentId">The leader.</param>
 /// <param name="SquadId">The squad.</param>
