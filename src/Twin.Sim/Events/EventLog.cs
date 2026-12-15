@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Twin.Sim.Belief;
 using Twin.Sim.Combat;
 using Twin.Sim.Command;
 using Twin.Sim.Geometry;
@@ -86,6 +87,16 @@ public static class EventLog
         w.WriteString("agent", e.AgentId);
         switch (e)
         {
+            case RunStarted run:
+                // A decimal string: a JSON number above 2^53 is not exact in JavaScript (backlog 0022, criterion 9).
+                w.WriteString("seed", run.Seed.ToString(CultureInfo.InvariantCulture));
+                w.WriteNumber("tickRateHz", run.TickRateHz);
+                w.WriteString("terrain", run.Terrain);
+                w.WriteString("scenario", run.Scenario);
+                w.WriteString("variant", run.Variant);
+                w.WriteString("engineVersion", run.EngineVersion);
+                w.WriteString("commit", run.Commit);
+                break;
             case AgentPlaced placed:
                 WritePoint(w, "position", placed.Position);
                 if (placed.Side is { } side)
@@ -225,6 +236,9 @@ public static class EventLog
             case EnemyTracked tracked:
                 w.WriteString("enemy", tracked.EnemyId);
                 WritePoint(w, "enemyPosition", tracked.EnemyPosition);
+                break;
+            case ContactLost lost:
+                w.WriteString("enemy", lost.EnemyId);
                 break;
             case SpotReported spot:
                 w.WriteString("enemy", spot.EnemyId);
@@ -406,6 +420,9 @@ public static class EventLog
         var type = j.GetProperty("type").GetString();
         return type switch
         {
+            Tags.RunStarted => new RunStarted(time, ulong.Parse(Text(j, "seed"), NumberStyles.None, CultureInfo.InvariantCulture),
+                j.GetProperty("tickRateHz").GetInt32(),
+                Text(j, "terrain"), Text(j, "scenario"), Text(j, "variant"), Text(j, "engineVersion"), Text(j, "commit")),
             Tags.AgentPlaced => new AgentPlaced(time, agent, Point3(j.GetProperty("position")),
                 j.TryGetProperty("side", out var side) ? Enum.Parse<Side>(side.GetString() ?? string.Empty) : null),
             Tags.WatchChanged => new WatchChanged(time, agent, Point2(j.GetProperty("direction")),
@@ -447,6 +464,7 @@ public static class EventLog
             Tags.ContactReported => new ContactReported(time, agent, Text(j, "attacker"), Point2(j.GetProperty("attackerPosition"))),
             Tags.EnemySpotted => new EnemySpotted(time, agent, Text(j, "enemy"), Point2(j.GetProperty("enemyPosition"))),
             Tags.EnemyTracked => new EnemyTracked(time, agent, Text(j, "enemy"), Point2(j.GetProperty("enemyPosition"))),
+            Tags.ContactLost => new ContactLost(time, agent, Text(j, "enemy")),
             Tags.SpotReported => new SpotReported(time, agent, Text(j, "enemy"), Point2(j.GetProperty("enemyPosition")),
                 Enum.Parse<ReportMethod>(Text(j, "method"))),
             Tags.SpotReceived => new SpotReceived(time, agent, Text(j, "reporter"), Text(j, "enemy"), Point2(j.GetProperty("enemyPosition"))),
@@ -498,6 +516,7 @@ public static class EventLog
 
     private static string TagOf(SimEvent e) => e switch
     {
+        RunStarted => Tags.RunStarted,
         AgentPlaced => Tags.AgentPlaced,
         WatchChanged => Tags.WatchChanged,
         AgentMoved => Tags.AgentMoved,
@@ -529,6 +548,7 @@ public static class EventLog
         ContactReported => Tags.ContactReported,
         EnemySpotted => Tags.EnemySpotted,
         EnemyTracked => Tags.EnemyTracked,
+        ContactLost => Tags.ContactLost,
         SpotReported => Tags.SpotReported,
         SpotReceived => Tags.SpotReceived,
         SquadHalted => Tags.SquadHalted,
@@ -692,6 +712,8 @@ public static class EventLog
     /// </summary>
     private static class Tags
     {
+        public const string RunStarted = "RunStarted";
+
         public const string AgentPlaced = "AgentPlaced";
 
         public const string WatchChanged = "WatchChanged";
@@ -754,6 +776,8 @@ public static class EventLog
 
         public const string EnemyTracked = "EnemyTracked";
 
+        public const string ContactLost = "ContactLost";
+
         public const string SpotReported = "SpotReported";
 
         public const string SpotReceived = "SpotReceived";
@@ -798,7 +822,7 @@ public static class EventReplay
         var agents = new SortedDictionary<string, AgentSnapshot>(StringComparer.Ordinal);
         var squads = new SortedDictionary<string, SquadSnapshot>(StringComparer.Ordinal);
         var teams = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
-        var known = new SortedDictionary<string, SortedDictionary<string, Vec2>>(StringComparer.Ordinal);
+        var known = new SortedDictionary<string, SortedDictionary<string, KnownEnemySnapshot>>(StringComparer.Ordinal);
         var watches = new SortedDictionary<string, WatchSnapshot>(StringComparer.Ordinal);
         foreach (var e in events)
         {
@@ -811,13 +835,19 @@ public static class EventReplay
             switch (e)
             {
                 case EnemySpotted spotted:
-                    Know(known, e.AgentId, spotted.EnemyId, spotted.EnemyPosition);
+                    Know(known, e, spotted.EnemyId, spotted.EnemyPosition, ContactSource.Observed);
                     break;
                 case EnemyTracked tracked:
-                    Know(known, e.AgentId, tracked.EnemyId, tracked.EnemyPosition);
+                    Know(known, e, tracked.EnemyId, tracked.EnemyPosition, ContactSource.Observed);
                     break;
                 case SpotReceived received:
-                    Know(known, e.AgentId, received.EnemyId, received.EnemyPosition);
+                    // A report of an enemy the agent observes moves its contact, which stays observed (Perceive).
+                    var observed = known.TryGetValue(e.AgentId, out var told) && told.TryGetValue(received.EnemyId, out var was) &&
+                        was.Source == ContactSource.Observed;
+                    Know(known, e, received.EnemyId, received.EnemyPosition, observed ? ContactSource.Observed : ContactSource.Reported);
+                    break;
+                case ContactLost lost when known.TryGetValue(e.AgentId, out var enemies) && enemies.TryGetValue(lost.EnemyId, out var contact):
+                    enemies[lost.EnemyId] = contact with { Source = ContactSource.LastSeen, TimeSeconds = e.Time };
                     break;
                 case AgentPlaced placed:
                     agents[e.AgentId] = new AgentSnapshot(e.AgentId, placed.Position, UnitActivity.Idle, Side: placed.Side);
@@ -862,20 +892,23 @@ public static class EventReplay
         return new WorldSnapshot(timeSeconds, agents.Values.ToList())
         {
             Squads = squads.Values.ToList(),
-            KnownEnemies = known.SelectMany(a => a.Value.Select(k => new KnownEnemySnapshot(a.Key, k.Key, k.Value))).ToList(),
+            // An observed contact is refreshed every tick (ADR 0019): its time is the snapshot's, as in the live state.
+            KnownEnemies = known.SelectMany(a => a.Value.Values.Select(k => k.Source == ContactSource.Observed ? k with { TimeSeconds = timeSeconds } : k)).ToList(),
             Watches = watches.Values.ToList(),
         };
     }
 
-    private static void Know(SortedDictionary<string, SortedDictionary<string, Vec2>> known, string agentId, string enemyId, Vec2 position)
+    /// <summary>The agent of <paramref name="e"/> knows <paramref name="enemyId"/> at a position from a source, from the event's time.</summary>
+    private static void Know(
+        SortedDictionary<string, SortedDictionary<string, KnownEnemySnapshot>> known, SimEvent e, string enemyId, Vec2 position, ContactSource source)
     {
-        if (!known.TryGetValue(agentId, out var enemies))
+        if (!known.TryGetValue(e.AgentId, out var enemies))
         {
-            enemies = new SortedDictionary<string, Vec2>(StringComparer.Ordinal);
-            known.Add(agentId, enemies);
+            enemies = new SortedDictionary<string, KnownEnemySnapshot>(StringComparer.Ordinal);
+            known.Add(e.AgentId, enemies);
         }
 
-        enemies[enemyId] = position;
+        enemies[enemyId] = new KnownEnemySnapshot(e.AgentId, enemyId, position) { Source = source, TimeSeconds = e.Time, Radius = 0 };
     }
 
     private static void ApplySquadEvent(

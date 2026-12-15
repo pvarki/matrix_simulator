@@ -15,6 +15,23 @@ namespace Twin.Sim.Events;
 /// <param name="AgentId">The agent the event is about.</param>
 public abstract record SimEvent(double Time, string AgentId);
 
+/// <summary>
+/// The first line of every event log (backlog 0022): which run and which code produced it, so a log can be rerun
+/// exactly. Logged once when the simulation is created, at time 0. It belongs to no agent (empty
+/// <see cref="SimEvent.AgentId"/>), is not part of the state hash, and replay skips it.
+/// </summary>
+/// <param name="Time">Simulated time: always 0.</param>
+/// <param name="Seed">The run's seed (<see cref="SimulationConfig.Seed"/>).</param>
+/// <param name="TickRateHz">The run's tick rate (<see cref="SimulationConfig.TickRateHz"/>).</param>
+/// <param name="Terrain">The terrain's checksum (<see cref="Sim.Terrain.TerrainChecksum"/>): 16 lowercase hex digits.</param>
+/// <param name="Scenario">The scenario id, for example <c>st1-ambush</c>; empty for a simulation built in code.</param>
+/// <param name="Variant">The run variant, for example the leader's answer <c>Grant</c>; empty if none.</param>
+/// <param name="EngineVersion">The build's version number, for example <c>1.0.0</c>; <c>unknown</c> if not known.</param>
+/// <param name="Commit">The git commit of the code, with <c>-dirty</c> for uncommitted changes; <c>unknown</c> if not known.</param>
+public sealed record RunStarted(
+    double Time, ulong Seed, int TickRateHz, string Terrain, string Scenario, string Variant, string EngineVersion, string Commit)
+    : SimEvent(Time, "");
+
 /// <summary>An agent was placed on the map, idle.</summary>
 /// <param name="Time">Simulated time.</param>
 /// <param name="AgentId">The agent.</param>
@@ -177,7 +194,10 @@ public sealed record SquadFormed(
     SquadFormation Formation = SquadFormation.File)
     : SimEvent(Time, AgentId);
 
-/// <summary>A squad's leader commanded a formation (backlog 0004, S2a); members take it as the command reaches them.</summary>
+/// <summary>
+/// A squad's leader commanded a formation other than the one the squad was in (backlog 0004, S2a); members take it as the
+/// command reaches them. A command for the formation the squad is already in logs no change.
+/// </summary>
 /// <param name="Time">Simulated time.</param>
 /// <param name="AgentId">The leader.</param>
 /// <param name="SquadId">The squad.</param>
@@ -230,6 +250,15 @@ public sealed record EnemySpotted(double Time, string AgentId, string EnemyId, V
 /// <param name="EnemyId">The enemy.</param>
 /// <param name="EnemyPosition">Where the enemy is.</param>
 public sealed record EnemyTracked(double Time, string AgentId, string EnemyId, Vec2 EnemyPosition) : SimEvent(Time, AgentId);
+
+/// <summary>
+/// An agent has lost sight of an enemy it observed (backlog 0015 B2): its contact is last seen from now on, where it last
+/// knew it, until it sees it again (<see cref="EnemyTracked"/>). Not logged with observation off.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The observer.</param>
+/// <param name="EnemyId">The enemy.</param>
+public sealed record ContactLost(double Time, string AgentId, string EnemyId) : SimEvent(Time, AgentId);
 
 /// <summary>
 /// A squad member spoke a spot report (backlog 0004 S5a1): its own spotting, or a relay toward its leader. Squad mates in
@@ -340,11 +369,21 @@ public sealed record SquadSnapshot(
     string Id, string? LeaderId, IReadOnlyList<string?> TeamLeaderIds, SquadFormation Formation = SquadFormation.File,
     bool Halted = false);
 
-/// <summary>An enemy an agent knows of, in a <see cref="WorldSnapshot"/> (backlog 0004 S5a1).</summary>
+/// <summary>An enemy an agent knows of, in a <see cref="WorldSnapshot"/> (backlog 0004 S5a1): its contact (backlog 0015 B2).</summary>
 /// <param name="AgentId">The agent.</param>
 /// <param name="EnemyId">The enemy.</param>
 /// <param name="Position">Its last known position: where it was spotted or reported.</param>
-public sealed record KnownEnemySnapshot(string AgentId, string EnemyId, Vec2 Position);
+public sealed record KnownEnemySnapshot(string AgentId, string EnemyId, Vec2 Position)
+{
+    /// <summary>Where the contact came from; null if not known.</summary>
+    public Belief.ContactSource? Source { get; init; }
+
+    /// <summary>When the contact was last refreshed, in simulated seconds; an observed contact's is now. Null if not known.</summary>
+    public double? TimeSeconds { get; init; }
+
+    /// <summary>How uncertain the position is, in meters; null if not known.</summary>
+    public double? Radius { get; init; }
+}
 
 /// <summary>One agent in a <see cref="WorldSnapshot"/>.</summary>
 /// <param name="Id">The agent.</param>

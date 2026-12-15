@@ -195,7 +195,7 @@ internal sealed class FireSystem : ISimSystem
 
             return IsMachineGunner(simulation, shooter)
                 ? simulation.Units
-                    .Where(u => shooter.KnownEnemies.TryGetValue(u.Id, out var known) && area.Covers(known - here) && Suppressible(simulation, shooter, u))
+                    .Where(u => shooter.Belief.ByEnemy.GetValueOrDefault(u.Id) is { } known && area.Covers(known.Position - here) && Suppressible(simulation, shooter, u))
                     .OrderBy(u => shooter.EyePosition.DistanceTo(u.AimPoint)).ThenBy(u => u.Id, StringComparer.Ordinal)
                     .Select(u => ((Unit Target, FireMode Mode)?)(u, FireMode.Snap))
                     .FirstOrDefault()
@@ -213,7 +213,7 @@ internal sealed class FireSystem : ISimSystem
     /// </summary>
     private static bool InContact(Simulation simulation, Unit unit) =>
         !simulation.Config.Combat.Observation.IsOff && simulation.SquadOf(unit.Id) is { } squad &&
-        (unit.KnownEnemies.Count > 0 || squad.IsHalted);
+        (unit.Belief.Count > 0 || squad.IsHalted);
 
     internal static bool IsMachineGunner(Simulation simulation, Unit unit) =>
         simulation.SquadOf(unit.Id) is { } squad && squad.Member(unit.Id).Role == Squads.SquadRole.MachineGunner;
@@ -300,7 +300,7 @@ internal sealed class FireSystem : ISimSystem
         var observation = sight.IsVisible(rules) ? ObservationQuality.Seen : ObservationQuality.MuzzleFlash;
         var distance = shooter.EyePosition.DistanceTo(target.AimPoint);
         var probability = CombatQueries.HitProbability(simulation, shooter, combatant, target, sight, mode);
-        var hit = HitModel.Roll(simulation.Random, HitModel.BurstProbability(probability, rounds));
+        var hit = HitModel.Roll(simulation.RandomFor(shooter.Id, RandomPurpose.Fire), HitModel.BurstProbability(probability, rounds));
         simulation.Log(new ShotFired(now, shooter.Id, target.Id, hit, mode, rounds));
         Heard(simulation, shooter, combatant, weapon, now);
 
@@ -467,7 +467,7 @@ internal static class CombatQueries
     /// True if the agent knows of the enemy (backlog 0004 S5a1): spotted or reported; while spotting is off, if it sees it.
     /// </summary>
     public static bool Knows(Simulation simulation, Unit agent, Unit enemy) =>
-        simulation.Config.Combat.Observation.IsOff ? Sees(simulation, agent, enemy) : agent.KnownEnemies.ContainsKey(enemy.Id);
+        simulation.Config.Combat.Observation.IsOff ? Sees(simulation, agent, enemy) : agent.Belief.ByEnemy.ContainsKey(enemy.Id);
 
     /// <summary>True if the observer sees the target, counting the target's muzzle flash.</summary>
     public static bool Sees(Simulation simulation, Unit observer, Unit target) =>

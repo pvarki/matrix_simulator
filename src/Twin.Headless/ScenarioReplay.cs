@@ -19,10 +19,14 @@ internal static class ScenarioReplay
     public const string Usage =
         "Usage: ./dev replay <scenario | log.jsonl> [--answer Grant|Deny|NoAnswer] [--every 60] [--out file.jsonl] [--max-seconds 7200]\n" +
         "  <scenario> is a directory or a name under scenarios/ (e.g. st1). The log goes to replays/<scenario>-<answer>.jsonl.\n" +
+        "  Every log starts with a RunStarted line: scenario, variant (the answer), seed, tick rate, terrain checksum, engine version,\n" +
+        "  git commit.\n" +
         "  --answer defaults to the scenario's leader.answer.\n" +
         "  st1-combat runs a built-in fire fight on st1 (two fire teams of three) to replays/st1-combat.jsonl.\n" +
         "  st1-patrol runs a built-in patrol on st1 (file, then wedge, then an ambush from the flank) to replays/st1-patrol.jsonl;\n" +
         "  st1-hill the same patrol ambushed from the south edge of a wooded rise about 125 m off the route.\n" +
+        "  st1-openline a built-in squad in the forest: file, then the open line (backlog 0011), then contact from the front;\n" +
+        "  st1-openline-narrow the open line compressed in a 24 m corridor, then opening out in a 100 m one.\n" +
         "  st3-defend a single fighter chooses a defensive position on st1 against a threat sector (backlog 0007).\n" +
         "  st3-squad a squad takes a defensive position on st1, then turns it a quarter turn on a new order (backlog 0009).\n" +
         "  st3-forest a squad defends a forest block on st1, moves to a second one, and a red squad attacks it there (backlog 0009).\n" +
@@ -82,11 +86,27 @@ internal static class ScenarioReplay
                 return 1;
             }
 
-            var patrol = PatrolDemo.Create("scenarios");
+            var patrol = PatrolDemo.Create("scenarios", variant.Name);
             var end = RunEnd.ForSquad(patrol);
             return RunAndReplay(
                 patrol, end.IsOver, variant.Name, options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{variant.Name}.jsonl"),
                 () => SquadOutcome(patrol), every, maxSeconds, PatrolDemo.Script(patrol, variant));
+        }
+
+        if (target is OpenLineDemo.FrontName or OpenLineDemo.NarrowName)
+        {
+            if (options.ContainsKey("--answer"))
+            {
+                Console.WriteLine("--answer does not apply to the open-line demos: their platoon leader always grants.");
+                return 1;
+            }
+
+            var front = target == OpenLineDemo.FrontName;
+            var demo = front ? OpenLineDemo.CreateFront("scenarios") : OpenLineDemo.CreateNarrow("scenarios");
+            var (script, isOver) = front ? (OpenLineDemo.FrontScript(demo), (Func<bool>)RunEnd.ForSquad(demo).IsOver) : OpenLineDemo.Narrow(demo);
+            return RunAndReplay(
+                demo, isOver, target, options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{target}.jsonl"),
+                () => SquadOutcome(demo), every, maxSeconds, script);
         }
 
         if (target == St3DefendDemo.Name)
@@ -231,7 +251,7 @@ internal static class ScenarioReplay
         }
 
         var answer = given ?? scenario.Leader.Answer;
-        var simulation = scenario.CreateSimulation(answer);
+        var simulation = scenario.CreateSimulation(answer, commit: BuildInfo.Commit, engineVersion: BuildInfo.EngineVersion);
         var outFile = options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{name}-{answer}.jsonl");
         if (scenario.Squad is not null)
         {
@@ -286,6 +306,13 @@ internal static class ScenarioReplay
 
     private static void Print(IReadOnlyList<SimEvent> events, double endSeconds, double every)
     {
+        // Logs recorded before backlog 0022 have no run line.
+        if (events.OfType<RunStarted>().FirstOrDefault() is { } run)
+        {
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"Run: scenario '{run.Scenario}', variant '{run.Variant}', seed {run.Seed}, {run.TickRateHz} Hz, terrain {run.Terrain}, version {run.EngineVersion}, commit {run.Commit}"));
+        }
+
         var steps = (long)Math.Floor((endSeconds / every) + EventReplay.TimeTolerance);
         for (long i = 0; i <= steps; i++)
         {

@@ -22,6 +22,8 @@ public sealed record FormationSlot(string UnitId, double Along, double Across);
 /// </para>
 /// <list type="bullet">
 /// <item><b>File:</b> everyone on the leader's path, one interval apart in formation order.</item>
+/// <item><b>Open line:</b> everyone level with the leader, one interval apart in line order, left to right; the leader
+/// walks its own place in the line (backlog 0011 O1).</item>
 /// <item><b>Wedge:</b> the open line folded back at its middle member (the apex), one interval apart along each arm at
 /// 45°. The leader walks its own place on the fold, so the wedge is not symmetric about the leader's path.</item>
 /// </list>
@@ -53,9 +55,20 @@ public static class FormationSlots
             return slots;
         }
 
+        var line = LineOrder(squad).ToList();
+        if (formation == SquadFormation.OpenLine)
+        {
+            var leaderInLine = line.FindIndex(id => squad.Members.First(m => m.UnitId == id).Role == SquadRole.SquadLeader);
+            foreach (var member in order)
+            {
+                slots.Add(new FormationSlot(member.UnitId, 0, (leaderInLine - line.IndexOf(member.UnitId)) * intervalMeters));
+            }
+
+            return slots;
+        }
+
         // The wedge: the open line folded back at its apex. Coordinates are first taken from the apex, then shifted so
         // the leader is at (0, 0).
-        var line = LineOrder(squad).ToList();
         var apex = ApexIndex(line.Count);
         var step = intervalMeters / Math.Sqrt(2);
         (double Along, double Across) FromApex(int i)
