@@ -831,6 +831,15 @@ Settled in the implementation, for the developer to confirm (no test pins them):
 - **Open:** in `st3-hilltop` the point team ends up on the enemy's positions alone. Nothing keeps a team that can fire
   within supporting distance of the front team: CL4 as first decided (a squad member in a fire sector counts) brought the
   command team level at 2723 s, but slowed the advance in the open. A rule for this is for the developer to decide.
+- **Unpinned:** no test fails if one of these rules is removed (found in the review of #103). They stay without a test
+  for now (developer, 2026-12-15):
+  - CL1 and CL4: no team comes level at assault distance (`SquadAdvancing.Update`).
+  - CL2: a member with no place to fire from takes the best place in its slice (`SquadLevelling.Take`).
+  - CL3: a member in a contact drill is not ready (`SquadLevelling.Ready`).
+  - CL3: a member that the drill stops at its place takes its posture there (`FiringPositionSystem.Fighter`).
+  - A new target keeps the coming-level stage under way (`SquadAdvancing.Retarget`).
+  - A held squad ends the stage (`SquadAdvancing.End`).
+  - A detached member ignores the `ComeLevel` order (`SquadSystem.CarryOut`).
 
 ## A4: a bound under fire (developer, 2026-12-15; specified 2026-12-15)
 Seen in `./dev replay st3-forest` with A2g's EW1–EW3 (seed 1): the support team's leader `vj` was already under fire
@@ -921,6 +930,25 @@ API the A4 tests need:
 - `AdvanceRules`: `RushMinSeconds`, `RushMaxSeconds`, `RushSpeedFactor` (and the existing `RetrySeconds`).
 - Events `BoundImpossible(Time, AgentId, Team)` and `SquadCannotMoveReported(Time, AgentId)`, logged with the field
   `team` and none; a line each in the golden v1 log.
+
+### A4: open work for the next pair (2026-12-15)
+- **A lightly suppressed member crawls on** (developer, 2026-12-15; Jere's question on `BoundRushes.Step` in the
+  review of #101). On a bound under fire, a member that cannot rush because it is lightly suppressed crawls on along its
+  way while another member rushes, as before A4. Today it lies still until it can rush again. **Not implemented.** Found
+  so far, on a scratch copy:
+  - A test: a rifle round from about 95 m north suppresses k1, and only k1, lightly. Once k1's contact drill is over,
+    for 4 s while k2 rushes, k1 should lie prone and crawl toward its spot at 0.13 m/s. Today it fails for the right
+    reason: k1's ground speed is 0 m/s.
+  - The fix is small: in `BoundRushes.Step`, a member that is not the rusher, cannot rush, is lightly suppressed and
+    has its way ahead moves by `FiringPositionSystem.Move` (made internal), which crawls prone. All tests then pass on
+    A4 and with coming level but one. CL5 still holds: a member that cannot rush holds no turns up; it only crawls.
+  - It breaks `FireControlEdgeCaseTests.A_team_with_everyone_out_of_action_gets_no_share_of_the_front`. The run goes
+    otherwise: the point team holds out longer and the squad gets about 35 m farther. From there red-right lies 32° off
+    the centre of j2's fire area, past its 31° edge. What the test names still holds (two shares of the front, not
+    three). The developer approved a stricter assertion: each command team member's fire area is half the front,
+    widened by `TeamShareWidening`, and takes in red-right seen from rj. It passes with and without the crawl.
+  - Not decided: once nobody left on the way can rush, the bound ends without waiting for the crawler, as now
+    (`SquadAdvancing.StopBound`).
 
 ## API the A1 tests need
 - `TakeObjective(Vec2 Objective)`: a public squad order (`Twin.Sim.Orders`), validated in `OrderValidator`, applied in
