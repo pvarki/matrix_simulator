@@ -131,7 +131,9 @@ passed on word for word.
 10. A spotter's belief changes, for a new draw, when it makes a new move report (the enemy
     moved more than `TrackReportMeters`, 10 m, ET2).
 11. One draw per sighting (Hugo, 2026-12-15): a speaker says the same position of an enemy in every first-hand report
-    (a spot report, the drill's contact report, the briefing) until it reports a move (item 10).
+    (a spot report, the drill's contact report, the briefing) until it reports a move (item 10), or its belief of the
+    enemy moves more than 10 m from where it drew, by any path (a mate's report, fire), or it forgets the enemy. The
+    hearers' position changes only when the speaker's belief changes (Hugo, 2026-12-14).
 
 ### B5. The remaining decisions
 1. In a drill, the watch turns toward the believed nearest attacker.

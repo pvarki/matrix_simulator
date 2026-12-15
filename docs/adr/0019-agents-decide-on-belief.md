@@ -81,7 +81,7 @@ How each source sets the position:
 - **Reported:** a report from another agent: today a squad mate in voice range, later also reports up the chain of
   command. A first-hand report (from an agent whose contact is observed or last seen) carries a random report error
   around the reporter's believed position, drawn once per sighting: the speaker says the same again, in a repeat, a drill
-  report or the briefing, until it reports a move. Everything else (a fired-upon or reported contact) is passed on word
+  report or the briefing, until it reports a move or its belief of the enemy moves more than 10 m. Everything else (a fired-upon or reported contact) is passed on word
   for word, so errors do not add up or change along the chain, and a report is never more precise than the speaker's
   own belief (decided 2026-12-14 and 2026-12-15, backlog 0015 B4; this replaces "errors add up along the chain").
 
