@@ -298,11 +298,16 @@ public class BoundUnderFireTests
         Assert.Single(sim.Events.OfType<SquadCannotMoveReported>());
     }
 
+    /// <summary>
+    /// Only the command and point teams are fired at. The support team cannot be kept free in this layout: it stands
+    /// 3–24 m behind them on the line of fire, so the rounds that pass them suppress it too. What BF4 asks still shows:
+    /// the support team gets the turn, and rj reports only once it has reported too and `RetrySeconds` have passed.
+    /// </summary>
     [Fact]
-    public void BF4_while_one_team_can_still_rush_the_squad_leader_does_not_report_to_its_platoon_leader()
+    public void BF4_while_a_team_has_not_reported_the_squad_leader_does_not_report_to_its_platoon_leader()
     {
-        string[] pinnedDown = [.. CommandTeam, .. PointTeam];
-        var sim = Suppressed(pinnedDown);
+        string[] firedAt = [.. CommandTeam, .. PointTeam];
+        var sim = Suppressed(firedAt);
         sim.RunUntil(
             s => s.Events.OfType<BoundImpossible>().Select(e => e.Team).Distinct(StringComparer.Ordinal).Count() == 2,
             FiveMinutes, "the command and point teams report they cannot bound");
@@ -310,6 +315,10 @@ public class BoundUnderFireTests
         sim.RunFor(TimeSpan.FromSeconds(60));
 
         Assert.Contains(SpecAdvance.Bounds(sim), b => b.Team == SpecSquad.SupportTeam);
-        Assert.Empty(sim.Events.OfType<SquadCannotMoveReported>());
+        var supportReported = sim.Events.OfType<BoundImpossible>().Where(e => e.Team == SpecSquad.SupportTeam)
+            .Select(e => (double?)e.Time).FirstOrDefault();
+        Assert.All(sim.Events.OfType<SquadCannotMoveReported>(), report => Assert.True(
+            supportReported is { } at && report.Time >= at + SpecAdvance.RetrySeconds - TickSeconds,
+            $"rj reported at t = {report.Time} s, before the support team had reported and {SpecAdvance.RetrySeconds} s had passed"));
     }
 }
