@@ -68,4 +68,9 @@
 {"v":1,"type":"FiredUpon","time":119,"agent":"blue2","enemy":"red1","believed":[58,83],"radius":12}
 {"v":1,"type":"ContactReported","time":120,"agent":"blue2","attacker":"red1","attackerPosition":[60,80],"believed":[58,83]}
 {"v":1,"type":"ContactForgotten","time":121,"agent":"blue1","enemy":"red1"}
+<<<<<<< 714715c63d865552352c0649f73215c0eebb1fce
 {"v":1,"type":"DirectionFired","time":122,"agent":"blue2","aimPoint":[60,80],"rounds":5}
+=======
+{"v":1,"type":"PitDug","time":122,"agent":"blue2","pit":"pit-1","position":[12,20]}
+{"v":1,"type":"PositionChosen","time":123,"agent":"blue2","position":[12,20],"score":{"cover":0,"fieldOfFire":1,"elevation":0,"cost":0.1,"total":0.69,"pit":0.75},"alternatives":[],"noCover":true}
+>>>>>>> ba6348a77748afbc3ee51b93ba83d401ed020a13

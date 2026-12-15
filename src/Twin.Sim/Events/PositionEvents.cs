@@ -5,8 +5,8 @@ using Twin.Sim.Units;
 namespace Twin.Sim.Events;
 
 /// <summary>
-/// How a candidate defensive position scored (backlogs 0007, 0008). Each term is between 0 and 1; <paramref name="Total"/>
-/// is their weighted sum, with the cost and outside-area terms subtracted.
+/// How a candidate defensive position scored (backlogs 0007, 0008, 0014). Each term is between 0 and 1;
+/// <paramref name="Total"/> is their weighted sum, with the cost and outside-area terms subtracted.
 /// </summary>
 /// <param name="Cover">Share of the sampled threat points from which a standing attacker cannot see the fighter lying prone.</param>
 /// <param name="FieldOfFire">Share of the sampled threat points the fighter sees from the firing posture, in weapon range.</param>
@@ -18,6 +18,9 @@ namespace Twin.Sim.Events;
 /// <param name="OutsideArea">How far the position lies outside the ordered area beyond the free margin, squared and capped (backlog 0008).</param>
 /// <param name="Spacing">How far the distance to the nearest teammate is from the best one, squared and capped (backlog 0008).</param>
 /// <param name="FireLane">How squarely a teammate stands in front of the position, toward the threat (backlog 0008).</param>
+/// <param name="Pit">The protection of the pit at the position as a share of the most a pit gives (backlog 0014,
+/// <see cref="Combat.DiggingRules.MaxProtection"/>); 0 without a pit, for a pit set aside (a squad's primary pits while it
+/// looks for its exchange and backup positions, review of PR #73), and in logs written before it was scored.</param>
 public sealed record PositionScore(
     double Cover,
     double FieldOfFire,
@@ -28,7 +31,8 @@ public sealed record PositionScore(
     double ForestEdge = 0,
     double OutsideArea = 0,
     double Spacing = 0,
-    double FireLane = 0);
+    double FireLane = 0,
+    double Pit = 0);
 
 /// <summary>A candidate position and its score.</summary>
 /// <param name="Position">Where it is.</param>
@@ -234,3 +238,13 @@ public sealed record SquadExchangeSkipped(double Time, string AgentId, string Sq
 /// <remarks>Record equality compares <paramref name="Kinds"/> by reference; compare it with <c>SequenceEqual</c>.</remarks>
 public sealed record SquadDefencePrepared(double Time, string AgentId, string SquadId, IReadOnlyList<PositionKind> Kinds)
     : SimEvent(Time, AgentId);
+
+/// <summary>
+/// A pit reached half protection (backlog 0014): it is dug in, and the replay marks it from now on. Logged once per pit,
+/// when its protection first reaches <see cref="Combat.DiggingRules.MarkerProtection"/>.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The soldier whose digging got it there.</param>
+/// <param name="PitId">The pit.</param>
+/// <param name="Position">The pit's centre.</param>
+public sealed record PitDug(double Time, string AgentId, string PitId, Vec2 Position) : SimEvent(Time, AgentId);
