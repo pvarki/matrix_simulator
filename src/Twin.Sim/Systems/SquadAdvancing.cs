@@ -128,7 +128,12 @@ internal static class SquadAdvancing
             TargetIds = targetIds ?? new SortedSet<string>(StringComparer.Ordinal),
             ExposedAskedAt = advance.ExposedAskedAt, // the platoon leader's leave (A2g, EW5) is for the rest of the advance
             ExposedAnswer = advance.ExposedAnswer,
+            CannotMoveReported = advance.CannotMoveReported, // a new target does not free a team that cannot rush (A4, BF3-BF4)
         };
+        foreach (var (team, at) in advance.CannotBound)
+        {
+            squad.Advance.CannotBound[team] = at;
+        }
         if (KnownEnemies(simulation, leader).Count == 0)
         {
             MoveInFormation(simulation, squad, leader, target);
@@ -238,7 +243,9 @@ internal static class SquadAdvancing
             return;
         }
 
-        advance.Bound = null;
+        EndBound(advance);
+        advance.CannotBound.Clear(); // a held squad makes no bounds: the teams hold and fire alike
+        advance.CannotMoveReported = false;
         advance.Request = null;
         advance.Holding = true;
         // A held objective is defended (product owner, 2026-12-02): after any advance the squad holds and waits for the
@@ -302,7 +309,7 @@ internal static class SquadAdvancing
 
         simulation.Log(new AdvanceEnded(now, leader.Id, squad.Id, AdvanceEndReason.ContactBroken));
         advance.ContactBroken = true;
-        advance.Bound = null;
+        EndBound(advance);
         advance.Request = null;
         advance.SearchAfter = null;
         squad.Deliveries.RemoveAll(d => d.Command is BoundToPosition);
@@ -348,14 +355,31 @@ internal static class SquadAdvancing
             return; // in contact with no enemy left in action: it bounds no more and waits until it is out of contact (BC3)
         }
 
+        CanBoundAgain(simulation, squad, advance);
         if (advance.Bound is { } bound)
         {
-            if (!ReadyToFire(simulation, squad, bound))
+            if (!advance.BoundUnderFire && UnderFire(simulation, advance, bound))
             {
-                return;
+                advance.BoundUnderFire = true; // the team goes on by rushes (A4, BF1)
             }
 
-            advance.Bound = null;
+            if (advance.BoundUnderFire && NoOneCanRush(simulation, squad, advance, bound) is { } stuck)
+            {
+                StopBound(simulation, squad, advance, bound, stuck);
+                if (advance.Bound is not null)
+                {
+                    return;
+                }
+            }
+            else
+            {
+                if (!ReadyToFire(simulation, squad, bound))
+                {
+                    return;
+                }
+
+                EndBound(advance);
+            }
         }
 
         var rules = simulation.Config.SquadDoctrine.Advance;
@@ -493,6 +517,20 @@ internal static class SquadAdvancing
         // In contact the bounds place the members: a member waiting at a boundary does not ask any more.
         squad.PendingRequest = null;
 
+        if (EveryTeamCannotBound(simulation, squad, advance))
+        {
+            // Every team has reported it cannot bound (A4, BF4): the squad holds and fires. The leader looks again after the
+            // retry time; if no team can rush by then, it tells its platoon leader, once.
+            if (!advance.CannotMoveReported &&
+                simulation.TimeSeconds >= advance.CannotBound.Values.Max() + rules.RetrySeconds - CombatQueries.TimeEpsilon)
+            {
+                simulation.Log(new SquadCannotMoveReported(simulation.TimeSeconds, leader.Id));
+                advance.CannotMoveReported = true;
+            }
+
+            return;
+        }
+
         if (advance.SearchAfter is { } after && simulation.TimeSeconds < after - CombatQueries.TimeEpsilon)
         {
             return; // found nothing a moment ago; looks again later
@@ -588,7 +626,7 @@ internal static class SquadAdvancing
             for (var k = 0; k < advance.Turns.Count; k++)
             {
                 var team = advance.Turns[(advance.NextTurn + k) % advance.Turns.Count];
-                if (!places.TryGetValue(team, out var place) ||
+                if (!places.TryGetValue(team, out var place) || advance.CannotBound.ContainsKey(team) ||
                     Search(simulation, squad, open, team, place, front, atObjective, enemies, requireFire, concealed: null) is not { } found)
                 {
                     continue;
@@ -781,6 +819,9 @@ internal static class SquadAdvancing
 
         var command = new BoundToPosition(bound.Team, bound.Middle, bound.Spots, Route: bound.Route);
         advance.Bound = command;
+        advance.BoundAt = simulation.TimeSeconds;
+        advance.BoundUnderFire = false;
+        advance.Rusher = null;
         advance.SearchAfter = null;
         advance.NextTurn = (bound.Index + 1) % advance.Turns.Count;
         SquadSystem.Command(simulation, squad, leader, command);
@@ -802,9 +843,9 @@ internal static class SquadAdvancing
             {
                 var index = (advance.NextTurn + k) % advance.Turns.Count;
                 var team = advance.Turns[index];
-                if (!places.TryGetValue(team, out var place))
+                if (!places.TryGetValue(team, out var place) || advance.CannotBound.ContainsKey(team))
                 {
-                    continue;
+                    continue; // no one left, or it cannot bound until one of its members can rush again (A4, BF3)
                 }
 
                 var found = Search(simulation, squad, advance, team, place, front, atObjective, enemies, requireFire, concealed);
@@ -1230,14 +1271,116 @@ internal static class SquadAdvancing
     }
 
     /// <summary>
+    /// True once a member of the bounding team, in action, has come under fire since the bound was commanded, or is
+    /// suppressed (backlog 0006 A4, BF1).
+    /// </summary>
+    private static bool UnderFire(Simulation simulation, SquadAdvance advance, BoundToPosition bound) =>
+        bound.Spots.Keys.Select(simulation.GetUnit).Any(u => u.Health != Health.OutOfAction &&
+            (u.IsSuppressed || u.UnderFireAt >= (advance.BoundAt ?? double.PositiveInfinity) - CombatQueries.TimeEpsilon));
+
+    /// <summary>
+    /// On a bound under fire with no rush under way and the command delivered: the members still on their way if none of
+    /// them can rush (each suppressed or pinned, BF3); null otherwise.
+    /// </summary>
+    private static List<Unit>? NoOneCanRush(Simulation simulation, Squad squad, SquadAdvance advance, BoundToPosition bound)
+    {
+        if (advance.Rusher is not null || !Delivered(squad, bound))
+        {
+            return null;
+        }
+
+        var onTheWay = bound.Spots.Keys.Select(simulation.GetUnit)
+            .Where(u => u.Health != Health.OutOfAction && u.FiringRoute is not null).ToList();
+        return onTheWay.Count > 0 && !onTheWay.Any(BoundRushes.CanRush) ? onTheWay : null;
+    }
+
+    /// <summary>
+    /// None of the members still on their way can rush (BF3). If no member of the team in action can rush either, the team
+    /// stops its bound where it is, its team leader reports <see cref="BoundImpossible"/>, and the team gets no bound
+    /// until one of its members can rush again; the leader gives the turn to the next team. Otherwise the members that
+    /// can rush are at their spots: those still on their way stay where they are, and the bound ends once the others are
+    /// ready to fire, as it would without them.
+    /// </summary>
+    private static void StopBound(Simulation simulation, Squad squad, SquadAdvance advance, BoundToPosition bound, List<Unit> stuck)
+    {
+        foreach (var unit in stuck)
+        {
+            unit.FiringRoute = null;
+            unit.FileAhead = null;
+            unit.RushStage = RushStage.None;
+            unit.Velocity = Vec3.Zero;
+            CombatQueries.SetActivity(unit, UnitActivity.Idle);
+        }
+
+        var team = TeamMembers(simulation, squad, bound.Team);
+        if (team.Any(BoundRushes.CanRush))
+        {
+            if (ReadyToFire(simulation, squad, bound))
+            {
+                EndBound(advance);
+            }
+
+            return;
+        }
+
+        var now = simulation.TimeSeconds;
+        // The team leader reports; with its place empty (out of action, a successor not yet in), the first member in action.
+        var reporter = team.FirstOrDefault(u => u.Id == squad.TeamLeaderId(bound.Team))?.Id ?? team.FirstOrDefault()?.Id ?? stuck[0].Id;
+        simulation.Log(new BoundImpossible(now, reporter, bound.Team));
+        advance.CannotBound[bound.Team] = now;
+        EndBound(advance);
+    }
+
+    /// <summary>The bound under way is over: done, or stopped.</summary>
+    private static void EndBound(SquadAdvance advance)
+    {
+        advance.Bound = null;
+        advance.BoundAt = null;
+        advance.BoundUnderFire = false;
+        advance.Rusher = null;
+    }
+
+    /// <summary>
+    /// A team that reported it cannot bound gets bounds again once one of its members in action can rush (BF3); the squad
+    /// leader may then report again that the squad cannot move (BF4). A team with nobody left in action is dropped.
+    /// </summary>
+    private static void CanBoundAgain(Simulation simulation, Squad squad, SquadAdvance advance)
+    {
+        foreach (var team in advance.CannotBound.Keys.ToList())
+        {
+            var members = TeamMembers(simulation, squad, team);
+            if (members.Any(BoundRushes.CanRush))
+            {
+                advance.CannotBound.Remove(team);
+                advance.CannotMoveReported = false;
+            }
+            else if (members.Count == 0)
+            {
+                advance.CannotBound.Remove(team); // nobody left in action: it counts for BF4 as a team that has reported
+            }
+        }
+    }
+
+    /// <summary>True if every team with a member in action has reported it cannot bound (BF4).</summary>
+    private static bool EveryTeamCannotBound(Simulation simulation, Squad squad, SquadAdvance advance) =>
+        advance.CannotBound.Count > 0 &&
+        advance.Turns.All(team => advance.CannotBound.ContainsKey(team) || TeamMembers(simulation, squad, team).Count == 0);
+
+    /// <summary>
+    /// True if the member's team reported it cannot bound (backlog 0006 A4, BF3): its members still crawl to better firing
+    /// positions where they can (0005).
+    /// </summary>
+    public static bool TeamCannotBound(Squad squad, Unit unit) =>
+        squad.Advance is { } advance && advance.CannotBound.ContainsKey(squad.Member(unit.Id).Team);
+
+    /// <summary>
     /// The team that moved is ready to fire (AD2): the bound has reached every member (or lapsed), and each member able to
     /// move (in action, not pinned, not heavily suppressed) has arrived, stopped and taken a firing posture, its posture
     /// change done.
     /// </summary>
     private static bool ReadyToFire(Simulation simulation, Squad squad, BoundToPosition bound)
     {
-        if (squad.Deliveries.Any(d => ReferenceEquals(d.Command, bound) &&
-            (bound.Spots.ContainsKey(d.UnitId) || d.RelayTo.Any(bound.Spots.ContainsKey))))
+        if (!Delivered(squad, bound))
         {
             return false;
         }
@@ -1259,6 +1402,15 @@ internal static class SquadAdvancing
 
         return true;
     }
+
+    /// <summary>
+    /// True once <paramref name="bound"/> has reached <paramref name="unitId"/>, or with none every member it moves: no
+    /// delivery of it to them, direct or relayed, is still on its way.
+    /// </summary>
+    internal static bool Delivered(Squad squad, BoundToPosition bound, string? unitId = null) =>
+        !squad.Deliveries.Any(d => ReferenceEquals(d.Command, bound) && (unitId is null
+            ? bound.Spots.ContainsKey(d.UnitId) || d.RelayTo.Any(bound.Spots.ContainsKey)
+            : d.UnitId == unitId || d.RelayTo.Contains(unitId)));
 
     /// <summary>The teams in turn order (AD4): the point team(s), the squad leader's, then the machine gunner's.</summary>
     private static List<string> Turns(Squad squad)

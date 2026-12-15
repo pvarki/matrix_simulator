@@ -165,6 +165,27 @@ internal sealed class SquadAdvance(
     /// </summary>
     public LeaderAnswer? ExposedAnswer { get; set; }
 
+    /// <summary>When the squad leader commanded <see cref="Bound"/>; null between bounds.</summary>
+    public double? BoundAt { get; set; }
+
+    /// <summary>
+    /// True once a member of the bounding team has come under fire on <see cref="Bound"/>: the team goes on by rushes, one
+    /// member at a time (backlog 0006 A4, BF1).
+    /// </summary>
+    public bool BoundUnderFire { get; set; }
+
+    /// <summary>The member of the bounding team rushing now (BF1); null between rushes.</summary>
+    public string? Rusher { get; set; }
+
+    /// <summary>
+    /// The teams that reported they cannot bound (BF3), with when they did: none gets a bound until one of its members can
+    /// rush again.
+    /// </summary>
+    public SortedDictionary<string, double> CannotBound { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>True once the squad leader has told its platoon leader that the squad cannot move (BF4), until a team can rush.</summary>
+    public bool CannotMoveReported { get; set; }
+
     /// <summary>Adds every field to the state hash.</summary>
     public void AddTo(StateHasher hash)
     {
@@ -199,6 +220,15 @@ internal sealed class SquadAdvance(
 
         hash.Add(ExposedAskedAt);
         hash.Add(ExposedAnswer is { } answer ? (long)answer : null);
+        hash.Add(BoundAt);
+        hash.Add(BoundUnderFire);
+        hash.Add(Rusher);
+        hash.AddAll(CannotBound, team =>
+        {
+            hash.Add(team.Key);
+            hash.Add(team.Value);
+        });
+        hash.Add(CannotMoveReported);
     }
 }
 

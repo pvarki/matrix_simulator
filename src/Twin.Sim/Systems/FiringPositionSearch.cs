@@ -1,6 +1,7 @@
 using Twin.Sim.Combat;
 using Twin.Sim.Corridors;
 using Twin.Sim.Geometry;
+using Twin.Sim.Movement;
 using Twin.Sim.Orders;
 using Twin.Sim.Squads;
 using Twin.Sim.Units;
@@ -407,7 +408,17 @@ internal static class FiringPositionSearch
             return false;
         }
 
-        var from = member.Position.Xy;
+        return Walkable(world, squad, profile, member.Position.Xy, spot, corridor, forestEdgeFree);
+    }
+
+    /// <summary>
+    /// True if a member with <paramref name="profile"/> can walk straight from <paramref name="from"/> to
+    /// <paramref name="spot"/>: passable, no slope too steep, no cliff it cannot rappel down, no unpermitted crossing of
+    /// <paramref name="corridor"/>'s hard boundaries, nor of the forest edge unless <paramref name="forestEdgeFree"/>.
+    /// </summary>
+    internal static bool Walkable(
+        IWorldQuery world, Squad squad, MovementProfile profile, Vec2 from, Vec2 spot, Corridor? corridor, bool forestEdgeFree)
+    {
         var samples = Math.Max(1, (int)Math.Ceiling(from.DistanceTo(spot)));
         var previous = from;
         for (var s = 1; s <= samples; s++)
