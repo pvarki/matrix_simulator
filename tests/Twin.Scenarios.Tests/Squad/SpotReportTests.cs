@@ -77,6 +77,7 @@ public class SpotReportTests
             Assert.Equal(ContactSource.Reported, contact.Source);
             Assert.Equal(report.EnemyPosition, contact.Position);
             Assert.Equal(report.Time, contact.TimeSeconds);
+            Assert.Null(contact.Posture); // B3: a report carries no posture (B4 decides)
         }
     }
 
