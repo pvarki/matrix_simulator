@@ -281,6 +281,28 @@ Two reviews: xenial requested changes, Valdorama42 commented. Their points were 
   limit. Alone it takes about half a second, before and after the change (three runs each: 474 to 519 ms before, 515
   to 565 ms after), and `./dev check` passed.
 
+## Findings after merging main again (2026-12-15)
+- **Conflicts.** `FireSystem` keeps `CombatQueries.HitProbability` and draws the hit from main's keyed stream,
+  `RandomFor(shooter, Fire)` (#76, ADR 0018). In the golden log main now has `RunStarted` (65), `ContactLost` (66) and
+  `FormationChanged` (67), so this ticket's lines move to t = 120 and 121 (lines 68 and 69). ADR 0013's table takes
+  main's rows 8 and 9 and this ticket's rows 10 and 11.
+- **`SpotsLooked`** now has a test (`PitSpotsLookedTests`): a pit at the bare search's own lattice point leaves the count
+  as it is (52). With the old counting it is 53.
+- **The demos, against main.** Every random draw has changed (#76), so the earlier numbers no longer hold. `st1-combat`,
+  `st1-ambush`, `st1-patrol`, `st1-hill`, `st1-contact` and `st3-defend` are byte-identical to main (apart from
+  `RunStarted`). `st3-contact` differs only in the pit term of position scores. The rest change:
+  - `st3-hilltop`: prepared at 1930 s (main: 1967 s), all nine primary pits dug in between 3656.5 and 3896.5 s, red
+    moves at 3897.5 s and the first shot is at 3965 s. 1536 shots, 25 hits; blue loses 7 out of action, red 4. The run
+    ends at 7832.5 s. Of the 15 hits on blue, six struck three soldiers (j2, t1, rj) standing in dug-in pits (a pit cuts the chance by 90%,
+    not to nothing). The rest struck soldiers who were moving, pinned outside a pit, or 2 m from a marked pit.
+  - `st3-forest`: no pit reaches 50%. The position scores' pit term changes the squad's places, so the fight differs:
+    1013 shots and 12 hits (main: 1430 and 10), 3 out of action (main: 4), ending at 1562.5 s (main: 1732 s).
+  - `st3-attack`: position scores first, then red's moves from 138.5 s. 552 shots and 12 hits (main: 614 and 13), red
+    loses 6 out of action as on main.
+  - `st3-squad`: only the scores of the squad's places change; no shots on either branch.
+- **SM10 under load:** its 17 s budget failed in one `./dev check` run (18.2 s). Alone it took 16.8 and 17.3 s. Main
+  without this ticket took 19.1 and 20.3 s on the same machine, so digging is not the cause.
+
 ## Stages (each a small pull request, tests first)
 | Stage | Content |
 |---|---|
@@ -317,7 +339,7 @@ P2:
 10. A fighter in a pit dug for an hour stays in it in calm time, where without that pit it moves into a shallower one
     nearby (DPP6).
 11. `PositionScore`'s `pit` round-trips through the log, written last and only when not zero, and logs without it
-    still read (`PitScoreEventLogTests`); a golden v1 line is appended (66).
+    still read (`PitScoreEventLogTests`); a golden v1 line is appended (69).
     Added while implementing: a pit worth less than 0.03 is not looked at; one worth more is
     (`DefendPositionShallowPitTests`). A fighter in forest is not led out onto a pit beyond the edge; pits out of reach
     take no place among the five; the search looks at five pits, not six (`DefendPositionPitReachTests`).
@@ -360,14 +382,17 @@ Review of PR #73 (2026-12-08):
   it. Decided for P3: leave it, as only tests place pits; a scenario file that places pits would need it.
 - **One soldier to a pit?** A deep pit draws teammates to its edge (review of PR #73). Should a pit count for one
   soldier only, or the spacing term weigh more against a deep pit?
-- **A soldier stopped with a velocity** (older than this ticket, found in the review of the fixes for PR #73). A member
-  whose firing route is dropped halfway (`FiringPositionSystem`, or the end of a fire distribution) keeps the velocity
-  of its last step until something moves it again, and a leader held by its squad on the way to its own
-  `DefendPosition` keeps it too. Such a soldier stands still but neither digs (since P1) nor, now, has the protection of
-  a pit it stands in. Setting the velocity to zero wherever a route is dropped would close both; it needs a test of its
-  own. In this PR or later?
+- **Pits the agent never saw.** The position search reads every pit from the true state (`DefendPositionSearch`),
+  enemy pits included. That is fine while the search reads the true state anyway; once it moves behind `IAgentView`
+  (backlog 0015), should a soldier know only the pits it has seen? (xenial, review of PR #73)
 
 Open points for a later ticket (Valdorama42, review of PR #73):
+- **A soldier stopped with a velocity** (older than this ticket, found in the review of the fixes for PR #73). A member
+  whose firing route is dropped halfway (`FiringPositionSystem`, or the end of a fire distribution) keeps the velocity
+  of its last step until something moves it again. A leader held by its squad on the way to its own `DefendPosition`
+  keeps it too (`DefendPositionMovement`). Such a soldier stands still but neither digs (since P1) nor, now, has the
+  protection of a pit it stands in. Decided: not in this PR. Later, as its own small change with its own test: set the
+  velocity to zero wherever a route is dropped.
 - **Reuse before digging.** An idle soldier should not start a pit where it stands when a pit with some protection lies
   within a short distance (about 30 m), even a half-dug one 5 m away: it walks there and digs on. That would also bound
   the pit count. It is new behaviour (movement, tests), so a ticket of its own.
