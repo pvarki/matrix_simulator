@@ -37,7 +37,8 @@ public sealed record ScoredPosition(Vec2 Position, PositionScore Score);
 
 /// <summary>
 /// A fighter chose a defensive position for a <see cref="Orders.DefendPosition"/> order (backlog 0007), on the tick the
-/// order took effect. It says why: the chosen point's score terms and the best of the other candidates.
+/// order took effect, or its place on coming level with its squad (backlog 0006 A2g, CL2), when the order reached it. It
+/// says why: the chosen point's score terms and the best of the other candidates.
 /// </summary>
 /// <param name="Time">Simulated time.</param>
 /// <param name="AgentId">The fighter.</param>

@@ -129,7 +129,10 @@ internal static class SquadAdvancing
             ExposedAskedAt = advance.ExposedAskedAt, // the platoon leader's leave (A2g, EW5) is for the rest of the advance
             ExposedAnswer = advance.ExposedAnswer,
             CannotMoveReported = advance.CannotMoveReported, // a new target does not free a team that cannot rush (A4, BF3-BF4)
+            LevelChecked = advance.LevelChecked, // the teams come level once an advance (A2g, CL1)
         };
+        squad.Advance.Levels.AddRange(advance.Levels);
+        squad.Advance.LevelTaken.UnionWith(advance.LevelTaken);
         foreach (var (team, at) in advance.CannotBound)
         {
             squad.Advance.CannotBound[team] = at;
@@ -244,6 +247,7 @@ internal static class SquadAdvancing
         }
 
         EndBound(advance);
+        advance.Levels.Clear();
         advance.CannotBound.Clear(); // a held squad makes no bounds: the teams hold and fire alike
         advance.CannotMoveReported = false;
         advance.Request = null;
@@ -566,13 +570,34 @@ internal static class SquadAdvancing
             return;
         }
 
+        // At the start of the bounds the teams behind that cannot affect the enemy come level first, and the turns begin
+        // once they are ready to fire (A2g, CL1). Not when breaking contact or moving back.
+        var back = advance.Mode == AdvanceMode.BreakContact || advance.Back;
+        if (advance.Levels.Count > 0)
+        {
+            if (!SquadLevelling.Ready(simulation, squad, advance))
+            {
+                return;
+            }
+
+            advance.Levels.Clear();
+            advance.LevelTaken.Clear();
+        }
+        else if (!advance.LevelChecked)
+        {
+            advance.LevelChecked = true;
+            if (!back && !advance.AtAssaultDistance && SquadLevelling.Start(simulation, squad, leader, advance, places, front, enemies))
+            {
+                return;
+            }
+        }
+
         var atObjective = frontPlace.DistanceTo(advance.Objective) <= rules.ObjectiveRadiusMeters ||
             front + rules.BoundMinAheadMeters > advance.Progress(advance.Objective);
 
         // A concealed bound first (A2g, EW1–EW3). Breaking contact or moving back, each team in turn bounds by a concealed
         // way if it has one and otherwise as before A2g (EW6), so the teams keep their turns. In an advance, into the
         // enemy's sight only with the platoon leader's leave (EW5).
-        var back = advance.Mode == AdvanceMode.BreakContact || advance.Back;
         var leave = !back && advance.ExposedAnswer == LeaderAnswer.Grant;
         var found = FindBound(simulation, squad, advance, places, front, atObjective, enemies, Concealed(simulation, advance, enemies), orOpen: back) ??
             (leave ? FindBound(simulation, squad, advance, places, front, atObjective, enemies, concealed: null) : null);

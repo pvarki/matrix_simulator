@@ -186,6 +186,21 @@ internal sealed class SquadAdvance(
     /// <summary>True once the squad leader has told its platoon leader that the squad cannot move (BF4), until a team can rush.</summary>
     public bool CannotMoveReported { get; set; }
 
+    /// <summary>
+    /// True once the squad leader has looked, at the start of the bounds in contact, whether any team must come level first
+    /// (backlog 0006 A2g, CL1). It looks once an advance.
+    /// </summary>
+    public bool LevelChecked { get; set; }
+
+    /// <summary>
+    /// The coming-level orders under way (CL1, CL2): one to each team coming level and one to the front team, which holds.
+    /// The turns begin once every member they move is ready to fire; empty otherwise.
+    /// </summary>
+    public List<ComeLevel> Levels { get; } = [];
+
+    /// <summary>The members that have acted on their coming-level order (CL2): the others still choose their place.</summary>
+    public SortedSet<string> LevelTaken { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Adds every field to the state hash.</summary>
     public void AddTo(StateHasher hash)
     {
@@ -229,6 +244,9 @@ internal sealed class SquadAdvance(
             hash.Add(team.Value);
         });
         hash.Add(CannotMoveReported);
+        hash.Add(LevelChecked);
+        hash.AddAll(Levels, hash.Add);
+        hash.AddAll(LevelTaken, hash.Add);
     }
 }
 
@@ -306,6 +324,43 @@ internal sealed record BoundToPosition(
             });
             hash.AddAll(Route.File, hash.Add);
         }
+    }
+}
+
+/// <summary>
+/// The squad leader's coming-level order (backlog 0006 A2g, CL1 and CL2): the members of <paramref name="Team"/> each choose
+/// their own place in the team's slice of the line, one from which they can fire. The slice is a band
+/// <paramref name="WidthMeters"/> wide across the unit vector <paramref name="Facing"/>, centred on <paramref name="Point"/>,
+/// and reaching <paramref name="DepthMeters"/> ahead of and behind it. A member with no such place looks in the band one slice
+/// farther along <paramref name="Outward"/>, away from the front team. For the front team (<paramref name="Front"/>) the
+/// members that can fire stay where they are, and <paramref name="Outward"/> is zero. A squad command, delivered with the
+/// squad's delays; logged as <see cref="Events.CommandIssued"/> with the text <c>Level &lt;team&gt; (&lt;x&gt;, &lt;y&gt;)</c>,
+/// or <c>Hold &lt;team&gt; (&lt;x&gt;, &lt;y&gt;)</c> for the front team.
+/// </summary>
+internal sealed record ComeLevel(
+    string Team, Vec2 Point, Vec2 Facing, double WidthMeters, double DepthMeters, Vec2 Outward, bool Front) : Order
+{
+    /// <summary>The team's slice of the line.</summary>
+    public DefenceArea Slice => DefenceArea.Band(Point, Facing, -WidthMeters / 2, WidthMeters / 2, -DepthMeters, DepthMeters);
+
+    /// <summary>The band one slice farther out, where a member with no place in the slice looks; null for the front team.</summary>
+    public DefenceArea? Farther => Front ? null :
+        DefenceArea.Band(Point + (Outward * WidthMeters), Facing, -WidthMeters / 2, WidthMeters / 2, -DepthMeters, DepthMeters);
+
+    /// <inheritdoc />
+    public override string ToString() =>
+        string.Create(CultureInfo.InvariantCulture, $"{(Front ? "Hold" : "Level")} {Team} ({Point.X:0.###}, {Point.Y:0.###})");
+
+    internal override void AddTo(StateHasher hash)
+    {
+        hash.Add(nameof(ComeLevel));
+        hash.Add(Team);
+        hash.Add(Point);
+        hash.Add(Facing);
+        hash.Add(WidthMeters);
+        hash.Add(DepthMeters);
+        hash.Add(Outward);
+        hash.Add(Front);
     }
 }
 

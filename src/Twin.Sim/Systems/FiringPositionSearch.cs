@@ -314,6 +314,17 @@ internal static class FiringPositionSearch
     /// position, and no one of its side (but those in <paramref name="exclude"/>, and with those standing at
     /// <paramref name="extraFriends"/>) within its fire sector.
     /// </summary>
+    /// <summary>
+    /// True if <paramref name="agent"/> can fire from <paramref name="point"/>, crouching, at one of <paramref name="targets"/>
+    /// (backlog 0006 A2g, CL1): in range, in sight of its known position, and no one of its side within its fire sector,
+    /// but those in <paramref name="exclude"/>, and with those standing at <paramref name="extraFriends"/>.
+    /// </summary>
+    internal static bool CanFireFrom(
+        Simulation simulation, Unit agent, Vec2 point, IReadOnlyList<Target> targets, ISet<string>? exclude = null,
+        IReadOnlyList<Vec2>? extraFriends = null) =>
+        agent.Combatant is not null && simulation.Terrain is IWorldQuery world &&
+        FirstTargetFrom(simulation, world, agent, point, targets, exclude, extraFriends ?? []) is not null;
+
     private static Target? FirstTargetFrom(
         Simulation simulation, IWorldQuery world, Unit agent, Vec2 point, IReadOnlyList<Target> targets,
         ISet<string>? exclude, IReadOnlyList<Vec2> extraFriends)
