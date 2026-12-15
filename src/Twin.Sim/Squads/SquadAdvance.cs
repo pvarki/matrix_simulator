@@ -187,10 +187,16 @@ internal sealed class SquadAdvance(
     public bool CannotMoveReported { get; set; }
 
     /// <summary>
-    /// True once the squad leader has looked, at the start of the bounds in contact, whether any team must come level first
-    /// (backlog 0006 A2g, CL1). It looks once an advance.
+    /// True once the squad leader has looked whether any team must come level before the next bound (backlog 0006 A2g,
+    /// CL1, CL4): at the start of the bounds in contact, and again after every bound. A bound ordered clears it.
     /// </summary>
     public bool LevelChecked { get; set; }
+
+    /// <summary>
+    /// True once the squad leader has ordered a bound in this advance: from then on only a team that cannot see the enemy
+    /// comes level (backlog 0006 A2g, CL4).
+    /// </summary>
+    public bool Bounded { get; set; }
 
     /// <summary>
     /// The coming-level orders under way (CL1, CL2): one to each team coming level and one to the front team, which holds.
@@ -200,6 +206,24 @@ internal sealed class SquadAdvance(
 
     /// <summary>The members that have acted on their coming-level order (CL2): the others still choose their place.</summary>
     public SortedSet<string> LevelTaken { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// True while two or more teams come level at once (CL5): each goes by rushes, one member at a time, as a team under
+    /// fire on its bound does (A4, BF1). Counts the teams ordered, so a team goes on by rushes if the other is put out of
+    /// action on the way.
+    /// </summary>
+    public bool LevelByRushes => Levels.Count(l => !l.Front) >= 2;
+
+    /// <summary>The member of each team coming level that rushes now (CL5), by team; a team between rushes has none.</summary>
+    public SortedDictionary<string, string> LevelRushers { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The coming-level stage is over: the orders, who took them and who rushes are forgotten.</summary>
+    public void LevelDone()
+    {
+        Levels.Clear();
+        LevelTaken.Clear();
+        LevelRushers.Clear();
+    }
 
     /// <summary>Adds every field to the state hash.</summary>
     public void AddTo(StateHasher hash)
@@ -245,8 +269,14 @@ internal sealed class SquadAdvance(
         });
         hash.Add(CannotMoveReported);
         hash.Add(LevelChecked);
+        hash.Add(Bounded);
         hash.AddAll(Levels, hash.Add);
         hash.AddAll(LevelTaken, hash.Add);
+        hash.AddAll(LevelRushers, rusher =>
+        {
+            hash.Add(rusher.Key);
+            hash.Add(rusher.Value);
+        });
     }
 }
 

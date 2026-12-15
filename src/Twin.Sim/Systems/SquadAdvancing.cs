@@ -140,10 +140,16 @@ internal static class SquadAdvancing
             return;
         }
 
-        // The teams come level once an advance (A2g, CL1): a new target keeps the stage under way, or that it is over.
+        // A new target keeps the coming-level stage under way (A2g, CL1, CL4), or that the leader has looked since the last
+        // bound.
         squad.Advance.LevelChecked = advance.LevelChecked;
+        squad.Advance.Bounded = advance.Bounded;
         squad.Advance.Levels.AddRange(advance.Levels);
         squad.Advance.LevelTaken.UnionWith(advance.LevelTaken);
+        foreach (var (team, rusher) in advance.LevelRushers)
+        {
+            squad.Advance.LevelRushers[team] = rusher;
+        }
     }
 
     /// <summary>
@@ -250,8 +256,7 @@ internal static class SquadAdvancing
         }
 
         EndBound(advance);
-        advance.Levels.Clear();
-        advance.LevelTaken.Clear();
+        advance.LevelDone();
         advance.CannotBound.Clear(); // a held squad makes no bounds: the teams hold and fire alike
         advance.CannotMoveReported = false;
         advance.Request = null;
@@ -574,8 +579,9 @@ internal static class SquadAdvancing
             return;
         }
 
-        // At the start of the bounds the teams behind that cannot affect the enemy come level first, and the turns begin
-        // once they are ready to fire (A2g, CL1). Not when breaking contact or moving back.
+        // Before every bound the teams behind that cannot affect the enemy come level first, and the turns go on once they
+        // are ready to fire (A2g, CL1, CL4). After the first bound only a team that cannot see the enemy, or reach it, comes
+        // level: one masked by its own team in front bounds past it in its turn. Not when breaking contact or moving back.
         var back = advance.Mode == AdvanceMode.BreakContact || advance.Back;
         if (advance.Levels.Count > 0)
         {
@@ -584,13 +590,13 @@ internal static class SquadAdvancing
                 return;
             }
 
-            advance.Levels.Clear();
-            advance.LevelTaken.Clear();
+            advance.LevelDone();
         }
         else if (!advance.LevelChecked)
         {
             advance.LevelChecked = true;
-            if (!back && !advance.AtAssaultDistance && SquadLevelling.Start(simulation, squad, leader, advance, places, front, enemies))
+            if (!back && !advance.AtAssaultDistance &&
+                SquadLevelling.Start(simulation, squad, leader, advance, places, front, enemies, sightOnly: advance.Bounded))
             {
                 return;
             }
@@ -852,6 +858,8 @@ internal static class SquadAdvancing
         advance.BoundUnderFire = false;
         advance.Rusher = null;
         advance.SearchAfter = null;
+        advance.LevelChecked = false; // after this bound the leader looks again whether a team must come level (A2g, CL4)
+        advance.Bounded = true;
         advance.NextTurn = (bound.Index + 1) % advance.Turns.Count;
         SquadSystem.Command(simulation, squad, leader, command);
         return true;

@@ -7,34 +7,40 @@ using Twin.Sim.Units;
 namespace Twin.Sim.Systems;
 
 /// <summary>
-/// Coming level at the start of the bounds in contact (backlog 0006 A2g, CL1 and CL2). The squad leader sends level every
-/// team behind the front team that cannot affect the enemy (some member in action cannot fire from where it stands), all
-/// at once, and tells the front team to hold. The teams take slices of the line in the open line's order (0004), and each
-/// member chooses its own place in its slice, one from which it can fire (0007's search, as in 0009). The turns of AD4
-/// begin once every member is ready to fire. Called from <see cref="SquadAdvancing"/> and, as the orders arrive, from
-/// <see cref="SquadSystem"/>.
+/// Coming level in contact (backlog 0006 A2g, CL1–CL5). At the start of the bounds the squad leader sends level every team
+/// behind the front team that cannot affect the enemy (some member in action cannot fire from where it stands), all at
+/// once, and tells the front team to hold. After every bound it looks again, but then a squad member in a fire sector does
+/// not count (CL4). The teams take slices of the line in the open line's order (0004), and each member chooses its own
+/// place in its slice, one from which it can fire (0007's search, as in 0009). A new contact drill does not end the move (CL3); two or more teams coming level at once each go by rushes
+/// (CL5, <see cref="BoundRushes"/>). The turns of AD4 go on once every member is ready to fire. Called from
+/// <see cref="SquadAdvancing"/>, from <see cref="SquadSystem"/> as the orders arrive, and from
+/// <see cref="FiringPositionSystem"/> for the members on their way.
 /// </summary>
 internal static class SquadLevelling
 {
     /// <summary>
-    /// The squad leader looks whether any team must come level (CL1) and, if so, orders it: true if it did. The front team
-    /// is the one whose place lies farthest along the axis.
+    /// The squad leader looks whether any team must come level (CL1, CL4) and, if so, orders it: true if it did. The front
+    /// team is the one whose place lies farthest along the axis. With <paramref name="sightOnly"/> (after a bound, CL4) a
+    /// member of the squad in a fire sector does not count: only a team with a member that cannot see an enemy, or reach
+    /// it, comes level.
     /// </summary>
     public static bool Start(
         Simulation simulation, Squad squad, Unit leader, SquadAdvance advance, SortedDictionary<string, Vec2> places, double front,
-        IReadOnlyList<FiringPositionSearch.Target> enemies)
+        IReadOnlyList<FiringPositionSearch.Target> enemies, bool sightOnly = false)
     {
         if (enemies.Count == 0)
         {
             return false;
         }
 
+        var others = sightOnly ? new SortedSet<string>(squad.Members.Select(m => m.UnitId), StringComparer.Ordinal) : null;
+
         var rules = simulation.Config.SquadDoctrine.Advance;
         var frontTeam = places.First(p => advance.Progress(p.Value) >= front - Tolerance.Epsilon).Key;
         var frontPlace = places[frontTeam];
         var coming = places.Keys
             .Where(team => team != frontTeam && front - advance.Progress(places[team]) > rules.InLineDepthMeters + 1e-6 &&
-                Members(simulation, squad, team).Any(m => !FiringPositionSearch.CanFireFrom(simulation, m, m.Position.Xy, enemies)))
+                Members(simulation, squad, team).Any(m => !FiringPositionSearch.CanFireFrom(simulation, m, m.Position.Xy, enemies, others)))
             .ToList();
         if (coming.Count == 0)
         {
@@ -90,9 +96,10 @@ internal static class SquadLevelling
 
     /// <summary>
     /// True once every member the coming-level orders move is ready to fire (AD2's rule): each order has reached it, and a
-    /// member able to move has arrived, stopped and taken a firing posture. A member the order never reached (it lapsed with
-    /// no team leader to pass it on) does not hold the turns up, nor does one that cannot move now: pinned, or suppressed
-    /// more than lightly (it would not crawl on).
+    /// member able to move has arrived, stopped, taken a firing posture and is not in a contact drill (it goes on once it
+    /// has reported contact, CL3). A member the order never reached (it lapsed with no team leader to pass it on) does not
+    /// hold the turns up, nor does one that cannot move now: pinned, or suppressed more than lightly (it would not crawl on),
+    /// or by rushes (CL5) one that cannot rush (it would wait for a turn it never gets).
     /// </summary>
     public static bool Ready(Simulation simulation, Squad squad, SquadAdvance advance)
     {
@@ -100,19 +107,20 @@ internal static class SquadLevelling
         {
             foreach (var unit in Members(simulation, squad, order.Team))
             {
-                if (squad.Deliveries.Any(d => ReferenceEquals(d.Command, order) && (d.UnitId == unit.Id || d.RelayTo.Contains(unit.Id))))
+                if (!Delivered(squad, order, unit.Id))
                 {
                     return false;
                 }
 
                 if (!advance.LevelTaken.Contains(unit.Id) || unit.Health == Health.Pinned ||
-                    (unit.IsSuppressed && !CombatQueries.IsLightlySuppressed(simulation, unit)))
+                    (unit.IsSuppressed && !CombatQueries.IsLightlySuppressed(simulation, unit)) ||
+                    (ByRushes(squad, unit) && !BoundRushes.CanRush(unit)))
                 {
                     continue; // the order lapsed for it, or it is unable to move: it does not hold the turns up
                 }
 
                 if (unit.FiringRoute is not null || unit.PostureChangeUntil is not null || unit.DesiredPosture != unit.Posture ||
-                    unit.Posture == Posture.Standing)
+                    unit.Posture == Posture.Standing || unit.Drill is not null)
                 {
                     return false;
                 }
@@ -121,6 +129,40 @@ internal static class SquadLevelling
 
         return true;
     }
+
+    /// <summary>
+    /// The coming-level order the member acts on (CL2): its team's, once it has taken it and while the stage lasts. Null
+    /// otherwise.
+    /// </summary>
+    public static ComeLevel? OrderOf(Squad squad, Unit unit)
+    {
+        if (squad.Advance is not { } advance || !advance.LevelTaken.Contains(unit.Id))
+        {
+            return null;
+        }
+
+        var team = squad.Member(unit.Id).Team;
+        return advance.Levels.FirstOrDefault(l => l.Team == team);
+    }
+
+    /// <summary>
+    /// True if the member's team comes level by rushes (CL5): two or more teams come level at once and its team is one of
+    /// them, not the front team. Also before the order has reached the member: it lies prone and waits, as on a bound.
+    /// </summary>
+    public static bool ByRushes(Squad squad, Unit unit) =>
+        squad.Advance is { LevelByRushes: true } advance && squad.IsFollowing(unit.Id) &&
+        advance.Levels.Any(l => !l.Front && l.Team == squad.Member(unit.Id).Team);
+
+    /// <summary>
+    /// True if <paramref name="order"/> has reached every member of its team (<paramref name="unitId"/> null), or that
+    /// member: no delivery of it to them is pending, directly or by relay.
+    /// </summary>
+    public static bool Delivered(Squad squad, ComeLevel order, string? unitId = null) =>
+        !squad.Deliveries.Any(d => ReferenceEquals(d.Command, order) && (unitId is null
+            ? IsOf(squad, d.UnitId, order.Team) || d.RelayTo.Any(id => IsOf(squad, id, order.Team))
+            : d.UnitId == unitId || d.RelayTo.Contains(unitId)));
+
+    private static bool IsOf(Squad squad, string unitId, string team) => squad.IsFollowing(unitId) && squad.Member(unitId).Team == team;
 
     /// <summary>
     /// A member acts on its team's coming-level order (CL2): a member of the front team that can fire stays where it is;
