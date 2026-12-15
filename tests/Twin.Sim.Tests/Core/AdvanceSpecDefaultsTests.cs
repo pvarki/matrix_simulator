@@ -32,6 +32,9 @@ public class AdvanceSpecDefaultsTests
                 ExposedShare: SpecAdvance.ExposedShare,
                 ExposedWayWeightPerMeter: SpecAdvance.ExposedWayWeightPerMeter,
                 OpenWayWeightPerMeter: SpecAdvance.OpenWayWeightPerMeter,
-                DetourMaxMeters: SpecAdvance.DetourMaxMeters),
+                DetourMaxMeters: SpecAdvance.DetourMaxMeters,
+                RushMinSeconds: SpecAdvance.RushMinSeconds,
+                RushMaxSeconds: SpecAdvance.RushMaxSeconds,
+                RushSpeedFactor: SpecAdvance.RushSpeedFactor),
             AdvanceRules.Default);
 }
