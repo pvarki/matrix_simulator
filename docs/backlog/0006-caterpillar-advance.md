@@ -772,6 +772,18 @@ file never stalls.) Decided by the developer on 2026-12-15; for an advance by bo
     report no `CannotFireReported`, as the bounds still place the teams.
   - A new target (a strike's next leg) keeps the teams that cannot bound and the squad's report; a held squad
     forgets them.
+- Unpinned: no test fails if one of these rules is removed (found in the review of #101). They stay without a test
+  for now (developer, 2026-12-15):
+  - BF3: the members of a team that cannot bound look for a better firing position (`FiringPositionSystem.Fighter`).
+  - BF4: the RJ may report again once a team could rush (`SquadAdvancing.CanBoundAgain`).
+  - BF2a: a step aside does not cross a cliff, a drawn boundary or the corridor (`BoundRushes.Plan`).
+  - No `BoundImpossible` while another member of the team can rush (`SquadAdvancing.StopBound`).
+  - A rusher that enters a drill or gets an order drops prone, and the next is picked (`BoundRushes.Interrupted`).
+  - A wounded member rushes slower (`BoundRushes.Step` and `Plan`).
+  - A new target keeps the teams that cannot bound (`SquadAdvancing.Retarget`).
+  - A held squad forgets them (`SquadAdvancing.End`).
+  - A team with nobody left in action leaves the list (`SquadAdvancing.CanBoundAgain`).
+  - The search for an exposed bound skips a team that cannot bound (`SquadAdvancing.Ask`).
 - Still open: the RJ urging the others to fire harder (Q1), an inexperienced team's bound ending on its team leader's
   word (0004 BO3). Look at suppression's strength together with these (Q9).
 
