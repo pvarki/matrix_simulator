@@ -136,7 +136,19 @@ internal static class SquadAdvancing
         }
         if (KnownEnemies(simulation, leader).Count == 0)
         {
-            MoveInFormation(simulation, squad, leader, target);
+            MoveInFormation(simulation, squad, leader, target); // the next contact starts the bounds afresh, coming level too
+            return;
+        }
+
+        // A new target keeps the coming-level stage under way (A2g, CL1, CL4), or that the leader has looked since the last
+        // bound.
+        squad.Advance.LevelChecked = advance.LevelChecked;
+        squad.Advance.Bounded = advance.Bounded;
+        squad.Advance.Levels.AddRange(advance.Levels);
+        squad.Advance.LevelTaken.UnionWith(advance.LevelTaken);
+        foreach (var (team, rusher) in advance.LevelRushers)
+        {
+            squad.Advance.LevelRushers[team] = rusher;
         }
     }
 
@@ -244,6 +256,7 @@ internal static class SquadAdvancing
         }
 
         EndBound(advance);
+        advance.LevelDone();
         advance.CannotBound.Clear(); // a held squad makes no bounds: the teams hold and fire alike
         advance.CannotMoveReported = false;
         advance.Request = null;
@@ -566,13 +579,35 @@ internal static class SquadAdvancing
             return;
         }
 
+        // Before every bound the teams behind that cannot affect the enemy come level first, and the turns go on once they
+        // are ready to fire (A2g, CL1, CL4). After the first bound only a team that cannot see the enemy, or reach it, comes
+        // level: one masked by its own team in front bounds past it in its turn. Not when breaking contact or moving back.
+        var back = advance.Mode == AdvanceMode.BreakContact || advance.Back;
+        if (advance.Levels.Count > 0)
+        {
+            if (!SquadLevelling.Ready(simulation, squad, advance))
+            {
+                return;
+            }
+
+            advance.LevelDone();
+        }
+        else if (!advance.LevelChecked)
+        {
+            advance.LevelChecked = true;
+            if (!back && !advance.AtAssaultDistance &&
+                SquadLevelling.Start(simulation, squad, leader, advance, places, front, enemies, sightOnly: advance.Bounded))
+            {
+                return;
+            }
+        }
+
         var atObjective = frontPlace.DistanceTo(advance.Objective) <= rules.ObjectiveRadiusMeters ||
             front + rules.BoundMinAheadMeters > advance.Progress(advance.Objective);
 
         // A concealed bound first (A2g, EW1–EW3). Breaking contact or moving back, each team in turn bounds by a concealed
         // way if it has one and otherwise as before A2g (EW6), so the teams keep their turns. In an advance, into the
         // enemy's sight only with the platoon leader's leave (EW5).
-        var back = advance.Mode == AdvanceMode.BreakContact || advance.Back;
         var leave = !back && advance.ExposedAnswer == LeaderAnswer.Grant;
         var found = FindBound(simulation, squad, advance, places, front, atObjective, enemies, Concealed(simulation, advance, enemies), orOpen: back) ??
             (leave ? FindBound(simulation, squad, advance, places, front, atObjective, enemies, concealed: null) : null);
@@ -823,6 +858,8 @@ internal static class SquadAdvancing
         advance.BoundUnderFire = false;
         advance.Rusher = null;
         advance.SearchAfter = null;
+        advance.LevelChecked = false; // after this bound the leader looks again whether a team must come level (A2g, CL4)
+        advance.Bounded = true;
         advance.NextTurn = (bound.Index + 1) % advance.Turns.Count;
         SquadSystem.Command(simulation, squad, leader, command);
         return true;
@@ -1444,7 +1481,8 @@ internal static class SquadAdvancing
     private static List<Unit> InAction(Simulation simulation, Squad squad) =>
         [.. squad.Members.Where(m => squad.IsFollowing(m.UnitId)).Select(m => simulation.GetUnit(m.UnitId)).Where(u => u.Health != Health.OutOfAction)];
 
-    private static List<Unit> TeamMembers(Simulation simulation, Squad squad, string team) =>
+    /// <summary>The members of <paramref name="team"/> that follow the squad and are in action.</summary>
+    internal static List<Unit> TeamMembers(Simulation simulation, Squad squad, string team) =>
         [.. squad.Members.Where(m => m.Team == team && squad.IsFollowing(m.UnitId)).Select(m => simulation.GetUnit(m.UnitId))
             .Where(u => u.Health != Health.OutOfAction)];
 

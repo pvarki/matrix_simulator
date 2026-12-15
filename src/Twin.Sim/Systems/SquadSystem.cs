@@ -303,6 +303,10 @@ internal sealed class SquadSystem : ISimSystem
                 }
 
                 break;
+            case ComeLevel level when squad.Member(unit.Id).Team == level.Team && squad.IsFollowing(unit.Id) &&
+                squad.Advance is { } advance && advance.Levels.Contains(level):
+                SquadLevelling.Take(simulation, squad, advance, unit, level); // its place in its team's slice of the line (0006 A2g, CL2)
+                break;
             case BoundToPosition bound when bound.Spots.TryGetValue(unit.Id, out var boundSpot):
                 // The leader's bound answers the fire, as an order does: it ends the member's drill under fire (0006).
                 ContactDrillSystem.End(simulation, unit);

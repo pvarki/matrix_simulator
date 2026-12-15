@@ -27,8 +27,9 @@ namespace Twin.Sim.Systems;
 /// While a squad advances by bounds, or holds after it (backlog 0006, <see cref="SquadAdvanceSystem"/>, which runs just
 /// before), the steps above stand aside for its members (but a member already on its way finishes the move), and the
 /// bounds place the teams; the members' moves to their bound spots are made here, by rushes once the bound is under fire
-/// (<see cref="BoundRushes"/>). The members of a team that reported it cannot bound take the first step above again: each
-/// looks for a better firing position nearby and crawls there if it can (A4, BF3).
+/// (<see cref="BoundRushes"/>). Coming level is made here too: the members walk to their places, or rush when two or more
+/// teams come level at once (A2g, CL3, CL5). The members of a team that reported it cannot bound take the first step above
+/// again: each looks for a better firing position nearby and crawls there if it can (A4, BF3).
 /// </para>
 /// </summary>
 internal sealed class FiringPositionSystem : ISimSystem
@@ -56,17 +57,19 @@ internal sealed class FiringPositionSystem : ISimSystem
 
     private static void Fighter(Simulation simulation, Squad squad, Unit unit, double dt)
     {
-        if (unit.RushStage != RushStage.None && squad.Advance?.Rusher != unit.Id)
+        if (unit.RushStage != RushStage.None && !BoundRushes.IsRusher(squad, unit))
         {
-            unit.RushStage = RushStage.None; // its bound was called off, ended or replaced while it rushed
+            unit.RushStage = RushStage.None; // its bound or coming level was called off, ended or replaced while it rushed
         }
 
-        if (BoundRushes.OnBoundUnderFire(squad, unit) && unit.Health is not (Health.OutOfAction or Health.Pinned) &&
+        var rushes = BoundRushes.InRushes(squad, unit);
+        if ((rushes || SquadLevelling.OrderOf(squad, unit) is not null) && unit.Health is not (Health.OutOfAction or Health.Pinned) &&
             unit.CurrentOrder is null && unit.Combatant is not null)
         {
-            // On a bound under fire the drill does not end the bound: the member drops and fires its snap shots, and once it
-            // has reported contact the bound answers the fire, as a new one would (backlog 0006 A4, BF1). It then rushes
-            // in its turn, or waits for it lying prone, also while the bound is still on its way to it.
+            // On a bound under fire, or coming level, the drill does not end the move: the member drops and fires its snap
+            // shots, and once it has reported contact the order answers the fire, as a new one would (backlog 0006 A4, BF1;
+            // A2g, CL3). It then goes on to its place, or stays at it. By rushes it rushes in its turn, or waits for it lying
+            // prone, also while the order is still on its way to it.
             if (unit.Drill is not null)
             {
                 if (!unit.IsAwaitingOrders)
@@ -77,9 +80,13 @@ internal sealed class FiringPositionSystem : ISimSystem
 
                 ContactDrillSystem.End(simulation, unit);
                 ContactDrillSystem.Answer(unit);
+                if (!rushes && unit.FiringRoute is null)
+                {
+                    CombatQueries.WantPosture(unit, unit.IsSuppressed ? Posture.Prone : Posture.Crouching); // stays at its place
+                }
             }
 
-            if (unit.FiringRoute is not null || !SquadAdvancing.Delivered(squad, squad.Advance!.Bound!, unit.Id))
+            if (rushes && (unit.FiringRoute is not null || !BoundRushes.Reached(squad, unit)))
             {
                 BoundRushes.Step(simulation, squad, unit, dt);
                 return;

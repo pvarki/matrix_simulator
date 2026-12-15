@@ -8,7 +8,8 @@ namespace Twin.Sim.Systems;
 
 /// <summary>
 /// A bound under fire (backlog 0006 A4, BF1–BF2). Once a member of the bounding team comes under fire, the team goes on by
-/// rushes, one member at a time, while the others lie prone and cover it:
+/// rushes, one member at a time, while the others lie prone and cover it. Two or more teams coming level at once go the
+/// same way, each team by rushes of its own, side by side (A2g, CL5):
 /// <list type="bullet">
 /// <item>Everyone goes down first. The member with the longest way left to its spot rushes next, once it lies prone;
 /// the next rushes when the last is down again (BF1).</item>
@@ -34,6 +35,23 @@ internal static class BoundRushes
         squad.Advance is { Bound: { } bound, BoundUnderFire: true } && bound.Spots.ContainsKey(unit.Id);
 
     /// <summary>
+    /// True if the member moves by rushes in turn: on a bound under fire (BF1), or in a team coming level by rushes (CL5).
+    /// </summary>
+    internal static bool InRushes(Squad squad, Unit unit) => OnBoundUnderFire(squad, unit) || SquadLevelling.ByRushes(squad, unit);
+
+    /// <summary>
+    /// True if the order that moves the member by rushes (the bound, or its team's coming-level order) has reached it. Until
+    /// then it lies prone and waits.
+    /// </summary>
+    internal static bool Reached(Squad squad, Unit unit) => OnBoundUnderFire(squad, unit)
+        ? SquadAdvancing.Delivered(squad, squad.Advance!.Bound!, unit.Id)
+        : squad.Advance!.LevelTaken.Contains(unit.Id);
+
+    /// <summary>True if the member rushes now: the bound's rusher, or its team's while coming level.</summary>
+    internal static bool IsRusher(Squad squad, Unit unit) =>
+        squad.Advance is { } advance && (advance.Rusher == unit.Id || advance.LevelRushers.ContainsValue(unit.Id));
+
+    /// <summary>
     /// True if the member could rush now or soon: in action, not pinned and not suppressed (lightly suppressed members may
     /// still crawl, BF3).
     /// </summary>
@@ -42,27 +60,65 @@ internal static class BoundRushes
 
     /// <summary>
     /// Once a tick, before the members move: ends the rush under way once its member lies prone again (or cannot go on),
-    /// and starts the next one (BF1).
+    /// and starts the next one (BF1), on a bound under fire and in each team coming level by rushes (CL5).
     /// </summary>
     internal static void Pick(Simulation simulation, Squad squad)
     {
-        if (squad.Advance is not { Bound: { } bound, BoundUnderFire: true } advance)
+        if (squad.Advance is not { } advance)
         {
             return;
         }
 
-        if (advance.Rusher is null && !SquadAdvancing.Delivered(squad, bound))
+        if (advance is { Bound: { } bound, BoundUnderFire: true })
         {
-            return; // the first rush waits until every member knows the bound: the longest way left is not known before
+            advance.Rusher = PickIn(
+                simulation, squad, m => bound.Spots.ContainsKey(m.UnitId), advance.Rusher, SquadAdvancing.Delivered(squad, bound), WayLeft);
         }
 
-        if (advance.Rusher is { } rusherId)
+        if (!advance.LevelByRushes)
+        {
+            return;
+        }
+
+        // Coming level, the way left is measured straight to the place: the search's route runs in steps of its grid, and
+        // their bends would decide between members about as far from their places (CL5).
+        foreach (var order in advance.Levels.Where(l => !l.Front))
+        {
+            var rusher = PickIn(
+                simulation, squad, m => m.Team == order.Team && squad.IsFollowing(m.UnitId),
+                advance.LevelRushers.GetValueOrDefault(order.Team), SquadLevelling.Delivered(squad, order),
+                unit => unit.Position.Xy.DistanceTo(unit.FiringRoute![^1]));
+            if (rusher is null)
+            {
+                advance.LevelRushers.Remove(order.Team);
+            }
+            else
+            {
+                advance.LevelRushers[order.Team] = rusher;
+            }
+        }
+    }
+
+    /// <summary>
+    /// <see cref="Pick"/> for one group of members moving by rushes (a bounding team, or a team coming level): the rusher it
+    /// has after this tick, given the one it had, whether its order has reached every member, and how far a member on its
+    /// way still has to go.
+    /// </summary>
+    private static string? PickIn(
+        Simulation simulation, Squad squad, Func<SquadMember, bool> inGroup, string? rusherId, bool delivered, Func<Unit, double> wayLeft)
+    {
+        if (rusherId is null && !delivered)
+        {
+            return null; // the first rush waits until every member knows the order: the longest way left is not known before
+        }
+
+        if (rusherId is not null)
         {
             var rusher = simulation.GetUnit(rusherId);
             var down = rusher.RushStage == RushStage.Down && rusher.Posture == Posture.Prone && rusher.PostureChangeUntil is null;
             if (!down && !Interrupted(rusher))
             {
-                return;
+                return rusherId;
             }
 
             if (!down && CanRush(rusher) && rusher.Drill is null)
@@ -71,7 +127,6 @@ internal static class BoundRushes
             }
 
             rusher.RushStage = RushStage.None;
-            advance.Rusher = null;
         }
 
         // The longest way left goes next, among those that can rush (ties by squad order); it waits until it lies prone.
@@ -79,7 +134,7 @@ internal static class BoundRushes
         var longest = double.NegativeInfinity;
         foreach (var member in squad.Members)
         {
-            if (!bound.Spots.ContainsKey(member.UnitId))
+            if (!inGroup(member))
             {
                 continue;
             }
@@ -90,7 +145,7 @@ internal static class BoundRushes
                 continue;
             }
 
-            var left = WayLeft(unit);
+            var left = wayLeft(unit);
             if (left > longest + Tolerance.Epsilon)
             {
                 longest = left;
@@ -101,7 +156,7 @@ internal static class BoundRushes
         if (next is null || next.Drill is not null || next.CurrentOrder is not null || next.Posture != Posture.Prone ||
             next.PostureChangeUntil is not null || simulation.Terrain is not IWorldQuery world)
         {
-            return;
+            return null;
         }
 
         var (route, stop) = Plan(simulation, world, next, [next.Position.Xy, .. next.FiringRoute!.Skip(next.FiringRouteNext)]);
@@ -112,18 +167,18 @@ internal static class BoundRushes
         next.RushStage = RushStage.Up;
         next.RushSince = simulation.TimeSeconds;
         ChangePostureNow(simulation, next, Posture.Crouching);
-        advance.Rusher = next.Id;
+        return next.Id;
     }
 
     /// <summary>
-    /// A member on a bound under fire with its way still ahead of it, or that the bound has not reached yet: the rusher
-    /// gets up and runs to its rush place; the others wait their turn lying prone, covering it.
+    /// A member moving by rushes with its way still ahead of it, or that its order has not reached yet: the rusher gets up
+    /// and runs to its rush place; the others wait their turn lying prone, covering it.
     /// </summary>
     internal static void Step(Simulation simulation, Squad squad, Unit unit, double dt)
     {
         unit.Velocity = Vec3.Zero;
         CombatQueries.SetActivity(unit, unit.FiringRoute is null ? UnitActivity.Idle : UnitActivity.MovingToFiringPosition);
-        if (squad.Advance?.Rusher != unit.Id || unit.RushStage is RushStage.None or RushStage.Down)
+        if (!IsRusher(squad, unit) || unit.RushStage is RushStage.None or RushStage.Down)
         {
             if (unit.RushStage == RushStage.None && CanRush(unit))
             {

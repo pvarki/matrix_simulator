@@ -20,6 +20,11 @@ namespace Twin.Scenarios.Tests.Squad;
 /// fire suppresses but hurts nobody. The squad holds (`Defend`) until rj knows of every red fighter, so it does not
 /// strike on its own (AW9), and then takes the objective. The point team bounds first.
 /// </para>
+/// <para>
+/// In that row the support team is more than 10 m behind and cannot fire, so it would come level before the bounds
+/// (0006 A2g, CL1). For the point team's bound under fire it stands level with the command team instead, 15 m south of
+/// it (vj, kk, t1 at x 240–246, y 85), so the point team bounds at once, while red-a can still fire.
+/// </para>
 /// </summary>
 public class BoundUnderFireTests
 {
@@ -47,13 +52,19 @@ public class BoundUnderFireTests
 
     /// <summary>
     /// The layout with <paramref name="reds"/>: the squad holds until rj knows of every red fighter. Nobody fires yet.
+    /// With <paramref name="supportLevel"/> the support team stands level with the command team, 15 m south of it.
     /// </summary>
-    private static ScenarioRun Squad((string Id, Vec2 At, WeaponProfile Weapon)[] reds)
+    private static ScenarioRun Squad((string Id, Vec2 At, WeaponProfile Weapon)[] reds, bool supportLevel = false)
     {
+        var row = SpecSquad.Reference().Members.Select(m => m.UnitId).ToList();
+        Vec2 Place(SquadMemberSpec member) => supportLevel && SupportTeam.Contains(member.UnitId)
+            ? Leader + new Vec2(Array.IndexOf(SupportTeam, member.UnitId) * Scenario.SquadSpacingMeters, -15)
+            : Leader + new Vec2(row.IndexOf(member.UnitId) * Scenario.SquadSpacingMeters, 0);
+
         var scenario = Scenario.ForSquadSpotting()
             .WithSquadDoctrine(SpecAdvance.Doctrine)
             .WithTerrain(TestMap.Create(widthMeters: 320, heightMeters: 200).Build())
-            .WithSquad(SpecSquad.Reference(), Leader, rules: RulesOfEngagement.ReturnFire, weapons: NeverHits);
+            .WithSquadPlaced(SpecSquad.Reference(), Place, rules: RulesOfEngagement.ReturnFire, weapons: NeverHits);
         foreach (var (id, at, weapon) in reds)
         {
             scenario.WithFighter(id, at, Side.Red, RulesOfEngagement.HoldFire, weapon);
@@ -88,11 +99,12 @@ public class BoundUnderFireTests
 
     /// <summary>
     /// The point team's bound under fire: once it sets out, red-a fires one round at k1, which puts the whole team under
-    /// fire (a round passing within 10 m), and ceases fire. Records the team until rj orders another team's bound.
+    /// fire (a round passing within 10 m), and ceases fire. Records the team until rj orders another team's bound. The
+    /// support team stands level with the command team, so no team comes level first (CL1).
     /// </summary>
     private static BoundRecord PointTeamUnderFire()
     {
-        var sim = Squad([("red-a", new Vec2(20, 80), Rifle), ("red-b", new Vec2(20, 120), Rifle)])
+        var sim = Squad([("red-a", new Vec2(20, 80), Rifle), ("red-b", new Vec2(20, 120), Rifle)], supportLevel: true)
             .Order("rj", new TakeObjective(Objective))
             .RunUntil(s => SpecAdvance.TeamsMoving(s).Contains(SpecSquad.PointTeam), TwoMinutes, "the point team sets out")
             .Order("red-a", new FireAt("k1"));
