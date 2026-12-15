@@ -1,0 +1,141 @@
+{
+  "schemaVersion": 1,
+  "seed": 1,
+  "dtSeconds": 0.5,
+  "world": "../st1/world",
+  "squad": {
+    "id": "blue",
+    "start": [
+      403540.0,
+      6687280.0
+    ],
+    "formation": "openLine",
+    "rules": "freeFire",
+    "teams": [
+      "command",
+      "point",
+      "support"
+    ],
+    "members": [
+      {
+        "id": "rj",
+        "role": "squadLeader",
+        "team": "command",
+        "experience": "regular"
+      },
+      {
+        "id": "j1",
+        "role": "rifleman",
+        "team": "command",
+        "experience": "conscript"
+      },
+      {
+        "id": "j2",
+        "role": "rifleman",
+        "team": "command",
+        "experience": "regular"
+      },
+      {
+        "id": "pj",
+        "role": "teamLeader",
+        "team": "point",
+        "experience": "conscript"
+      },
+      {
+        "id": "k1",
+        "role": "rifleman",
+        "team": "point",
+        "experience": "conscript"
+      },
+      {
+        "id": "k2",
+        "role": "rifleman",
+        "team": "point",
+        "experience": "regular"
+      },
+      {
+        "id": "vj",
+        "role": "secondInCommand",
+        "team": "support",
+        "experience": "regular"
+      },
+      {
+        "id": "kk",
+        "role": "machineGunner",
+        "team": "support",
+        "experience": "conscript",
+        "weapon": "machineGun"
+      },
+      {
+        "id": "t1",
+        "role": "rifleman",
+        "team": "support",
+        "experience": "conscript"
+      }
+    ]
+  },
+  "enemies": [
+    {
+      "id": "red-1",
+      "position": [
+        403612.0,
+        6687420.0
+      ],
+      "posture": "prone",
+      "watchToward": [
+        403550.0,
+        6687420.0
+      ]
+    },
+    {
+      "id": "red-mg",
+      "position": [
+        403616.0,
+        6687430.0
+      ],
+      "posture": "prone",
+      "weapon": "machineGun",
+      "watchToward": [
+        403550.0,
+        6687430.0
+      ]
+    },
+    {
+      "id": "red-2",
+      "position": [
+        403613.0,
+        6687441.0
+      ],
+      "posture": "prone",
+      "watchToward": [
+        403550.0,
+        6687440.0
+      ]
+    }
+  ],
+  "corridor": {
+    "centerline": [
+      [
+        403540.0,
+        6687280.0
+      ],
+      [
+        403540.0,
+        6687490.0
+      ]
+    ],
+    "width": 100,
+    "softMargin": 25,
+    "softPenalty": 1,
+    "hardBoundaries": []
+  },
+  "leader": {
+    "answer": "grant",
+    "delaySeconds": 30,
+    "permitRadius": 25
+  },
+  "permission": {
+    "threshold": 1.5,
+    "timeoutSeconds": 120
+  }
+}

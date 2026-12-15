@@ -52,6 +52,12 @@ public enum SquadFormation
 
     /// <summary>Kiila: one squad wedge with the first member at its apex and the leader on its axis.</summary>
     Wedge,
+
+    /// <summary>
+    /// Avorivi: everyone level with the leader in the line order, <see cref="SquadDoctrine.OpenLineIntervalMeters"/>
+    /// apart; the leader walks its own place in the line (backlog 0011 O1).
+    /// </summary>
+    OpenLine,
 }
 
 /// <summary>
@@ -132,6 +138,19 @@ public sealed record SquadDoctrine(
     /// <see cref="StragglerMeters"/>; the others take their places on the move (backlog 0004 S2e). ⚠ Provisional.
     /// </summary>
     public double MoveOffShare { get; init; } = 2.0 / 3;
+
+    /// <summary>
+    /// Distance between neighbours in the open line on the move (backlog 0011 O1, Q4). File and wedge keep
+    /// <see cref="IntervalMeters"/>, and so does the forest-edge line. ⚠ Provisional: decided by the developer, not yet
+    /// confirmed by the product owner.
+    /// </summary>
+    public double OpenLineIntervalMeters { get; init; } = 8;
+
+    /// <summary>The interval a formation's slots are laid out with: <see cref="OpenLineIntervalMeters"/> for the open
+    /// line, <see cref="IntervalMeters"/> otherwise.</summary>
+    /// <param name="formation">The formation.</param>
+    public double IntervalFor(SquadFormation formation) =>
+        formation == SquadFormation.OpenLine ? OpenLineIntervalMeters : IntervalMeters;
 
     /// <summary>
     /// A member reports a known enemy it sees this many metres from where it last reported or learned it, and the report is
