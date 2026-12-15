@@ -283,7 +283,12 @@ public sealed class Simulation
             Squads = _squads.Values
                 .Select(s => new SquadSnapshot(s.Id, s.LeaderId, [.. s.TeamLeaderIds], s.Formation, s.IsHalted)).ToList(),
             KnownEnemies = _units.Values
-                .SelectMany(u => u.KnownEnemies.Select(k => new KnownEnemySnapshot(u.Id, k.Key, k.Value))).ToList(),
+                .SelectMany(u => u.Belief.Contacts.Select(c => new KnownEnemySnapshot(u.Id, c.EnemyId, c.Position)
+                {
+                    Source = c.Source,
+                    TimeSeconds = c.TimeSeconds, // an observed contact is refreshed every tick (ADR 0019)
+                    Radius = c.Radius,
+                })).ToList(),
             Watches = _units.Values.Select(Watch).ToList(),
         };
 

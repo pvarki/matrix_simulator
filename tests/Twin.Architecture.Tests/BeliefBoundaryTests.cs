@@ -139,6 +139,7 @@ public class BeliefBoundaryTests
     public void Only_perception_writes_agent_belief()
     {
         var writeMembers = BeliefWriteMembers(RequiredType(BeliefNamespace + ".AgentBelief"));
+        Assert.NotEmpty(writeMembers); // perception writes contacts (backlog 0015 B2); with none the scan would pass on nothing
         var sim = Path.Combine(RepoRoot(), "src", "Twin.Sim");
         var allowed = new[] { Path.Combine(sim, "Perception"), Path.Combine(sim, "Belief") }
             .Select(d => d + Path.DirectorySeparatorChar).ToList();
