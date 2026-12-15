@@ -1126,7 +1126,8 @@ for the spotting time
   restarts from zero when the enemy leaves the line of sight or the field of view.
 - **A muzzle flash in the field of view** spots its shooter at once (0003: a target seen only by its flash gets snap
   shots). **Sounds are heard all round** (`ShotHeard`, unchanged); hearing alone spots nobody.
-- Later tickets (product owner): *movement reveals* (a moving enemy is spotted sooner), darkness, night vision.
+- Later tickets (product owner): *movement reveals* (a moving enemy is spotted sooner; draft: backlog 0018),
+  darkness, night vision.
 
 **Watch direction.** Every combatant has one. *Merged with S2c (product owner, 2026-11-18; replaces the sector table
 first drafted here):* a squad member following its squad watches its S2c observation sectors (decision 20): the centre

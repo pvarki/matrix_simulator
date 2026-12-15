@@ -172,4 +172,5 @@ Each has a proposed answer to agree to or change.
 - [ ] The developer has reviewed the proposals and answered the questions or passed them on; the answers are recorded
       here ("developer, <date>" or "product owner, <date>").
 - [ ] The acceptance criteria are covered by tests a person reviewed before implementation; `./dev check` passes.
-- [ ] 0002 F, 0004 S5a1 and 0006 A4 BF2 point here.
+- [x] 0002 F and 0004 S5a1 point here.
+- [ ] 0006 A4 BF2 points here (with A4's implementation, which holds that text).
