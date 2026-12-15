@@ -113,6 +113,23 @@ public sealed record ExposedBoundRequested(double Time, string AgentId) : SimEve
 /// <param name="Answer">The answer.</param>
 public sealed record ExposedBoundAnswered(double Time, string AgentId, LeaderAnswer Answer) : SimEvent(Time, AgentId);
 
+/// <summary>
+/// A team leader tells its squad leader that its team cannot go on with its bound: no member of it can rush (backlog
+/// 0006 A4, BF3). The team stops where it is and gets no bound until one of its members can rush again.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The team leader.</param>
+/// <param name="Team">The team.</param>
+public sealed record BoundImpossible(double Time, string AgentId, string Team) : SimEvent(Time, AgentId);
+
+/// <summary>
+/// The squad leader tells its platoon leader that the squad cannot move: every team has reported that it cannot bound,
+/// and none could rush when the squad leader looked again (backlog 0006 A4, BF4). Told once, until a team can rush again.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The squad leader.</param>
+public sealed record SquadCannotMoveReported(double Time, string AgentId) : SimEvent(Time, AgentId);
+
 /// <summary>The agent reached its destination.</summary>
 /// <param name="Time">Simulated time.</param>
 /// <param name="AgentId">The agent.</param>

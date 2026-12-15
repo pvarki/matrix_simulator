@@ -2,6 +2,7 @@ using Twin.Sim.Combat;
 using Twin.Sim.Corridors;
 using Twin.Sim.Decisions;
 using Twin.Sim.Geometry;
+using Twin.Sim.Movement;
 using Twin.Sim.Orders;
 using Twin.Sim.Squads;
 using Twin.Sim.Units;
@@ -310,6 +311,17 @@ internal static class FiringPositionSearch
     private const double WaySampleMeters = 2;
 
     /// <summary>
+    /// True if <paramref name="agent"/> can fire from <paramref name="point"/>, crouching, at one of <paramref name="targets"/>
+    /// (backlog 0006 A2g, CL1): in range, in sight of its known position, and no one of its side within its fire sector,
+    /// but those in <paramref name="exclude"/>, and with those standing at <paramref name="extraFriends"/>.
+    /// </summary>
+    internal static bool CanFireFrom(
+        Simulation simulation, Unit agent, Vec2 point, IReadOnlyList<Target> targets, ISet<string>? exclude = null,
+        IReadOnlyList<Vec2>? extraFriends = null) =>
+        agent.Combatant is not null && simulation.Terrain is IWorldQuery world &&
+        FirstTargetFrom(simulation, world, agent, point, targets, exclude, extraFriends ?? []) is not null;
+
+    /// <summary>
     /// The first target the agent may fire at from <paramref name="point"/> when crouching: in range, in sight of its known
     /// position, and no one of its side (but those in <paramref name="exclude"/>, and with those standing at
     /// <paramref name="extraFriends"/>) within its fire sector.
@@ -408,7 +420,17 @@ internal static class FiringPositionSearch
             return false;
         }
 
-        var from = member.Position.Xy;
+        return Walkable(world, squad, profile, member.Position.Xy, spot, corridor, forestEdgeFree);
+    }
+
+    /// <summary>
+    /// True if a member with <paramref name="profile"/> can walk straight from <paramref name="from"/> to
+    /// <paramref name="spot"/>: passable, no slope too steep, no cliff it cannot rappel down, no unpermitted crossing of
+    /// <paramref name="corridor"/>'s hard boundaries, nor of the forest edge unless <paramref name="forestEdgeFree"/>.
+    /// </summary>
+    internal static bool Walkable(
+        IWorldQuery world, Squad squad, MovementProfile profile, Vec2 from, Vec2 spot, Corridor? corridor, bool forestEdgeFree)
+    {
         var samples = Math.Max(1, (int)Math.Ceiling(from.DistanceTo(spot)));
         var previous = from;
         for (var s = 1; s <= samples; s++)

@@ -149,6 +149,11 @@ public static class EventLog
                 break;
             case ExposedBoundRequested:
                 break;
+            case BoundImpossible impossible:
+                w.WriteString("team", impossible.Team);
+                break;
+            case SquadCannotMoveReported:
+                break;
             case ExposedBoundAnswered exposedAnswered:
                 w.WriteString("answer", exposedAnswered.Answer.ToString());
                 break;
@@ -455,6 +460,8 @@ public static class EventLog
             Tags.PermissionAnswered => new PermissionAnswered(time, agent, Text(j, "boundary"), Enum.Parse<LeaderAnswer>(Text(j, "answer"))),
             Tags.PermissionTimedOut => new PermissionTimedOut(time, agent, Text(j, "boundary")),
             Tags.ExposedBoundRequested => new ExposedBoundRequested(time, agent),
+            Tags.BoundImpossible => new BoundImpossible(time, agent, Text(j, "team")),
+            Tags.SquadCannotMoveReported => new SquadCannotMoveReported(time, agent),
             Tags.ExposedBoundAnswered => new ExposedBoundAnswered(time, agent, Enum.Parse<LeaderAnswer>(Text(j, "answer"))),
             Tags.Arrived => new Arrived(time, agent, Point2(j.GetProperty("position"))),
             Tags.Blocked => new Blocked(time, agent, Text(j, "reason")),
@@ -551,6 +558,8 @@ public static class EventLog
         PermissionAnswered => Tags.PermissionAnswered,
         PermissionTimedOut => Tags.PermissionTimedOut,
         ExposedBoundRequested => Tags.ExposedBoundRequested,
+        BoundImpossible => Tags.BoundImpossible,
+        SquadCannotMoveReported => Tags.SquadCannotMoveReported,
         ExposedBoundAnswered => Tags.ExposedBoundAnswered,
         Arrived => Tags.Arrived,
         Blocked => Tags.Blocked,
@@ -762,6 +771,10 @@ public static class EventLog
         public const string ExposedBoundRequested = "ExposedBoundRequested";
 
         public const string ExposedBoundAnswered = "ExposedBoundAnswered";
+
+        public const string BoundImpossible = "BoundImpossible";
+
+        public const string SquadCannotMoveReported = "SquadCannotMoveReported";
 
         public const string Arrived = "Arrived";
 

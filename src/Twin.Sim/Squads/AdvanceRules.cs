@@ -35,6 +35,12 @@ namespace Twin.Sim.Squads;
 /// With the platoon leader's leave to bound into the enemy's sight, a concealed route may reach this far from the team's
 /// place, and leave the corridor's limits (A2g, EW5).
 /// </param>
+/// <param name="RushMinSeconds">
+/// A rush of a bound under fire lasts at least this long, from getting up to lying prone again, unless it ends at the
+/// member's spot (A4, BF2).
+/// </param>
+/// <param name="RushMaxSeconds">...and at most this long (A4, BF2).</param>
+/// <param name="RushSpeedFactor">A rush runs at this times the member's walking speed on the ground it crosses (A4, BF2).</param>
 public sealed record AdvanceRules(
     double BoundMinAheadMeters = 10,
     double BoundMaxMeters = 100,
@@ -50,7 +56,10 @@ public sealed record AdvanceRules(
     double ExposedShare = 0.2,
     double ExposedWayWeightPerMeter = 10,
     double OpenWayWeightPerMeter = 3,
-    double DetourMaxMeters = 200)
+    double DetourMaxMeters = 200,
+    double RushMinSeconds = 3,
+    double RushMaxSeconds = 5,
+    double RushSpeedFactor = 2.5)
 {
     /// <summary>How near a route this long an enemy must be to count as on or near it (AW14).</summary>
     public double NearRouteMeters(double routeLengthMeters) => Math.Min(NearRouteFraction * routeLengthMeters, NearRouteMaxMeters);

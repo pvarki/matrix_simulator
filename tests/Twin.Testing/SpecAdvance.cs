@@ -66,7 +66,11 @@ public static partial class SpecAdvance
         ExposedShare: ExposedShare,
         ExposedWayWeightPerMeter: ExposedWayWeightPerMeter,
         OpenWayWeightPerMeter: OpenWayWeightPerMeter,
-        DetourMaxMeters: DetourMaxMeters);
+        DetourMaxMeters: DetourMaxMeters,
+        RetrySeconds: RetrySeconds,
+        RushMinSeconds: RushMinSeconds,
+        RushMaxSeconds: RushMaxSeconds,
+        RushSpeedFactor: RushSpeedFactor);
 
     /// <summary>
     /// <see cref="SpecSpotting.Doctrine"/> (0004's squad doctrine with spotting) with the advance rules above; 0005's
