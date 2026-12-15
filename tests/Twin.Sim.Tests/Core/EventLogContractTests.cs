@@ -49,8 +49,11 @@ namespace Twin.Sim.Tests.Core;
 /// Backlog 0015 B3 appends: blue2 is fired upon by red1 and believes it at (58, 83), 12 m uncertain (68); blue2 reports
 /// contact with red1, which is at (60, 80) and which it believes at (58, 83) (69; `believed` is optional: line 30 has
 /// none); blue1 forgets red1 (70).
+/// Backlog 0014 appends: blue2's pit pit-1 at (12, 20) reaches half protection, the replay's marker (71). Its stage P2
+/// appends: blue2 chooses a defensive position in a pit dug for an hour, its score's pit term 0.75 (72; the term is
+/// optional and written only when not 0: lines 51 to 56 have none).
 /// Backlog 0015 B4 appends: blue1 hears blue2 report red1 where blue2 believes it, (58, 83), 18 m uncertain, while red1
-/// is at (60, 80) (71; `radius` and `actual` are optional: line 21 has neither).
+/// is at (60, 80) (73; `radius` and `actual` are optional: line 21 has neither).
 /// </para>
 /// </summary>
 public class EventLogContractTests
@@ -173,7 +176,7 @@ public class EventLogContractTests
     [Fact]
     public void The_golden_v1_log_replays_a_report_with_its_radius_and_keeps_the_truth_beside_it()
     {
-        // Backlog 0015 B4.9: line 71 sets blue1's contact of red1 where blue2 reported it, with the report's radius, from
+        // Backlog 0015 B4.9: line 73 sets blue1's contact of red1 where blue2 reported it, with the report's radius, from
         // its time; `actual` is where red1 truly was. Line 21, written before B4, has no radius (0) and no actual.
         var log = EventLog.FromJsonLines(GoldenV1);
 

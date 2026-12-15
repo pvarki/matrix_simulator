@@ -27,15 +27,38 @@ public sealed class Scenario
 
     private readonly List<(string Id, Vec2 At, double SpeedMps, MovementProfile? Profile, Combatant? Combatant)> _units = [];
     private readonly List<SquadDefinition> _squads = [];
+    private readonly List<(Vec2 At, double DugSeconds)> _pits = [];
     private ITerrain _terrain = TestTerrain.Flat(1000);
-    private SimulationConfig _config = new();
+
+    // Nobody digs unless a test asks (backlog 0014): tests written before it keep their meaning.
+    private SimulationConfig _config = new() { Digging = SpecDigging.Off };
 
     private Scenario()
     {
     }
 
-    /// <summary>Starts describing a scenario. Defaults: 1 km flat map, 20 Hz, seed 1.</summary>
+    /// <summary>Starts describing a scenario. Defaults: 1 km flat map, 20 Hz, seed 1, no digging (<see cref="WithDigging"/>).</summary>
     public static Scenario Create() => new();
+
+    /// <summary>
+    /// Soldiers with nothing else to do dig pits (backlog 0014), with <see cref="SpecDigging.Rules"/>: the simulation's
+    /// default, which the test kit otherwise switches off.
+    /// </summary>
+    public Scenario WithDigging()
+    {
+        _config = _config with { Digging = SpecDigging.Rules };
+        return this;
+    }
+
+    /// <summary>
+    /// A pit at <paramref name="at"/>, already dug for <paramref name="dug"/> when the scenario starts (backlog 0014). It
+    /// protects whoever stands in it, with digging on or off.
+    /// </summary>
+    public Scenario WithPit(Vec2 at, TimeSpan dug)
+    {
+        _pits.Add((at, dug.TotalSeconds));
+        return this;
+    }
 
     /// <summary>Sets the terrain.</summary>
     public Scenario WithTerrain(ITerrain terrain)
@@ -244,6 +267,11 @@ public sealed class Scenario
         foreach (var squad in _squads)
         {
             simulation.AddSquad(squad);
+        }
+
+        foreach (var (at, dugSeconds) in _pits)
+        {
+            simulation.AddPit(at, dugSeconds);
         }
 
         return new ScenarioRun(simulation);
