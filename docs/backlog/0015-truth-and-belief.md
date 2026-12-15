@@ -1,9 +1,8 @@
 # 0015. Truth and belief: keyed random streams, and agents that decide on what they believe
 
-**Status:** R1 and B1 implemented (PRs #76 and #77, merged 2026-12-12). B2 has reviewed spec tests and an
-implementation in review (PR #91). B3 has reviewed spec tests (2026-12-10) and an implementation in review (PR #93).
-B4 implemented on branch `feature/0015-b4-report-error` (2026-12-14), on top of B3; its PR waits for B2 and B3. B4
-changed SP8 and SP10 (reviewed spec), and AW13 and BC5 now measure from what the leader believes, checked against the
+**Status:** R1 and B1 implemented (PRs #76 and #77, merged 2026-12-12). B2 and B3 implemented (PRs #91 and #102,
+merged 2026-12-15). B4 implemented on branch `feature/0015-b4-report-error` (2026-12-14; one draw per sighting, B4.11,
+added 2026-12-15); its PR waits for review. B4 changed SP8 and SP10 (reviewed spec), and AW13 and BC5 now measure from what the leader believes, checked against the
 report error, instead of the enemy's true position (Arttu, 2026-12-14). B5 not implemented; drafted 2026-12-08. Fired-upon contacts age and are
 forgotten (B3); reported contacts carry the report radius, which grows, but are not forgotten (B4); last-seen contacts
 keep their exact position until a later part. An enemy known only from fire received is not news to the squad (no halt, no
