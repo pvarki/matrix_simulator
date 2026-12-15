@@ -1,3 +1,4 @@
+using Twin.Sim.Belief;
 using Twin.Sim.Combat;
 using Twin.Sim.Geometry;
 using Twin.Sim.Systems;
@@ -46,6 +47,10 @@ public class RushPlaceTests
         return (simulation, (IWorldQuery)simulation.Terrain, simulation.GetUnit("b1"));
     }
 
+    /// <summary>The member believes <paramref name="enemyId"/> at <paramref name="at"/>: a contact reported to it, exact.</summary>
+    private static void Believe(Units.Unit unit, string enemyId, Vec2 at) =>
+        unit.Belief.SetContact(new Contact(enemyId, at, 0, ContactSource.Reported, 0));
+
     private static bool HiddenFrom(Simulation simulation, IWorldQuery world, Vec2 enemy, Vec2 place)
     {
         var rules = simulation.Config.Combat;
@@ -59,8 +64,8 @@ public class RushPlaceTests
     {
         // red-1 is believed north-west but lies south-west; red-2 is south, as believed.
         var (simulation, world, unit) = Layout(("red-1", SouthWest), ("red-2", South));
-        unit.KnownEnemies["red-1"] = NorthWest;
-        unit.KnownEnemies["red-2"] = South;
+        Believe(unit, "red-1", NorthWest);
+        Believe(unit, "red-2", South);
 
         var (route, stop) = BoundRushes.Plan(simulation, world, unit, [Start, End]);
 
@@ -74,7 +79,7 @@ public class RushPlaceTests
     {
         // Only red-1 is known, north-west: the places the north mound hides see no enemy, so they do not count.
         var (simulation, world, unit) = Layout(("red-1", NorthWest));
-        unit.KnownEnemies["red-1"] = NorthWest;
+        Believe(unit, "red-1", NorthWest);
 
         var (route, stop) = BoundRushes.Plan(simulation, world, unit, [Start, End]);
 
@@ -100,7 +105,7 @@ public class RushPlaceTests
     public void When_its_spot_is_within_reach_the_rush_goes_there()
     {
         var (simulation, world, unit) = Layout(("red-1", South));
-        unit.KnownEnemies["red-1"] = South;
+        Believe(unit, "red-1", South);
         var spot = new Vec2(145, 100);
 
         var (route, stop) = BoundRushes.Plan(simulation, world, unit, [Start, spot]);

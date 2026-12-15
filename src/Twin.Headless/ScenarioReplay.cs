@@ -25,10 +25,13 @@ internal static class ScenarioReplay
         "  st1-combat runs a built-in fire fight on st1 (two fire teams of three) to replays/st1-combat.jsonl.\n" +
         "  st1-patrol runs a built-in patrol on st1 (file, then wedge, then an ambush from the flank) to replays/st1-patrol.jsonl;\n" +
         "  st1-hill the same patrol ambushed from the south edge of a wooded rise about 125 m off the route.\n" +
+        "  st1-openline a built-in squad in the forest: file, then the open line (backlog 0011), then contact from the front;\n" +
+        "  st1-openline-narrow the open line compressed in a 24 m corridor, then opening out in a 100 m one.\n" +
         "  st3-defend a single fighter chooses a defensive position on st1 against a threat sector (backlog 0007).\n" +
         "  st3-squad a squad takes a defensive position on st1, then turns it a quarter turn on a new order (backlog 0009).\n" +
         "  st3-forest a squad defends a forest block on st1, moves to a second one, and a red squad attacks it there (backlog 0009).\n" +
-        "  st3-hilltop a squad defends a wooded hilltop on st1, rehearses its exchange and backup positions, then a red squad attacks (backlog 0013).\n" +
+        "  st3-hilltop a squad defends a wooded hilltop on st1, rehearses its exchange and backup positions, digs in, then a red squad attacks\n" +
+        "  (backlogs 0013 and 0014). Its --max-seconds defaults to 10800.\n" +
         "  A squad scenario (e.g. st1-ambush) runs until its leader arrives or is blocked, one side has nobody in action, or nobody\n" +
         "  has fired for 120 s after the first shot.\n" +
         "  Exit code 2: the run was not over (agent idle or blocked, fight decided) when --max-seconds ran out.";
@@ -88,6 +91,22 @@ internal static class ScenarioReplay
             return RunAndReplay(
                 patrol, end.IsOver, variant.Name, options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{variant.Name}.jsonl"),
                 () => SquadOutcome(patrol), every, maxSeconds, PatrolDemo.Script(patrol, variant));
+        }
+
+        if (target is OpenLineDemo.FrontName or OpenLineDemo.NarrowName)
+        {
+            if (options.ContainsKey("--answer"))
+            {
+                Console.WriteLine("--answer does not apply to the open-line demos: their platoon leader always grants.");
+                return 1;
+            }
+
+            var front = target == OpenLineDemo.FrontName;
+            var demo = front ? OpenLineDemo.CreateFront("scenarios") : OpenLineDemo.CreateNarrow("scenarios");
+            var (script, isOver) = front ? (OpenLineDemo.FrontScript(demo), (Func<bool>)RunEnd.ForSquad(demo).IsOver) : OpenLineDemo.Narrow(demo);
+            return RunAndReplay(
+                demo, isOver, target, options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{target}.jsonl"),
+                () => SquadOutcome(demo), every, maxSeconds, script);
         }
 
         if (target == St3DefendDemo.Name)
@@ -162,7 +181,8 @@ internal static class ScenarioReplay
             return RunAndReplay(
                 hilltop, () => St3HilltopDemo.IsOver(hilltop), St3HilltopDemo.Name,
                 options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{St3HilltopDemo.Name}.jsonl"),
-                () => St3HilltopDemo.Outcome(hilltop), every, maxSeconds, St3HilltopDemo.Script(hilltop));
+                () => St3HilltopDemo.Outcome(hilltop), every,
+                options.ContainsKey("--max-seconds") ? maxSeconds : St3HilltopDemo.MaxRunSeconds, St3HilltopDemo.Script(hilltop));
         }
 
         if (target == St3ContactDemo.Name)
