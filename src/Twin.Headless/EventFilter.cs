@@ -1,3 +1,4 @@
+using System.Globalization;
 using Twin.Sim.Events;
 
 namespace Twin.Headless;
@@ -17,6 +18,25 @@ public static class EventFilter
             (type is null || string.Equals(e.GetType().Name, type, StringComparison.OrdinalIgnoreCase)) &&
             (agentId is null || string.Equals(e.AgentId, agentId, StringComparison.Ordinal)) &&
             (enemyId is null || string.Equals(EnemyOf(e), enemyId, StringComparison.Ordinal)))];
+    }
+
+    /// <summary>
+    /// One line for a listing: the time, then the event as its record prints itself. Numbers use a dot on every machine,
+    /// the culture of the machine does not matter.
+    /// </summary>
+    public static string Format(SimEvent e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        var previous = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        try
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"t={e.Time,7:0.00} s  {e}");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 
     private static string? EnemyOf(SimEvent e) => e.GetType().GetProperty("EnemyId")?.GetValue(e) as string;

@@ -327,10 +327,15 @@ public partial class ReplayHost : Node2D
         var size = GetViewportRect().Size;
         _slider.Position = new Vector2(12, size.Y - 32);
         _slider.Size = new Vector2(size.X - 24, 24);
-        _log.Position = new Vector2(size.X - 432, 8);
-        _log.Size = new Vector2(420, 0);
-        // Bottom right, above the timeline, leaving room for two lines of the map's attribution.
-        _legend.Position = new Vector2(size.X - BeliefLegend.LegendSize.X - 12, size.Y - BeliefLegend.LegendSize.Y - 84);
+        // The log grows with the window; a line that is still too long wraps inside the box instead of running past it.
+        var logWidth = Math.Clamp(size.X * 0.45f, 420f, 900f);
+        _log.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _log.Position = new Vector2(size.X - logWidth - 12, 8);
+        _log.Size = new Vector2(logWidth, 0);
+        // Bottom right, above the timeline, leaving room for two lines of the map's attribution. Bigger in a big window.
+        var legendScale = Math.Clamp(size.Y / 600f, 1f, 2f);
+        _legend.Scale = new Vector2(legendScale, legendScale);
+        _legend.Position = new Vector2(size.X - (BeliefLegend.LegendSize.X * legendScale) - 12, size.Y - (BeliefLegend.LegendSize.Y * legendScale) - 84);
         if (_attribution is not null)
         {
             // Wraps to the window width. Its bottom edge is fixed just above the timeline and it grows upwards to fit its

@@ -368,7 +368,7 @@ internal static class ScenarioReplay
             {
                 foreach (var e in EventFilter.Select(events, _report.Type, _report.Agent, _report.Enemy))
                 {
-                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"t={e.Time,7:0.00} s  {e}"));
+                    Console.WriteLine(EventFilter.Format(e));
                 }
             }
 
