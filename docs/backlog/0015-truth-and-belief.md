@@ -191,6 +191,10 @@ Not covered by a unit test, checked by hand and written in the pull request: the
 commit; the branch rebased on main with `./dev check` green, the belief view still off by default and the existing
 demos unchanged. The two `./dev replay` rows for `AGENTS.md` go in the pull request description (human-only file).
 
+**Use.** `./dev replay st1-firedupon --summary` prints the summary of a run (a demo or a `.jsonl` log) instead of the
+state at every step; `./dev replay st1-firedupon --events FiredUpon --agent b-hold` lists matching events (`--events
+all`, `--agent` and `--enemy` also work alone).
+
 **Open.** Output as text only, or also CSV or JSON? Running a demo over several seeds and summing (belief tests use
 10): this task or a later one? Showing the radius growing in the Godot replay needs the growth rate in the log (ADR
 0014): out of this task.

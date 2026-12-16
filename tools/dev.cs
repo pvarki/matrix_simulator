@@ -23,6 +23,8 @@
 //                     members that cannot see it take firing positions (backlog 0005);
 //                     ./dev replay st1-contacts a red walker crosses a blue squad's view: observed, last-seen and reported contacts, backlog 0015;
 //                     ./dev replay st1-firedupon a hidden red rifle fires at two blue riflemen: fired-upon contacts with error, backlog 0015;
+//                     ./dev replay <demo> --summary   a summary of the run from its log: shots, moves to cover, belief against the truth;
+//                     ./dev replay <demo> --events FiredUpon --agent blue-1   the matching events of the log (backlog 0015);
 //                     ./dev replay st3-defend a single fighter chooses a defensive position on st1, backlog 0007;
 //                     ./dev replay st3-contact four blue fighters take defensive positions; six red appear unseen in the
 //                     forest 300 m off and advance until the two sides see each other and the fire fight starts;

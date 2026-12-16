@@ -18,6 +18,10 @@ internal static class ScenarioReplay
     /// <summary>Command line help, printed on any usage error.</summary>
     public const string Usage =
         "Usage: ./dev replay <scenario | log.jsonl> [--answer Grant|Deny|NoAnswer] [--every 60] [--out file.jsonl] [--max-seconds 7200]\n" +
+        "         [--summary] [--events <type|all>] [--agent <id>] [--enemy <id>]\n" +
+        "  --summary prints a summary of the run from its log instead of the state at every step: shots, out of action, moves to\n" +
+        "  cover and to a firing position, time in each drill stage, belief against the truth (backlog 0015, replay tools).\n" +
+        "  --events, --agent and --enemy list the events of the log that match, in log order, instead of the state at every step.\n" +
         "  <scenario> is a directory or a name under scenarios/ (e.g. st1). The log goes to replays/<scenario>-<answer>.jsonl.\n" +
         "  Every log starts with a RunStarted line: scenario, variant (the answer), seed, tick rate, terrain checksum, engine version,\n" +
         "  git commit.\n" +
@@ -48,6 +52,8 @@ internal static class ScenarioReplay
         }
 
         var target = args[0];
+        var summary = args.Skip(1).Contains("--summary", StringComparer.Ordinal);
+        args = [.. args.Where(a => !string.Equals(a, "--summary", StringComparison.Ordinal))];
         var options = new SortedDictionary<string, string>(StringComparer.Ordinal);
         for (var i = 1; i < args.Length; i += 2)
         {
@@ -60,6 +66,11 @@ internal static class ScenarioReplay
             options[args[i]] = args[i + 1];
         }
 
+        var listing = options.ContainsKey("--events") || options.ContainsKey("--agent") || options.ContainsKey("--enemy");
+        var type = options.GetValueOrDefault("--events");
+        _report = new ReportOptions(
+            summary, listing, string.Equals(type, "all", StringComparison.OrdinalIgnoreCase) ? null : type,
+            options.GetValueOrDefault("--agent"), options.GetValueOrDefault("--enemy"));
         if (!TryNumber(options, "--every", 60.0, out var every) || every <= 0 ||
             !TryNumber(options, "--max-seconds", TimeSpan.FromHours(2).TotalSeconds, out var maxSeconds) || maxSeconds <= 0)
         {
@@ -346,6 +357,24 @@ internal static class ScenarioReplay
                 $"Run: scenario '{run.Scenario}', variant '{run.Variant}', seed {run.Seed}, {run.TickRateHz} Hz, terrain {run.Terrain}, version {run.EngineVersion}, commit {run.Commit}"));
         }
 
+        if (_report.Summary || _report.Listing)
+        {
+            if (_report.Summary)
+            {
+                Console.Write(RunReport.From(events).ToText());
+            }
+
+            if (_report.Listing)
+            {
+                foreach (var e in EventFilter.Select(events, _report.Type, _report.Agent, _report.Enemy))
+                {
+                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"t={e.Time,7:0.00} s  {e}"));
+                }
+            }
+
+            return;
+        }
+
         var steps = (long)Math.Floor((endSeconds / every) + EventReplay.TimeTolerance);
         for (long i = 0; i <= steps; i++)
         {
@@ -383,7 +412,12 @@ internal static class ScenarioReplay
         }
     }
 
-    private static readonly string[] KnownOptions = ["--answer", "--every", "--out", "--max-seconds"];
+    private static readonly string[] KnownOptions = ["--answer", "--every", "--out", "--max-seconds", "--events", "--agent", "--enemy"];
+
+    /// <summary>What to print instead of the state at every step: a summary of the run, or a list of matching events.</summary>
+    private sealed record ReportOptions(bool Summary, bool Listing, string? Type, string? Agent, string? Enemy);
+
+    private static ReportOptions _report = new(false, false, null, null, null);
 
     private static bool TryNumber(SortedDictionary<string, string> options, string name, double fallback, out double value)
     {
