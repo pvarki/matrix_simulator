@@ -147,6 +147,54 @@ Seen in the first runs (2026-12-12), for review, not yet decided:
 - Every member that sees the enemy repeats a voice report about every 7.5 s; a member that only hears reports lags
   behind the enemy by up to that.
 
+## Replay tools (sprint task 5)
+**Goal.** Checking behaviour from a replay is quick and repeatable, so tuning (task 4) and later belief work are not
+judged by eye alone. Today a person watches the map and counts by hand. The tool reads the event log as it is; it adds
+no log field (ADR 0014) and lives in `src/Twin.Headless`, outside `src/Twin.Sim` (ADR 0002).
+
+**Vocabulary** (new, in `Twin.Headless`, public so that `tests/Twin.Sim.Tests` can reach it):
+- `RunReport.From(IReadOnlyList<SimEvent> events, double stepSeconds = 1.0)` sums a run up. It has `EndSeconds`,
+  `Shots`, `OutOfAction(Side)`, `Moves(ContactDrillStage)`, `Moves(string agentId, ContactDrillStage)`,
+  `SecondsIn(string agentId, ContactDrillStage)`, `BeliefErrors` and `ToText()`.
+- `BeliefError(AgentId, EnemyId, Source, Samples, MeanMeters, MaxMeters, InsideRadiusShare)`.
+- `EventFilter.Select(events, type, agentId, enemyId)` lists events; each filter is optional (null).
+
+**Decided in this draft (to confirm in the test review).**
+- A move to cover is a `ContactDrillStageChanged` to `MovingToCover`; a move to a firing position is one to
+  `MovingToFiringPosition`. No new event is needed.
+- Belief error is sampled at every whole `stepSeconds` from 0 to the end of the run, with `EventReplay.SnapshotAt`. A
+  sample counts only while the agent holds a contact of that enemy and the enemy is not out of action. Contacts are
+  grouped by agent, enemy and source. The radius is the radius at the last refresh (the log carries no growth rate).
+- `InsideRadiusShare` is the share of samples in which the true position lies within the radius; null when the
+  contact has no radius or a radius of 0 (an observed contact).
+
+### Acceptance criteria (draft)
+RT1. `EndSeconds` is the time of the last event; `Shots` counts `ShotFired` events.
+RT2. `OutOfAction(side)` counts the agents of that side out of action at the end of the run.
+RT3. `Moves(stage)` counts the changes into that stage over all agents, `Moves(agent, stage)` for one agent. A stage
+     entered again after another stage counts again.
+RT4. `SecondsIn(agent, stage)` is the time from each change into the stage to that agent's next change (or the end of
+     the run), summed.
+RT5. `BeliefErrors` has one entry per (agent, enemy, source) with the mean and the maximum distance in meters between
+     believed and true position.
+RT6. `InsideRadiusShare` is as decided above, and null without a radius.
+RT7. A sample is skipped while the enemy is out of action.
+RT8. `EventFilter.Select` filters by event type name (case-insensitive), by agent and by enemy (events that carry an
+     enemy id), alone or together; the order of the log is kept.
+RT9. `ToText()` is a pure function of the log: the same log gives the same text, whatever the culture, and the text
+     contains every number of RT1–RT6.
+RT10. A report of a log that went through `EventLog.ToJsonLines` and back equals the report of the events in memory
+     (the tool needs the log file alone).
+
+Not covered by a unit test, checked by hand and written in the pull request: the `--summary` option of
+`./dev replay`; that the summary of each demo in task 4's table gives the numbers counted by hand at the same
+commit; the branch rebased on main with `./dev check` green, the belief view still off by default and the existing
+demos unchanged. The two `./dev replay` rows for `AGENTS.md` go in the pull request description (human-only file).
+
+**Open.** Output as text only, or also CSV or JSON? Running a demo over several seeds and summing (belief tests use
+10): this task or a later one? Showing the radius growing in the Godot replay needs the growth rate in the log (ADR
+0014): out of this task.
+
 ## Open questions
 The questions of ADR 0019 (Q1–Q6). For this item:
 - **Error sizes, growth rate and forget radius** (Q1, Q2): B3 starts with **[PROPOSAL]** values, read by the spec tests
