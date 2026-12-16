@@ -52,6 +52,9 @@ namespace Twin.Sim.Tests.Core;
 /// Backlog 0014 appends: blue2's pit pit-1 at (12, 20) reaches half protection, the replay's marker (71). Its stage P2
 /// appends: blue2 chooses a defensive position in a pit dug for an hour, its score's pit term 0.75 (72; the term is
 /// optional and written only when not 0: lines 51 to 56 have none).
+/// Backlog 0006's part A2g appends: blue2 asks its platoon leader for leave to bound into the enemy's sight (73) and is
+/// denied (74). Its part A4 appends: blue2 reports that team a cannot bound (75), and reports to its platoon leader that
+/// the squad cannot move (76).
 /// </para>
 /// </summary>
 public class EventLogContractTests

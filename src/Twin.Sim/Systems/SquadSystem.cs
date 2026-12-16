@@ -303,11 +303,26 @@ internal sealed class SquadSystem : ISimSystem
                 }
 
                 break;
+            case ComeLevel level when squad.Member(unit.Id).Team == level.Team && squad.IsFollowing(unit.Id) &&
+                squad.Advance is { } advance && advance.Levels.Contains(level):
+                SquadLevelling.Take(simulation, squad, advance, unit, level); // its place in its team's slice of the line (0006 A2g, CL2)
+                break;
             case BoundToPosition bound when bound.Spots.TryGetValue(unit.Id, out var boundSpot):
                 // The leader's bound answers the fire, as an order does: it ends the member's drill under fire (0006).
                 ContactDrillSystem.End(simulation, unit);
                 ContactDrillSystem.Answer(unit);
-                FiringPositionSystem.Head(simulation, unit, [unit.Position.Xy, boundSpot]); // its spot in its team's bound (0006)
+                if (bound.Route is { } route && route.Ways.TryGetValue(unit.Id, out var way))
+                {
+                    // Round by the team's concealed route, in file behind the one ahead of it (0006 A2g, EW2).
+                    FiringPositionSystem.Head(simulation, unit, [unit.Position.Xy, .. way]);
+                    var place = route.File.ToList().IndexOf(unit.Id);
+                    unit.FileAhead = place > 0 ? route.File[place - 1] : null;
+                }
+                else
+                {
+                    FiringPositionSystem.Head(simulation, unit, [unit.Position.Xy, boundSpot]); // its spot in its team's bound (0006)
+                }
+
                 unit.ReportedCannotFire = null;
                 if (SquadAdvancing.ForwardWatch(simulation, squad, unit) is { } forward)
                 {

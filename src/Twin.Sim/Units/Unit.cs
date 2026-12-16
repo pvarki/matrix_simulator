@@ -242,6 +242,24 @@ public sealed class Unit
     internal int FiringRouteNext { get; set; }
 
     /// <summary>
+    /// The member ahead of this one in its team's file on a concealed route (backlog 0006 A2g, EW2): on its
+    /// <see cref="FiringRoute"/> it keeps a squad interval behind that member. Null when it follows no one.
+    /// </summary>
+    internal string? FileAhead { get; set; }
+
+    /// <summary>
+    /// Where the member is in a rush of a bound under fire (backlog 0006 A4, BF1–BF2): getting up, running or going down.
+    /// <see cref="RushStage.None"/> when it is not rushing.
+    /// </summary>
+    internal RushStage RushStage { get; set; }
+
+    /// <summary>When the member entered its <see cref="RushStage"/>.</summary>
+    internal double RushSince { get; set; }
+
+    /// <summary>The index in <see cref="FiringRoute"/> of its rush place: the rush ends once it gets there.</summary>
+    internal int RushStop { get; set; }
+
+    /// <summary>
     /// The unit's progress on a <see cref="Orders.DefendPosition"/> order (backlog 0007): the route to the position it
     /// chose and whether it has occupied it. Null when it has no such order.
     /// </summary>
@@ -269,8 +287,9 @@ public sealed class Unit
     internal double? CannotFireSince { get; set; }
 
     /// <summary>
-    /// The picture (enemies known, fire area) in which the member last found no firing position and told its leader;
-    /// null if it has not. It does not report again until the picture changes (backlog 0005).
+    /// The picture (enemies known, fire area) in which the member last found no firing position and told its leader, or,
+    /// in a team that cannot bound, did not need to (backlog 0006 A4, BF3); null if it has not. It does not look or report
+    /// again until the picture changes (backlog 0005).
     /// </summary>
     internal (int Enemies, object? Area)? ReportedCannotFire { get; set; }
 
@@ -457,6 +476,10 @@ public sealed class Unit
         }
 
         hash.Add(FiringRouteNext);
+        hash.Add(FileAhead);
+        hash.Add((long)RushStage);
+        hash.Add(RushSince);
+        hash.Add(RushStop);
         hash.Add(Defence is not null);
         Defence?.AddTo(hash);
         hash.AddAll(Remembered, remembered =>
