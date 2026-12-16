@@ -109,7 +109,8 @@ Parts D0 and D1 are built now. The PO may change any of this; the values are sta
   steep, unpermitted hard boundary or edge of the advance's corridor on the way (review of PR #99). The side away from
   the bounding team comes first. It moves there and fires from there. Whether or not it found one, its team bounds next,
   unless more aim points are clear from that place than from its spot in its team's next bound. It does not step aside
-  for terrain that hides the zone.
+  for terrain that hides the zone. Coming level comes first (0006 A2g; developer, 2026-12-16): when a team comes level
+  after the bound, as one blocked by a fighter outside the squad does (CL4), the turns then go on as A2g says.
 - **CF6 The effect, against the truth.** The rounds fly to the aim point. Every enemy within the pressure cutoff of the
   aim point gets 0003's bystander pressure at `√(m² + b²)`: `m` is the snap miss distance at that range, `b` its
   distance from the aim point. Forest on the way to the aim point weakens it by its transmission. Unlike fire at a unit,
@@ -165,9 +166,10 @@ Notes for the developers:
 | `No_cover_command_comes_with_the_machine_gunners_own_teams_bound` | CF1, CF4 |
 | `Direction_fire_suppresses_a_hidden_enemy_near_its_aim_point_and_nobody_farther_off` | CF6, CF11 (none aimed) |
 | `The_machine_gunner_returns_fire_at_its_own_attacker_before_covering_the_bound` | CF2 |
-| `With_no_place_nearby_clear_of_own_troops_the_machine_gunner_holds_its_fire_and_its_team_bounds_next` | CF5, CF5b (LF at 30°) |
+| `With_no_place_nearby_clear_of_own_troops_the_machine_gunner_holds_its_fire_and_its_team_comes_level` | CF5, CF5b (LF at 30°) |
 | `When_own_troops_block_the_zone_the_machine_gunner_shifts_its_fire_to_the_rest_of_the_group` | CF3b, CF5 |
-| `When_own_troops_block_the_whole_group_the_machine_gunner_steps_aside_and_its_team_bounds_next` | CF5b |
+| `When_own_troops_block_the_whole_group_the_machine_gunner_steps_aside_and_its_team_comes_level` | CF5b |
+| `When_the_bounding_team_blocks_the_whole_group_the_machine_gunner_steps_aside_and_its_team_bounds_next` | CF5b |
 | `CoverFireSideStepTests` (2): no step aside across a cliff; with a cliff on one side, to the other | CF5b |
 | `CoverFireEffectTests` (5): a burst may hit an enemy in sight and puts one near it under fire, forest weakens it; none out of range; none after a cease fire | CF1, CF5, CF6 |
 | `No_direction_fire_at_a_zone_the_terrain_hides_from_the_machine_gunner` | CF5 |
