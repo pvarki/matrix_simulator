@@ -72,6 +72,7 @@ that still needs line of sight. It does trigger the rules of engagement below.
 - `Size` is the target's posture factor.
 - `S_shooter` is 0.3 if the shooter is suppressed, otherwise 1.
 - `W_shooter` is 0.5 if the shooter is wounded, otherwise 1.
+- The target's motion is not a factor: a moving target is hit as a still one. Backlog 0018 (draft) proposes one.
 
 All factors are **[PROPOSAL]**. Each shot draws one number from `Simulation.Random`. Agents draw in id order and shots
 in time order, so a run is deterministic.

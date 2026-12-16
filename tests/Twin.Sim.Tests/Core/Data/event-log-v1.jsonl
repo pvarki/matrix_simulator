@@ -70,4 +70,11 @@
 {"v":1,"type":"ContactForgotten","time":121,"agent":"blue1","enemy":"red1"}
 {"v":1,"type":"PitDug","time":122,"agent":"blue2","pit":"pit-1","position":[12,20]}
 {"v":1,"type":"PositionChosen","time":123,"agent":"blue2","position":[12,20],"score":{"cover":0,"fieldOfFire":1,"elevation":0,"cost":0.1,"total":0.69,"pit":0.75},"alternatives":[],"noCover":true}
+<<<<<<< 126e3689e270540686e15d26814ee712ac8e82de
 {"v":1,"type":"DirectionFired","time":124,"agent":"blue2","aimPoint":[60,80],"rounds":5}
+=======
+{"v":1,"type":"ExposedBoundRequested","time":124,"agent":"blue2"}
+{"v":1,"type":"ExposedBoundAnswered","time":125,"agent":"blue2","answer":"Deny"}
+{"v":1,"type":"BoundImpossible","time":126,"agent":"blue2","team":"a"}
+{"v":1,"type":"SquadCannotMoveReported","time":127,"agent":"blue2"}
+>>>>>>> 0d233b1871911a3243c0c3c77c4e6937a96361b9
