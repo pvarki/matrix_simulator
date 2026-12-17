@@ -33,7 +33,8 @@ Sources: *Jääkärijoukkueen ja -ryhmän käsikirja* (2018), pp. 19, 28, 51; *J
 - **The time on the air depends on the kind of message:** a short advance report, an order, a six-part situation
   report. Values are doctrine values **[PROPOSAL]** until studied (tiksu): advance report 5 s, order 10 s, situation
   report 20 s. They replace 0024's single 15 s placeholder; the sender's own reaction time comes before.
-- **In this version the radio always works within the net:** no range, no terrain, no jamming, no silence (pm#113).
+- **In task 1 the radio always works within the net.** Range, terrain and jamming come in task 2 (below); silence
+  in pm#113.
 - **First come, first served.** Messages waiting for the net go in the order they were queued; at the same time, by
   the sender's id. No priority by kind, a simplification for now: doctrine puts the most urgent first, and it can be
   added in the queue's order later.
@@ -56,7 +57,29 @@ Sources: *Jääkärijoukkueen ja -ryhmän käsikirja* (2018), pp. 19, 28, 51; *J
 - **Criterion 7 is delivery only.** Every radio on the net receives every message. A heard enemy report entering a
   listener's belief belongs to 0024, where the report is made.
 
-## Acceptance criteria (sketch)
+## Two tasks, two pull requests (developer, 2026-12-17)
+- **Task 1, the net:** criteria 1–9 below. The radio always works within the net. 0024 can start after this.
+- **Task 2, propagation and jamming:** a message can be lost on the way, to one listener and not another. Its own
+  spec, after task 1.
+
+### Task 2 decisions (developer, 2026-12-17)
+- **One link budget for both weak signal and jamming.** Received power
+  `P_RX = P_TX + G_TX + G_RX − L_path`. A listener misses a message when `P_RX` is below the receiver's sensitivity,
+  or when a jammer's power at the listener drowns it (signal to jamming ratio below a threshold). Jamming needs the
+  wanted signal's level anyway, so weak signal comes with it.
+- **Path loss: the log-distance model plus knife-edge diffraction.** `PL(d) = PL(d0) + 10 n log10(d / d0)`, and the
+  worst ridge of the map's height profile above the line between the antennas adds diffraction loss through the
+  Fresnel parameter `v`. Formulas from the user's digest on radio coverage in Finnish forest terrain (FSPL,
+  log-distance, Fresnel zone, knife-edge).
+- **Forest depth later,** when better forest data exists (ITU-R P.833 then). The exponent `n` stands for the forest
+  in the meantime **[PROPOSAL]**.
+- **No random shadowing (`X_σ`) yet.** The same positions give the same result.
+- **One number each** for transmit power and frequency: the mean of the radio's available range **[PROPOSAL]**.
+  Antenna gains, antenna height, sensitivity and the jamming threshold are **[PROPOSAL]** too, until studied.
+- **A jammer** is carried by an enemy unit in the scenario, with its own power, and jams one net. Whether a listener
+  gets a message is decided when its time on the air ends, from the positions then.
+
+## Acceptance criteria (sketch, task 1)
 1. A message from a fighter with a radio reaches every other radio on the net when its time on the air ends.
 2. A fighter without a radio, or whose radio carrier is out of action, cannot send; the attempt is refused with a
    reason, so 0024 and 0025 can fall back (pm#113: a runner).
@@ -73,5 +96,6 @@ Sources: *Jääkärijoukkueen ja -ryhmän käsikirja* (2018), pp. 19, 28, 51; *J
 
 ## Out of scope
 - What is said: the reports (0024) and the orders (0025).
-- Range and terrain, moving a radio, radio silence, runners (pm#113); jamming and alternate frequencies.
+- In task 1: range, terrain and jamming (task 2). In this item: forest depth, random shadowing, moving a radio, radio
+  silence, runners (pm#113), alternate frequencies.
 - The company net and more than one platoon.
