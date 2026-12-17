@@ -27,6 +27,7 @@ public sealed class Scenario
 
     private readonly List<(string Id, Vec2 At, double SpeedMps, MovementProfile? Profile, Combatant? Combatant)> _units = [];
     private readonly List<SquadDefinition> _squads = [];
+    private readonly List<Twin.Sim.Platoons.PlatoonDefinition> _platoons = [];
     private readonly List<(Vec2 At, double DugSeconds)> _pits = [];
     private ITerrain _terrain = TestTerrain.Flat(1000);
 
@@ -222,6 +223,45 @@ public sealed class Scenario
         return this;
     }
 
+    /// <summary>
+    /// Starts a platoon scenario (backlog 0025): <see cref="ForSquad"/> with <see cref="SpecPlatoon.Doctrine"/>.
+    /// </summary>
+    public static Scenario ForPlatoon() => ForSquad().WithPlatoonDoctrine(SpecPlatoon.Doctrine);
+
+    /// <summary>
+    /// Places every member of <paramref name="platoon"/> as a fighter with its experience, and forms its squads and then
+    /// the platoon when the scenario is built. The units stand in one close file, <see cref="SpecPlatoon.PlacementSpacingMeters"/>
+    /// apart, in <see cref="SpecPlatoon.PlacementOrder"/>: the first at <paramref name="head"/>, the rest westward from it,
+    /// so a platoon ordered east starts as a compressed platoon file. They hold fire.
+    /// </summary>
+    public Scenario WithPlatoon(PlatoonSpec platoon, Vec2 head, Side side = Side.Blue)
+    {
+        ArgumentNullException.ThrowIfNull(platoon);
+        var order = SpecPlatoon.PlacementOrder(platoon);
+        var experience = platoon.LeaderGroup.ToDictionary(m => m.UnitId, m => m.Experience);
+        foreach (var member in platoon.Squads.SelectMany(s => s.Members))
+        {
+            experience.Add(member.UnitId, member.Experience);
+        }
+
+        for (var i = 0; i < order.Count; i++)
+        {
+            WithFighter(order[i], head - new Vec2(i * SpecPlatoon.PlacementSpacingMeters, 0), side, RulesOfEngagement.HoldFire,
+                experience: experience[order[i]]);
+        }
+
+        _squads.AddRange(platoon.Squads.Select(s => s.Definition));
+        _platoons.Add(platoon.Definition);
+        return this;
+    }
+
+    /// <summary>Sets the platoon formations' spacings (backlog 0025). Tests pass <see cref="SpecPlatoon.Doctrine"/>.</summary>
+    public Scenario WithPlatoonDoctrine(Twin.Sim.Platoons.PlatoonDoctrine doctrine)
+    {
+        _config = _config with { PlatoonDoctrine = doctrine ?? throw new ArgumentNullException(nameof(doctrine)) };
+        return this;
+    }
+
     /// <summary>Sets the squad command delays. Tests pass <see cref="SpecSquad.Doctrine"/>.</summary>
     public Scenario WithSquadDoctrine(SquadDoctrine doctrine)
     {
@@ -311,6 +351,11 @@ public sealed class Scenario
         foreach (var squad in _squads)
         {
             simulation.AddSquad(squad);
+        }
+
+        foreach (var platoon in _platoons)
+        {
+            simulation.AddPlatoon(platoon);
         }
 
         foreach (var (at, dugSeconds) in _pits)

@@ -191,6 +191,9 @@ public sealed class ScenarioRun
         return found!;
     }
 
+    /// <summary>Looks up a platoon (backlog 0025).</summary>
+    public Twin.Sim.Platoons.Platoon Platoon(string id) => Simulation.GetPlatoon(id);
+
     /// <summary>Looks up a squad (backlog 0004).</summary>
     public Squad Squad(string id) => Simulation.GetSquad(id);
 
