@@ -210,7 +210,8 @@ internal sealed class SpottingSystem : ISimSystem
     /// An enemy the observer has spotted. While it sees it (in its field of view and line of sight, as for spotting) its
     /// contact is observed and its position follows the enemy, and a squad member reports a move (backlog 0006 A2c, ET1,
     /// ET2). When it loses sight of it the contact is last seen, where it was, until it sees it again (backlog 0015 B2);
-    /// both changes are logged (<see cref="ContactLost"/>, <see cref="EnemyTracked"/>) so the replay can rebuild them.
+    /// an enemy it has since heard reported elsewhere is observed where it is, with no report (B4.12). The changes are
+    /// logged (<see cref="ContactLost"/>, <see cref="EnemyTracked"/>) so the replay can rebuild them.
     /// </summary>
     private static void Track(Simulation simulation, ObservationRules rules, Unit observer, Unit target)
     {
@@ -235,6 +236,18 @@ internal sealed class SpottingSystem : ISimSystem
 
         // Seen (a muzzle flash counts, as for spotting); the position follows only a clear view of it (ET1).
         var position = target.Position.Xy;
+        if (contact.Source == ContactSource.Reported)
+        {
+            // It heard of the enemy and now sees it. A reported position is no position to keep: seen, if only by its
+            // flash, the enemy is where it is. The squad is not told (ET2 reports moves, not corrections): it reports
+            // only a move from here (backlog 0015 B4.12).
+            Perceive.Observed(observer, target.Id, position, target.Posture, now);
+            simulation.Log(new EnemyTracked(now, observer.Id, target.Id, position));
+            observer.ReportedAt[target.Id] = position;
+            SquadAlerts.Moved(simulation, observer, position);
+            return;
+        }
+
         if (position.DistanceTo(contact.Position) <= rules.TrackStepMeters || !sight.IsVisible(combat))
         {
             if (contact.Source == ContactSource.Observed)
@@ -398,9 +411,10 @@ internal sealed class SpottingSystem : ISimSystem
 /// Spot reports (backlog 0004 S5a1). A spotter's report falls due its command reaction time after the spotting. A report
 /// is spoken (<see cref="ReportMethod.Voice"/>): every squad mate within <see cref="SquadDoctrine.VoiceRangeMeters"/> who
 /// did not know of the enemy learns of it. While the leader does not know of it, the member nearest the leader of those
-/// who know of it (the speaker itself, if nobody heard) repeats it <see cref="SquadDoctrine.RelaySeconds"/> later, again
-/// and again, so a broken chain is tried again; a relay due when the leader knows is dropped, and one whose speaker is out
-/// of action passes to the next nearest member who knows. Each step it also halts a squad whose leader knows of an enemy
+/// who have the report (the speaker itself, if nobody heard; never the leader) repeats it
+/// <see cref="SquadDoctrine.RelaySeconds"/> later, again and again, so a broken chain is tried again; a relay due when the
+/// leader knows is dropped, and one whose speaker is out of action passes to the member nearest that speaker of those who
+/// have the report. Each step it also halts a squad whose leader knows of an enemy
 /// the squad has not halted for (a successor who knew of it, for example). Contact reports from the drill under fire are
 /// spoken the same way, with the class of the attacker's weapon (backlog 0004 S5a2), and the system keeps the leader's
 /// <see cref="Squad.EnemyEstimate"/>. Runs after spotting, before firing.
@@ -563,6 +577,11 @@ internal sealed class SpotReportSystem : ISimSystem
                 hearer.HeardNewsAt[report.EnemyId] = report.NewsAt;
                 SquadAlerts.Moved(simulation, hearer, report.EnemyPosition);
             }
+            else if (IsNews(report, SquadAlerts.NewsTime(hearer, known), known.Source))
+            {
+                // The position it already believes, said again as newer news: it has heard it, and nothing moves.
+                hearer.HeardNewsAt[report.EnemyId] = report.NewsAt;
+            }
         }
 
         var leader = Leader(simulation, squad);
@@ -599,21 +618,24 @@ internal sealed class SpotReportSystem : ISimSystem
 
     /// <summary>
     /// True if <paramref name="unit"/> sees the reported enemy, or has news of it no older than the report's: it has heard
-    /// this report or newer news (backlog 0015 B4). A report of a move is passed on until the leader has it (backlog 0006
-    /// A2c).
+    /// this report or newer news (backlog 0015 B4), also when the report only said again the position it believes
+    /// (<see cref="Unit.HeardNewsAt"/>). A report of a move is passed on until the leader has it (backlog 0006 A2c).
     /// </summary>
     private static bool HasHeard(Unit unit, Squad.SpotReport report) =>
         unit.Belief.ByEnemy.GetValueOrDefault(report.EnemyId) is { } known &&
-        (known.Source == ContactSource.Observed || SquadAlerts.NewsTime(unit, known) >= report.NewsAt - Tolerance.Epsilon);
+        (known.Source == ContactSource.Observed ||
+         SquadAlerts.NewsTime(unit, known) >= report.NewsAt - Tolerance.Epsilon ||
+         unit.HeardNewsAt.TryGetValue(report.EnemyId, out var heardAt) && heardAt >= report.NewsAt - Tolerance.Epsilon);
 
     /// <summary>
-    /// Of the members in action who have a contact of the reported enemy, the one nearest <paramref name="point"/>; null if
-    /// none (backlog 0015 B4.7).
+    /// Of the members in action who have this report or newer news of the enemy, or see it (<see cref="HasHeard"/>), the
+    /// one nearest <paramref name="point"/>; null if none (backlog 0015 B4.7). Never the leader: the relay is for it, and a
+    /// leader with an older contact would repeat a report it has not heard.
     /// </summary>
     private static Unit? NearestKnower(Simulation simulation, Squad squad, Squad.SpotReport report, Vec2 point) =>
         squad.Members
             .Select(m => simulation.GetUnit(m.UnitId))
-            .Where(u => u.Health != Health.OutOfAction && u.Belief.ByEnemy.ContainsKey(report.EnemyId))
+            .Where(u => u.Health != Health.OutOfAction && u.Id != squad.LeaderId && HasHeard(u, report))
             .OrderBy(u => u.Position.Xy.DistanceTo(point)).ThenBy(u => u.Id, StringComparer.Ordinal)
             .FirstOrDefault();
 }
@@ -644,6 +666,7 @@ internal static class SquadAlerts
     public static void Learn(Simulation simulation, Unit unit, string enemyId, Vec2 position, ContactSource source, double radius = 0)
     {
         // Not ||: Noticed must always run, as it marks the enemy as taken in.
+        var heard = unit.Belief.ByEnemy.GetValueOrDefault(enemyId)?.Source == ContactSource.Reported;
         var isNew = !unit.Belief.ByEnemy.ContainsKey(enemyId) | Perceive.Noticed(unit, enemyId);
         var spotted = source == ContactSource.Observed;
         var now = simulation.TimeSeconds;
@@ -661,6 +684,12 @@ internal static class SquadAlerts
 
         if (!isNew)
         {
+            if (spotted && heard)
+            {
+                // It heard of the enemy and now sees it: no correction is reported, only a move from here (B4.12).
+                unit.ReportedAt[enemyId] = position;
+            }
+
             Moved(simulation, unit, position); // a known enemy's new position (A2c, ET5)
             return;
         }
@@ -753,6 +782,7 @@ internal static class SquadAlerts
     /// <see cref="SquadDoctrine.TrackReportMeters"/> from where it last reported or learned it, it reports the move as it
     /// would a spotting, its reaction time later (backlog 0006 A2c, ET2). Not a new contact: nobody stops or halts (ET3).
     /// The move report draws the report error anew: the unit's earlier words are cleared (backlog 0015 B4.10, B4.11).
+    /// A unit that heard of the enemy and then sees it has learned it where it sees it: that correction is no move (B4.12).
     /// </summary>
     public static void ReportMove(Simulation simulation, Unit unit, string enemyId, Vec2 position)
     {
