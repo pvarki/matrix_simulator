@@ -139,7 +139,17 @@ set by the backlog item that adds it, with the table and `SystemOrderTests` chan
   rejected order keep their event logs. The planner treats a rejection as a trigger: the precondition that failed
   becomes a fact in its planning state (not in its belief, which only perception writes, ADR 0019), and it plans again.
   Orders that fail later, while running (a route that turns out to be blocked), report back the same way; which ones do
-  is decided in the backlog item that needs it.
+  is decided in the backlog item that needs it. Built in step 1 (`Simulation.TryIssue`, `OrderRejected`):
+  - The event names the order by its type (`MoveTo`), not by the record's text, which depends on the culture and on
+    property names. Renaming an order record therefore changes the log format (ADR 0014). An order's parameters can
+    follow later as fields of their own.
+  - `Simulation.Issue` throws with the same reason (`OrderRejectedException.Reason`).
+  - An accepted order whose unit goes out of action before it takes effect is dropped and logged as rejected, from
+    either call. Today this is a guard: units go out of action only in the fire system, after `OrderSystem`, and orders
+    are given between ticks. It becomes a real case once orders take time to arrive.
+  - The two limits of the defence position search (area side, distance) are invalid values for now. They guard the
+    search's cost and are not military reasons; dropping the distance limit, and letting the platoon leader bound the
+    area, are follow-ups.
 - **Open point 8 is not decided here.** The hybrid depends on the principle that the platoon leader's orders stand over
   the squad leader's own ideas; in the hybrid, the platoon planner gives those orders. The product owner must confirm
   the principle before this ADR and ADR 0017 can be accepted.
