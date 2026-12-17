@@ -42,7 +42,19 @@ Sources: *Jääkärijoukkueen ja -ryhmän käsikirja* (2018), pp. 19, 28, 51; *J
   message, the log shows the cut, and the net is free at once.
 - **Everyone on the net hears every message,** as on a real net. A squad leader who hears another squad's enemy report
   gets that enemy into its belief as reported (source `Reported`), not only the platoon leader. This can change how
-  squads act, so it has tests of its own.
+  squads act, so it has tests of its own (in 0024, where the report is made).
+
+## Decisions for the spec (developer, 2026-12-17)
+- **The net carries any payload.** It does not know what is said. In this version a payload is an `Order`; 0024 adds
+  reports. The net decides only whether, when and to whom a message arrives: after its time on the air, lost, or
+  not at all.
+- **Sent through `Simulation.TryTransmit`,** like `TryIssue`: the sender, the kind of message and the payload. It
+  returns the message's acceptance or a refusal with a reason. 0024 and 0025 call the same.
+- **Arriving is not acting.** A received order does not take effect here; 0025 decides what an arriving order does.
+- **Every radio has a net id.** A message is heard only on its own net. One platoon net now; squad and company nets
+  can be added later without changing the format.
+- **Criterion 7 is delivery only.** Every radio on the net receives every message. A heard enemy report entering a
+  listener's belief belongs to 0024, where the report is made.
 
 ## Acceptance criteria (sketch)
 1. A message from a fighter with a radio reaches every other radio on the net when its time on the air ends.
@@ -53,8 +65,8 @@ Sources: *Jääkärijoukkueen ja -ryhmän käsikirja* (2018), pp. 19, 28, 51; *J
 4. The time on the air follows the kind of message (doctrine values).
 5. A message that is on the air when its sender falls is lost, and the net is free at once.
 6. A carrier under fire or suppressed still sends.
-7. Every radio on the net receives every message. A squad leader who hears another squad's enemy report has that
-   enemy in its belief as reported; an enemy no radio has reported is not.
+7. Every radio on the net receives every message; a radio on another net does not. (A heard enemy report in a
+   listener's belief: 0024.)
 8. Log: a transmission's start, end and cut are events (ADR 0014, one golden line each). A replay shows who spoke
    and who waited.
 9. Determinism: the queue and its order are in the state hash; the same scenario gives the same traffic.
