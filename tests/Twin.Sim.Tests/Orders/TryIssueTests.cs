@@ -115,6 +115,10 @@ public class TryIssueTests
 
     // The two limits of the position search are cost guards, not military reasons (the developer, 2026-12-17): a far area
     // means more time, and the platoon leader keeps the area to what a squad can defend. Until they go, they are invalid values.
+    // TODO: an area can still be turned down for a real reason. Example: the position was reconnoitred from the map only,
+    // so nobody has seen the ground, and when the squad leader gets there the position does not work. Options to model:
+    // the squad leader reports that positions cannot be set up there (a refusal), or proposes another position (a
+    // proposed change). Neither is an order rejection at issue time: both come later, from the squad leader.
     [Fact]
     public void A_defence_area_larger_than_the_position_search_allows_is_an_invalid_value()
     {
