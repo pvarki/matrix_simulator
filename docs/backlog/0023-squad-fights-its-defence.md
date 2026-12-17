@@ -1,0 +1,141 @@
+# 0023. A defending squad fights from its prepared positions, and withdraws to its backup positions when outnumbered
+
+**Status:** spec phase (2026-12-17). The points under "Decided" were confirmed by the developer. Everything marked
+**[PROPOSAL]** is a starting value or a design to confirm in the test review. Builds on
+[0009](0009-squad-defensive-position.md) (D4), [0013](0013-exchange-and-backup-positions.md) and
+[0012](0012-squad-withdrawal.md).
+
+## How it works before this ticket
+- `DefendArea` places the squad (0009). With preparation on, the squad then takes and remembers left and right
+  exchange positions (threat turned 60°) and backup positions 100–200 m behind (0013).
+- An enemy seen stops the preparation for good. The squad fights where it stands. It never uses the positions it
+  remembered.
+- The only withdrawal is `BreakContact` (0006 BC): the teams bound back, the others firing. Rushes run at 2.5× walking
+  speed. 0012's automatic withdrawal is only a design.
+
+## Story
+As an operator I see a prepared squad meet an enemy. The leader moves teams to the exchange positions that face the
+enemy, and splits the squad when enemies come from more than one side. When the enemy is too strong for how close it
+is, the leader withdraws the squad to its backup positions, and the squad defends from there.
+
+## Decided (2026-12-17, developer)
+- **Sectors.** The leader sorts the enemies it knows of into three sectors: left, front and right. The flank sectors
+  are the exchange positions' directions: the threat turned 60° each way (0013's value is kept).
+- **Teams follow the enemy.** Enemies from one flank only: the whole squad takes that flank's exchange positions. From
+  a flank and the front: the team on that flank takes the flank, and the other two hold the front. Or two teams go to the
+  side with clearly more enemies. From all three: one team per sector, the nearest team to each. Every sector with
+  even one enemy gets at least one team.
+- **Changing places costs.** The leader scores each way of putting the teams on sectors. A team that changes position
+  costs a penalty, since the move takes time. The leader changes the assignment only when the new one beats the
+  current one by more than that penalty. So teams do not swap places for a small gain.
+- **Attack and defence points.** Each enemy the leader knows of scores attack points by how close it is, whether it
+  stands in forest or in the open, how high it stands, and how many there are. Each defender in action scores defence
+  points by the same terms for its own place.
+- **When to withdraw.** The leader compares the attack points of the enemies within a distance with the squad's
+  defence points. The limit runs smoothly through these values:
+  - 1.5 : 1 at 50 m
+  - 3 : 1 at 100 m
+  - 5 : 1 at 200 m
+  - 10 : 1 at 300 m
+  Beyond 300 m the squad never withdraws on its own.
+- **Who decides.**
+  - The squad leader decides on its own, without asking.
+  - A platoon leader's withdraw order is always obeyed, even over the squad leader's "no retreat".
+  - With "no retreat" set (an absolute hold), the squad leader never withdraws on its own decision.
+- **Where to.** The squad withdraws to its remembered backup positions. There it defends as from primary positions,
+  but prepares no new exchange or backup positions.
+- **Faster.** In contact, moves to exchange or backup positions are faster than a walk.
+
+## Model **[PROPOSAL]**
+- `DefenceFightRules`, kept in `SquadDoctrine.DefenceFight`. The test kit's reference doctrine switches it off, as it
+  does preparation.
+- **Retreat limit:**
+  - linear between the decided points
+  - 1.5 below 50 m
+  - none beyond 300 m
+- **A withdrawal check.** For each enemy, sorted by distance d, the leader sums the attack points of every enemy
+  within d. The squad withdraws if that sum is more than the defence points × the limit at d. The limit must be
+  passed, not just reached. At exactly 300 m the limit is still 10. Only enemies in action count.
+- **Height counts continuously:** 5 m higher adds 0.1, not nothing.
+- **Attack points of one enemy:**
+  - **closeness:** 2.0 at 0 m, falling linearly to 1.0 at 300 m and beyond
+  - **ground:** × 1.5 in forest, × 1.0 in the open
+  - **height:** × (1 + 0.2 per 10 m above the defenders' mean ground), clamped to 0.5–2.0
+- **Defence points of one member in action:**
+  - **ground:** × 1.5 in forest, × 1.0 in the open
+  - **height:** × (1 + 0.2 per 10 m above the enemies' mean ground), clamped to 0.5–2.0
+  - **position:** × 1.5 in a remembered position it holds
+- **Sectors:**
+  - Front: within ±30° of the threat centre.
+  - Left and right: beyond that. An enemy behind counts in the nearer flank.
+  - A flank skipped in preparation (held by friendly troops) gets no team.
+- **Switch penalty:** 1 attack point per member that changes position. The hurry factor is 1.5× walking speed,
+  crouched. Bounds under fire keep their rushes.
+- **Orders:**
+  - `DefendArea` gets `NoRetreat` (default false).
+  - The new order `Withdraw` is for a squad leader whose squad holds remembered backup positions. Otherwise it is
+    rejected.
+- **Events (v1 log, ADR 0014):**
+  - `SquadSectorsAssigned(Time, AgentId, SquadId, Teams)`: each team's sector
+  - `SquadWithdrawalDecided(Time, AgentId, SquadId, Reason, AttackPoints, DefencePoints, DistanceMeters, Limit)`: the
+    reason is `Ordered` or `Outnumbered`
+
+## Acceptance criteria
+Points:
+1. The retreat limit is 1.5, 3, 5 and 10 at 50, 100, 200 and 300 m, linear between them, 1.5 below 50 m and none beyond
+   300 m.
+2. An enemy scores more attack points when it is closer, in forest or higher. Enemies' points add up.
+3. A defender scores more defence points in forest, higher, or in a remembered position.
+4. The withdrawal check is true only when the points within some distance pass that distance's limit.
+
+Sectors:
+5. Enemies from the right only: the whole squad takes its right exchange positions.
+6. Enemies from the front and the right, about as many: the right team takes the right flank; the other two hold the
+   front.
+7. Clearly more enemies on the right than in front: two teams on the right, one in front.
+8. Enemies from all three sectors: one team per sector, the nearest to each.
+9. One enemy seen on a flank is enough for a team to cover that flank.
+10. A small change in the enemy counts does not make teams swap places.
+11. In contact, members move to exchange positions faster than they walk.
+
+Withdrawal:
+12. Many enemies close: the squad withdraws to its backup positions, and `SquadWithdrawalDecided` says `Outnumbered`.
+13. The same enemies beyond 300 m: no withdrawal.
+14. `NoRetreat`: no withdrawal in the situation of 12.
+15. A platoon leader's `Withdraw` takes the squad to its backup positions, even with `NoRetreat`.
+16. `Withdraw` to a squad with no backup positions is rejected.
+17. After a withdrawal every member in action occupies its remembered backup spot and defends. No new preparation
+    starts.
+18. A withdrawal moves faster than a walk.
+
+General:
+19. Determinism: the same run twice gives the same events and state hash.
+20. Both events round-trip in the v1 event log, with a golden line each.
+
+## Spec decisions (2026-12-17, to confirm in the test review)
+- **Angles and distances.** Sector angles are measured from the area's centre. The tests place enemies so that it
+  makes no difference.
+- **Withdrawal distance.** The withdrawal distance is from the nearest defender in action **[PROPOSAL]**. The tests
+  size the red force to pass the limit for any reading.
+- **Hurry speed.** "Hurry" is 1.5 × the member's upright walking speed on that ground, like a rush (0006 BF2). The
+  crouch does not slow it. Tested within ±10 %, as BF2 is.
+- **`Withdraw` acceptance.** `Withdraw` is accepted only when every member remembers a backup spot. A squad still
+  preparing, or one not defending, is rejected. So is an order to a member who is not the leader.
+- **No new preparation.** After a withdrawal there is no remembering, no exchange placement and no second
+  `SquadDefencePrepared`.
+- **Switch-penalty test.** Criterion 10 uses 3 enemies in front and then 4 on the right. One more enemy in front would
+  only make the current split better, and would pass without any penalty.
+- **Log fields:**
+  - `squad`
+  - `teams: [{team, sector}]`, with the sector by name
+  - `reason`, `attackPoints`, `defencePoints`, `distance`, `limit`
+
+## Not covered yet
+- Hurrying on an ordered withdrawal with no enemy known. Criterion 18 is tested in contact only.
+- A second withdrawal from the backup positions, where there is nowhere further back.
+- Enemies out of action not counting, in a scenario. The unit tests leave that to the caller.
+
+## Open questions
+- Points: are the starting weights right? We tune them against a replay before D5's acceptance test.
+- Moving teams: does a team on an exchange flank go back to the front when that flank's enemies are out of action?
+  **[PROPOSAL]** Yes, by the same scoring.
