@@ -152,8 +152,8 @@ future decision model (rules, hybrid or planner) is decided separately, in [ADR 
 1. **An explicit arbitration layer.** Should the priority rules P1–P15 become one place in the code (a small priority
    list, a behaviour tree, or the reflex/planner split of a hybrid), so that a new rule states its place instead of
    adding a flag? Part of the decision on the future decision model (see Context); worth making before a second leader
-   level (platoon) is added. **Proposed in ADR 0020** (section 5): the reflex/planner split; P1–P15 stay in the
-   systems, and a planner meets them only through the order path.
+   level (platoon) is added. **Proposed in ADR 0020** (section 5): the reflex/planner split; the priority rules
+   stay in the systems, and a planner meets them only through the order path.
 2. **The squad leader as one component.** Gather the leader's decisions behind one interface, so the leader can be a
    rule set, a human or a script. (`ScriptedLeader` in `Command/Leader.cs` already scripts the answers of the leader
    above the squad.) **Proposed in ADR 0020** (section 5): one leader interface; the platoon leader is built behind it,
