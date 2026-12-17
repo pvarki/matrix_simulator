@@ -39,6 +39,7 @@ internal static class ScenarioReplay
         "  st1-contacts a red walker crosses a blue squad's view into a wood and out again: observed, last-seen and reported contacts (backlog 0015 B2).\n" +
         "  st1-firedupon a hidden red rifle that never hits fires at two blue riflemen: fired-upon contacts with error, forgetting, the drill (B3).\n" +
         "  Both print each agent's contacts at every step.\n" +
+        "  st1-cover a squad attacks a forest edge on st1 by bounds while its machine gunner covers each bound with direction fire (backlog 0016).\n" +
         "  A squad scenario (e.g. st1-ambush) runs until its leader arrives or is blocked, one side has nobody in action, or nobody\n" +
         "  has fired for 120 s after the first shot.\n" +
         "  Exit code 2: the run was not over (agent idle or blocked, fight decided) when --max-seconds ran out.";
@@ -197,6 +198,21 @@ internal static class ScenarioReplay
                 options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{St3HilltopDemo.Name}.jsonl"),
                 () => St3HilltopDemo.Outcome(hilltop), every,
                 options.ContainsKey("--max-seconds") ? maxSeconds : St3HilltopDemo.MaxRunSeconds, St3HilltopDemo.Script(hilltop));
+        }
+
+        if (target == CoverFireDemo.Name)
+        {
+            if (options.ContainsKey("--answer"))
+            {
+                Console.WriteLine("--answer does not apply to the cover fire demo: its platoon leader always grants.");
+                return 1;
+            }
+
+            var cover = CoverFireDemo.Create("scenarios");
+            return RunAndReplay(
+                cover, () => CoverFireDemo.IsOver(cover), CoverFireDemo.Name,
+                options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{CoverFireDemo.Name}.jsonl"),
+                () => CoverFireDemo.Outcome(cover), every, maxSeconds, CoverFireDemo.Script(cover, "scenarios"));
         }
 
         if (target == St3ContactDemo.Name)
