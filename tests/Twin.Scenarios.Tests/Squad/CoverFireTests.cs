@@ -15,7 +15,7 @@ namespace Twin.Scenarios.Tests.Squad;
 /// burst at an aim point suppresses the enemy near it, seen or not, and nobody far from it. Return fire at its own attacker
 /// comes first, as do hold fire, the reserve and 0003's fire sector. When own troops block the zone, fire shifts to the
 /// rest of the enemy group; when they block the whole group, the gunner steps aside to a place it can fire from, and its
-/// team bounds next (developer, 2026-12-14).
+/// team bounds next (developer, 2026-12-14), unless it comes level first (backlog 0006 A2g; developer, 2026-12-16).
 /// <para>
 /// The layout: open flat ground 240 m × 320 m, as in <see cref="CaterpillarAdvanceTests"/>. The reference squad stands in
 /// a row facing north from rj at (100, 41), 3 m apart: the command team (rj, j1, j2) at x 100–106, the point team (pj,
@@ -136,6 +136,20 @@ public class CoverFireTests
 
     private static List<ShotFired> ShotsDuring(ScenarioRun sim, SpecAdvance.Bound first, SpecAdvance.Bound second) =>
         sim.ShotsBy("kk").Where(e => e.Time > first.Time && e.Time < second.Time).ToList();
+
+    /// <summary>
+    /// When the first bound is over: the leader's next order after it, a team coming level (backlog 0006 A2g) or the second
+    /// bound. Coming level moves kk, so where kk stood while it covered the first bound is read at this time.
+    /// </summary>
+    private static double FirstBoundOver(ScenarioRun sim, SpecAdvance.Bound first, SpecAdvance.Bound second) =>
+        SpecComingLevel.Levels(sim).Where(l => l.Time > first.Time).Select(l => l.Time).Append(second.Time).Min();
+
+    /// <summary>
+    /// True if kk's team came level between the two bounds (backlog 0006 A2g, CL4): its member was kept from firing by a
+    /// fighter outside the squad, so coming level takes the place of 0016 CF5b's next bound (developer, 2026-12-16).
+    /// </summary>
+    private static bool SupportTeamCameLevel(ScenarioRun sim, SpecAdvance.Bound first, SpecAdvance.Bound second) =>
+        SpecComingLevel.Levels(sim).Any(l => l.Team == SpecSquad.SupportTeam && l.Time > first.Time && l.Time <= second.Time);
 
     private static SpecCoverFire.Cover CoverOf(ScenarioRun sim, SpecAdvance.Bound bound) =>
         Assert.Single(SpecCoverFire.Covers(sim), c => Math.Abs(c.Time - bound.Time) < 1e-9);
@@ -308,17 +322,18 @@ public class CoverFireTests
     }
 
     [Fact]
-    public void With_no_place_nearby_clear_of_own_troops_the_machine_gunner_holds_its_fire_and_its_team_bounds_next()
+    public void With_no_place_nearby_clear_of_own_troops_the_machine_gunner_holds_its_fire_and_its_team_comes_level()
     {
         // 0003's fire sector at its default 30°: a blue fighter stands in kk's line of fire to the zone, 120 m out. No place
-        // within 10 m to either side of kk clears it.
+        // within 10 m to either side of kk clears it. The blue fighter is not of the squad, so kk's team comes level.
         var sim = Squad(narrowSector: false, friend: ("blue-ahead", new Vec2(150, 160)));
 
         var (first, second) = FirstBound(sim);
 
         Assert.Empty(BurstsDuring(sim, first, second));
-        Assert.True(sim.PositionAt("kk", second.Time).DistanceTo(Gunner) < 1, $"kk moved to {sim.PositionAt("kk", second.Time)}");
-        Assert.Equal(SpecSquad.SupportTeam, second.Team);
+        var kk = sim.PositionAt("kk", FirstBoundOver(sim, first, second));
+        Assert.True(kk.DistanceTo(Gunner) < 1, $"kk moved to {kk}");
+        Assert.True(SupportTeamCameLevel(sim, first, second), "kk's team did not come level");
     }
 
     [Fact]
@@ -345,14 +360,31 @@ public class CoverFireTests
     }
 
     [Fact]
-    public void When_own_troops_block_the_whole_group_the_machine_gunner_steps_aside_and_its_team_bounds_next()
+    public void When_own_troops_block_the_whole_group_the_machine_gunner_steps_aside_and_its_team_comes_level()
     {
         // A blue fighter 30 m out, in the middle of kk's line of fire to the zone: within 10° of every aim point. A few
-        // metres to either side clear part of the zone. Ahead, where the support team will bound, nothing blocks it.
+        // metres to either side clear part of the zone. The blue fighter is not of the squad, so kk's team comes level.
         var sim = Squad(friend: ("blue-ahead", new Vec2(127.5, 70.3)));
 
         var (first, second) = FirstBound(sim);
 
+        var aside = sim.PositionAt("kk", FirstBoundOver(sim, first, second));
+        Assert.InRange(aside.DistanceTo(Gunner), 1, SpecCoverFire.SidestepMeters);
+        Assert.NotEmpty(BurstsDuring(sim, first, second));
+        Assert.True(SupportTeamCameLevel(sim, first, second), "kk's team did not come level");
+    }
+
+    [Fact]
+    public void When_the_bounding_team_blocks_the_whole_group_the_machine_gunner_steps_aside_and_its_team_bounds_next()
+    {
+        // The objective lies north-east, so the point team bounds to about (120, 53), 12 m in front of kk, into its line of
+        // fire to the zone. After a bound a squad member blocks nobody's fire for coming level (0006 A2g, CL4), so no team
+        // comes level, and kk's team bounds next, before the command team whose turn it would be.
+        var sim = Squad();
+
+        var (first, second) = FirstBound(sim, new Vec2(150, 141));
+
+        Assert.DoesNotContain(SpecComingLevel.Levels(sim), l => l.Time > first.Time && l.Time <= second.Time);
         var aside = sim.PositionAt("kk", second.Time);
         Assert.InRange(aside.DistanceTo(Gunner), 1, SpecCoverFire.SidestepMeters);
         Assert.NotEmpty(BurstsDuring(sim, first, second));
@@ -370,7 +402,8 @@ public class CoverFireTests
 
         var (first, second) = FirstBound(sim);
 
-        Assert.True(sim.Unit("kk").Position.Xy.DistanceTo(Gunner) < 1, $"kk moved to {sim.Unit("kk").Position.Xy}");
+        var kk = sim.PositionAt("kk", FirstBoundOver(sim, first, second));
+        Assert.True(kk.DistanceTo(Gunner) < 1, $"kk moved to {kk}");
         Assert.Empty(BurstsDuring(sim, first, second));
     }
 
