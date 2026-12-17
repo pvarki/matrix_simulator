@@ -53,6 +53,10 @@ Pääesikunta, *Johtajan käsikirja* (2022), pp. 84–86, 90, 99–107. In short
   enemy, a casualty, a halt. **Situation reports** (tilanneilmoitus, the six parts) bundle the state at set moments:
   after a fight, when the squad is ready in defence, when it reaches its objective.
 - **Every report carries the squad's position** (its leader's own).
+- **An enemy that moved 50 m** is a new report to the platoon leader **[PROPOSAL]** (inside the squad it is 10 m).
+- **No battle management system yet** (there is none in the simulation). Build the picture so that one can be added
+  simply: a report is one way of updating the picture; the system's automatic position reports at set intervals would
+  be another source, feeding the same per-squad state.
 - **Read through a leader view of its own** (`ILeaderView`, extending `IAgentView`, ADR 0019). A fighter's view does not
   change. Agree its shape with Hugo before the spec, so the planner (backlog 0023, ADR 0020 step 3) can read it.
 
@@ -83,6 +87,30 @@ Setup: a platoon of a platoon leader, holding a place behind, and two squads on 
   each). A replay shows what the platoon leader knew and when.
 - Determinism: reports in a tick are sent and received in a fixed order (squad id, then report kind).
 
+## The leader view (proposal, to agree with Hugo)
+What the planner needs, read from backlog 0023 (branch `feature/0023-htn-engine`, 2026-12-17):
+- The engine reads no view. It takes a `PlanningState`: a set of facts, each a name and arguments, such as
+  `covered-route(right)`, and tasks with squad ids as arguments (`support(s1)`, `move(s2, right)`). ADR 0020 step 3
+  adds a situation estimate that turns the leader's view into these facts. So the view must hold what such facts are
+  made of, as plain values.
+- The execution monitor needs to know when a step has started or is done (`StepCondition.Done`, `Active`), and the
+  triggers for replanning include a halted squad and a failed step (ADR 0020 section 2).
+- Code under `src/Twin.Sim/Decisions/` may not name `Unit`, `Squad`, `Simulation` or `EventLog` (the belief boundary
+  test, whole words). `SquadId` and `SquadReport` are fine.
+
+Proposal, in `Twin.Sim.Decisions`:
+- `ILeaderView : IAgentView`. The inherited `Contacts` already hold the enemies the platoon leader was told of (source
+  `Reported`) and those it sees itself.
+- `IReadOnlyList<SquadReport> Squads`, ordered by squad id: per squad, the latest reported state.
+- `SquadReport`: `SquadId`, `LeaderId`, `Position` and `PositionAt` (time), `Task` (the order's type name) and `Stage`
+  (`Starting`, `Underway`, `Done` with its reason, `Halted`, `HoldsLevel`, `CannotMove`) with `StageAt`, `Contact`
+  (`None`, `Reconnaissance`, `Combat`), the enemy estimate (fighters, heavy machine gun, strong or weak; marked as an
+  estimate), own state (fit, wounded, killed), the ammunition colour, `CanCarryOut` (an estimate), and `ReportedAt`.
+- Each part keeps its own time, so the monitor sees a change (a stage that turned `Done` after a step was given) without
+  a list of messages, and a later source, such as a battle management system, can update `Position` alone.
+- Facts the situation estimate could make of it, for example: `squad(s1)`, `stage(s1, done)`, `halted(s1)`,
+  `contact(s1, combat)`, `ammo(s1, red)`, `unable(s1)`, `enemy(E1)`, `strong(E1)`.
+
 ## Out of scope
 - The platoon leader acting on its picture: ADR 0020 step 3 (the planner) and step 4 (replanning).
 - Radio failure and the runner: the follow-up below.
@@ -97,7 +125,5 @@ Setup: a platoon of a platoon leader, holding a place behind, and two squads on 
   leaves the squad for the trip and comes back; the delay is the walk.
 
 ## Open questions
-- **Q1 Thresholds** **[PROPOSAL]**: an enemy that moved 50 m is a new report to the platoon leader (inside the squad it
-  is 10 m); the radio delay. Doctrine gives the ammunition colours but no movement threshold.
-- **Q2 The battle management system.** Doctrine has the platoon's positions sent automatically at set intervals. Leave
-  it out for now, or report positions on a timer?
+- **The radio delay.** A placeholder of 15 s on top of the squad leader's own reaction time **[PROPOSAL]**, until it is
+  studied (tiksu).
