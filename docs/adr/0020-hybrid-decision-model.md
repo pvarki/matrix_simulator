@@ -134,19 +134,21 @@ set by the backlog item that adds it, with the table and `SystemOrderTests` chan
   given. Orders from a person or a scenario file keep P2 as it is: a person may still cut a drill short.
 - **Open point 10, rejected orders: a rejection is a result, with a reason.** Besides the throwing `Simulation.Issue`,
   which stays for people, scenario files and tests, the order path offers a call that returns the rejection: a reason
-  from a closed set (unknown unit, out of action, off the map, not a squad leader, ...) and a text. Only this returning
-  call logs the rejection as an event; the throwing `Simulation.Issue` logs nothing new, so existing runs with a
-  rejected order keep their event logs. The planner treats a rejection as a trigger: the precondition that failed
-  becomes a fact in its planning state (not in its belief, which only perception writes, ADR 0019), and it plans again.
-  Orders that fail later, while running (a route that turns out to be blocked), report back the same way; which ones do
-  is decided in the backlog item that needs it. Built in step 1 (`Simulation.TryIssue`, `OrderRejected`):
+  from a closed set (unknown unit, out of action, off the map, not a squad leader, ...) and a text. When an order is
+  given, only this returning call logs a rejection as an event; the throwing `Simulation.Issue` logs nothing new, so
+  existing runs with a rejected order keep their event logs. (The one exception, an accepted order dropped before it
+  takes effect, is below; it cannot happen today.) The planner treats a rejection as a trigger: the precondition that
+  failed becomes a fact in its planning state (not in its belief, which only perception writes, ADR 0019), and it
+  plans again. Orders that fail later, while running (a route that turns out to be blocked), report back the same way;
+  which ones do is decided in the backlog item that needs it. Built in step 1 (`Simulation.TryIssue`, `OrderRejected`):
   - The event names the order by its type (`MoveTo`), not by the record's text, which depends on the culture and on
     property names. Renaming an order record therefore changes the log format (ADR 0014). An order's parameters can
     follow later as fields of their own.
   - `Simulation.Issue` throws with the same reason (`OrderRejectedException.Reason`).
-  - An accepted order whose unit goes out of action before it takes effect is dropped and logged as rejected, from
-    either call. Today this is a guard: units go out of action only in the fire system, after `OrderSystem`, and orders
-    are given between ticks. It becomes a real case once orders take time to arrive.
+  - An accepted order whose unit goes out of action before it takes effect is dropped and logged as rejected, whichever
+    call gave it. Today this is only a guard and never happens: units go out of action only in the fire system, after
+    `OrderSystem`, and orders are given between ticks, so existing event logs do not change. It becomes a real case
+    once orders take time to arrive.
   - The two limits of the defence position search (area side, distance) are invalid values for now. They guard the
     search's cost and are not military reasons; dropping the distance limit, and letting the platoon leader bound the
     area, are follow-ups.
