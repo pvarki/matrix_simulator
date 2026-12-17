@@ -477,8 +477,30 @@ public sealed class Simulation
     public void Issue(string unitId, Order order)
     {
         ArgumentNullException.ThrowIfNull(order);
-        OrderValidator.Validate(this, unitId, order);
+        if (OrderValidator.Check(this, unitId, order) is { } rejection)
+        {
+            throw new OrderRejectedException(rejection.Text);
+        }
+
         _orders.Enqueue(unitId, order);
+    }
+
+    /// <summary>
+    /// Issues an order like <see cref="Issue"/>, but returns a rejection instead of throwing (ADR 0020). On null the order
+    /// was accepted and queued exactly as by <see cref="Issue"/>. On a rejection nothing is queued, no state changes, and
+    /// <see cref="OrderRejected"/> is logged.
+    /// </summary>
+    public OrderRejection? TryIssue(string unitId, Order order)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        if (OrderValidator.Check(this, unitId, order) is { } rejection)
+        {
+            Log(new OrderRejected(TimeSeconds, unitId, order.ToString(), rejection.Reason, rejection.Text));
+            return rejection;
+        }
+
+        _orders.Enqueue(unitId, order);
+        return null;
     }
 
     /// <summary>Advances the simulation by exactly one tick.</summary>
