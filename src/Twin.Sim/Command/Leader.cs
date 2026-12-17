@@ -1,6 +1,6 @@
 namespace Twin.Sim.Command;
 
-/// <summary>The scripted leader's answer to a permission request.</summary>
+/// <summary>A leader's answer to a request (<see cref="ILeader"/>).</summary>
 public enum LeaderAnswer
 {
     /// <summary>Permission granted.</summary>
@@ -13,7 +13,10 @@ public enum LeaderAnswer
     NoAnswer,
 }
 
-/// <summary>A leader who answers every permission request the same way after a fixed delay (spec v0.1).</summary>
+/// <summary>
+/// A leader who answers every request the same way after a fixed delay (spec v0.1), except a request to bound into the
+/// enemy's sight, which may have an answer of its own (<see cref="ExposedBound"/>).
+/// </summary>
 /// <param name="Answer">The answer.</param>
 /// <param name="DelaySeconds">Simulated seconds from the request to the answer.</param>
 /// <param name="PermitRadiusMeters">A granted permit is valid within this distance of the requested point.</param>

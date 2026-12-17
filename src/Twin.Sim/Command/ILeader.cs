@@ -6,7 +6,11 @@ namespace Twin.Sim.Command;
 /// </summary>
 public interface ILeader
 {
-    /// <summary>The leader's reply to <paramref name="request"/>. Pure: the same request always gets the same reply.</summary>
+    /// <summary>
+    /// The leader's reply to <paramref name="request"/>. The reply must stay the same while a request waits: the caller
+    /// asks again each tick and compares the time waited with <see cref="LeaderReply.DelaySeconds"/>. The request carries
+    /// only its kind and the asker for now; it gains fields when a leader needs them to answer.
+    /// </summary>
     /// <param name="request">What is asked, and by whom.</param>
     /// <returns>The answer, the delay from the request to it, and the radius a granted permit covers.</returns>
     LeaderReply Reply(LeaderRequest request);
