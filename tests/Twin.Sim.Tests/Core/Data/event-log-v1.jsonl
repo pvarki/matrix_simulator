@@ -74,3 +74,4 @@
 {"v":1,"type":"ExposedBoundAnswered","time":125,"agent":"blue2","answer":"Deny"}
 {"v":1,"type":"BoundImpossible","time":126,"agent":"blue2","team":"a"}
 {"v":1,"type":"SquadCannotMoveReported","time":127,"agent":"blue2"}
+{"v":1,"type":"DirectionFired","time":128,"agent":"blue2","aimPoint":[60,80],"rounds":5}

@@ -169,6 +169,10 @@ public static class EventLog
                 w.WriteString("mode", shot.Mode.ToString());
                 w.WriteNumber("rounds", shot.Rounds);
                 break;
+            case DirectionFired direction:
+                WritePoint(w, "aimPoint", direction.AimPoint);
+                w.WriteNumber("rounds", direction.Rounds);
+                break;
             case ShotHeard heard:
                 w.WriteString("shooter", heard.ShooterId);
                 WritePoint(w, "shooterPosition", heard.ShooterPosition);
@@ -468,6 +472,7 @@ public static class EventLog
             Tags.ShotFired => new ShotFired(time, agent, Text(j, "target"), j.GetProperty("hit").GetBoolean(),
                 j.TryGetProperty("mode", out var mode) ? Enum.Parse<FireMode>(mode.GetString() ?? string.Empty) : FireMode.Aimed,
                 j.TryGetProperty("rounds", out var rounds) ? rounds.GetInt32() : 1),
+            Tags.DirectionFired => new DirectionFired(time, agent, Point2(j.GetProperty("aimPoint")), j.GetProperty("rounds").GetInt32()),
             Tags.ShotHeard => new ShotHeard(time, agent, Text(j, "shooter"), Point2(j.GetProperty("shooterPosition")),
                 j.TryGetProperty("weaponClass", out var weaponClass) ? Enum.Parse<WeaponClass>(weaponClass.GetString() ?? string.Empty) : WeaponClass.Rifle),
             Tags.EnemyEstimateChanged => new EnemyEstimateChanged(time, agent, Text(j, "squad"), j.GetProperty("fighters").GetInt32(),
@@ -564,6 +569,7 @@ public static class EventLog
         Arrived => Tags.Arrived,
         Blocked => Tags.Blocked,
         ShotFired => Tags.ShotFired,
+        DirectionFired => Tags.DirectionFired,
         ShotHeard => Tags.ShotHeard,
         EnemyEstimateChanged => Tags.EnemyEstimateChanged,
         HealthChanged => Tags.HealthChanged,
@@ -781,6 +787,8 @@ public static class EventLog
         public const string Blocked = "Blocked";
 
         public const string ShotFired = "ShotFired";
+
+        public const string DirectionFired = "DirectionFired";
 
         public const string ShotHeard = "ShotHeard";
 

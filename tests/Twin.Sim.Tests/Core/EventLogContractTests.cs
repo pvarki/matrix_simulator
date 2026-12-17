@@ -55,6 +55,7 @@ namespace Twin.Sim.Tests.Core;
 /// Backlog 0006's part A2g appends: blue2 asks its platoon leader for leave to bound into the enemy's sight (73) and is
 /// denied (74). Its part A4 appends: blue2 reports that team a cannot bound (75), and reports to its platoon leader that
 /// the squad cannot move (76).
+/// Backlog 0016 appends: blue2 fires a direction burst of five rounds at red1's known position, (60, 80) (77).
 /// </para>
 /// </summary>
 public class EventLogContractTests

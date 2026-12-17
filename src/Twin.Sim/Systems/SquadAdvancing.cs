@@ -369,6 +369,7 @@ internal static class SquadAdvancing
         }
 
         CanBoundAgain(simulation, squad, advance);
+        var finished = advance.Bound; // a machine gunner that own troops kept from covering it may bound next (0016 CF5b)
         if (advance.Bound is { } bound)
         {
             if (!advance.BoundUnderFire && UnderFire(simulation, advance, bound))
@@ -609,8 +610,13 @@ internal static class SquadAdvancing
         // way if it has one and otherwise as before A2g (EW6), so the teams keep their turns. In an advance, into the
         // enemy's sight only with the platoon leader's leave (EW5).
         var leave = !back && advance.ExposedAnswer == LeaderAnswer.Grant;
-        var found = FindBound(simulation, squad, advance, places, front, atObjective, enemies, Concealed(simulation, advance, enemies), orOpen: back) ??
-            (leave ? FindBound(simulation, squad, advance, places, front, atObjective, enemies, concealed: null) : null);
+        var concealed = Concealed(simulation, advance, enemies);
+        (int Index, string Team, Vec2 Middle, SortedDictionary<string, Vec2> Spots, TeamRoute? Route)? Find(string? only) =>
+            FindBound(simulation, squad, advance, places, front, atObjective, enemies, concealed, orOpen: back, only) ??
+            (leave ? FindBound(simulation, squad, advance, places, front, atObjective, enemies, concealed: null, only: only) : null);
+
+        // A machine gunner that own troops kept from covering the bound just over: its team bounds next (0016 CF5b).
+        var found = GunnerBoundsNext(simulation, squad, finished, Find) ?? Find(null);
         if (Bound(simulation, squad, leader, advance, found) ||
             (!back && !leave && AskToBoundIntoSight(simulation, squad, leader, advance, places, front, atObjective, enemies)))
         {
@@ -862,6 +868,7 @@ internal static class SquadAdvancing
         advance.Bounded = true;
         advance.NextTurn = (bound.Index + 1) % advance.Turns.Count;
         SquadSystem.Command(simulation, squad, leader, command);
+        CoverFiring.Start(simulation, squad, leader, command); // its machine gunners cover it (backlog 0016)
         return true;
     }
 
@@ -869,10 +876,12 @@ internal static class SquadAdvancing
     /// The intermediate point of the first team in turn that has one (AD4): first one from which the team can fire, then
     /// one without (AD5). Concealed ones only with <paramref name="concealed"/> (A2g); otherwise as before A2g. With
     /// <paramref name="orOpen"/> (EW6) a team with no concealed one at all, with or without fire, takes one as before A2g.
+    /// With <paramref name="only"/>, that team's alone (0016 CF5b).
     /// </summary>
     private static (int Index, string Team, Vec2 Middle, SortedDictionary<string, Vec2> Spots, TeamRoute? Route)? FindBound(
         Simulation simulation, Squad squad, SquadAdvance advance, SortedDictionary<string, Vec2> places, double front,
-        bool atObjective, IReadOnlyList<FiringPositionSearch.Target> enemies, ConcealedSearch? concealed, bool orOpen = false)
+        bool atObjective, IReadOnlyList<FiringPositionSearch.Target> enemies, ConcealedSearch? concealed, bool orOpen = false,
+        string? only = null)
     {
         foreach (var requireFire in new[] { true, false })
         {
@@ -880,7 +889,7 @@ internal static class SquadAdvancing
             {
                 var index = (advance.NextTurn + k) % advance.Turns.Count;
                 var team = advance.Turns[index];
-                if (!places.TryGetValue(team, out var place) || advance.CannotBound.ContainsKey(team))
+                if ((only is not null && team != only) || !places.TryGetValue(team, out var place) || advance.CannotBound.ContainsKey(team))
                 {
                     continue; // no one left, or it cannot bound until one of its members can rush again (A4, BF3)
                 }
@@ -897,6 +906,42 @@ internal static class SquadAdvancing
                     return (index, team, bound.Middle, bound.Spots, bound.Route);
                 }
             }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The team of a machine gunner that own troops kept from firing at the whole enemy group during the bound just over
+    /// (backlog 0016, CF5b), with its bound as <paramref name="find"/> finds it for that team (a concealed one first, A2g):
+    /// it bounds next, whether or not the gunner found a place to the side, unless the gunner could fire at more aim points
+    /// from that place than from its spot in its team's bound. Null if no gunner was kept from it, or its team has no bound.
+    /// </summary>
+    private static (int Index, string Team, Vec2 Middle, SortedDictionary<string, Vec2> Spots, TeamRoute? Route)? GunnerBoundsNext(
+        Simulation simulation, Squad squad, BoundToPosition? finished,
+        Func<string, (int Index, string Team, Vec2 Middle, SortedDictionary<string, Vec2> Spots, TeamRoute? Route)?> find)
+    {
+        if (finished is null)
+        {
+            return null;
+        }
+
+        foreach (var member in squad.Members)
+        {
+            if (member.Role != SquadRole.MachineGunner ||
+                simulation.GetUnit(member.UnitId) is not { Health: not Health.OutOfAction, Cover: { Blocked: true } task } gunner ||
+                !ReferenceEquals(task.Bound, finished) || find(member.Team) is not { } bound)
+            {
+                continue;
+            }
+
+            if (task.Aside is { } aside && bound.Spots.TryGetValue(gunner.Id, out var spot) &&
+                CoverFiring.ClearAimPoints(simulation, gunner, task, aside) > CoverFiring.ClearAimPoints(simulation, gunner, task, spot))
+            {
+                continue; // the place aside lets it fire better than its spot ahead: the turns go on
+            }
+
+            return bound;
         }
 
         return null;

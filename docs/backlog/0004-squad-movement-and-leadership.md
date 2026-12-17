@@ -976,9 +976,9 @@ watches its area and fires once it spots an enemy there; fire ends when the targ
   fighter's own position. The machine gunner's sector is the whole front.
 - **In its sector** a member watches the sector's centre and fires at the enemies it has spotted there, nearest first; it
   does not fire outside it, except back at its own attacker (0003's duty to return fire). An enemy known but not yet
-  spotted is not fired at (direction fire is a later ticket) — **except by the machine gun:** it fires suppressive bursts
-  at the known positions of enemies in its sector even if it has not spotted them, as snap fire (0003's snap hit model);
-  its misses suppress as any rounds do.
+  spotted is not fired at (direction fire is a later ticket, [0016](0016-direction-fire.md)) — **except by the machine
+  gun:** it fires suppressive bursts at the known positions of enemies in its sector even if it has not spotted them,
+  as snap fire (0003's snap hit model); its misses suppress as any rounds do.
 - **Fire ends** at a target out of action (the member moves on to the next enemy in its sector, or stops and keeps
   watching), or on `SquadCeaseFire`: then members fire only back at their own attackers until a new distribution.
   0003's reserve applies to all fire without a `FireAt` order.
@@ -1016,9 +1016,9 @@ for the rework (st1 ambush, review 2026-11-19): with three red fighters within a
 the front is about 23° wide and each widened share about 12°; seen from the support team's own positions its share
 misses the enemy (t1 spotted all three within 245 m but never fired), so only the middle team engages; blue lost
 3 of 9 and red none, where before S5b it was 2 and 2. The machine gun fires only at known enemies it can see (not yet
-spotted); suppressing one out of sight is direction fire, a later ticket. Known enemies out of action still widen the
-front. A leader holding fire still distributes when ordered from outside; `DirectSquadFire` with no known enemy does
-nothing.
+spotted); suppressing one out of sight is direction fire, a later ticket ([0016](0016-direction-fire.md)). Known enemies
+out of action still widen the front. A leader holding fire still distributes when ordered from outside;
+`DirectSquadFire` with no known enemy does nothing.
 
 #### S5b PR review decisions (2026-12-01; tests reviewed and implemented)
 Decided with the product owner after the PR review:
@@ -1180,8 +1180,8 @@ the RJ resumes it in formation, and members take back their posture from before 
 
 **Fire.** A fighter fires aimed shots only at an enemy it has spotted itself; at one it has not spotted it can only
 fire toward the direction (product owner). Direction fire (area fire at a heard or reported position) is a later
-ticket, as in 0003, so in S5a1: free fire engages only spotted enemies, and an attacker seen only by its muzzle flash
-gets snap shots as in 0003.
+ticket, as in 0003 (drafted as [0016](0016-direction-fire.md)), so in S5a1: free fire engages only spotted enemies,
+and an attacker seen only by its muzzle flash gets snap shots as in 0003.
 
 **0002 and 0003 tests.** They test firing, not spotting, so they keep instant all-round sight: `SpecShooting.Rules`
 pins `ObservationRules.Off` (no spotting time, no field of view). New spotting tests use `SpecSpotting`. (Agreed by
@@ -1353,7 +1353,7 @@ Shared layouts: `Squad/SpottingLayouts.cs`.
     adjustable for night vision; movement reveals and darkness later. A spotter reports to the RJ and to squad mates
     near it; spoken for now, hand signals later. When the RJ knows of an enemy the whole squad halts at once and
     crouches. Without spotting an enemy a fighter can only fire toward its direction (direction fire is a later
-    ticket). Watch sectors follow the member's place in the formation.
+    ticket, [0016](0016-direction-fire.md)). Watch sectors follow the member's place in the formation.
 
 ## Decisions (product owner, 2026-11-17)
 1. **Hard boundary:** the RJ asks; its permit covers the whole formation's width and the squad crosses in formation.

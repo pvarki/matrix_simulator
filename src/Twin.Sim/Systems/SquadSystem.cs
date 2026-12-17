@@ -330,6 +330,9 @@ internal sealed class SquadSystem : ISimSystem
                 }
 
                 break;
+            case CoverBound cover when cover.Gunner == unit.Id:
+                CoverFiring.Take(simulation, unit, cover); // it walks the commanded zone (backlog 0016, CF4)
+                break;
             case MoveTeamToFiringPosition move when unit.Drill is null && !FiringPositionSystem.SquadNotFighting(squad) &&
                 move.Spots.TryGetValue(unit.Id, out var spot): // not once the squad has moved on (PR 24 review)
                 FiringPositionSystem.Head(simulation, unit, [unit.Position.Xy, spot]); // its spot in its team's line (backlog 0005)
