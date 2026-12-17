@@ -69,7 +69,8 @@ is, the leader withdraws the squad to its backup positions, and the squad defend
   - Front: within ±30° of the threat centre.
   - Left and right: beyond that. An enemy behind counts in the nearer flank.
   - A flank skipped in preparation (held by friendly troops) gets no team.
-- **Switch penalty:** 1 attack point per member that changes position. The hurry factor is 1.5× walking speed,
+- **Switch penalty:** 1 attack point per member of the full strength of each team that changes position (per team,
+  decided after the implementation review). The hurry factor is 1.5× walking speed,
   crouched. Bounds under fire keep their rushes.
 - **Orders:**
   - `DefendArea` gets `NoRetreat` (default false).
@@ -178,7 +179,21 @@ General:
   - The preparation is over for good. Commands still on their way are dropped.
   - The squad keeps its sectors as they were and assigns none.
 
+## Decisions from the implementation review (2026-12-17, developer)
+- **The switch penalty is per team**, by the team's full strength. A team that lost a member is no cheaper to move, so
+  the leader no longer sends a weakened middle team to a flank in place of the team nearest it. With equal penalties,
+  the strength match decides, and the nearest team wins a tie.
+- **An enemy during the backup step** stays as it is for now (see below).
+
 ## Not covered yet
+- **Members in the contact drill.** A member fired on drops its position and waits for orders. Today the withdrawal
+  and sector commands skip it, and the leader does not send them again, so in a real fire fight members under fire
+  stay forward. The fix is planned: the commands answer the drill, as a bound's command does. Its tests come first.
+- **Members detached by a direct order** still act on the withdrawal and sector commands. A fix is planned with the one
+  above.
+- **An enemy seen during the backup step.** The preparation stops with the squad in or near its backup positions, but
+  the leader counts every team as on the front: it logs them there and may later send them 100–200 m forward without a
+  switch penalty.
 - The forest-edge permit on the way to the backup spots in a withdrawal. Today a withdrawal takes none (the
   preparation's permit ends when it is done). A backup spot behind a forest edge may then be out of reach.
 - Hurrying on an ordered withdrawal with no enemy known. Criterion 18 is tested in contact only.
