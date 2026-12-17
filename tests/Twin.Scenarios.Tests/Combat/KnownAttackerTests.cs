@@ -2,6 +2,7 @@ using Twin.Sim.Combat;
 using Twin.Sim.Events;
 using Twin.Sim.Geometry;
 using Twin.Sim.Orders;
+using Twin.Sim.World;
 using Twin.Testing;
 
 namespace Twin.Scenarios.Tests.Combat;
@@ -12,7 +13,9 @@ namespace Twin.Scenarios.Tests.Combat;
 /// <item>An attacker counts as known, so its fire no longer starts the drill, only once a drill has answered it or the
 /// leader gave an order while it was firing. Fire that came while a <see cref="FireAt"/> order kept the drill from
 /// starting does not count.</item>
-/// <item>A fallen team-mate still blocks the fire sector: no fire towards one's own, out of action or not.</item>
+/// <item>A fallen team-mate still blocked the fire sector: no fire towards one's own, out of action or not. Backlog 0024
+/// (2026-12-17) reversed this: only living team-mates count, for a <see cref="FireAt"/> order as for free fire
+/// (<see cref="TargetScoringTests"/>).</item>
 /// </list>
 /// </summary>
 public class KnownAttackerTests
@@ -44,26 +47,33 @@ public class KnownAttackerTests
     }
 
     [Fact]
-    public void A_fallen_team_mate_still_blocks_the_fire_sector()
+    public void A_fallen_team_mate_on_the_line_of_fire_does_not_stop_a_fire_at_order()
     {
-        // Blue-2 stands 25° off blue's line to red and is put out of action by red-2 at close range. Blue, on free fire,
-        // still does not fire at red past its fallen team-mate.
-        var blue = new Vec2(21, 101);
-        var mate = blue + new Vec2(Math.Cos(25 * Math.PI / 180) * 50, Math.Sin(25 * Math.PI / 180) * 50);
+        // Blue (holding fire) is ordered to fire at red, 50 m east. Blue-2 stands on the line, halfway. Red-2, 30 m north of
+        // blue-2, puts it out of action: its first round hits and pins it; prone, it is a smaller target, so the second hit
+        // may take a few rounds. A building between blue and red-2 hides red-2 from blue. Red is 40° off red-2's line to
+        // blue-2, outside red-2's own fire sector.
+        var blue = new Vec2(50, 100);
+        var mate = blue + new Vec2(25, 0);
+        var world = TestMap.Create(widthMeters: 400, heightMeters: 200)
+            .Fill(TerrainClass.Building, fromX: 55, fromY: 108, toX: 69, toY: 128)
+            .Build();
         var sim = Scenario.ForCombat()
-            .WithTerrain(TestMap.Create(widthMeters: 300, heightMeters: 200).Build())
-            .WithFighter("blue", blue, Side.Blue, RulesOfEngagement.FreeFire)
+            .WithTerrain(world)
+            .WithFighter("blue", blue, Side.Blue, RulesOfEngagement.HoldFire)
             .WithFighter("blue-2", mate, Side.Blue, RulesOfEngagement.HoldFire)
-            .WithFighter("red", blue + new Vec2(100, 0), Side.Red, RulesOfEngagement.HoldFire)
-            .WithFighter("red-2", mate + new Vec2(0, 5), Side.Red, RulesOfEngagement.HoldFire)
+            .WithFighter("red", blue + new Vec2(50, 0), Side.Red, RulesOfEngagement.HoldFire)
+            .WithFighter("red-2", mate + new Vec2(0, 30), Side.Red, RulesOfEngagement.HoldFire,
+                SpecShooting.Rifle with { HitProbabilityAtZero = 1, HitFalloffMeters = 1e9, Rounds = 10 })
             .Build()
             .Order("red-2", new FireAt("blue-2"));
 
-        sim.RunUntil(s => s.Unit("blue-2").Health == Health.OutOfAction, TimeSpan.FromMinutes(2), "blue-2 out of action");
+        sim.RunUntil(s => s.Unit("blue-2").Health == Health.OutOfAction, TimeSpan.FromMinutes(1), "blue-2 out of action");
         var fallen = sim.TimeSeconds;
-        sim.RunFor(TimeSpan.FromSeconds(30));
+        sim.Order("blue", new FireAt("red")).RunFor(TimeSpan.FromSeconds(30));
 
         Assert.True(sim.Simulation.CanSee("blue", "red"), "precondition: blue sees red");
-        Assert.DoesNotContain(sim.ShotsBy("blue"), s => s.Time > fallen);
+        Assert.False(sim.Simulation.CanSee("blue", "red-2"), "precondition: the building hides red-2 from blue");
+        Assert.Contains(sim.ShotsBy("blue"), s => s.TargetId == "red" && s.Time > fallen);
     }
 }

@@ -12,8 +12,9 @@ namespace Twin.Scenarios.Tests.Squad;
 /// spots. The leader distributes fire on its own, its reaction time after it learns of a new enemy (a squad command,
 /// <see cref="DirectSquadFire"/>): the front spans the bearings to the enemies it knows of, widened by 10° on each side;
 /// each team gets an equal share left to right, widened by half so neighbours overlap, as a direction sector from each
-/// fighter; the machine gunner gets the whole front. A member watches its sector and fires only at spotted enemies in it
-/// (and back at its own attacker); the machine gun also fires at known enemies in it that it has not spotted.
+/// fighter; the machine gunner gets the whole front. A member watches its sector and prefers spotted enemies in it (and
+/// fires back at its own attacker first); since backlog 0024 (2026-12-17) it may fire at a spotted enemy outside it, which
+/// scores a third as much. The machine gun also fires at known enemies in it that it has not spotted.
 /// <see cref="SquadCeaseFire"/> ends the distribution.
 /// <para>
 /// The reference squad stands in a row facing north from rj at (100, 61) to t1 at (124, 61), its weapons never hitting.
@@ -205,7 +206,7 @@ public class FireControlTests
     }
 
     [Fact]
-    public void After_the_distribution_a_member_fires_only_at_enemies_in_its_sector()
+    public void After_the_distribution_a_member_fires_at_the_enemy_in_its_sector_rather_than_one_outside_it()
     {
         var sim = Squad();
         Distributed(sim);
@@ -218,7 +219,22 @@ public class FireControlTests
         Assert.All(shots.Where(e => PointTeam.Contains(e.AgentId)), e => Assert.Equal("red-right", e.TargetId));
         Assert.Contains(shots, e => SupportRiflemen.Contains(e.AgentId));
         Assert.All(shots.Where(e => SupportRiflemen.Contains(e.AgentId)), e => Assert.Equal("red-left", e.TargetId));
-        Assert.DoesNotContain(shots, e => CommandTeam.Contains(e.AgentId)); // neither red is in the middle share
+    }
+
+    [Fact]
+    public void A_member_with_no_enemy_in_its_sector_fires_at_one_outside_it()
+    {
+        // Neither red is in the command team's middle share (backlog 0024: until then it held its fire).
+        var sim = Squad();
+        Distributed(sim);
+        var from = sim.TimeSeconds;
+
+        sim.RunFor(TimeSpan.FromSeconds(60));
+
+        Assert.All(CommandTeam, id => Assert.False(
+            new[] { RedLeft, RedRight }.Any(red => sim.Unit(id).FireArea?.Covers(red - sim.Unit(id).Position.Xy) ?? true),
+            $"precondition: {id} has a fire area with neither red in it"));
+        Assert.Contains(sim.Events.OfType<ShotFired>(), e => e.Time > from && CommandTeam.Contains(e.AgentId));
     }
 
     [Fact]
@@ -235,9 +251,10 @@ public class FireControlTests
     }
 
     [Fact]
-    public void A_member_whose_sector_holds_no_enemy_in_action_stops_firing()
+    public void A_member_whose_sector_holds_no_enemy_in_action_turns_its_fire_to_one_outside_it()
     {
-        // The point team's rifles hit: red-right goes out of action, and red-left lies outside their sector.
+        // The point team's rifles hit: red-right goes out of action, and red-left lies outside their sector. Until backlog
+        // 0024 (2026-12-17) the point team then stopped firing.
         var sim = Squad(weapons: m => PointTeam.Contains(m.UnitId) ? SpecShooting.Rifle : NeverHits(m));
         Distributed(sim);
         sim.RunUntil(s => s.Unit("red-right").Health == Health.OutOfAction, TimeSpan.FromMinutes(5), "red-right out of action");
@@ -245,7 +262,7 @@ public class FireControlTests
 
         sim.RunFor(TimeSpan.FromSeconds(30));
 
-        Assert.DoesNotContain(sim.Events.OfType<ShotFired>(), e => e.Time > from && PointTeam.Contains(e.AgentId));
+        Assert.Contains(sim.Events.OfType<ShotFired>(), e => e.Time > from && PointTeam.Contains(e.AgentId) && e.TargetId == "red-left");
     }
 
     [Fact]

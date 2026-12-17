@@ -13,9 +13,10 @@ namespace Twin.Scenarios.Tests.Squad;
 /// parts of at most 5 m. With each bound the squad leader commands the zone (<c>CoverBound</c>); until the command arrives
 /// the gunner covers the zone it works out itself. With an enemy in sight in the zone, every other burst is aimed at it. A
 /// burst at an aim point suppresses the enemy near it, seen or not, and nobody far from it. Return fire at its own attacker
-/// comes first, as do hold fire, the reserve and 0003's fire sector. When own troops block the zone, fire shifts to the
-/// rest of the enemy group; when they block the whole group, the gunner steps aside to a place it can fire from, and its
-/// team bounds next (developer, 2026-12-14), unless it comes level first (backlog 0006 A2g; developer, 2026-12-16).
+/// comes first, as do hold fire and 0003's fire sector; rounds left lower the fire's score (backlog 0024: no fixed reserve).
+/// When own troops block the zone, fire shifts to the rest of the enemy group; when they block the whole group, the gunner
+/// steps aside to a place it can fire from, and its team bounds next (developer, 2026-12-14), unless it comes level first
+/// (backlog 0006 A2g; developer, 2026-12-16).
 /// <para>
 /// The layout: open flat ground 240 m × 320 m, as in <see cref="CaterpillarAdvanceTests"/>. The reference squad stands in
 /// a row facing north from rj at (100, 41), 3 m apart: the command team (rj, j1, j2) at x 100–106, the point team (pj,
@@ -408,21 +409,19 @@ public class CoverFireTests
     }
 
     [Fact]
-    public void Cover_fire_keeps_the_reserve()
+    public void Cover_fire_keeps_no_fixed_reserve()
     {
-        // 30 rounds: fire without an order keeps 6 (20 %). kk may fire a few bursts at red-a before it hides; the cover
-        // fire then spends what is left down to the reserve.
+        // 30 rounds, six bursts of 5. Until backlog 0024 (2026-12-17) fire without an order kept 6 (20 %). Now rounds left
+        // only lower the score of the fire, so kk's cover fire goes past that old reserve: it still fires a burst with 10
+        // rounds left (a third). kk may fire a few bursts at red-a before it hides.
         var sim = Squad(reds: [("red-a", RedA)], hidden: ["red-a"], weapons: m => m.UnitId == "kk"
             ? SpecSuppression.NeverHits(SpecSuppression.MachineGun with { Rounds = 30 })
             : NeverHits(m));
 
         FirstBound(sim);
 
-        var bursts = SpecCoverFire.Bursts(sim, "kk");
-        Assert.NotEmpty(bursts);
-        Assert.Equal(24, sim.ShotsBy("kk").Sum(e => e.Rounds) + bursts.Sum(b => b.Rounds));
-        Assert.Equal(6, sim.Unit("kk").RoundsLeft);
-        Assert.True(bursts[^1].Time >= sim.ShotsBy("kk").Select(e => e.Time).DefaultIfEmpty(0).Max(), "the last rounds went to the cover fire");
+        Assert.NotEmpty(SpecCoverFire.Bursts(sim, "kk"));
+        Assert.True(sim.Unit("kk").RoundsLeft < 6, $"kk kept {sim.Unit("kk").RoundsLeft} rounds, as the old 20 % reserve did");
     }
 
     [Fact]

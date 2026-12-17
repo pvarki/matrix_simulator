@@ -5,6 +5,7 @@ using Twin.Sim.Geometry;
 using Twin.Sim.Movement;
 using Twin.Sim.Squads;
 using Twin.Sim.Terrain;
+using Twin.Sim.Units;
 
 namespace Twin.Testing;
 
@@ -28,6 +29,8 @@ public sealed class Scenario
     private readonly List<(string Id, Vec2 At, double SpeedMps, MovementProfile? Profile, Combatant? Combatant)> _units = [];
     private readonly List<SquadDefinition> _squads = [];
     private readonly List<(Vec2 At, double DugSeconds)> _pits = [];
+    private readonly SortedDictionary<string, int> _roundsLeft = new(StringComparer.Ordinal);
+    private readonly SortedDictionary<string, FireArea> _fireAreas = new(StringComparer.Ordinal);
     private ITerrain _terrain = TestTerrain.Flat(1000);
 
     // Nobody digs unless a test asks (backlog 0014): tests written before it keep their meaning.
@@ -222,6 +225,37 @@ public sealed class Scenario
         return this;
     }
 
+    /// <summary>
+    /// Fighter <paramref name="id"/> starts with only <paramref name="rounds"/> rounds left of those its weapon carries
+    /// (backlog 0024: a soldier low on ammunition). Applied when the scenario is built.
+    /// <para>
+    /// The simulation has no public way to start a fighter part-spent, so the kit sets <c>Unit.RoundsLeft</c> through its
+    /// internal setter by reflection. Nothing else changes: the weapon still carries its full <c>Rounds</c>.
+    /// </para>
+    /// </summary>
+    public Scenario WithRoundsLeft(string id, int rounds)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(rounds);
+        _roundsLeft[id] = rounds;
+        return this;
+    }
+
+    /// <summary>
+    /// Fighter <paramref name="id"/> starts with a fire area (backlog 0004 S5b, 0024): every map direction within
+    /// <paramref name="widthDegrees"/> / 2 of <paramref name="centre"/> (any length). In a squad the leader's fire
+    /// distribution gives it; this gives one to a lone fighter, whom no squad command ever changes. Applied when the
+    /// scenario is built.
+    /// <para>
+    /// The simulation has no public way to give a fire area, so the kit sets <c>Unit.FireArea</c> through its internal
+    /// setter by reflection.
+    /// </para>
+    /// </summary>
+    public Scenario WithFireArea(string id, Vec2 centre, double widthDegrees)
+    {
+        _fireAreas[id] = new FireArea(centre.Normalized(), widthDegrees);
+        return this;
+    }
+
     /// <summary>Sets the squad command delays. Tests pass <see cref="SpecSquad.Doctrine"/>.</summary>
     public Scenario WithSquadDoctrine(SquadDoctrine doctrine)
     {
@@ -318,6 +352,24 @@ public sealed class Scenario
             simulation.AddPit(at, dugSeconds);
         }
 
+        foreach (var (id, rounds) in _roundsLeft)
+        {
+            SetInternal(simulation.GetUnit(id), nameof(Unit.RoundsLeft), rounds);
+        }
+
+        foreach (var (id, area) in _fireAreas)
+        {
+            SetInternal(simulation.GetUnit(id), nameof(Unit.FireArea), area);
+        }
+
         return new ScenarioRun(simulation);
+    }
+
+    /// <summary>Sets a property of <paramref name="unit"/> that the simulation only sets itself (internal setter).</summary>
+    private static void SetInternal(Unit unit, string property, object value)
+    {
+        var info = typeof(Unit).GetProperty(property)
+            ?? throw new InvalidOperationException($"Unit has no property {property}: update the test kit.");
+        info.SetValue(unit, value);
     }
 }

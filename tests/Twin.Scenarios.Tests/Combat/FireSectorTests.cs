@@ -6,9 +6,11 @@ using Twin.Testing;
 namespace Twin.Scenarios.Tests.Combat;
 
 /// <summary>
-/// Never fire towards one's own (backlog 0003, LF). A shooter's fire sector is everything within 30° either side of its
-/// direction to the target, in front of it, out to the weapon's maximum range. No shot is fired while an own fighter is
-/// in it, whatever the reason for the shot: an order, a rule of engagement or the drill.
+/// Never fire past one's own (backlog 0003 LF, re-specified by backlog 0024 on 2026-12-17). Only living own fighters in
+/// front of the shooter count, by how far they stand to the side of the line of fire: on it they stop the shot, 2 m or
+/// more to the side they do not matter at all. This holds whatever the reason for the shot: an order, a rule of
+/// engagement or the drill. (Between 0 and 2 m a team-mate lowers a target's score in free fire; these tests stay off that
+/// slope.) Until 0024 the rule was a 30° sector either side of the muzzle, so a friend well to the side blocked fire too.
 /// Blue at (21, 101) and red 100 m east; blue-2 is the team-mate.
 /// </summary>
 public class FireSectorTests
@@ -31,15 +33,15 @@ public class FireSectorTests
         return fireAtOrder ? sim.Order("blue", new FireAt("red")) : sim;
     }
 
-    private static double AngleDegrees(Vec2 from, Vec2 a, Vec2 b) =>
-        Math.Acos(Math.Clamp((a - from).Normalized().Dot((b - from).Normalized()), -1, 1)) * 180 / Math.PI;
+    /// <summary>How far <paramref name="friend"/> stands to the side of the line from blue to red, in meters.</summary>
+    private static double Sideways(Vec2 friend) => Math.Abs(friend.Y - Blue.Y);
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void LF1_no_shot_is_fired_with_an_own_fighter_within_thirty_degrees_of_the_muzzle(bool fireAtOrder)
+    public void LF1_no_shot_is_fired_past_a_living_own_fighter_on_the_line_of_fire(bool fireAtOrder)
     {
-        var sim = BlueEngagesRed(friend: At(25, 50), fireAtOrder);
+        var sim = BlueEngagesRed(friend: At(0, 50), fireAtOrder);
 
         sim.RunFor(TimeSpan.FromSeconds(30));
 
@@ -47,10 +49,32 @@ public class FireSectorTests
         Assert.Empty(sim.ShotsBy("blue"));
     }
 
-    [Fact]
-    public void LF2_a_friend_beyond_the_target_inside_the_sector_also_blocks_fire()
+    // 3° at 50 m is 2.6 m to the side: just past 2 m, not exactly on it, which floating point could not tell apart. 25° is
+    // the friend of the old LF1 and 29.5° the old sector's inner edge: both used to block fire.
+    [Theory]
+    [InlineData(3, 50, true)]
+    [InlineData(-3, 50, true)]
+    [InlineData(3, 50, false)]
+    [InlineData(25, 50, true)]
+    [InlineData(25, 50, false)]
+    [InlineData(-29.5, 50, true)]
+    public void LF1_a_friend_two_meters_or_more_to_the_side_of_the_line_of_fire_does_not_block_it(
+        double degrees, double meters, bool fireAtOrder)
     {
-        var sim = BlueEngagesRed(friend: At(10, 150), fireAtOrder: true);
+        var friend = At(degrees, meters);
+        var sim = BlueEngagesRed(friend, fireAtOrder);
+
+        sim.RunFor(TimeSpan.FromSeconds(10));
+
+        Assert.True(Sideways(friend) >= 2, $"precondition: blue-2 stands {Sideways(friend):0.##} m to the side");
+        Assert.NotEmpty(sim.ShotsBy("blue"));
+    }
+
+    [Fact]
+    public void LF2_a_living_friend_on_the_line_beyond_the_target_also_blocks_fire()
+    {
+        // Rounds that miss fly on: a friend behind the target, within the weapon's range, is in front of the shooter too.
+        var sim = BlueEngagesRed(friend: At(0, 150), fireAtOrder: true);
 
         sim.RunFor(TimeSpan.FromSeconds(30));
 
@@ -61,34 +85,7 @@ public class FireSectorTests
     [InlineData(35, 50)]
     [InlineData(-35, 50)]
     [InlineData(180, 10)]
-    public void LF3_a_friend_outside_the_sector_or_behind_the_shooter_does_not(double degrees, double meters)
-    {
-        var sim = BlueEngagesRed(friend: At(degrees, meters), fireAtOrder: true);
-
-        sim.RunFor(TimeSpan.FromSeconds(10));
-
-        Assert.NotEmpty(sim.ShotsBy("blue"));
-    }
-
-    // Edge pairs at ±0.5° on both sides of the line: an angle exactly on 30° is not exact in floating point, so it could
-    // not tell an inclusive edge from an exclusive one.
-    [Theory]
-    [InlineData(29.5, 50)]
-    [InlineData(-29.5, 50)]
-    public void LF1_a_friend_just_inside_thirty_degrees_blocks_fire(double degrees, double meters)
-    {
-        var sim = BlueEngagesRed(friend: At(degrees, meters), fireAtOrder: true);
-
-        sim.RunFor(TimeSpan.FromSeconds(30));
-
-        Assert.True(sim.Simulation.CanSee("blue", "red"), "precondition: blue sees red");
-        Assert.Empty(sim.ShotsBy("blue"));
-    }
-
-    [Theory]
-    [InlineData(30.5, 50)]
-    [InlineData(-30.5, 50)]
-    public void LF3_a_friend_just_outside_thirty_degrees_does_not(double degrees, double meters)
+    public void LF3_a_friend_far_to_the_side_or_behind_the_shooter_does_not_block(double degrees, double meters)
     {
         var sim = BlueEngagesRed(friend: At(degrees, meters), fireAtOrder: true);
 
@@ -115,21 +112,23 @@ public class FireSectorTests
     }
 
     [Fact]
-    public void LF4_the_shooter_fires_once_the_sector_clears()
+    public void LF4_the_shooter_fires_once_the_friend_is_two_meters_off_the_line()
     {
-        // Blue-2 stands on the line 40 m out and walks north, out of the sector after about 23 m.
+        // Blue-2 stands on the line 40 m out and walks north, off the line.
         var sim = BlueEngagesRed(friend: Blue + new Vec2(40, 0), fireAtOrder: true)
             .Order("blue-2", new MoveTo(Blue + new Vec2(40, 90)));
 
         sim.RunUntil(s => s.ShotsBy("blue").Any(), TimeSpan.FromMinutes(2), "blue fires");
 
-        // The first tick after which blue-2 is 30° or more off the line to red. Blue fires on that tick or the next.
+        // The first tick after which blue-2 is 2 m or more off the line. Blue fires on that tick or the next at the latest,
+        // and never while blue-2 is still on the line.
         var first = sim.ShotsBy("blue")[0];
         var cleared = Enumerable.Range(0, sim.Trail("blue-2").Count)
             .Select(i => (double?)(i * SpecV01.DtSeconds))
-            .FirstOrDefault(t => AngleDegrees(Blue, Red, sim.PositionAt("blue-2", t!.Value)) >= 30);
-        Assert.True(cleared is not null,
-            $"blue fired at t={first.Time} while blue-2 was still inside the sector, at {sim.PositionAt("blue-2", first.Time)}");
-        Assert.InRange(first.Time, cleared.Value, cleared.Value + SpecV01.DtSeconds);
+            .FirstOrDefault(t => Sideways(sim.PositionAt("blue-2", t!.Value)) >= 2);
+        Assert.True(cleared is not null, "blue-2 never got 2 m off the line");
+        Assert.True(Sideways(sim.PositionAt("blue-2", first.Time)) > 0, $"blue fired at t={first.Time} with blue-2 still on the line");
+        Assert.True(first.Time <= cleared.Value + SpecV01.DtSeconds,
+            $"blue first fired at t={first.Time}, though blue-2 was 2 m off the line at t={cleared.Value}");
     }
 }

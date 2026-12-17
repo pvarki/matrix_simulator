@@ -1001,9 +1001,10 @@ watches its area and fires once it spots an enemy there; fire ends when the targ
 | each team gets an overlapping share left to right | support left, command middle, point right; each a third of the front widened by half |
 | the machine gunner gets the whole front | kk's fire area = the front |
 | a member watches the centre of its fire area | watch direction = fire area centre |
-| after the distribution a member fires only at enemies in its sector | point team only at red-right, support riflemen only at red-left, command team not at all |
+| after the distribution a member fires at the enemy in its sector rather than one outside it | point team only at red-right, support riflemen only at red-left (0024) |
+| a member with no enemy in its sector fires at one outside it | the command team fires (0024; before, not at all) |
 | the machine gun fires suppressive bursts at a known enemy it has not spotted | kk (blind) fires snap bursts at red-left; t1 (blind) does not fire |
-| a member whose sector holds no enemy in action stops firing | after red-right is out of action the point team fires no more |
+| a member whose sector holds no enemy in action turns its fire to one outside it | after red-right is out of action the point team fires at red-left (0024; before, no more) |
 | a squad cease fire ends the distribution and the fire | no more shots; no fire area |
 | a fire distribution can be ordered from outside | `DirectSquadFire` to rj issues a new command |
 

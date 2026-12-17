@@ -278,11 +278,12 @@ Pure tests in `tests/Twin.Sim.Tests/Combat/`, scenario tests in `tests/Twin.Scen
 ### LF: fire sector (`FireSectorTests.cs`)
 | ID | Test | Setup → expected |
 |---|---|---|
-| LF1 | `LF1_no_shot_is_fired_with_an_own_fighter_within_thirty_degrees_of_the_muzzle` | friend 25° off the direction to the enemy, nearer than it → no shot, under any rule or order |
-| LF2 | `LF2_a_friend_beyond_the_target_inside_the_sector_also_blocks_fire` | friend behind the enemy, 10° off → no shot |
-| LF3 | `LF3_a_friend_outside_the_sector_or_behind_the_shooter_does_not` | friends 35° off and 10 m behind → shots |
+| LF1 | `LF1_no_shot_is_fired_past_a_living_own_fighter_on_the_line_of_fire` | living friend on the line, nearer than the enemy → no shot, free fire or `FireAt` (0024) |
+| LF1 | `LF1_a_friend_two_meters_or_more_to_the_side_of_the_line_of_fire_does_not_block_it` | friend ≥ 2 m to the side (3°, 25°, 29.5° at 50 m) → shots (0024; was: within 30° → no shot) |
+| LF2 | `LF2_a_living_friend_on_the_line_beyond_the_target_also_blocks_fire` | friend on the line behind the enemy → no shot (0024; was 10° off) |
+| LF3 | `LF3_a_friend_far_to_the_side_or_behind_the_shooter_does_not_block` | friends 35° off and 10 m behind → shots |
 | LF3 | `LF3_a_friend_beyond_the_weapons_range_does_not` | friend on the line at 620 m → shots |
-| LF4 | `LF4_the_shooter_fires_once_the_sector_clears` | friend walks out of the sector → first shot once it is past 30° |
+| LF4 | `LF4_the_shooter_fires_once_the_friend_is_two_meters_off_the_line` | friend walks off the line → first shot by one tick after it is 2 m off (0024; was 30°) |
 
 ### SU: suppression (`SuppressionModelTests.cs` pure, `SuppressionTests.cs` scenario)
 | ID | Test | Setup → expected |
@@ -340,8 +341,8 @@ Pure tests in `tests/Twin.Sim.Tests/Combat/`, scenario tests in `tests/Twin.Scen
 | DR17 | `DR17_fire_from_a_new_attacker_restarts_the_drill` | a second enemy opens fire during the order → the drill starts again |
 | DR18 | `DR18_when_the_drill_ends_the_agent_takes_back_the_posture_it_wanted` | `Stop` after contact → standing again |
 | — | `KnownAttackerTests.An_attacker_whose_fire_met_only_a_fire_at_order_starts_the_drill_once_the_order_is_done` | the `FireAt` order's target falls → the attacker's next round starts the drill |
-| — | `KnownAttackerTests.A_fallen_team_mate_still_blocks_the_fire_sector` | team-mate out of action inside 30° → no fire |
-| DR15 | `DR15_fire_without_an_order_keeps_a_reserve_of_rounds` | 10 rounds → 8 fired in the drill, then none; a `FireAt` order fires the last 2 |
+| — | `KnownAttackerTests.A_fallen_team_mate_on_the_line_of_fire_does_not_stop_a_fire_at_order` | team-mate out of action on the line → the `FireAt` order fires (0024; was: no fire) |
+| DR15 | `DR15_return_fire_at_a_close_attacker_spends_the_last_rounds` | 10 rounds, attacker 20 m off → all 10 fired (0024; was: 8, 20 % kept) |
 
 ### D: determinism and log (`CombatDeterminismTests.cs`)
 | ID | Test | Setup → expected |
