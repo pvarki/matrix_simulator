@@ -714,7 +714,7 @@ internal static class SquadAdvancing
     {
         var request = advance.Request!;
         var now = simulation.TimeSeconds;
-        var platoonLeader = simulation.Config.Leader;
+        var platoonLeader = simulation.PlatoonLeader?.Reply(new LeaderRequest(LeaderRequestKind.CrossBoundary, leader.Id));
         var timeout = simulation.Config.Permission.TimeoutSeconds;
         var waited = now - request.AskedAt;
         if (platoonLeader is { Answer: not LeaderAnswer.NoAnswer } && platoonLeader.DelaySeconds <= timeout &&
@@ -804,7 +804,7 @@ internal static class SquadAdvancing
     private static bool ExposedAnswered(Simulation simulation, Unit leader, SquadAdvance advance)
     {
         var now = simulation.TimeSeconds;
-        var answer = simulation.Config.Leader?.ExposedBoundAnswer;
+        var answer = simulation.PlatoonLeader?.Reply(new LeaderRequest(LeaderRequestKind.BoundIntoSight, leader.Id));
         var timeout = simulation.Config.Permission.TimeoutSeconds;
         var waited = now - advance.ExposedAskedAt!.Value;
         LeaderAnswer given;
