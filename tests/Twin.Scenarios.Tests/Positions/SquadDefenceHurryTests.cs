@@ -22,6 +22,7 @@ namespace Twin.Scenarios.Tests.Positions;
 /// The measure: a member's speed in each tick it moved, as a multiple of its walking speed on the ground it crossed
 /// (<see cref="SpecDefenceAfterWithdrawal.SpeedsOverWalking"/>), and the median over the move, so a short tick at a corner
 /// or on arrival does not decide. As for a rush (0006 A4, BF2), the median must lie within 10 % of the hurry factor.
+/// Out of contact (the preparation, before red stands up) the members only walk.
 /// </para>
 /// </summary>
 public class SquadDefenceHurryTests
@@ -46,8 +47,15 @@ public class SquadDefenceHurryTests
     private static readonly Lazy<(ScenarioRun Sim, SquadSectorsAssigned Sectors, List<Move> ToExchange, List<Move> ToBackup)> InContact = new(() =>
     {
         var sim = Field.Prepared(Field.Ordered(redOnTheRight: true));
+        var stoodAt = sim.TimeSeconds;
         Field.StandUp(sim, Field.RightRed);
-        var sectors = sim.RunUntilLogged<SquadSectorsAssigned>(TimeSpan.FromSeconds(30), "the leader assigns the teams their sectors");
+
+        // The first assignment after red stood up that covers the right flank. An assignment the leader may log before
+        // contact (all on the front, when the defence is prepared) is not the one in contact.
+        var sectors = sim.RunUntilLogged<SquadSectorsAssigned>(
+            e => e.Time >= stoodAt && e.Teams.Any(t => t.Sector == DefenceSector.Right),
+            TimeSpan.FromSeconds(30),
+            "the leader puts a team on the right");
         var onTheRight = sectors.Teams.Where(t => t.Sector == DefenceSector.Right).Select(t => t.Team).ToList();
         var movers = Field.Squad.Members.Where(m => onTheRight.Contains(m.Team)).Select(m => m.UnitId).ToList();
         var exchangeFrom = Field.Members.ToDictionary(id => id, id => sim.PositionAt(id, sectors.Time), StringComparer.Ordinal);
@@ -115,5 +123,34 @@ public class SquadDefenceHurryTests
         var (sim, _, _, toBackup) = InContact.Value;
 
         AssertHurried(sim, toBackup, "backup spot");
+    }
+
+    /// <summary>
+    /// 0023 criteria 11 and 18, out of contact: the hurry is for contact only. In the same run, before red stood up, the
+    /// leader knew of no enemy while the members walked back from their backup spots to their primary spots (backlog 0013).
+    /// Each of them moved no faster than a walk: its median speed is at most its walking speed plus 10 %, not the hurry
+    /// factor.
+    /// </summary>
+    [Fact]
+    public void HU3_out_of_contact_members_walk_back_from_their_backup_positions_no_faster_than_a_walk()
+    {
+        var (sim, _, _, _) = InContact.Value;
+
+        var prepared = sim.Events.OfType<SquadDefencePrepared>().First();
+        var backup = sim.Events.OfType<SquadPositionsRemembered>().Last(e => e.Kind == PositionKind.Backup && e.Time <= prepared.Time);
+        var primary = sim.Events.OfType<SquadPositionsRemembered>().Last(e => e.Kind == PositionKind.Primary && e.Time <= backup.Time);
+        var walks = backup.Members
+            .Select(b => (b.AgentId, From: b.Spot, To: primary.Members.Single(p => p.AgentId == b.AgentId).Spot))
+            .Where(w => w.From.DistanceTo(w.To) > MoveMeters)
+            .ToList();
+
+        Assert.NotEmpty(walks); // the ground: the backup spots lie 100 m or more behind the primary spots
+        Assert.All(walks, w =>
+        {
+            var arrived = Field.ReachedAt(sim, w.AgentId, w.To, backup.Time) ?? prepared.Time;
+            var median = Field.Median(Field.SpeedsOverWalking(sim, w.AgentId, backup.Time, arrived));
+            Assert.True(median <= 1 + SpeedTolerance,
+                $"{w.AgentId} walked {w.From.DistanceTo(w.To):0} m back to its primary spot, out of contact, at {median:0.00} times its walking speed: faster than a walk");
+        });
     }
 }

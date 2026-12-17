@@ -1,3 +1,4 @@
+using Twin.Sim.Squads;
 using Twin.Testing;
 
 namespace Twin.Sim.Tests.Squads;
@@ -166,6 +167,32 @@ public class DefenceFightPointsTests
         Assert.Equal(level * (1 - Rules.HeightBonusPer10Meters), lower, Tolerance);
     }
 
+    /// <summary>
+    /// 0023 criterion 2: height counts continuously, not in 10 m steps: an enemy 5 m above the defenders scores half the
+    /// height bonus more than one level with them.
+    /// </summary>
+    [Fact]
+    public void An_enemy_5_meters_higher_scores_half_the_height_bonus_more()
+    {
+        var level = DefenceFightPoints.AttackPoints(Rules, 100, inForest: false, heightAboveDefendersMeters: 0);
+        var higher = DefenceFightPoints.AttackPoints(Rules, 100, inForest: false, heightAboveDefendersMeters: 5);
+
+        Assert.Equal(level * (1 + (Rules.HeightBonusPer10Meters / 2)), higher, Tolerance);
+    }
+
+    /// <summary>
+    /// 0023 criterion 2: height counts continuously below the defenders too: an enemy 5 m below them scores half the height
+    /// bonus less than one level with them, not a full step less and not the same.
+    /// </summary>
+    [Fact]
+    public void An_enemy_5_meters_lower_scores_half_the_height_bonus_less()
+    {
+        var level = DefenceFightPoints.AttackPoints(Rules, 100, inForest: false, heightAboveDefendersMeters: 0);
+        var lower = DefenceFightPoints.AttackPoints(Rules, 100, inForest: false, heightAboveDefendersMeters: -5);
+
+        Assert.Equal(level * (1 - (Rules.HeightBonusPer10Meters / 2)), lower, Tolerance);
+    }
+
     /// <summary>0023 criterion 2: the height factor is clamped: far above or far below, more height changes nothing.</summary>
     [Fact]
     public void The_attack_height_factor_is_clamped_at_both_ends()
@@ -221,6 +248,30 @@ public class DefenceFightPointsTests
 
         Assert.True(higher > PlainDefence());
         Assert.Equal(PlainDefence() * (1 + Rules.HeightBonusPer10Meters), higher, Tolerance);
+    }
+
+    /// <summary>
+    /// 0023 criterion 3: the defender's height counts continuously: 5 m above the enemies scores half the height bonus
+    /// more than level with them.
+    /// </summary>
+    [Fact]
+    public void A_defender_5_meters_higher_scores_half_the_height_bonus_more()
+    {
+        var higher = DefenceFightPoints.DefencePoints(Rules, inForest: false, heightAboveEnemiesMeters: 5, inRememberedPosition: false);
+
+        Assert.Equal(PlainDefence() * (1 + (Rules.HeightBonusPer10Meters / 2)), higher, Tolerance);
+    }
+
+    /// <summary>
+    /// 0023 criterion 3: the defender's height counts continuously below the enemies too: 5 m below them scores half the
+    /// height bonus less than level with them.
+    /// </summary>
+    [Fact]
+    public void A_defender_5_meters_lower_scores_half_the_height_bonus_less()
+    {
+        var lower = DefenceFightPoints.DefencePoints(Rules, inForest: false, heightAboveEnemiesMeters: -5, inRememberedPosition: false);
+
+        Assert.Equal(PlainDefence() * (1 - (Rules.HeightBonusPer10Meters / 2)), lower, Tolerance);
     }
 
     /// <summary>0023 criterion 3: the defender's height factor is clamped like the enemy's.</summary>
@@ -297,6 +348,27 @@ public class DefenceFightPointsTests
     public void Enemies_beyond_300_meters_never_make_the_squad_withdraw()
     {
         Assert.Null(DefenceFightPoints.Withdraws(Rules, Many(1000, 301, 100), defencePoints: 0.01));
+    }
+
+    /// <summary>
+    /// 0023 criterion 4: an enemy at exactly 300 m still counts, against the limit 10 : 1: 10.5 points against 1 make the
+    /// squad withdraw, and the check carries the distance 300 m and the limit 10.
+    /// </summary>
+    [Fact]
+    public void An_enemy_at_exactly_300_meters_passing_10_to_1_makes_the_squad_withdraw()
+    {
+        var check = DefenceFightPoints.Withdraws(Rules, [new EnemyPoints(300, 10.5)], defencePoints: 1);
+
+        Assert.NotNull(check);
+        Assert.Equal(300, check.DistanceMeters, Tolerance);
+        Assert.Equal(10, check.Limit, Tolerance);
+    }
+
+    /// <summary>0023 criterion 4: an enemy at exactly 300 m under 10 : 1 does not make the squad withdraw.</summary>
+    [Fact]
+    public void An_enemy_at_exactly_300_meters_under_10_to_1_does_not_make_the_squad_withdraw()
+    {
+        Assert.Null(DefenceFightPoints.Withdraws(Rules, [new EnemyPoints(300, 9.9)], defencePoints: 1));
     }
 
     /// <summary>

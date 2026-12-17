@@ -142,7 +142,7 @@ public class SquadWithdrawalTests
     /// Sends every red fighter straight south to the halt line, <see cref="HaltAheadMeters"/> north of the frontmost
     /// remembered primary spot. Returns where each will halt.
     /// </summary>
-    private static IReadOnlyDictionary<string, Vec2> WalkIn(ScenarioRun sim)
+    private static Dictionary<string, Vec2> WalkIn(ScenarioRun sim)
     {
         var haltY = Members.Max(id => sim.Unit(id).RememberedPositions[PositionKind.Primary].Spot.Y) + HaltAheadMeters;
         var halts = Reds.ToDictionary(id => id, id => new Vec2(sim.Unit(id).Position.Xy.X, haltY));
@@ -154,7 +154,7 @@ public class SquadWithdrawalTests
         return halts;
     }
 
-    private static IReadOnlyDictionary<string, Vec2> Places(ScenarioRun sim, IEnumerable<string> ids) =>
+    private static Dictionary<string, Vec2> Places(ScenarioRun sim, IEnumerable<string> ids) =>
         ids.ToDictionary(id => id, id => sim.Unit(id).Position.Xy);
 
     /// <summary>
@@ -202,10 +202,14 @@ public class SquadWithdrawalTests
         return Holding.Of(sim, from);
     });
 
-    /// <summary>Criterion 12: <see cref="FarAway"/> continued: the red force walks in, and the squad withdraws.</summary>
+    /// <summary>
+    /// Criterion 12: <see cref="FarAway"/> continued: the red force walks in, and the squad withdraws. A squad that already
+    /// withdrew from the red force far away (a criterion 13 failure) fails here at once, not by a timeout.
+    /// </summary>
     private static readonly Lazy<Withdrawal> CloseIn = new(() =>
     {
         var sim = FarAway.Value.Sim;
+        Assert.Empty(FarAway.Value.Decisions()); // criterion 13 first: no withdrawal from the red force beyond 300 m
         var from = sim.TimeSeconds;
         WalkIn(sim);
         return RunWithdrawal(sim, from, WalkingIn, "the leader decides to withdraw from the reds walking in");
@@ -239,16 +243,18 @@ public class SquadWithdrawalTests
 
     /// <summary>
     /// Criterion 15, no enemy: the prepared squad, no red force, given the platoon leader's <see cref="Withdraw"/>. Before
-    /// that, the same order to a member who is not the leader and to an unknown unit, and what each threw (criterion 16).
+    /// that, the same order to a member who is not the leader (criterion 16): what it threw, and the withdrawal decisions
+    /// logged in the <see cref="OrderTakesEffect"/> after it. A squad that could withdraw makes that rejection meaningful.
     /// </summary>
-    private static readonly Lazy<(Withdrawal Run, Exception? ToMember, Exception? ToNobody)> WithdrawnOnOrder = new(() =>
+    private static readonly Lazy<(Withdrawal Run, Exception? ToMember, int DecidedOnMemberOrder)> WithdrawnOnOrder = new(() =>
     {
         var sim = Prepared(noRetreat: false, reds: 0);
         var toMember = Record.Exception(() => sim.Order("k1", new Withdraw()));
-        var toNobody = Record.Exception(() => sim.Order("nobody", new Withdraw()));
+        sim.RunFor(OrderTakesEffect);
+        var decidedOnMemberOrder = SpecWithdrawal.Decisions(sim).Count;
         var from = sim.TimeSeconds;
         sim.Order("rj", new Withdraw());
-        return (RunWithdrawal(sim, from, OrderTakesEffect, "the leader decides to withdraw on the platoon leader's order"), toMember, toNobody);
+        return (RunWithdrawal(sim, from, OrderTakesEffect, "the leader decides to withdraw on the platoon leader's order"), toMember, decidedOnMemberOrder);
     });
 
     // ---- Criterion 12: many enemies close ----
@@ -267,7 +273,7 @@ public class SquadWithdrawalTests
 
     /// <summary>
     /// 0023 criterion 12: the decision logs attack points that pass the defence points times the limit, at a distance
-    /// within 300 m.
+    /// within 300 m, and the limit it logs is the retreat limit at that distance.
     /// </summary>
     [Fact]
     public void The_leader_decides_to_withdraw_with_the_attack_points_past_the_limit_within_300_m()
@@ -276,6 +282,7 @@ public class SquadWithdrawalTests
 
         Assert.True(decided.DistanceMeters > 0 && decided.DistanceMeters <= NeverBeyondMeters,
             $"the leader decided at {decided.DistanceMeters:0.#} m, not within {NeverBeyondMeters} m");
+        Assert.Equal(DefenceFightPoints.RetreatLimit(SpecDefenceFight.Rules, decided.DistanceMeters), decided.Limit, 1e-9);
         Assert.True(decided.DefencePoints > 0, $"the squad scored {decided.DefencePoints} defence points");
         Assert.True(decided.AttackPoints > decided.DefencePoints * decided.Limit,
             $"{decided.AttackPoints:0.##} attack points do not pass {decided.DefencePoints:0.##} defence points × the limit {decided.Limit:0.##}");
@@ -369,6 +376,23 @@ public class SquadWithdrawalTests
         Assert.Empty(SpecWithdrawal.AwayFromRemembered(sim, Members, PositionKind.Backup));
     }
 
+    /// <summary>
+    /// 0023 criteria 15 and 20: a withdrawal ordered with no enemy in reach still logs only finite numbers (the v1 log holds
+    /// no others, ADR 0014): its attack points, defence points, distance and limit. The run's log round-trips.
+    /// </summary>
+    [Fact]
+    public void A_withdrawal_ordered_with_no_enemy_logs_finite_points_and_round_trips_in_the_event_log()
+    {
+        var run = WithdrawnOnOrder.Value.Run;
+
+        var decided = run.Decided;
+        Assert.All(
+            new[] { decided.AttackPoints, decided.DefencePoints, decided.DistanceMeters, decided.Limit },
+            value => Assert.True(double.IsFinite(value), $"the ordered withdrawal logged {value}: {decided}"));
+        var log = EventLog.FromJsonLines(EventLog.ToJsonLines(run.Sim.Events));
+        Assert.Equal(decided, Assert.Single(log.OfType<SquadWithdrawalDecided>()));
+    }
+
     /// <summary>0023 criterion 15: a platoon leader's withdraw order is obeyed even with "no retreat".</summary>
     [Fact]
     public void A_platoon_leaders_withdraw_order_is_obeyed_even_with_no_retreat()
@@ -443,14 +467,30 @@ public class SquadWithdrawalTests
         Assert.Throws<OrderRejectedException>(() => sim.Order("rj", new Withdraw()));
     }
 
-    /// <summary>0023 criterion 16: a withdraw order to a member who is not the squad leader, or to no unit, is rejected.</summary>
+    /// <summary>
+    /// 0023 criterion 16: a withdraw order to a member of a prepared squad who is not the squad leader is rejected, and
+    /// no withdrawal follows it.
+    /// </summary>
     [Fact]
-    public void Withdraw_to_a_member_who_is_not_the_squad_leader_or_to_an_unknown_unit_is_rejected()
+    public void Withdraw_to_a_member_who_is_not_the_squad_leader_is_rejected()
     {
-        var (_, toMember, toNobody) = WithdrawnOnOrder.Value;
+        var (_, toMember, decidedOnMemberOrder) = WithdrawnOnOrder.Value;
 
         Assert.IsType<OrderRejectedException>(toMember);
-        Assert.IsType<OrderRejectedException>(toNobody);
+        Assert.Equal(0, decidedOnMemberOrder);
+    }
+
+    /// <summary>0023 criterion 16: a withdraw order to an unknown unit is rejected.</summary>
+    [Fact]
+    public void Withdraw_to_an_unknown_unit_is_rejected()
+    {
+        var sim = Scenario.ForSquad()
+            .WithSquadDoctrine(SpecDefenceFight.FightingDoctrine)
+            .WithTerrain(TestMap.Create(widthMeters: 400, heightMeters: 760).Build())
+            .WithSquad(Reference, SquadAt)
+            .Build();
+
+        Assert.Throws<OrderRejectedException>(() => sim.Order("nobody", new Withdraw()));
     }
 
     private static void AssertStayedInPrimary(Holding held) =>

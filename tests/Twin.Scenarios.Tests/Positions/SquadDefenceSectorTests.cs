@@ -184,6 +184,23 @@ public class SquadDefenceSectorTests
     /// <summary>The run of <see cref="FrontAndRight"/>: the split, and when the extra red on the right stood up.</summary>
     private sealed record FrontAndRightRun(Fight Split, double ExtraAt);
 
+    /// <summary>
+    /// Three red in front stand up first, and the squad fights for <see cref="Fighting"/>. Then three red on the right
+    /// stand up, at <see cref="Fight.StoodAt"/>, and the squad fights on until <see cref="Fight.SettledAt"/>. Ends in the
+    /// counts of criterion 6, reached by a change after contact.
+    /// </summary>
+    private static readonly Lazy<Fight> FrontThenRight = new(() =>
+    {
+        var front = Front(3);
+        var right = Right(3);
+        var sim = Prepared([.. front, .. right]);
+        StandUp(sim, front);
+        sim.RunFor(Fighting);
+        var stoodAt = StandUp(sim, right);
+        sim.RunFor(Fighting);
+        return new Fight(sim, stoodAt, sim.TimeSeconds);
+    });
+
     /// <summary>One red in front, six on the right: clearly more on the right.</summary>
     private static readonly Lazy<Fight> MostlyRight = new(() => Fought([.. Front(1), .. Right(6)]));
 
@@ -422,5 +439,38 @@ public class SquadDefenceSectorTests
             Assert.True(now.DistanceTo(before) <= AtSpotMeters,
                 $"{id} stood at {before} when the extra red stood up, and is now at {now}, {now.DistanceTo(before):0.#} m away");
         });
+    }
+
+    /// <summary>
+    /// 0023 criterion 10, the other way: the switch penalty does not freeze the first assignment. The squad fights three
+    /// enemies in front; then three appear on the right. Every sector with an enemy gets a team (decided), so the leader
+    /// changes its assignment to the split of criterion 6: the right team on the right sector, the other two on the front.
+    /// </summary>
+    [Fact]
+    public void Enemies_appearing_on_the_right_after_the_front_make_the_leader_put_the_right_team_on_the_right_sector()
+    {
+        var fight = FrontThenRight.Value;
+
+        var (left, middle, right) = Teams(fight.Sim);
+        Assert.Equal(
+            Expected((left, DefenceSector.Front), (middle, DefenceSector.Front), (right, DefenceSector.Right)),
+            SpecDefenceSectors.SectorsByTeam(LastAssignment(fight)));
+    }
+
+    /// <summary>
+    /// 0023 criterion 10, the other way: after three enemies in front, three appearing on the right send the right team to
+    /// its right exchange spots; the other two teams hold their primary spots.
+    /// </summary>
+    [Fact]
+    public void Enemies_appearing_on_the_right_after_the_front_send_the_right_team_to_its_right_exchange_spots()
+    {
+        var fight = FrontThenRight.Value;
+        var sim = fight.Sim;
+
+        var (left, middle, right) = Teams(sim);
+        TeamShouldHaveAWalkTo(sim, right, PositionKind.RightExchange);
+        TeamShouldHaveStoodAt(sim, right, PositionKind.RightExchange, fight.SettledAt);
+        TeamShouldHaveStoodAt(sim, middle, PositionKind.Primary, fight.SettledAt);
+        TeamShouldHaveStoodAt(sim, left, PositionKind.Primary, fight.SettledAt);
     }
 }
