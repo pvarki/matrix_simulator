@@ -73,6 +73,28 @@ public class PlannerReviewTests
     }
 
     [Fact]
+    public void A_step_that_was_planned_twice_is_in_the_tree_once()
+    {
+        // The mark comes between the pick and the strike, so it is planned after the left pick, dropped, and planned
+        // again after the right pick.
+        var domain = Domain(
+            [OpAdding("take", "chosen"), Op("mark"), OpRefusingUnless("strike", PlanFact.Of("chosen", "right"), "wrong side")],
+            Always("attack", "pick-mark-strike", Sub("pick", "s1"), Sub("mark", "s1"), Sub("strike", "s1")),
+            Always("pick", "left", Sub("take", "left")),
+            Always("pick", "right", Sub("take", "right")));
+
+        var result = Plan(domain, State(), Attack);
+
+        const string expected =
+            "attack(E) [pick-mark-strike]\n" +
+            "  pick(s1) [right]\n" +
+            "    take(right) #1\n" +
+            "  mark(s1) #2\n" +
+            "  strike(s1) #3";
+        Assert.Equal(expected, Render(result.Tree!));
+    }
+
+    [Fact]
     public void A_choice_that_planned_and_was_dropped_for_a_later_task_is_not_listed_as_rejected()
     {
         Assert.Empty(PickThenStrike().Rejections);
