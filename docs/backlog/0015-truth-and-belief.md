@@ -205,6 +205,29 @@ all`, `--agent` and `--enemy` also work alone).
 10): this task or a later one? Showing the radius growing in the Godot replay needs the growth rate in the log (ADR
 0014): out of this task.
 
+## Task 6: decisions on possible defects and small gaps (2026-12-17)
+Each item of sprint task 6 was looked at and then fixed, accepted (also in ADR 0019, "Known simplifications") or moved.
+
+1. **A drill stays in `ReturningFire` for over a minute without firing** (`st1-firedupon`, second burst). Intended: an
+   agent fires only at an enemy it has spotted and sees (`Engageable`), and a fired-upon contact is no target. The gap is
+   that it does not look for one. Turning the watch toward the believed attacker is B5, criterion 1; actively
+   looking for a view (changing place, peeking) is a later proposal, to build on B5.
+2. **Red never spots a muzzle flash** (`st1-hill`). Checked in a run: red spots vj, t1 and kk 0 to 0.5 s after their first
+   shots; only rj is never spotted. Not the field of view (rj lies among those spotted). Most likely the low prone eye
+   and the terrain: a sight line is not symmetric. Accepted, not confirmed as a bug. Later: the direction of a flash
+   without a sight line (at night, for example).
+3. **A suppressed fighter goes prone in the same tick the shot arrives**, so that shot gets the full error, not the
+   open-line half. Accepted: one shot; changing the tick order touches ADR 0013.
+4. **A member that sees an enemy repeats the voice report every 7.5 s**, so one that only hears lags by up to that.
+   Accepted. The value needs a source: task 7.
+5. **A hidden enemy that keeps firing logs an `EnemyTracked` and `ContactLost` pair per burst.** Accepted: both are true
+   and the replay rebuilds the contact from them. The log is not changed (ADR 0014); readers filter (`--events`, the
+   Godot log hides `EnemyTracked` while beliefs are shown).
+6. **`SquadAlerts.Learn` looked the spotted enemy up again for its posture.** Fixed: the caller passes it.
+7. **No hash test changed only a contact's posture.** Added: `ContactStateHashTests`, cases `posture` and
+   `posture-known`. The hash already saw it.
+8. **Already accepted in ADR 0019:** a flash-only sighting of a known contact, observation off, a posture one tick old.
+
 ## Open questions
 The questions of ADR 0019 (Q1–Q6). For this item:
 - **Error sizes, growth rate and forget radius** (Q1, Q2): B3 starts with **[PROPOSAL]** values, read by the spec tests

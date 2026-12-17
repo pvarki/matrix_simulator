@@ -255,7 +255,14 @@ Each step is a part of one backlog item, with spec tests first:
   - the agent's own position is exact (read as `OwnPosition`, so navigation error can be added in one place);
   - friendly positions are exact;
   - the issued map is the true terrain;
-  - a heard shot creates no contact.
+  - a heard shot creates no contact;
+  - an agent in the drill with no enemy in sight holds fire and does not look for one (B5 turns its watch toward the
+    believed attacker; active search is later);
+  - a muzzle flash is seen only along a sight line, which is not symmetric (a prone eye sees less); the direction of
+    a flash without one, at night for example, is later;
+  - a shot that makes a fighter go prone arrives in the same tick, so it gets the full error, not the open-line half;
+  - a hidden enemy that keeps firing logs an `EnemyTracked` and `ContactLost` pair per burst; readers filter them,
+    the log stays as it is (ADR 0014).
 - The view is the natural input for a planner if the team chooses one. The boundary does not depend on that choice.
 
 ## Open questions
@@ -273,6 +280,7 @@ Recorded only; the values they need are **[PROPOSAL]** values until decided.
     believed point farther off, up to about 0.51 · r under fire (review of #93, decision 2026-12-14). Only forgetting
     reads it in v1; if a decision ever needs a radius that holds the true position, use the combined extent
     `r · √(s² − 2s · cos θ + 1)`, with s the largest range factor and θ the largest bearing error.
+  - the voice report repeat time of 7.5 s (backlog 0015, task 6) has no source yet either.
 - **Q2: growth rate and forget radius**: one general value, or one per enemy type? One option: the radius grows at the
   enemy type's top speed, so one common forget radius still forgets fast vehicles sooner than infantry. Starting values
   for B3 (2026-12-10), **[PROPOSAL]** placeholders: one growth rate for all, 1.5 m/s (walking infantry, the only enemy
