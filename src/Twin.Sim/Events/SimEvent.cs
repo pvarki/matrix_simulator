@@ -94,6 +94,42 @@ public sealed record PermissionAnswered(double Time, string AgentId, string Boun
 /// <param name="BoundaryId">The boundary it asked about.</param>
 public sealed record PermissionTimedOut(double Time, string AgentId, string BoundaryId) : SimEvent(Time, AgentId);
 
+/// <summary>
+/// A squad leader advancing by bounds has no concealed bound for any team and asks its platoon leader for leave to bound
+/// into the enemy's sight (backlog 0006 A2g, EW5). The squad holds and fires while it waits. For a planner, this is the
+/// squad's refusal to cross open ground on its own.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The squad leader.</param>
+public sealed record ExposedBoundRequested(double Time, string AgentId) : SimEvent(Time, AgentId);
+
+/// <summary>
+/// The platoon leader's answer to <see cref="ExposedBoundRequested"/> (EW5): a grant lets a concealed route reach farther
+/// and leave the corridor's limits, and failing that the bounds go into the enemy's sight; a denial keeps the squad where
+/// it is. <see cref="LeaderAnswer.NoAnswer"/> when the permission timeout ran out first, which counts as a denial.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The squad leader.</param>
+/// <param name="Answer">The answer.</param>
+public sealed record ExposedBoundAnswered(double Time, string AgentId, LeaderAnswer Answer) : SimEvent(Time, AgentId);
+
+/// <summary>
+/// A team leader tells its squad leader that its team cannot go on with its bound: no member of it can rush (backlog
+/// 0006 A4, BF3). The team stops where it is and gets no bound until one of its members can rush again.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The team leader.</param>
+/// <param name="Team">The team.</param>
+public sealed record BoundImpossible(double Time, string AgentId, string Team) : SimEvent(Time, AgentId);
+
+/// <summary>
+/// The squad leader tells its platoon leader that the squad cannot move: every team has reported that it cannot bound,
+/// and none could rush when the squad leader looked again (backlog 0006 A4, BF4). Told once, until a team can rush again.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The squad leader.</param>
+public sealed record SquadCannotMoveReported(double Time, string AgentId) : SimEvent(Time, AgentId);
+
 /// <summary>The agent reached its destination.</summary>
 /// <param name="Time">Simulated time.</param>
 /// <param name="AgentId">The agent.</param>
@@ -115,6 +151,16 @@ public sealed record Blocked(double Time, string AgentId, string Reason) : SimEv
 /// <param name="Rounds">Rounds in the shot: 1 for a rifle, the burst for a machine gun.</param>
 public sealed record ShotFired(
     double Time, string AgentId, string TargetId, bool Hit, FireMode Mode = FireMode.Aimed, int Rounds = 1) : SimEvent(Time, AgentId);
+
+/// <summary>
+/// An agent fired a direction burst: at a point, not at a unit (backlog 0016, CF9), as a machine gunner's cover fire.
+/// Hits are logged as for any fire (<see cref="HealthChanged"/>, <see cref="CasualtyOccurred"/>).
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The shooter.</param>
+/// <param name="AimPoint">The point the burst was aimed at.</param>
+/// <param name="Rounds">Rounds in the burst.</param>
+public sealed record DirectionFired(double Time, string AgentId, Vec2 AimPoint, int Rounds) : SimEvent(Time, AgentId);
 
 /// <summary>
 /// An agent heard a shot. The event records where the shooter was; v0.1 agents do not yet act on it (only on what

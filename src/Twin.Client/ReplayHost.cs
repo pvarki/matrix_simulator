@@ -273,6 +273,7 @@ public partial class ReplayHost : Node2D
         Arrived => "arrived",
         Blocked b => $"blocked: {b.Reason}",
         ShotFired s => $"fires at {s.TargetId}: {(s.Hit ? "hit" : "miss")}",
+        DirectionFired d => string.Create(CultureInfo.InvariantCulture, $"direction fire at ({d.AimPoint.X:0}, {d.AimPoint.Y:0})"),
         ShotHeard h => $"hears {h.ShooterId}",
         HealthChanged h => $"health {h.Health}",
         CasualtyOccurred c => $"casualty ({c.Health})",

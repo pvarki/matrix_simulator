@@ -895,6 +895,7 @@ internal static class SquadAlerts
             unit.FireArea = null;
             unit.CeasedFire = false;
             unit.FiringRoute = null; // and nobody holds a firing position any more (backlog 0005)
+            unit.FileAhead = null;
             unit.HoldsFiringPosition = false;
             unit.CannotFireSince = null;
             unit.ReportedCannotFire = null;
