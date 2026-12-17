@@ -168,7 +168,7 @@ public sealed record MoveThroughCorridor(Corridor Corridor) : Order
 
 /// <summary>
 /// Shoot at an enemy while it is visible and in range, until it is out of action or the order is replaced
-/// (backlog 0002). Rejected for an unknown target, oneself or an agent on one's own side.
+/// (backlog 0002). Rejected for no target, an unknown target, oneself or an agent on one's own side.
 /// </summary>
 /// <param name="TargetId">The enemy.</param>
 public sealed record FireAt(string TargetId) : Order

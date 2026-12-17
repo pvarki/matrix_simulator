@@ -199,6 +199,12 @@ internal static class OrderValidator
             return Reject(OrderRejectionReason.NotAFighter, $"Unit '{unit.Id}' is not a fighter.");
         }
 
+        // An order read from a file may leave the target out: that is a wrong target, not a programming error.
+        if (order.TargetId is null)
+        {
+            return Reject(OrderRejectionReason.InvalidTarget, "The fire order names no target.");
+        }
+
         if (!simulation.TryGetUnit(order.TargetId, out var target) || target.Combatant is not { } other)
         {
             return Reject(OrderRejectionReason.InvalidTarget, $"No fighter with id '{order.TargetId}'.");
