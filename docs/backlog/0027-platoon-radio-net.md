@@ -1,6 +1,6 @@
 # 0027. The platoon's radio net
 
-**Status:** task 1 implemented on `feature/0027-radio-net` (2026-12-17), not merged; task 2 open. The radio that carries the squads' reports up (backlog 0024, PR #121) and the platoon
+**Status:** task 1 implemented on `feature/0027-radio-net` (2026-12-17), not merged; task 2 in spec on `feature/0027-radio-propagation`. The radio that carries the squads' reports up (backlog 0024, PR #121) and the platoon
 leader's orders down (0025, PR #123). Both build on this item instead of defining a radio of their own. Radio range,
 moving a radio, radio silence and runners extend it later (pm#113).
 
@@ -106,6 +106,40 @@ Sources: *Jääkärijoukkueen ja -ryhmän käsikirja* (2018), pp. 19, 28, 51; *J
 8. Log: a transmission's start, end and cut are events (ADR 0014, one golden line each). A replay shows who spoke
    and who waited.
 9. Determinism: the queue and its order are in the state hash; the same scenario gives the same traffic.
+
+## Task 2 values and rules (developer, 2026-12-17)
+- **A radio set per radio.** `AddRadio` takes a radio set; more sets can be added later. The first and default set is
+  a squad leader's UHF handheld **[PROPOSAL]**: 300–512 MHz, so 406 MHz; 2 W (33 dBm); antenna 0 dBi, 1.5 m above the
+  ground; sensitivity −110 dBm; path loss exponent `n = 3.5` from `d0 = 1 m` (free-space loss at `d0`). On flat ground
+  it reaches about 2–3 km, so terrain decides on a small map.
+- **Knife-edge loss** from the worst ridge on the height profile between the antennas, sampled at the map's cell size:
+  `J(v) = 6.9 + 20 log10(√((v − 0.1)² + 1) + v − 0.1)` dB for `v > −0.78`, else 0 (ITU-R P.526).
+- **A jammer** is a 50 W (47 dBm) transmitter carried by an enemy unit, jamming one net, with the same propagation
+  model **[PROPOSAL]**. A listener gets a message only if the signal is at least as strong as the jamming there
+  (`S/J ≥ 0 dB`). A jammer whose carrier is out of action is silent.
+  - *Note:* this is a first model. Who jams, with what power and antenna, and the radios' anti-jamming (frequency
+    hopping, spreading, which raise the threshold) are worth modelling better later.
+- **The relay is the strongest link.** Of the radios on the net that got the message and reach the listener, the one
+  whose weaker link (sender to relay, relay to listener) is strongest relays; at equal margins, by id. It queues the
+  message 5 s after receiving it, like any message, and it reaches every radio on the net that missed it and that the
+  relay reaches. One hop: a relayed message is not relayed again.
+  - *Note:* this breaks the truth boundary. The relay is chosen from exact link margins that no one in the field
+    knows. Radio operators do have a feel for who hears whom, so it stands for that until a belief model exists.
+
+## Acceptance criteria (sketch, task 2)
+1. A listener within reach of the sender gets the message; one out of reach misses it, and the log says why
+   (weak signal).
+2. A ridge between sender and listener can cut a link that the same distance over flat ground keeps.
+3. Reach is worked out for each listener: one can get a message that another misses.
+4. A listener the sender does not reach gets the message through a relay, `x + 5 + x` seconds after it started (within
+   a tick of the queue); the relay is the strongest link, at equal margins the lowest id; a relayed message is not
+   relayed again.
+5. A jammer on the net makes a listener miss a message where the jamming is stronger than the signal, and the log
+   says why (jammed); a listener nearer the sender still gets it. A jammer on another net, or out of action, does not.
+6. A radio set with more power reaches further.
+7. Whether a listener gets a message is decided when its time on the air ends, from the positions then.
+8. Log and determinism: a missed message is an event (one golden line); jammers are in the state hash; the same
+   scenario gives the same traffic.
 
 ## Out of scope
 - What is said: the reports (0024) and the orders (0025).
