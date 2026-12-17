@@ -13,8 +13,9 @@ namespace Twin.Sim.Tests.Orders;
 /// <summary>
 /// <see cref="Simulation.TryIssue"/> (ADR 0020 step 1): an invalid order comes back as an <see cref="OrderRejection"/>
 /// with a reason instead of an exception, and is logged as <see cref="OrderRejected"/>. A valid order is queued exactly
-/// as <see cref="Simulation.Issue"/> queues it. <see cref="Simulation.Issue"/> itself is unchanged: it throws and logs
-/// nothing.
+/// as <see cref="Simulation.Issue"/> queues it. <see cref="Simulation.Issue"/> throws and logs nothing; its exception
+/// carries the same reason. The event names the order by its type only: a record's text depends on the culture and on
+/// property names (review of PR B, 2026-12-17).
 /// </summary>
 public class TryIssueTests
 {
@@ -146,7 +147,7 @@ public class TryIssueTests
         Assert.NotNull(rejection);
         var logged = Assert.Single(sim.Events.OfType<OrderRejected>());
         Assert.Equal(
-            new OrderRejected(sim.Simulation.TimeSeconds, "red", order.ToString(), OrderRejectionReason.OffTheMap, rejection.Text),
+            new OrderRejected(sim.Simulation.TimeSeconds, "red", "MoveTo", OrderRejectionReason.OffTheMap, rejection.Text),
             logged);
     }
 
@@ -180,10 +181,66 @@ public class TryIssueTests
     }
 
     [Fact]
+    public void Issue_throws_with_the_reason_of_the_rejection()
+    {
+        var error = Assert.Throws<OrderRejectedException>(() => World().Simulation.Issue("red", new MoveTo(new Vec2(5000, 30))));
+
+        Assert.Equal(OrderRejectionReason.OffTheMap, error.Reason);
+    }
+
+    [Fact]
+    public void The_first_failing_check_decides_the_reason()
+    {
+        // Both an unknown unit and an undefined posture: the unit is looked up first.
+        var rejection = World().Simulation.TryIssue("nobody", new SetPosture((Posture)7));
+
+        Assert.Equal(OrderRejectionReason.UnknownUnit, rejection?.Reason);
+    }
+
+    [Fact]
+    public void A_missing_order_or_unit_id_is_a_programming_error_not_a_rejection()
+    {
+        var sim = World();
+
+        Assert.Throws<ArgumentNullException>(() => sim.Simulation.TryIssue("red", null!));
+        Assert.Throws<ArgumentNullException>(() => sim.Simulation.TryIssue(null!, new MoveTo(new Vec2(30, 30))));
+        Assert.Throws<ArgumentNullException>(() => sim.Simulation.Issue(null!, new MoveTo(new Vec2(30, 30))));
+        Assert.Empty(sim.Events.OfType<OrderRejected>());
+    }
+
+    // An accepted order takes effect at the next tick. If its unit goes out of action in between, the order is dropped
+    // and logged as rejected, the same for Issue and TryIssue (the developer, 2026-12-17).
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_order_whose_unit_goes_out_of_action_before_it_takes_effect_is_dropped_and_logged(bool tryIssue)
+    {
+        var sim = World();
+        var order = new MoveTo(new Vec2(40, 41));
+        if (tryIssue)
+        {
+            Assert.Null(sim.Simulation.TryIssue("red", order));
+        }
+        else
+        {
+            sim.Simulation.Issue("red", order);
+        }
+
+        sim.Unit("red").Health = Health.OutOfAction;
+        sim.Step(5);
+
+        var logged = Assert.Single(sim.Events.OfType<OrderRejected>());
+        Assert.Equal(("red", "MoveTo", OrderRejectionReason.OutOfAction), (logged.AgentId, logged.Order, logged.Reason));
+        Assert.Equal("Unit 'red' is out of action.", logged.Text);
+        Assert.Equal(new Vec2(21, 41), sim.Unit("red").Position.Xy);
+        Assert.NotEqual(UnitActivity.Moving, sim.Unit("red").Activity);
+    }
+
+    [Fact]
     public void An_order_rejection_round_trips_through_the_event_log()
     {
         var rejected = new OrderRejected(
-            12.5, "red", "MoveTo { Destination = (5000, 30) }", OrderRejectionReason.OffTheMap,
+            12.5, "red", "MoveTo", OrderRejectionReason.OffTheMap,
             "Destination (5000, 30) is outside the map.");
 
         var read = EventLog.FromJsonLines(EventLog.ToJsonLines([rejected]));
