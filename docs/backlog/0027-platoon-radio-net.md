@@ -34,30 +34,32 @@ Sources: *Jääkärijoukkueen ja -ryhmän käsikirja* (2018), pp. 19, 28, 51; *J
   report. Values are doctrine values **[PROPOSAL]** until studied (tiksu): advance report 5 s, order 10 s, situation
   report 20 s. They replace 0024's single 15 s placeholder; the sender's own reaction time comes before.
 - **In this version the radio always works within the net:** no range, no terrain, no jamming, no silence (pm#113).
+- **First come, first served.** Messages waiting for the net go in the order they were queued; at the same time, by
+  the sender's id. No priority by kind, a simplification for now: doctrine puts the most urgent first, and it can be
+  added in the queue's order later.
+- **A carrier can always speak,** under fire and suppressed too. Fire does not hold a message back.
+- **A message cut short is lost.** If the sender falls or is put out of action while on the air, no one gets the
+  message, the log shows the cut, and the net is free at once.
+- **Everyone on the net hears every message,** as on a real net. A squad leader who hears another squad's enemy report
+  gets that enemy into its belief as reported (source `Reported`), not only the platoon leader. This can change how
+  squads act, so it has tests of its own.
 
 ## Acceptance criteria (sketch)
 1. A message from a fighter with a radio reaches every other radio on the net when its time on the air ends.
 2. A fighter without a radio, or whose radio carrier is out of action, cannot send; the attempt is refused with a
    reason, so 0024 and 0025 can fall back (pm#113: a runner).
-3. Two messages waiting at once go one after the other, in a fixed order (see Q1); the second arrives one time on the
-   air after the first.
+3. Two messages waiting at once go one after the other, first queued first, then by the sender's id; the second
+   arrives one time on the air after the first.
 4. The time on the air follows the kind of message (doctrine values).
-5. A message that is on the air when its sender falls is lost (see Q3).
-6. Log: a transmission's start and end are events (ADR 0014, one golden line each). A replay shows who spoke and who
-   waited.
-7. Determinism: the queue and its order are in the state hash; the same scenario gives the same traffic.
+5. A message that is on the air when its sender falls is lost, and the net is free at once.
+6. A carrier under fire or suppressed still sends.
+7. Every radio on the net receives every message. A squad leader who hears another squad's enemy report has that
+   enemy in its belief as reported; an enemy no radio has reported is not.
+8. Log: a transmission's start, end and cut are events (ADR 0014, one golden line each). A replay shows who spoke
+   and who waited.
+9. Determinism: the queue and its order are in the state hash; the same scenario gives the same traffic.
 
 ## Out of scope
 - What is said: the reports (0024) and the orders (0025).
 - Range and terrain, moving a radio, radio silence, runners (pm#113); jamming and alternate frequencies.
 - The company net and more than one platoon.
-
-## Open questions
-- **Q1 Order of the queue.** Doctrine says the most urgent first. Proposal: advance reports, then orders, then
-  situation reports; within a kind, the one that waited longest; then the sender's id. Or simply first come, first
-  served?
-- **Q2 Talking under fire.** Can a carrier speak while it is in a drill under fire (before `ReturningFire`) or
-  suppressed? If not, the message waits.
-- **Q3 A transmission cut short.** Is a message lost when its sender falls mid-message, or does it count as sent?
-- **Q4 Listening.** Does every radio on the net hear every message (the platoon leader also hears squad to squad), or
-  only the one it is addressed to? Hearing all is closer to a real net and costs nothing in v1.
