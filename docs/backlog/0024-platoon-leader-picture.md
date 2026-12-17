@@ -88,7 +88,7 @@ Setup: a platoon of a platoon leader, holding a place behind, and two squads on 
   each). A replay shows what the platoon leader knew and when.
 - Determinism: reports in a tick are sent and received in a fixed order (squad id, then report kind).
 
-## The leader view (proposal, to agree with Hugo on PR #120)
+## The leader view (agreed with Hugo on PR #120, 2026-12-17)
 What the planner needs, read from backlog 0023 (PR #120, 2026-12-17):
 - The engine reads no view. It takes a `PlanningState`: a set of facts, each a name and arguments, such as
   `covered-route(right)`, and tasks with squad ids as arguments (`support(s1)`, `move(s2, right)`). ADR 0020 step 3
@@ -97,17 +97,21 @@ What the planner needs, read from backlog 0023 (PR #120, 2026-12-17):
 - The execution monitor needs to know when a step has started or is done (`StepCondition.Done`, `Active`), and the
   triggers for replanning include a halted squad and a failed step (ADR 0020 section 2).
 - Code under `src/Twin.Sim/Decisions/` may not name `Unit`, `Squad`, `Simulation` or `EventLog` (the belief boundary
-  test, whole words). `SquadId` and `SquadReport` are fine.
+  test, whole words). `SquadId`, `Squads` and `SquadReport` are fine; a type named `Squad` is not.
 
-Proposal, in `Twin.Sim.Decisions`:
+In `Twin.Sim.Decisions`:
 - `ILeaderView : IAgentView`. The inherited `Contacts` already hold the enemies the platoon leader was told of (source
-  `Reported`) and those it sees itself.
-- `IReadOnlyList<SquadReport> Squads`, ordered by squad id: per squad, the latest reported state.
+  `Reported`) and those it sees itself, ordered by contact id.
+- `IReadOnlyList<SquadReport> Squads`, ordered by squad id: per squad, the latest reported state. Every squad of the
+  platoon is there; one that has not reported yet has the stage `NoReport`, so it is never missing.
 - `SquadReport`: `SquadId`, `LeaderId`, `Position` and `PositionAt` (time), `OrderId` and `Task` (the order's type
-  name), `Stage` (`Starting`, `Underway`, `Done` with its reason, `Halted`, `HoldsLevel`, `CannotMove`) with
-  `StageAt`, `Contact` (`None`, `Reconnaissance`, `Combat`), the enemy estimate (fighters, heavy machine gun, strong or
-  weak; marked as an estimate), own state (fit, wounded, killed), the ammunition colour, `CanCarryOut` (an estimate),
-  and `ReportedAt`.
+  name), `Stage` (`NoReport`, `Starting`, `Underway`, `Done` with its reason, `Halted`, `HoldsLevel`, `CannotMove`)
+  with `StageAt`, `Contact` (`None`, `Reconnaissance`, `Combat`), the enemy estimate (fighters, heavy machine gun,
+  strong or weak; marked as an estimate; it names the ids of the contacts in `Contacts` it is about), own state (fit,
+  wounded, killed), the ammunition colour, `CanCarryOut` (an estimate), and `ReportedAt`.
+- `LastEnded` per squad: the last order that ended, with its id, how it ended (the reason) and when. A squad that
+  ends one order and starts the next before the leader reads the view would otherwise overwrite the `Done`, and the
+  monitor would miss it.
 - Each part keeps its own time, so the monitor sees a change (a stage that turned `Done` after a step was given) without
   a list of messages, and a later source, such as a battle management system, can update `Position` alone.
 - **Decided (developer, 2026-12-17):**
@@ -115,7 +119,15 @@ Proposal, in `Twin.Sim.Decisions`:
     the attack methods know which facts they need.
   - A report names the order it answers by an **order id**, so the monitor can tie "starting" and "done" to a plan step,
     and tell the "done" of an old order from a new one. Orders have no id today; the spec decides how one is given.
-  - The view holds the **latest state per squad with times**, no list of messages. The history is in the event log.
+  - The view holds the **latest state per squad with times**, no list of messages, plus the last ended order. The
+    history is in the event log.
+- **Agreed with Hugo (PR #120, 2026-12-17):**
+  - An order id is enough for the monitor: it keeps the table from order id to plan step; the engine knows only step
+    numbers.
+  - The `Starting` report carries the order id, since the monitor reads "active" from it.
+  - An order the squad refuses also reaches the platoon leader with its id and reason (0025).
+  - The view → facts step is one function that both the planner and the monitor use, since start conditions can wait
+    for a fact. It belongs to step 3 (0026).
 - Facts the situation estimate could make of it, for example: `squad(s1)`, `stage(s1, done)`, `halted(s1)`,
   `contact(s1, combat)`, `ammo(s1, red)`, `unable(s1)`, `enemy(E1)`, `strong(E1)`.
 
