@@ -31,13 +31,17 @@ Sources: *Jääkärijoukkueen ja -ryhmän käsikirja* (2018), pp. 19, 28, 51; *J
 - **One net per platoon, one speaker at a time.** A message takes the time it takes to say; while one is on the air,
   others wait their turn in a fixed order. A busy net delays what is waiting.
 - **The time on the air depends on the kind of message:** a short advance report, an order, a six-part situation
-  report. Values are doctrine values **[PROPOSAL]** until studied (tiksu): advance report 5 s, order 10 s, situation
-  report 20 s. They replace 0024's single 15 s placeholder; the sender's own reaction time comes before.
+  report. Values are doctrine values **[PROPOSAL]** until studied (tiksu): advance report 5 s, order 15 s, situation
+  report 20 s (order changed from 10 s, developer, 2026-12-17). They replace 0024's single 15 s placeholder; the sender's own reaction time comes before.
 - **In task 1 the radio always works within the net.** Range, terrain and jamming come in task 2 (below); silence
   in pm#113.
 - **First come, first served.** Messages waiting for the net go in the order they were queued; at the same time, by
   the sender's id. No priority by kind, a simplification for now: doctrine puts the most urgent first, and it can be
   added in the queue's order later.
+- **Two starting at once wait 5 s.** When two or more messages are queued on a free net in the same whole second of
+  simulated time, the senders first settle who speaks: the first of them in the queue's order goes on the air 5 s
+  later than it otherwise would, and the rest follow it as usual. A message already on the air is not part of a
+  collision: the others hear the net busy and wait.
 - **A carrier can always speak,** under fire and suppressed too. Fire does not hold a message back.
 - **A message cut short is lost.** If the sender falls or is put out of action while on the air, no one gets the
   message, the log shows the cut, and the net is free at once.
@@ -78,13 +82,17 @@ Sources: *Jääkärijoukkueen ja -ryhmän käsikirja* (2018), pp. 19, 28, 51; *J
   Antenna gains, antenna height, sensitivity and the jamming threshold are **[PROPOSAL]** too, until studied.
 - **A jammer** is carried by an enemy unit in the scenario, with its own power, and jams one net. Whether a listener
   gets a message is decided when its time on the air ends, from the positions then.
+- **Reach is worked out for each pair of radios.** A listener the sender does not reach can still get the message
+  through a radio on the same net that both reach: that radio receives it, waits 5 s and sends it on, so it arrives
+  `x + 5 + x` seconds after it started (`x` its time on the air). The relay uses the net like any message.
 
 ## Acceptance criteria (sketch, task 1)
 1. A message from a fighter with a radio reaches every other radio on the net when its time on the air ends.
 2. A fighter without a radio, or whose radio carrier is out of action, cannot send; the attempt is refused with a
    reason, so 0024 and 0025 can fall back (pm#113: a runner).
 3. Two messages waiting at once go one after the other, first queued first, then by the sender's id; the second
-   arrives one time on the air after the first.
+   arrives one time on the air after the first. Messages queued on a free net in the same whole second wait 5 s
+   before the first goes on the air.
 4. The time on the air follows the kind of message (doctrine values).
 5. A message that is on the air when its sender falls is lost, and the net is free at once.
 6. A carrier under fire or suppressed still sends.
