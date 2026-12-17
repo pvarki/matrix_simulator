@@ -100,7 +100,7 @@ repository and is not this repository's AI harness (hooks, TDD phase). Each pers
 ## Definition of done
 
 - [ ] Acceptance criteria are covered by tests that a human reviewed before implementation
-- [ ] `./dev check` passes locally and CI is green
+- [ ] CI is green
 - [ ] No architecture rule needed an exception (or an ADR explains it)
 - [ ] Docs updated if behaviour, commands or conventions changed
 
