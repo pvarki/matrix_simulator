@@ -13,7 +13,9 @@ namespace Twin.Sim.Orders;
 /// </summary>
 /// <param name="Area">Where the squad's positions may be.</param>
 /// <param name="Threat">The direction the threat is expected from (centre and width).</param>
-public sealed record DefendArea(DefenceArea Area, ObservationSector Threat) : Order
+/// <param name="NoRetreat">True if the squad must never withdraw on its own (backlog 0023): the leader then never withdraws
+/// because it is outnumbered, though a platoon leader's <see cref="Withdraw"/> still moves it.</param>
+public sealed record DefendArea(DefenceArea Area, ObservationSector Threat, bool NoRetreat = false) : Order
 {
     internal override void AddTo(StateHasher hash)
     {
@@ -21,5 +23,6 @@ public sealed record DefendArea(DefenceArea Area, ObservationSector Threat) : Or
         Area.AddTo(hash);
         hash.Add(Threat.Centre);
         hash.Add(Threat.WidthDegrees);
+        hash.Add(NoRetreat);
     }
 }

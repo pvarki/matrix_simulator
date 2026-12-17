@@ -424,6 +424,27 @@ public static class EventLog
 
                 w.WriteEndArray();
                 break;
+            case SquadSectorsAssigned sectors:
+                w.WriteString("squad", sectors.SquadId);
+                w.WriteStartArray("teams");
+                foreach (var team in sectors.Teams)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("team", team.Team);
+                    w.WriteString("sector", team.Sector.ToString());
+                    w.WriteEndObject();
+                }
+
+                w.WriteEndArray();
+                break;
+            case SquadWithdrawalDecided withdrawal:
+                w.WriteString("squad", withdrawal.SquadId);
+                w.WriteString("reason", withdrawal.Reason.ToString());
+                w.WriteNumber("attackPoints", Finite(withdrawal.AttackPoints, "attackPoints"));
+                w.WriteNumber("defencePoints", Finite(withdrawal.DefencePoints, "defencePoints"));
+                w.WriteNumber("distance", Finite(withdrawal.DistanceMeters, "distance"));
+                w.WriteNumber("limit", Finite(withdrawal.Limit, "limit"));
+                break;
             case PitDug pit:
                 w.WriteString("pit", pit.PitId);
                 WritePoint(w, "position", pit.Position);
@@ -546,6 +567,12 @@ public static class EventLog
                 Text(j, "heldBy")),
             Tags.SquadDefencePrepared => new SquadDefencePrepared(time, agent, Text(j, "squad"),
                 j.GetProperty("kinds").EnumerateArray().Select(k => Enum.Parse<PositionKind>(k.GetString() ?? string.Empty)).ToList()),
+            Tags.SquadSectorsAssigned => new SquadSectorsAssigned(time, agent, Text(j, "squad"),
+                j.GetProperty("teams").EnumerateArray()
+                    .Select(t => new TeamSector(Text(t, "team"), Enum.Parse<DefenceSector>(Text(t, "sector")))).ToList()),
+            Tags.SquadWithdrawalDecided => new SquadWithdrawalDecided(time, agent, Text(j, "squad"),
+                Enum.Parse<WithdrawalReason>(Text(j, "reason")), j.GetProperty("attackPoints").GetDouble(),
+                j.GetProperty("defencePoints").GetDouble(), j.GetProperty("distance").GetDouble(), j.GetProperty("limit").GetDouble()),
             Tags.PitDug => new PitDug(time, agent, Text(j, "pit"), Point2(j.GetProperty("position"))),
             _ => throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"Unknown event type '{type}'.")),
         };
@@ -609,6 +636,8 @@ public static class EventLog
         SquadPositionsRemembered => Tags.SquadPositionsRemembered,
         SquadExchangeSkipped => Tags.SquadExchangeSkipped,
         SquadDefencePrepared => Tags.SquadDefencePrepared,
+        SquadSectorsAssigned => Tags.SquadSectorsAssigned,
+        SquadWithdrawalDecided => Tags.SquadWithdrawalDecided,
         PitDug => Tags.PitDug,
         _ => throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e)),
     };
@@ -857,6 +886,8 @@ public static class EventLog
         public const string SquadPositionsRemembered = "SquadPositionsRemembered";
         public const string SquadExchangeSkipped = "SquadExchangeSkipped";
         public const string SquadDefencePrepared = "SquadDefencePrepared";
+        public const string SquadSectorsAssigned = "SquadSectorsAssigned";
+        public const string SquadWithdrawalDecided = "SquadWithdrawalDecided";
         public const string PitDug = "PitDug";
     }
 }

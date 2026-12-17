@@ -178,6 +178,9 @@ public sealed record SquadDoctrine(
     /// <summary>How a defending squad prepares exchange and backup positions (backlog 0013).</summary>
     public DefencePreparationRules DefencePreparation { get; init; } = DefencePreparationRules.Default;
 
+    /// <summary>How a defending squad fights from its prepared positions and when it withdraws (backlog 0023).</summary>
+    public DefenceFightRules DefenceFight { get; init; } = DefenceFightRules.Default;
+
     /// <summary>
     /// The machine gunner's cover fire during another team's bound and its two rates (backlog 0016, parts D0 and D1).
     /// Null, the default, turns both off: the gunner fires as before. Turning it on for the demos is part D5.

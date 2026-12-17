@@ -240,6 +240,58 @@ public sealed record SquadExchangeSkipped(double Time, string AgentId, string Sq
 public sealed record SquadDefencePrepared(double Time, string AgentId, string SquadId, IReadOnlyList<PositionKind> Kinds)
     : SimEvent(Time, AgentId);
 
+/// <summary>A team and the sector its squad leader gave it (backlog 0023).</summary>
+/// <param name="Team">The team.</param>
+/// <param name="Sector">The sector it covers.</param>
+public sealed record TeamSector(string Team, DefenceSector Sector);
+
+/// <summary>
+/// A defending squad leader gave its teams their sectors (backlog 0023): which team covers the left flank, the front or the
+/// right flank, by where the enemies it knows of are. A team on a flank goes to its exchange positions; a team on the
+/// front to its primary positions. Logged whenever the assignment changes.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The squad leader.</param>
+/// <param name="SquadId">The squad.</param>
+/// <param name="Teams">Each team with a member in action and its sector, in squad order.</param>
+/// <remarks>Record equality compares <paramref name="Teams"/> by reference; compare it with <c>SequenceEqual</c>.</remarks>
+public sealed record SquadSectorsAssigned(double Time, string AgentId, string SquadId, IReadOnlyList<TeamSector> Teams)
+    : SimEvent(Time, AgentId);
+
+/// <summary>Why a defending squad withdrew to its backup positions (backlog 0023).</summary>
+public enum WithdrawalReason
+{
+    /// <summary>A platoon leader's <see cref="Orders.Withdraw"/>.</summary>
+    Ordered,
+
+    /// <summary>The enemies' attack points passed the retreat limit (<see cref="DefenceFightPoints.Withdraws"/>).</summary>
+    Outnumbered,
+}
+
+/// <summary>
+/// A defending squad leader decided to withdraw its squad to the backup positions (backlog 0023), with the points behind the
+/// decision. Logged once per withdrawal.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The squad leader.</param>
+/// <param name="SquadId">The squad.</param>
+/// <param name="Reason">Ordered or outnumbered.</param>
+/// <param name="AttackPoints">The enemies' attack points within <paramref name="DistanceMeters"/>.</param>
+/// <param name="DefencePoints">The squad's defence points.</param>
+/// <param name="DistanceMeters">The distance whose sum decided; for an ordered withdrawal, that of the nearest enemy in
+/// action, 0 with none.</param>
+/// <param name="Limit">The retreat limit at that distance; 0 for an ordered withdrawal with no enemy.</param>
+public sealed record SquadWithdrawalDecided(
+    double Time,
+    string AgentId,
+    string SquadId,
+    WithdrawalReason Reason,
+    double AttackPoints,
+    double DefencePoints,
+    double DistanceMeters,
+    double Limit)
+    : SimEvent(Time, AgentId);
+
 /// <summary>
 /// A pit reached half protection (backlog 0014): it is dug in, and the replay marks it from now on. Logged once per pit,
 /// when its protection first reaches <see cref="Combat.DiggingRules.MarkerProtection"/>.
