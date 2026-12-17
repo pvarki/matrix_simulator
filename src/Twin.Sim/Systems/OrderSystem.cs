@@ -6,7 +6,8 @@ namespace Twin.Sim.Systems;
 
 /// <summary>
 /// Applies the orders issued since the last tick, in issue order (ADR 0005), before every other system runs (ADR 0013).
-/// <see cref="Simulation.Issue"/> validates an order and queues it here. A new order ends the drill under fire, takes a
+/// <see cref="Simulation.Issue"/> and <see cref="Simulation.TryIssue"/> validate an order and queue it here; an order whose unit has gone out of action since
+/// is dropped and logged as <see cref="Events.OrderRejected"/>. A new order ends the drill under fire, takes a
 /// member out of its squad's movement and replaces the unit's current order; posture, squad posture, squad formation,
 /// squad fire (S5b) and cease-fire orders keep it.
 /// </summary>
@@ -35,6 +36,15 @@ internal sealed class OrderSystem : ISimSystem
         {
             var (unitId, order) = _pendingOrders[_applying];
             var unit = simulation.GetUnit(unitId);
+            if (OrderValidator.OutOfAction(unit) is { } outOfAction)
+            {
+                // Out of action since the order was accepted: it is dropped, and logged as rejected (ADR 0020). A guard: units
+                // go out of action only in FireSystem, after this system, and orders are issued between ticks. It becomes a
+                // real case once orders take time to arrive.
+                simulation.Log(OrderValidator.Rejected(simulation.TimeSeconds, unitId, order, outOfAction));
+                continue;
+            }
+
             if (order is not (SetPosture or SetSquadPosture or DirectSquadFire or SquadCeaseFire) &&
                 !(order is Rejoin && simulation.SquadOf(unitId)?.IsFollowing(unitId) == true))
             {
