@@ -89,6 +89,9 @@ All of it lives in `Twin.Sim.Decisions.Planning` and uses nothing else of `Twin.
   effects and tries its next alternative. The undo log is each step's own list of effects that changed the state.
 - `Operator` is a keyword in Visual Basic, so the type carries a `SuppressMessage` for CA1716 with a justification
   (ADR 0006), as `Orders/Order.cs` does.
+- **A limit ends the whole search.** When a search reaches the node or depth limit, it stops there: no later
+  candidate or method is tried, even if one would have given a plan within the limit. That follows from decision 1.
+  The limit is a safety limit, not a way to steer the search.
 
 ## For later items
 - **Plan length and the stack.** The search recurses once per step and per node of the plan it is building, so a very
@@ -98,6 +101,18 @@ All of it lives in `Twin.Sim.Decisions.Planning` and uses nothing else of `Twin.
   change the planner's working copy from `Expand` or `Refuses`. Add a check when the first library arrives.
 - **Limit values.** Proposal for the platoon leader's doctrine record: 10 000 nodes, depth 32 **[PROPOSAL]**, not
   measured. Its scenario tests should check that a real search stays far below the limit (for example under 10 %).
+- **Limits of 0 or less.** `SearchLimits` takes any value. With `MaxNodes` or `MaxDepth` at 0 or below, every
+  compound root fails at the limit and a primitive root still plans. The item that sets the limit values should
+  refuse such values or say what they mean.
+- **A refused root gives no reason.** If the root task is primitive and its operator refuses, the result is `NoPlan`
+  with no rejections, so the reason is lost. Deeper down, the reason is in the rejection of the candidate that held
+  the task. Decide with the first caller whether the result should carry the root's refusal.
+- **Effects that depend on the state.** `Effects` gets the task but not the state (`Refuses` gets both), so an
+  operator cannot add or remove facts by what holds. Pass the state in when a method library needs it.
+- **Cost of the architecture tests.** Criterion 13 is checked by about 420 lines in two files: two reflection checks
+  (members, local variables) and two scans of the source text. Reflection does not see a name used only inside a
+  method body, which is why the scans exist. When these tests next need changing, check first whether the reflection check and one scan of usings and
+  namespace names would be enough.
 - **Step time limits** (ADR 0020 section 2): from when the clock runs, and whether the value is one for all steps, one
   per kind of task, or worked out from the route. For the monitor's item.
 - **Rejections of a choice that was undone.** A candidate that planned, and was dropped only because a later subtask
