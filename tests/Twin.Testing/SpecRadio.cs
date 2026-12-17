@@ -15,8 +15,8 @@ public static class SpecRadio
     /// <summary>Time on the air of a short advance report (ennakkoilmoitus): 5 s [PROPOSAL].</summary>
     public static readonly TimeSpan AdvanceReport = TimeSpan.FromSeconds(5);
 
-    /// <summary>Time on the air of an order: 10 s [PROPOSAL].</summary>
-    public static readonly TimeSpan Order = TimeSpan.FromSeconds(10);
+    /// <summary>Time on the air of an order: 15 s [PROPOSAL].</summary>
+    public static readonly TimeSpan Order = TimeSpan.FromSeconds(15);
 
     /// <summary>Time on the air of a six-part situation report (tilanneilmoitus): 20 s [PROPOSAL].</summary>
     public static readonly TimeSpan SituationReport = TimeSpan.FromSeconds(20);
