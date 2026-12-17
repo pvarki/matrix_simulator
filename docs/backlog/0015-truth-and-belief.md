@@ -2,7 +2,7 @@
 
 **Status:** R1 and B1 implemented (PRs #76 and #77, merged 2026-12-12). B2 and B3 implemented (PRs #91 and #102,
 merged 2026-12-15). B4 implemented on branch `feature/0015-b4-report-error` (2026-12-14; one draw per sighting, B4.11,
-added 2026-12-15); its PR waits for review. B4 changed SP8 and SP10 (reviewed spec), and AW13 and BC5 now measure from what the leader believes, checked against the
+added 2026-12-15); `main` was merged into its branch on 2026-12-17 (Jere took PR #104 over); it waits for review. B4 changed SP8 and SP10 (reviewed spec), and AW13 and BC5 now measure from what the leader believes, checked against the
 report error, instead of the enemy's true position (Arttu, 2026-12-14). B5 not implemented; drafted 2026-12-08. Fired-upon contacts age and are
 forgotten (B3); reported contacts carry the report radius, which grows, but are not forgotten (B4); last-seen contacts
 keep their exact position until a later part. An enemy known only from fire received is not news to the squad (no halt, no
@@ -133,6 +133,18 @@ passed on word for word.
     (a spot report, the drill's contact report, the briefing) until it reports a move (item 10), or its belief of the
     enemy moves more than 10 m from where it drew, by any path (a mate's report, fire), or it forgets the enemy. The
     hearers' position changes only when the speaker's belief changes (Hugo, 2026-12-14).
+
+Open, not decided in B4 (review of PR #104, 2026-12-17): a contact guessed from fire received is set anew at every
+shot, so it counts as newer news than an older sighting. A leader or hearer under fire therefore keeps its guess, and
+the relay of a squad mate's sighting stops (item 7; `HasHeard` and `IsNews` compare the news times, not how good the
+contact is). Whether the sighting should win is decided in sprint task 2b ("a better contact is not replaced by a
+worse one").
+
+Open, not decided in B4 (2026-12-17): cover fire (backlog 0016) is specified and tested with exact reports only. Its
+tests, the second CL4 test (coming level, backlog 0006 A2g) and the second RC2b test run with the report error at 0
+(`SpecBelief.ExactReports`): with the error, the cover zone and the aim points lie around where the leader believes
+the enemy, not where it is, and the tests measure from where it is. How cover fire and these two cases should behave
+under report error is its own work: the behaviour first, then tests and code.
 
 ### B5. The remaining decisions
 1. In a drill, the watch turns toward the believed nearest attacker.
