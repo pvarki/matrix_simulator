@@ -259,7 +259,7 @@ Each step is a part of one backlog item, with spec tests first:
   - an agent in the drill with no enemy in sight holds fire and does not look for one (B5 turns its watch toward the
     believed attacker; active search is later);
   - a muzzle flash is seen only along a sight line, which is not symmetric (a prone eye sees less); the direction of
-    a flash without one, at night for example, is later;
+    a flash without one, at night for example, is later; where on the shooter the flash is seen is Q7;
   - a shot that makes a fighter go prone arrives in the same tick, so it gets the full error, not the open-line half;
   - a hidden enemy that keeps firing logs an `EnemyTracked` and `ContactLost` pair per burst; readers filter them,
     the log stays as it is (ADR 0014).
@@ -302,5 +302,10 @@ Recorded only; the values they need are **[PROPOSAL]** values until decided.
   in one place: (a) random error on the issued map, drawn once per run and smooth over space; (b) an issued map that is
   older or coarser than the truth; (c) learning while moving: when the engine refuses a move (an unmapped cliff), the
   agent adds it to its map and plans again. (b) needs (c).
+- **Q7: where a muzzle flash is seen**: at the shooter's aim point, as today, or at its eye height? A muzzle is at
+  about eye height, and a line that is clear from the shooter's eye to its target is also clear from the target's eye
+  back. So at eye height a shooter that sees its target and fires shows its flash to it, forest allowing; today a prone
+  target can miss it (backlog 0015, task 6, item 2). It changes who spots whom in a fire fight, so it needs spec tests
+  and the PO's view first.
 - Refused orders with a reason, and orders from a planner during a drill, are ADR 0017's open points 10 and 9. They are
   not needed in v1, but are needed before a planner can plan again.
