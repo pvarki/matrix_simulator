@@ -8,7 +8,10 @@ namespace Twin.Sim.Decisions.Planning;
 /// <param name="MaxDepth">The most methods that may be nested inside each other.</param>
 public sealed record SearchLimits(int MaxNodes, int MaxDepth)
 {
-    /// <summary>No limits. For tests and tools; a method that recurses without end then never returns.</summary>
+    /// <summary>
+    /// No limits. For tests and tools only: a method that recurses without end then overflows the stack, which ends the
+    /// process.
+    /// </summary>
     public static SearchLimits Unlimited { get; } = new(int.MaxValue, int.MaxValue);
 }
 
@@ -117,8 +120,9 @@ public sealed class PlanResult<TStep>
     public int Nodes { get; }
 
     /// <summary>
-    /// The methods and candidates the search could not use, in the order it met them. A candidate that planned and was
-    /// dropped only because a later task failed is not listed.
+    /// The methods and candidates the search could not use, in the order it met them: a log, so one that is met again
+    /// after the search went back is listed again. A candidate that planned and was dropped only because a later task
+    /// failed is not listed.
     /// </summary>
     public IReadOnlyList<MethodRejection> Rejections { get; }
 }

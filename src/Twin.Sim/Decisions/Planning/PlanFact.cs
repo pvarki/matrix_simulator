@@ -11,7 +11,7 @@ public sealed class PlanFact : IEquatable<PlanFact>
     private PlanFact(string predicate, string[] arguments)
     {
         Predicate = predicate;
-        Arguments = arguments;
+        Arguments = Array.AsReadOnly(arguments);
         _text = PlanText.Format(predicate, arguments);
         Key = PlanText.Key(predicate, arguments);
     }
@@ -58,7 +58,7 @@ public sealed class PlanTask : IEquatable<PlanTask>
     private PlanTask(string name, string[] arguments)
     {
         Name = name;
-        Arguments = arguments;
+        Arguments = Array.AsReadOnly(arguments);
         _text = PlanText.Format(name, arguments);
         _key = PlanText.Key(name, arguments);
     }

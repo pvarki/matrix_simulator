@@ -71,6 +71,12 @@ public static class Planner
                     continue;
                 }
 
+                if (outcome.Options.Count == 0)
+                {
+                    _rejections.Add(new MethodRejection(task, method.Name, string.Empty, "no candidates"));
+                    continue;
+                }
+
                 var candidates = outcome.Options.OrderByDescending(c => c.Score).ThenBy(c => c.Id, StringComparer.Ordinal).ToList();
                 foreach (var candidate in candidates)
                 {

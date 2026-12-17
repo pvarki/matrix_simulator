@@ -23,13 +23,14 @@ Not in (each its own backlog item):
 All of it lives in `Twin.Sim.Decisions.Planning` and uses nothing else of `Twin.Sim`.
 
 - **State.** A `PlanningState` is a set of facts (`PlanFact`, for example `at(s2, line)`), read in a fixed order. Code
-  outside the engine cannot change it.
+  outside `Twin.Sim` cannot change it, and the planner works on its own copy.
 - **Task.** A `PlanTask` is a name and arguments: `attack(E)`.
 - **Operator** (a primitive task). Gives one plan step. It may refuse with a reason, and it names the facts it adds and
   removes. The effects apply at once, so a later task sees them.
 - **Method** (a compound task). Methods for a task are tried in the order they are written. A method either rejects
   with a reason or gives candidates: each a list of subtasks with an id and a score. Candidates are tried by score,
-  highest first, then by id, whatever order the method gives them in.
+  highest first, then by id, whatever order the method gives them in. A method that gives no candidates is listed as
+  rejected ("no candidates").
 - **Search.** From the root, depth first, left to right. If a subtask has no plan, the search undoes the effects and
   goes back to the latest choice that has another alternative. The first complete plan wins. The whole search is one
   call (ADR 0020 section 3).
@@ -78,6 +79,9 @@ All of it lives in `Twin.Sim.Decisions.Planning` and uses nothing else of `Twin.
 - `tests/Twin.Sim.Tests/Planning/StartConditionTests.cs`: criterion 9.
 - `tests/Twin.Sim.Tests/Planning/PlanningStateTests.cs`: facts, tasks and the state's order.
 - `tests/Twin.Architecture.Tests/PlanningBoundaryTests.cs`: criterion 13.
+- After the review of the implementation: `tests/Twin.Sim.Tests/Planning/PlannerReviewTests.cs` (undo of effects, the
+  tree and step numbers after the search went back, a limit with an alternative left, no candidates) and
+  `tests/Twin.Architecture.Tests/PlanningRelativeNameTests.cs` (names written relative to `Twin.Sim`, and locals).
 
 ## Implementation notes
 - Five files in `src/Twin.Sim/Decisions/Planning/`. Nothing calls the engine yet.
@@ -87,6 +91,11 @@ All of it lives in `Twin.Sim.Decisions.Planning` and uses nothing else of `Twin.
   (ADR 0006), as `Orders/Order.cs` does.
 
 ## For later items
+- **Plan length and the stack.** The search recurses once per step and per node of the plan it is building, so a very
+  long plan can overflow the stack, and the depth limit does not prevent that. The item that sets the limit values
+  must measure the longest safe plan.
+- **Who may change a state.** `PlanningState.Add` and `Remove` are internal, so a method library in `Twin.Sim` could
+  change the planner's working copy from `Expand` or `Refuses`. Add a check when the first library arrives.
 - **Limit values.** Proposal for the platoon leader's doctrine record: 10 000 nodes, depth 32 **[PROPOSAL]**, not
   measured. Its scenario tests should check that a real search stays far below the limit (for example under 10 %).
 - **Step time limits** (ADR 0020 section 2): from when the clock runs, and whether the value is one for all steps, one
