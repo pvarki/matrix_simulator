@@ -1,6 +1,6 @@
 # 0027. The platoon's radio net
 
-**Status:** draft, 2026-12-17. The radio that carries the squads' reports up (backlog 0024, PR #121) and the platoon
+**Status:** task 1 implemented on `feature/0027-radio-net` (2026-12-17), not merged; task 2 open. The radio that carries the squads' reports up (backlog 0024, PR #121) and the platoon
 leader's orders down (0025, PR #123). Both build on this item instead of defining a radio of their own. Radio range,
 moving a radio, radio silence and runners extend it later (pm#113).
 
@@ -45,6 +45,11 @@ Sources: *Jääkärijoukkueen ja -ryhmän käsikirja* (2018), pp. 19, 28, 51; *J
 - **A carrier can always speak,** under fire and suppressed too. Fire does not hold a message back.
 - **A message cut short is lost.** If the sender falls or is put out of action while on the air, no one gets the
   message, the log shows the cut, and the net is free at once.
+- **A waiting message whose sender falls is lost too** (developer, 2026-12-17, found in implementation): the radio is
+  out of use, so it is logged as `TransmissionCut` with no `TransmissionStarted` before it, and the messages behind it
+  move up. If the first of two colliding messages is lost during its 5 s wait, the next one does not wait again.
+- **Refusal texts name the unit without quotes** (`red1 carries no radio.`): the event log's JSON writer escapes `'`,
+  which would make the log harder to read.
 - **Everyone on the net hears every message,** as on a real net. A squad leader who hears another squad's enemy report
   gets that enemy into its belief as reported (source `Reported`), not only the platoon leader. This can change how
   squads act, so it has tests of its own (in 0024, where the report is made).

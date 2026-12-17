@@ -910,17 +910,11 @@ public static class EventLog
         public const string SquadExchangeSkipped = "SquadExchangeSkipped";
         public const string SquadDefencePrepared = "SquadDefencePrepared";
         public const string PitDug = "PitDug";
-
         public const string TransmissionQueued = "TransmissionQueued";
-
         public const string TransmissionStarted = "TransmissionStarted";
-
         public const string TransmissionEnded = "TransmissionEnded";
-
         public const string TransmissionReceived = "TransmissionReceived";
-
         public const string TransmissionCut = "TransmissionCut";
-
         public const string TransmissionRefused = "TransmissionRefused";
     }
 }

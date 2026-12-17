@@ -166,6 +166,10 @@ internal sealed class RadioNets
             var second = Math.Floor(next.QueuedAt + TimeEpsilon);
             var collided = next.OnFreeNet && onNet.Skip(1).Any(w => w.OnFreeNet && Math.Floor(w.QueuedAt + TimeEpsilon) == second);
             next.EarliestStart = collided ? now + simulation.Config.Radio.CollisionWaitSeconds : now;
+            foreach (var other in onNet.Skip(1))
+            {
+                other.OnFreeNet = false; // settled once: if the first falls during the wait, the next does not wait again
+            }
         }
 
         if (now < next.EarliestStart - TimeEpsilon)
@@ -174,11 +178,6 @@ internal sealed class RadioNets
         }
 
         _waiting.Remove(next);
-        foreach (var behind in onNet.Skip(1))
-        {
-            behind.OnFreeNet = false; // they now wait behind a busy net and follow as usual
-        }
-
         var message = next.Message;
         _onAir.Add(net, new OnAir(message, now + simulation.Config.Radio.AirtimeSeconds(message.Kind)));
         simulation.Log(new TransmissionStarted(now, message.SenderId, message.Id, net, message.Kind));

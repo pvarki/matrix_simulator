@@ -37,8 +37,8 @@ public sealed record TransmissionEnded(double Time, string AgentId, int MessageI
 public sealed record TransmissionReceived(double Time, string AgentId, int MessageId, string SenderId) : SimEvent(Time, AgentId);
 
 /// <summary>
-/// A message was cut short because its sender went out of action while on the air (backlog 0027). No one gets it, and
-/// the net is free at once.
+/// A message was lost because its sender went out of action (backlog 0027): cut short while on the air, so the net is
+/// free at once, or while still waiting for the net, with no <see cref="TransmissionStarted"/> before it. No one gets it.
 /// </summary>
 /// <param name="Time">Simulated time.</param>
 /// <param name="AgentId">The sender.</param>
