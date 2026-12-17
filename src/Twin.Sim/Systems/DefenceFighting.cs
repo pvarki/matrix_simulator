@@ -13,7 +13,7 @@ namespace Twin.Sim.Systems;
 /// left flank, the front and the right flank, as seen from the area's centre facing the order's threat, and gives each team
 /// a sector. Every sector with an enemy gets a team, and teams go only to sectors with an enemy. Among those assignments
 /// the leader picks the one that matches the squad's strength in each sector best to the enemies' attack points there, plus
-/// <see cref="DefenceFightRules.SwitchPenaltyPerMember"/> for each member that would change position; level ones go to the
+/// <see cref="DefenceFightRules.SwitchPenaltyPerMember"/> times the full strength of each team that would change position; level ones go to the
 /// teams nearest each sector. It keeps its present assignment unless another beats it by more than its penalty. A team on a
 /// flank goes to its exchange spots, a team on the front to its primary spots (<see cref="SquadTakeSectors"/>), in a hurry
 /// in contact. A flank whose exchange positions the squad did not remember (friendly troops hold it) gets no team. Runs as
@@ -55,7 +55,8 @@ internal static class DefenceFighting
 
         // The teams from left to right as they stand in their primary positions, each with its members in action.
         var teams = primary.Slices
-            .Select(slice => (slice.Team, Members: defenders.Count(u => squad.Member(u.Id).Team == slice.Team)))
+            .Select(slice => (slice.Team, Members: defenders.Count(u => squad.Member(u.Id).Team == slice.Team),
+                Strength: squad.Members.Count(m => m.Team == slice.Team)))
             .Where(t => t.Members > 0).ToList();
         if (teams.Count == 0)
         {
@@ -63,7 +64,7 @@ internal static class DefenceFighting
         }
 
         var current = teams.Select(t => defence.Fight.Sectors?.FirstOrDefault(s => s.Team == t.Team)?.Sector ?? SectorOf(defence.Kind)).ToArray();
-        var chosen = Choose(rules, enemies, [.. teams.Select(t => t.Members)], current);
+        var chosen = Choose(rules, enemies, [.. teams.Select(t => t.Members)], [.. teams.Select(t => t.Strength)], current);
         List<TeamSector> assigned = [.. squad.Teams
             .Select(team => (Team: team, Index: teams.FindIndex(t => t.Team == team)))
             .Where(t => t.Index >= 0)
@@ -181,10 +182,14 @@ internal static class DefenceFighting
     /// </summary>
     /// <param name="rules">The rules.</param>
     /// <param name="enemies">The enemies, each in a sector the squad can face.</param>
-    /// <param name="members">Each team's members in action, left to right.</param>
+    /// <param name="members">Each team's members in action, left to right: how strong it is in its sector.</param>
+    /// <param name="strength">Each team's full strength, left to right: its switch penalty is
+    /// <see cref="DefenceFightRules.SwitchPenaltyPerMember"/> times this, so a team that lost a member is no cheaper to
+    /// move than the others (decided 2026-12-17: the penalty is per team).</param>
     /// <param name="current">Each team's present sector, left to right.</param>
     /// <returns>Each team's sector, left to right.</returns>
-    internal static DefenceSector[] Choose(DefenceFightRules rules, List<KnownEnemy> enemies, int[] members, DefenceSector[] current)
+    internal static DefenceSector[] Choose(
+        DefenceFightRules rules, List<KnownEnemy> enemies, int[] members, int[] strength, DefenceSector[] current)
     {
         var occupied = Sectors.Where(s => enemies.Any(e => e.Sector == s)).ToArray();
         var n = members.Length;
@@ -243,7 +248,7 @@ internal static class DefenceFighting
             var tie = 0.0;
             for (var i = 0; i < n; i++)
             {
-                penalty += assignment[i] != current[i] ? rules.SwitchPenaltyPerMember * members[i] : 0;
+                penalty += assignment[i] != current[i] ? rules.SwitchPenaltyPerMember * strength[i] : 0;
                 var place = n == 1 ? 1 : 2.0 * i / (n - 1); // the team's place from left (0) to right (2)
                 tie += (place - (int)assignment[i]) * (place - (int)assignment[i]);
             }

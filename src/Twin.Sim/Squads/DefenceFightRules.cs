@@ -14,7 +14,8 @@ public sealed record RetreatLimit(double DistanceMeters, double Ratio);
 /// <param name="Enabled">True if a squad on <see cref="Orders.DefendArea"/> fights its defence this way (decided
 /// 2026-12-17: it does, unasked).</param>
 /// <param name="FrontHalfWidthDegrees">The front sector reaches this far to each side of the threat's centre.</param>
-/// <param name="SwitchPenaltyPerMember">The leader's penalty, in attack points, for each member that changes position.
+/// <param name="SwitchPenaltyPerMember">The leader's penalty, in attack points, for moving a team to another sector, per
+/// member of the team's full strength (decided 2026-12-17: per team, so a team that lost a member is no cheaper to move).
 /// **[PROPOSAL]**</param>
 /// <param name="HurrySpeedFactor">In contact, moves to exchange or backup positions run at this times walking speed.
 /// **[PROPOSAL]**</param>
