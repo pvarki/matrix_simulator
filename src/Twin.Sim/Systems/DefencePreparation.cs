@@ -116,31 +116,14 @@ internal static class DefencePreparation
 
     /// <summary>
     /// A member acts on the command to go back: it walks to the spot it remembers, upright if it knows of no enemy, and
-    /// holds it, crouching, observing the sector it remembers. It does not look for a better spot there: the spot stays the
-    /// one it remembers. A member in the contact drill stays in the drill.
+    /// holds it, crouching, observing the sector it remembers (<see cref="RememberedPositionMoves.Take"/>, never in a
+    /// hurry). It does not look for a better spot there: the spot stays the one it remembers. A member in the contact drill
+    /// stays in the drill.
     /// </summary>
     public static void GoBack(Simulation simulation, Squad squad, Unit unit, SquadReturnToPositions command)
     {
         Acted(squad, unit);
-        if (unit.Drill is not null || !unit.Remembered.TryGetValue(command.Kind, out var remembered))
-        {
-            return;
-        }
-
-        var grid = simulation.Config.Combat.Doctrine.Drill.SearchGridMeters;
-        var order = new DefendPosition(DefenceArea.Circle(remembered.Spot, grid), remembered.Sector);
-        CombatQueries.EndOrder(unit);
-        OrderSystem.StandDown(unit);
-        unit.CurrentOrder = order;
-        unit.Defence = new DefenceState(remembered.Sector, RouteTo(simulation, unit, remembered.Spot, grid), DefendPositionImprovement.StartThreshold)
-        {
-            Settled = true,
-            FromSquad = true,
-        };
-        if (unit.Defence.Route.Count > 1 && !DefendPositionImprovement.KnowsOfAnEnemy(simulation, unit))
-        {
-            CombatQueries.WantPosture(unit, Posture.Standing); // a walk back, upright as to any position (0009 D3)
-        }
+        RememberedPositionMoves.Take(simulation, unit, command.Kind, hurry: false); // out of contact the preparation never hurries
     }
 
     /// <summary>
@@ -367,30 +350,5 @@ internal static class DefencePreparation
             .OrderBy(x => x.Offset.Length).ThenBy(x => x.Unit.Id, StringComparer.Ordinal)
             .Select(x => x.Unit)
             .FirstOrDefault();
-    }
-
-    /// <summary>
-    /// The way to <paramref name="spot"/>: through the reachable point nearest it (0007's walk), then onto the spot itself.
-    /// A member standing there already, or one that can reach no point near it, holds where it stands.
-    /// </summary>
-    private static List<Vec2> RouteTo(Simulation simulation, Unit unit, Vec2 spot, double grid)
-    {
-        var here = unit.Position.Xy;
-        if (here.DistanceTo(spot) <= Tolerance.Epsilon)
-        {
-            return [here];
-        }
-
-        if (DefendPositionSearch.RouteInto(simulation, unit, DefenceArea.Circle(spot, grid), Permits(simulation, unit)) is not { Count: > 0 } route)
-        {
-            return [here];
-        }
-
-        if (route[^1].DistanceTo(spot) > Tolerance.Epsilon)
-        {
-            route.Add(spot);
-        }
-
-        return route;
     }
 }
