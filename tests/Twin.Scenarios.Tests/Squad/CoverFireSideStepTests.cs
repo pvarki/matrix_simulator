@@ -33,7 +33,8 @@ public class CoverFireSideStepTests
     {
         var sim = Scenario.ForSquadSpotting()
             .WithSquadDoctrine(SpecCoverFire.Doctrine)
-            .WithCombatRules(SpecCoverFire.NarrowFireSector(SpecSpotting.Rules))
+            // Exact reports: cover fire is specified for them so far (backlog 0015 B4, open question).
+            .WithCombatRules(SpecCoverFire.NarrowFireSector(SpecBelief.ExactReports))
             .WithTerrain(TestMap.Create(widthMeters: 240, heightMeters: 320).Build().WithCliffs(cliffs))
             .WithSquad(SpecSquad.Reference(), Leader, rules: RulesOfEngagement.ReturnFire, weapons: NeverHits)
             .WithFighter("red-a", new Vec2(170, 281), Side.Red, RulesOfEngagement.HoldFire, SpecSuppression.NeverHits(SpecShooting.Rifle))

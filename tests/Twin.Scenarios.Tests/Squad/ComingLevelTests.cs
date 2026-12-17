@@ -115,9 +115,11 @@ public class ComingLevelTests
     /// <summary>
     /// The squad placed by <paramref name="place"/> on ground of <paramref name="heights"/>: it holds until rj knows of every
     /// red fighter, then takes the objective. With <paramref name="redsWatch"/> the red fighters watch south, toward the
-    /// squad, from the start, so they can fire at it when ordered.
+    /// squad, from the start, so they can fire at it when ordered. With <paramref name="exactReports"/> reports carry no
+    /// report error (<see cref="SpecBelief.ExactReports"/>).
     /// </summary>
-    private static ScenarioRun Squad(Func<SquadMemberSpec, Vec2> place, Func<Vec2, double>? heights = null, bool redsWatch = false)
+    private static ScenarioRun Squad(
+        Func<SquadMemberSpec, Vec2> place, Func<Vec2, double>? heights = null, bool redsWatch = false, bool exactReports = false)
     {
         var map = TestMap.Create(widthMeters: 240, heightMeters: 420);
         if (heights is not null)
@@ -129,6 +131,11 @@ public class ComingLevelTests
             .WithSquadDoctrine(SpecAdvance.Doctrine)
             .WithTerrain(map.Build())
             .WithSquadPlaced(SpecSquad.Reference(), place, rules: RulesOfEngagement.ReturnFire, weapons: NeverHits);
+        if (exactReports)
+        {
+            scenario.WithCombatRules(SpecBelief.ExactReports);
+        }
+
         foreach (var (id, at) in Reds)
         {
             scenario.WithFighter(id, at, Side.Red, RulesOfEngagement.HoldFire, RedRifle);
@@ -431,7 +438,8 @@ public class ComingLevelTests
     [Fact]
     public void CL4_the_next_bound_waits_until_the_team_that_came_level_is_ready_in_its_slice()
     {
-        var sim = Squad(InLine, WallBeforeCommand);
+        // Exact reports: this behaviour is specified for them so far (backlog 0015 B4, open question).
+        var sim = Squad(InLine, WallBeforeCommand, exactReports: true);
         var first = RunUntilFirstBound(sim);
         Assert.Equal(SpecSquad.PointTeam, first.Team);
         sim.RunUntil(s => SpecComingLevel.Levels(s).Any(l => l.Team == SpecSquad.CommandTeam), TenMinutes, "rj orders the command team level");

@@ -1,9 +1,12 @@
 # 0015. Truth and belief: keyed random streams, and agents that decide on what they believe
 
-**Status:** R1 and B1 implemented (PRs #76 and #77, merged 2026-12-12). B2 has reviewed spec tests and an
-implementation in review (PR #91). B3 has reviewed spec tests (2026-12-10) and an implementation in review (PR #93).
-B4 and B5 not implemented; drafted 2026-12-08. In B3 only fired-upon contacts age; last-seen and reported contacts keep
-their exact position until a later part. An enemy known only from fire received is not news to the squad (no halt, no
+**Status:** R1 and B1 implemented (PRs #76 and #77, merged 2026-12-12). B2 and B3 implemented (PRs #91 and #102,
+merged 2026-12-15). B4 implemented on branch `feature/0015-b4-report-error` (2026-12-14; one draw per sighting, B4.11,
+added 2026-12-15); `main` was merged into its branch on 2026-12-17 (Jere took PR #104 over); the review's four problems
+(relay loops, corrections reported as moves) were fixed on 2026-12-17; it waits for review. B4 changed SP8 and SP10 (reviewed spec), and AW13 and BC5 now measure from what the leader believes, checked against the
+report error, instead of the enemy's true position (Arttu, 2026-12-14). B5 not implemented; drafted 2026-12-08. Fired-upon contacts age and are
+forgotten (B3); reported contacts carry the report radius, which grows, but are not forgotten (B4); last-seen contacts
+keep their exact position until a later part. An enemy known only from fire received is not news to the squad (no halt, no
 squad alert) until the drill reports it, as before B3 (SP10). A contact carries the posture seen only while the enemy is
 observed; decisions take an unknown posture at its worst (ADR 0019). The decisions are made in
 [ADR 0018](../adr/0018-keyed-random-streams.md) and [ADR 0019](../adr/0019-agents-decide-on-belief.md); this item
@@ -105,13 +108,51 @@ after they land, or rebases onto them.
    `DropContact`), gaps left by B2 (review of #91).
 
 ### B4. Report error
-1. The reporter draws the report error once, from its `ReportError` stream, when it sends the report.
-2. Every squad mate who hears the report gets the same position.
-3. The report starts from the reporter's believed position, so errors add up along the chain.
-4. The leader's briefing at the end of a halt is a report too: it draws the report error once per enemy, and every
-   member that did not already know the enemy gets the same position.
-5. `SpotReceived.EnemyPosition` stays the reported position; `SpotReceived` gets the optional `actual` field, the
-   enemy's true position. The golden log gets a line with it.
+Rule (Hugo, 2026-12-14): an error is drawn only where something seen is put into words for the first time. A report is
+never more precise than the speaker's own belief, and errors do not add up or change along the chain: a report is
+passed on word for word.
+1. A report from a member that sees or has seen the enemy (its contact is observed or last seen) carries the report
+   error: the speaker draws it from its `ReportError` stream, around where it believes the enemy when it speaks. The
+   rule follows the contact's source, not its radius (Hugo, 2026-12-15).
+2. Every squad mate who hears the report gets the same position and radius.
+3. A relay, a repeat, and any report of a fired-upon or reported contact add no error: they pass on the speaker's
+   belief as it is. The drill's contact report about an enemy the member sees or has seen is a first-hand report (item
+   1). A repeat of a report draws nothing new; the hearers' position changes only when the speaker's belief changes.
+4. A heard report's radius is at least the speaker's own: the report error size (`0.2 · r`) for a first-hand report,
+   the speaker's contact radius for a relayed or fired-upon one.
+5. The leader's briefing at the end of a halt is a report too: every member that did not already know the enemy gets
+   the same position. It carries the report error only for an enemy the leader sees or has seen itself.
+6. A report about an enemy the hearer observes changes nothing: seeing beats hearing.
+7. A relay stops once the leader has heard this report or a newer one of that enemy, or observes it; the relaying member
+   is the one nearest the leader of those who have this report or newer news of the enemy, or observe it, and never
+   the leader itself (review of PR #104, 2026-12-17). A hearer that already believes the enemy at the reported
+   position takes the report's news time, so it has heard it too.
+8. A report carries no posture: a reported contact's posture is unknown (decision 2026-12-14).
+9. `SpotReceived.EnemyPosition` stays the reported position; `SpotReceived` gets the optional `radius` field and the
+   optional `actual` field, the enemy's true position. The golden log gets a line with them.
+10. A spotter's belief changes, for a new draw, when it makes a new move report (the enemy
+    moved more than `TrackReportMeters`, 10 m, ET2).
+11. One draw per sighting (Hugo, 2026-12-15): a speaker says the same position of an enemy in every first-hand report
+    (a spot report, the drill's contact report, the briefing) until it reports a move (item 10), or its belief of the
+    enemy moves more than 10 m from where it drew, by any path (a mate's report, fire), or it forgets the enemy. The
+    hearers' position changes only when the speaker's belief changes (Hugo, 2026-12-14).
+12. Corrections are not reported (Hugo, 2026-12-17): when a member that heard of an enemy sees it, it holds the enemy
+    where it sees it, if only by its muzzle flash, and reports only a move of more than `TrackReportMeters` from
+    there (ET2). Known cost: members who do not see the enemy keep the reported position, with its error, until the
+    enemy moves that far. This holds however far the seen position is from the heard one: an enemy that moved unseen
+    after the report and then stands still is not reported again by a member that had heard of it (open, for Hugo).
+
+Open, not decided in B4 (review of PR #104, 2026-12-17): a contact guessed from fire received is set anew at every
+shot, so it counts as newer news than an older sighting. A leader or hearer under fire therefore keeps its guess, and
+the relay of a squad mate's sighting stops (item 7; `HasHeard` and `IsNews` compare the news times, not how good the
+contact is). Whether the sighting should win is decided in sprint task 2b ("a better contact is not replaced by a
+worse one").
+
+Open, not decided in B4 (2026-12-17): cover fire (backlog 0016) is specified and tested with exact reports only. Its
+tests, the second CL4 test (coming level, backlog 0006 A2g) and the second RC2b test run with the report error at 0
+(`SpecBelief.ExactReports`): with the error, the cover zone and the aim points lie around where the leader believes
+the enemy, not where it is, and the tests measure from where it is. How cover fire and these two cases should behave
+under report error is its own work: the behaviour first, then tests and code.
 
 ### B5. The remaining decisions
 1. In a drill, the watch turns toward the believed nearest attacker.

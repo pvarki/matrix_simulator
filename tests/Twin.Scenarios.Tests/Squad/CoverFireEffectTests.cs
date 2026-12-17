@@ -49,7 +49,8 @@ public class CoverFireEffectTests
         map = terrain?.Invoke(map) ?? map;
         var sim = Scenario.ForSquadSpotting()
             .WithSquadDoctrine(SpecAdvance.Doctrine with { CoverFire = rules ?? SpecCoverFire.Rules })
-            .WithCombatRules(SpecCoverFire.NarrowFireSector(SpecSpotting.Rules))
+            // Exact reports: cover fire is specified for them so far (backlog 0015 B4, open question).
+            .WithCombatRules(SpecCoverFire.NarrowFireSector(SpecBelief.ExactReports))
             .WithTerrain(map.Build())
             .WithSquad(SpecSquad.Reference(), Leader, rules: RulesOfEngagement.ReturnFire,
                 weapons: m => m.UnitId == "kk" && gun is not null ? gun : NeverHits(m))

@@ -8,9 +8,9 @@ namespace Twin.Sim.Perception;
 /// <summary>
 /// The only writer of <see cref="AgentBelief"/> (docs/adr/0019-agents-decide-on-belief.md, "Three sides"): spotting,
 /// tracking, spot reports, the briefing at resume, fire received, ageing and dropping a contact all set or remove contacts
-/// here. A contact is exact when it is set (radius 0), except one from fire received (backlog 0015 B3). Observation
-/// outranks hearsay: a report about an enemy the unit observes moves the contact's position, as before contacts had a
-/// source, but it stays observed; fire from an enemy the unit observes changes nothing. A contact has a posture only
+/// here. A contact is exact when it is set (radius 0), except one from fire received (backlog 0015 B3) or from a report
+/// (B4). Observation outranks hearsay: a unit that observes an enemy does not take in a report about it (seeing beats
+/// hearing, B4), and fire from an enemy the unit observes changes nothing. A contact has a posture only
 /// while the unit observes the enemy: the one it sees (backlog 0015 B3).
 /// </summary>
 internal static class Perceive
@@ -45,15 +45,24 @@ internal static class Perceive
     }
 
     /// <summary>
-    /// The unit was told of <paramref name="enemyId"/> at <paramref name="position"/>. A report tells no posture; one about an
-    /// enemy the unit observes keeps the posture it sees.
+    /// The unit was told of <paramref name="enemyId"/> at <paramref name="position"/>, <paramref name="radius"/> uncertain
+    /// (backlog 0015 B4). A report tells no posture; one about an enemy the unit observes keeps it observed, with the posture
+    /// it sees. The squad's reports skip a member that sees the enemy: seeing beats hearing (B4, <c>SpotReportSystem</c>).
     /// </summary>
-    public static void Reported(Unit unit, string enemyId, Vec2 position, double now)
+    public static void Reported(Unit unit, string enemyId, Vec2 position, double radius, double now)
     {
-        var source = KeepObserved(unit, enemyId, ContactSource.Reported);
-        var posture = source == ContactSource.Observed ? unit.Belief.ByEnemy[enemyId].Posture : null;
-        unit.Belief.SetContact(new Contact(enemyId, position, now, source, 0) { Posture = posture });
+        var contact = Observes(unit, enemyId)
+            ? new Contact(enemyId, position, now, ContactSource.Observed, 0) { Posture = unit.Belief.ByEnemy[enemyId].Posture }
+            : new Contact(enemyId, position, now, ContactSource.Reported, radius);
+        unit.Belief.SetContact(contact);
     }
+
+    /// <summary>As <see cref="Reported(Unit, string, Vec2, double, double)"/>, exact (radius 0).</summary>
+    public static void Reported(Unit unit, string enemyId, Vec2 position, double now) => Reported(unit, enemyId, position, 0, now);
+
+    /// <summary>True if the unit observes <paramref name="enemyId"/> now.</summary>
+    public static bool Observes(Unit unit, string enemyId) =>
+        unit.Belief.ByEnemy.GetValueOrDefault(enemyId)?.Source == ContactSource.Observed;
 
     /// <summary>
     /// The unit is fired on by <paramref name="enemyId"/>, which it does not observe, and believes it at
@@ -77,8 +86,8 @@ internal static class Perceive
     public static bool Noticed(Unit unit, string enemyId) => unit.KnownOnlyFromFire.Remove(enemyId);
 
     /// <summary>
-    /// The unit forgets its contact of <paramref name="enemyId"/>, and its spotting of it: seeing the enemy again is
-    /// spotting it anew.
+    /// The unit forgets its contact of <paramref name="enemyId"/>, its spotting of it and what it said of it: seeing the
+    /// enemy again is spotting it anew, and its next report draws anew (backlog 0015 B4.11).
     /// </summary>
     public static void Dropped(Unit unit, string enemyId)
     {
@@ -86,9 +95,6 @@ internal static class Perceive
         unit.KnownOnlyFromFire.Remove(enemyId);
         unit.Spotted.Remove(enemyId);
         unit.SpotProgress.Remove(enemyId);
+        unit.SaidAt.Remove(enemyId);
     }
-
-    /// <summary><see cref="ContactSource.Observed"/> if the unit observes the enemy now, else <paramref name="source"/>.</summary>
-    private static ContactSource KeepObserved(Unit unit, string enemyId, ContactSource source) =>
-        unit.Belief.ByEnemy.GetValueOrDefault(enemyId)?.Source == ContactSource.Observed ? ContactSource.Observed : source;
 }
