@@ -77,18 +77,28 @@ rules, unchanged.
 
 ### 3. Determinism (ADR 0005)
 - Methods in written order, bindings by score and then id; no hash-order iteration anywhere.
-- The search budget is counted in **nodes** (method decompositions) per tick, never in clock time. A search that runs
-  out of budget is paused with its own stack and goes on in the next tick from the same place, so a plan does not
-  depend on how the search was split over ticks. That holds only if the planning state is fixed when the search
-  starts; this is still open (Q7). A depth limit stops recursive methods.
+- **Every search runs from the root to the end within one tick** (Q7, decided: developer, 2026-12-17). Nothing of a
+  search is kept between ticks: no paused search, no stack, no undo log. The planning state is built from that tick's
+  belief, so it is fixed for the whole search by construction. A **node limit** (method decompositions, never clock
+  time) caps a search; one that hits it fails, and that counts as a failed root. A depth limit stops recursive
+  methods. Why not pause a search over ticks:
+  - **Less state.** A paused search keeps its stack, undo log and planning state on the leader, all in the state hash
+    and in a saved run; a search that ends in its tick leaves only the plan.
+  - **No stale input.** A paused search either plans on old belief or needs a rule for belief that changed under it.
+    Here a search always plans on the belief of the tick it runs in.
+  - **No lost work worth keeping.** A platoon mission is a search of tens to a few hundred nodes; doing it again from
+    the root costs less than storing and hashing a paused one. It would not hold for a search far larger than the node
+    limit of one tick, which this design rules out (it fails instead).
+  - **Simpler tests.** A plan cannot depend on how a search was split over ticks, because it never is.
 - The **planning delay** (how long a leader of that level takes to plan and give orders) is simulated time, a doctrine
-  value. It is also what gives the search room over several ticks.
-- With several planning leaders, the budget goes round them in id order; a leader whose unit is under fire goes first.
-  Whether the budget is shared or per leader is open (Q8).
+  value. The search runs in the tick the delay ends, so it reads the latest belief, and a trigger that arrives during
+  the delay needs no rule of its own.
+- Leaders whose delay ends in the same tick plan in id order. Whether the node limit is per leader or shared in a tick
+  is open (Q8).
 - The planner draws no random numbers. If it ever needs one, it draws from its leader's stream with a purpose of its
   own, as ADR 0018 says for group decisions.
-- **Planner state is the leader's own state** (ADR 0017 section 1, ADR 0019): the current plan, a paused search with
-  its stack and undo log, and the monitor's progress live on the leader and are part of the state hash
+- **Planner state is the leader's own state** (ADR 0017 section 1, ADR 0019): the current plan with its decomposition
+  tree, the planning delay still to run, and the monitor's progress live on the leader and are part of the state hash
   (`ComputeStateHash`). Planner code lives in `Twin.Sim.Decisions` and reads only `IAgentView`, under the ADR 0019
   architecture test; it returns orders and its new state, and changes nothing else.
 - Regression test: the same scenario and seed give the same sequence of `PlanChosen` events.
@@ -137,12 +147,15 @@ set by the backlog item that adds it, with the table and `SystemOrderTests` chan
 ### 6. Order of work
 Each step is a backlog item with spec tests first:
 1. **No behaviour change:** the leader interface; the refusal result and its event (open point 10).
-2. **The engine alone:** planning state with an undo log, the search with node budget and pause, the decomposition
-   tree. Tested in `tests/Twin.Sim.Tests` without the simulation: hand-built states give the expected steps,
-   backtracking included, and budgets of 1, 10 and unlimited give the same plan.
+2. **The engine alone:** planning state with an undo log for backtracking within the search, the search from the root
+   with a node limit, the decomposition tree. Tested in `tests/Twin.Sim.Tests` without the simulation: hand-built
+   states give the expected steps, backtracking included, the same state always gives the same plan, and a search that
+   hits the node limit fails.
 3. **The platoon leader with one mission**, `attack(E)` with a few methods (for example left flank, right flank,
    frontal), the terrain queries it needs, the execution monitor and the drill rule (open point 9). Scenario tests
-   assert the outcome and the `PlanChosen` sequence, not single ticks.
+   assert the outcome and the `PlanChosen` sequence, not single ticks. This step **reviews again** the leader
+   interface from step 1 now that a real leader uses it, and changes it if the platoon leader needs something else; the
+   platoon leader's picture (Q6) is a task of its own here.
 4. **Replanning** after a refused order, a failed or timed-out step, a halted squad, a broken assumption and an ended
    reflex; from the root first, local repair when this item decides (section 2).
 5. More missions, one backlog item each. Every method gets one test where it is chosen and one where it is rejected for
@@ -161,9 +174,13 @@ Each step is a backlog item with spec tests first:
   squads, and a plan is harder to explain. HTN keeps doctrine as readable methods.
 - **Utility AI for leaders.** Scores options by weighted sums: hard to test as a specification (small weight changes
   move many tests) and it plans no sequence of steps across squads.
-- **An existing HTN library** (for example Fluid HTN). A useful model, but its determinism is not checked, it does not
-  pause a search on a node budget, and the engine is small; the work is in the method library. Our own engine stays
-  under our rules (ADR 0005, ADR 0006).
+- **A search paused over ticks** (a node budget per tick, the search going on in the next tick from where it stopped,
+  as in SquadSmart). Spreads the work, but keeps a stack, an undo log and a planning state on every leader in the
+  state hash, and needs a rule for belief that changes under a paused search. Our searches are small enough to finish
+  in one tick (section 3).
+- **An existing HTN library** (for example Fluid HTN). A useful model, but its determinism is not checked, it has no
+  node limit of the kind section 3 needs, and the engine is small; the work is in the method library. Our own engine
+  stays under our rules (ADR 0005, ADR 0006).
 - **Partial-order or cost-based planning now.** Better plans in some cases, but more search and harder to test. The
   totally ordered engine gets parallel steps from per-unit order and start conditions; scoring a few complete plans
   can be added later on the same search.
@@ -181,28 +198,38 @@ Each step is a backlog item with spec tests first:
   need a military expert's review.
 - Bad: replanning adds new combinations of plan and reflex. The drill rule (open point 9) and the triggers keep them
   few; each mission's backlog item names the ones it touches, as ADR 0017 open point 5 asks.
-- Watch: node budget and binding limits are set from the first working version and measured; if planning shows up in
-  profiling, ADR 0016's hotspot rule applies.
+- Watch: the node limit and binding limits are set from the first working version and measured; if planning shows up
+  in profiling, ADR 0016's hotspot rule applies. A search that runs in one tick puts its whole cost in that tick; if
+  many leaders plan at once, Q8 decides how that is spread.
 
 ## Open questions
 - **Q1: methods as code or as data.** C# code first; a data format once the structure has settled.
-- **Q2: budget values.** Node budget per tick, depth limit and bindings per method, measured on the first version.
+- **Q2: limit values.** Node limit per search, depth limit and bindings per method, measured on the first version.
 - **Q3: the squad leader on the planner.** Whether, and when, the squad leader's rules move onto the planner; decided
   per backlog item (section 1).
 - **Q4: orders that fail while running.** Which running orders report a failure back to their leader, and how
   (section 5).
 - **Q5: periodic check interval** for replanning without another trigger, per level, as a doctrine value.
 - **Q6: the platoon leader's picture.** What a leader knows of its subordinates and of the enemy they see, before a
-  report chain exists (backlog 0015 B4), and how the results of its orders reach it. A task of its own in the backlog
-  item for the platoon leader.
-- **Q7: the input of a paused search.** Is the planning state fixed when the search starts? What happens when a trigger
-  arrives while a search is paused: restart, or finish and then check?
+  report chain exists (backlog 0015 B4), and how the results of its orders reach it. A task of its own in step 3. At
+  least these reports from a squad:
+  - **starts to carry out** an order, and **done** with it;
+  - **the enemy picture changed**: the enemy moved, or its size changed (the estimate, and strong or weak);
+  - **what stops it acting**: casualties, ammunition.
+
+  Much of this is already in the squad, but only for its own leader and the event log: `AdvanceEnded` with a reason
+  (`ObjectiveHeld`, `ContactBroken` when breaking contact is done, `EnemyDefeated`, `EnemyStrong`, `AssaultDistance`,
+  `Order`), `SquadHalted`/`SquadResumed`, `EnemyEstimateChanged` (fighters, heavy machine gun), `CasualtyOccurred` per
+  unit and `RoundsLeft` per unit. Missing: a "started" report, a moved enemy as a report of its own, a squad's
+  casualty and ammunition state as one report, and a way for any of it to reach the platoon leader.
+- **Q7: the input of a search. Decided** (developer, 2026-12-17; section 3): every search runs from the root in one
+  tick, on that tick's belief; nothing is paused.
 - **Q8: scaling to many leaders.**
   - The lowest planning level as a scenario setting: below it leaders run rules, at and above it they plan (a
     battalion scenario may plan down to platoon only).
   - A subordinate whose order did not change does not plan again when its leader does, so one trigger at the top does
     not become a search in every unit below.
-  - One shared node budget, or a budget per leader.
+  - A node limit per leader, or one shared by the leaders that plan in the same tick.
 
 ## Sources
 - Champandard, Verweij, Straatman (2009), *Killzone 2 Multiplayer Bots*: reflexes plus HTN at squad and individual
