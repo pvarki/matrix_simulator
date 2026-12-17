@@ -130,6 +130,25 @@ General:
   - `teams: [{team, sector}]`, with the sector by name
   - `reason`, `attackPoints`, `defencePoints`, `distance`, `limit`
 
+## Decisions from the test review (2026-12-17, to confirm)
+- **On by default.** The simulation's doctrine fights the defence unasked, as it prepares it (0013). The test kit's
+  reference doctrine keeps it off.
+- **`DefenceFightRules.Default` holds the ticket's values.** Its rules compare the retreat limits item by item.
+- **The second team.** When two teams take the busier flank, the second is the team nearest that flank: the middle
+  team. This is the same "nearest" rule as with three sectors.
+- **A flank held by friendly troops** has no exchange positions, so it gets no team, even when an enemy is seen there.
+  This is not tested yet.
+- **An enemy behind** counts in the nearer flank. This is not tested yet.
+- **An ordered withdrawal with no enemy in reach** logs finite numbers **[PROPOSAL]**:
+  - 0 attack points
+  - the squad's defence points
+  - 0 m
+  - limit 0
+- **A sector assignment may be logged before contact.** For example, every team on the front when the squad is
+  prepared. The tests read only the assignments made after the enemy appears.
+- **Out of contact, no hurry.** Moves out of contact stay at walking speed. HU3 checks the walk back from the backup
+  positions in 0013's preparation.
+
 ## Not covered yet
 - Hurrying on an ordered withdrawal with no enemy known. Criterion 18 is tested in contact only.
 - A second withdrawal from the backup positions, where there is nowhere further back.
