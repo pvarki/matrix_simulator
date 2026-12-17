@@ -90,7 +90,7 @@ The event log is the only hand-over between the headless runner and the client.
 | Twin.Client | Draws the map and units; live demo with mouse orders; replays an event log | C#, Godot 4.7.2 .NET |
 | Twin.Headless | Runs the simulation without graphics: CI smoke run, scenario runs, built-in demos | C#, .NET 10 console app |
 | Map preprocessing (prep) | Turns MML data into height, terrain-class and cliff files | Python 3, GDAL 3.12, Docker |
-| Scenario store | One folder per scenario: scenario definition and world layers | JSON, raw binaries, Git LFS |
+| Scenario store | One folder per scenario: scenario definition, plus world layers or a path to another scenario's world | JSON, raw binaries, Git LFS |
 | Event log | One run's events, reproducible byte for byte | JSON Lines |
 
 ### 2.3 Components (C4 Level 3)
@@ -114,7 +114,7 @@ C4Component
         Component(orders, "Orders", "C# records", "Immutable order types")
         Component(systems, "Systems", "C#, ISimSystem", "Systems run in a fixed order each tick")
         Component(units, "Units", "C#", "Unit state and activity")
-        Component(squads, "Squads", "C#", "Roles, teams, chain of command, formation slots")
+        Component(squads, "Squads", "C#", "Roles, teams, chain of command, formation slots, advance, defence, cover fire")
         Component(combat, "Combat", "C#", "Weapons, posture, health, line of sight, hits, suppression")
         Component(command, "Command", "C#", "Doctrine as data, scripted Leader")
         Component(perception, "Perception", "C#", "The only path from truth to belief: spotting, reports, contact ageing")
@@ -175,7 +175,7 @@ C4Component
         Component(replayhost, "ReplayHost", "Godot Node2D, Replay.tscn", "Replay: loads a scenario's map and a log, rebuilds state at any time")
         Component(mapview, "MapView", "Godot", "Draws the terrain")
         Component(unitlayer, "UnitLayer", "Godot", "Draws live units")
-        Component(replaylayer, "ReplayLayer", "Godot", "Draws replayed agents, shots and marks")
+        Component(replaylayer, "ReplayLayer", "Godot", "Draws replayed agents, routes, shots and direction bursts, watch sectors, sightings and beliefs about the enemy, pits")
         Component(mapper, "CoordinateMapper", "C#", "The only conversion from sim meters to screen space")
     }
 
@@ -200,7 +200,9 @@ recorded. The client holds no game rules ([ADR 0002](../adr/0002-simulation-pres
 #### 2.3.3 Twin.Headless
 
 Twin.Headless is a thin console front end to Twin.Sim: it runs a demo for the CI smoke run, or (`replay`) runs a
-scenario or a built-in demo until it is over, writes its event log and replays it. `./dev replay` calls it.
+scenario or a built-in demo until it is over, writes its event log and replays it. `./dev replay` calls it. The replay
+tools can also summarise how far each agent's belief was from the truth (`--summary`) and list the log's events by
+type, agent or enemy (`--events`, `--agent`, `--enemy`).
 
 #### 2.3.4 Map preprocessing (prep)
 
@@ -234,7 +236,7 @@ and `prep/requirements.txt`.
 | --- | --- | --- | --- | --- | --- |
 | Twin.Sim | C# latest, .NET 10 (SDK 10.0.403) | – (base library only) | xUnit projects: Sim, Scenarios, Architecture, Acceptance | `.editorconfig`, `dotnet format`, nullable, warnings as errors, analysis level 10.0-recommended | MSBuild, central package management, lock files |
 | Twin.Client | C# latest, .NET 10 | Godot 4.7.2 .NET, GL Compatibility renderer | – | `.editorconfig`, nullable, warnings as errors; not format-checked in CI | Godot.NET.Sdk 4.7.2, no lock file |
-| Twin.Headless | C# latest, .NET 10 | – | 60 s smoke run in CI | As Twin.Sim | MSBuild console app |
+| Twin.Headless | C# latest, .NET 10 | – | 60 s smoke run in CI; replay tools tested in Twin.Sim.Tests | As Twin.Sim | MSBuild console app |
 | prep | Python 3 from the GDAL image | GDAL/OGR 3.12.0, numpy, both from the image | pytest 8.3.4 (hash-pinned) | – | Docker (`ghcr.io/osgeo/gdal:ubuntu-small-3.12.0`, pinned by digest) |
 | Test suites | C# latest, .NET 10 | xUnit 2.9.3, scenario kit (Twin.Testing) | – | As Twin.Sim | MSBuild; xunit.runner.visualstudio 3.0.2, Microsoft.NET.Test.Sdk 17.12.0 |
 
@@ -244,12 +246,12 @@ reads and writes both with the .NET base library only.
 
 | Area | Technology | Notes |
 | --- | --- | --- |
-| CI | GitHub Actions (`checkout` v7, `setup-dotnet` v6, `upload-artifact` v7, pinned to SHAs) | Format check, build, tests and a 60 s headless run on Ubuntu and Windows; tests in Docker; a check that test edits come with a test commit or approval; no deployment |
+| CI | GitHub Actions (`checkout` v7, `setup-dotnet` v6, `upload-artifact` v7, pinned to SHAs) | Format check, build, tests and a 60 s headless run on Ubuntu and Windows; tests in Docker; a check that test edits come with a test commit or approval; Discord pings for review requests and merge conflicts; no deployment |
 | Containers | Docker: `mcr.microsoft.com/dotnet/sdk:10.0.403` (tests), GDAL image (prep), both pinned by digest | – (no compose, no orchestration) |
 | Dependency policy | Central package management, NuGet lock files, locked restore | Exact versions, 14-day rule, one PR per package change ([ADR 0006](../adr/0006-code-quality-gates.md)) |
 | AI harness | Claude Code hooks, permissions, skills, reviewer subagent; shared `matrix` plugin | Enforce the TDD phase and green tests ([ADR 0008](../adr/0008-tdd-and-ai-harness.md), [ADR 0012](../adr/0012-shared-harness-as-plugin-and-clone.md)) |
 | Version control | Git, Git LFS | Rasters and binary assets in LFS |
-| Developer CLI | `./dev` (`tools/dev.cs`, a .NET file-based app) | setup, test, check, format, TDD phase, run, replay |
+| Developer CLI | `./dev` (`tools/dev.cs`, a .NET file-based app) | setup, test, check, format, TDD phase, run, replay, smoke, test-edits, docker-test, prep |
 
 ## 4. Open items
 
