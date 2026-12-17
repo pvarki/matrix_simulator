@@ -45,8 +45,9 @@ Pääesikunta, *Johtajan käsikirja* (2022), pp. 84–86, 90, 99–107. In short
 - **The platoon is the platoon leader and its squads:** a platoon definition in the scenario kit
   (`Scenario.ForPlatoon().WithPlatoonLeader(...).WithSquad(...)`) and in the scenario file. `ScriptedLeader` keeps
   answering requests as today.
-- **Reports go by radio, with a fixed delay** (a doctrine value). In this version the radio always works. Radio range,
-  moving a radio, radio silence and a runner when the radio fails are a follow-up (pm#113).
+- **Reports go over the platoon radio net** (backlog 0027): one speaker at a time, a time on the air per kind of
+  message. In this version the radio always works. Radio range, moving a radio, radio silence and a runner when the
+  radio fails are a follow-up (pm#113).
 - **The picture is a summary of the squad leaders' beliefs,** plus what the platoon leader sees itself. A report passes
   on what its squad leader believes, word for word, as a relay in 0015 B4. The radio adds no error of its own.
 - **Two kinds of message.** Short **advance reports** (ennakkoilmoitus) go at once, one per cause: contact, a strong
@@ -64,7 +65,7 @@ Pääesikunta, *Johtajan käsikirja* (2022), pp. 84–86, 90, 99–107. In short
 Setup: a platoon of a platoon leader, holding a place behind, and two squads on one side.
 
 - **R1 Starting.** When a squad leader takes up an order from the platoon leader, it reports that it starts. The report
-  reaches the platoon leader one radio delay after it is sent.
+  reaches the platoon leader when its time on the net ends (0027).
 - **R2 Contact and the enemy (advance report).** When a squad meets an enemy, its leader reports contact and the enemy
   as it believes it. Later it reports a new enemy, an enemy that moved more than a threshold, and a changed estimate
   (fighters, heavy machine gun, strong or weak). The platoon leader's belief gets each enemy as reported: position and
@@ -130,7 +131,3 @@ Proposal, in `Twin.Sim.Decisions`:
 - Radio silence.
 - When the radio does not work, a runner: the squad leader sends one fighter on foot to the platoon leader. The runner
   leaves the squad for the trip and comes back; the delay is the walk.
-
-## Open questions
-- **The radio delay.** A placeholder of 15 s on top of the squad leader's own reaction time **[PROPOSAL]**, until it is
-  studied (tiksu).
