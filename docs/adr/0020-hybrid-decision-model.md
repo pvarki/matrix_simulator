@@ -3,7 +3,7 @@
 - Status: Proposed (until the team has reviewed it, and the product owner has confirmed the principle of
   [0017](0017-behaviour-model-and-interrupt-priority.md) section 2, its open point 8)
 - Date: 2026-12-17
-- Decides the question that [0017](0017-behaviour-model-and-interrupt-priority.md) leaves open ("what decides behaviour
+- Proposes an answer to the question that [0017](0017-behaviour-model-and-interrupt-priority.md) leaves open ("what decides behaviour
   in future") and its open points 1, 2, 9 and 10. Builds on [0019](0019-agents-decide-on-belief.md) (belief) and
   [0018](0018-keyed-random-streams.md) (random streams).
 
@@ -22,8 +22,8 @@ the fighter and the squad, one tested rule at a time. The next steps do not fit 
 ADR 0017 lists three ways forward: rules only, a hybrid (reflex rules plus a planner for leaders), or a planner for
 everything. Its Alternatives section already explains why behaviour trees, state machines, a planner for everything and
 a language model at run time were not chosen; this ADR does not repeat that. The input to this decision is a draft
-architecture for a platoon-level planner written in the team (2026-12-14), and the published work it builds on (see
-Sources).
+architecture for a platoon-level planner written in the team (2026-12-14, not in this repository), and the published
+work it builds on (see Sources).
 
 ## Decision
 
@@ -53,8 +53,8 @@ cannot express well. The same engine serves every level, with a method library p
   and then id.
 - **Output: a plan.** A list of today's orders, each for one unit, each with start conditions that refer to earlier
   steps (`done(1)`, `active(2)`) or to belief facts (`at(squad-2, release line)`), plus the **assumptions** the plan
-  rests on (believed, not observed). This is the same shape as a scenario file's `orders`, so replay and test tools
-  handle both. Because a condition can only name an earlier step, a plan cannot deadlock by its structure.
+  rests on (believed, not observed). This is a new format; it is logged with the plan so a replay can show it.
+  Because a condition can only name an earlier step, a plan cannot deadlock by its structure.
 - **Execution monitor.** Gives each step to the order path when its conditions hold, and watches the assumptions and
   the results of the orders it gave.
 - **Replanning.** A plan stands until a trigger: a new mission, an order refused (section 5), a reflex ended, an
@@ -72,7 +72,12 @@ cannot express well. The same engine serves every level, with a method library p
 - The **planning delay** (how long a leader of that level takes to plan and give orders) is simulated time, a doctrine
   value. It is also what gives the search room over several ticks.
 - With several planning leaders, the budget goes round them in id order; a leader whose unit is under fire goes first.
-- The planner draws no random numbers. If it ever needs one, it gets a stream of its own (ADR 0018).
+- The planner draws no random numbers. If it ever needs one, it draws from its leader's stream with a purpose of its
+  own, as ADR 0018 says for group decisions.
+- **Planner state is the leader's own state** (ADR 0017 section 1, ADR 0019): the current plan, a paused search with
+  its stack and undo log, and the monitor's progress live on the leader and are part of the state hash
+  (`ComputeStateHash`). Planner code lives in `Twin.Sim.Decisions` and reads only `IAgentView`, under the ADR 0019
+  architecture test; it returns orders and its new state, and changes nothing else.
 - Regression test: the same scenario and seed give the same sequence of `PlanChosen` events.
 
 ### 4. Where it runs (ADR 0013)
@@ -81,26 +86,29 @@ take effect at the start of the next tick in `OrderSystem`, like every order tod
 set by the backlog item that adds it, with the table and `SystemOrderTests` changed in the same pull request.
 
 ### 5. ADR 0017's open points
-- **Open point 1, an explicit arbitration layer: decided as the reflex/planner split.** Reflexes keep the priority rules
+- **Open point 1, an explicit arbitration layer: the reflex/planner split.** Reflexes keep the priority rules
   P1–P15 in the systems, where they are pinned by tests. A leader's own initiative moves into its plan; between a
   plan and a reflex the order path is the only meeting point, so the rules for how an order meets a reflex or a squad
   leader's own decision (P1–P3, P6–P8, P10–P13, P15) apply to planned orders unchanged. No behaviour tree or central priority list is added. The table in
   ADR 0017 section 3 stays the overview and is updated as today.
-- **Open point 2, the leader as one component: decided.** A leader is one interface: it reads its `IAgentView` and the
+- **Open point 2, the leader as one component: one interface.** A leader is one interface: it reads its `IAgentView` and the
   results of its earlier orders, and returns orders. Implementations: the planner, a scripted leader (today's
-  `ScriptedLeader` grows into one), a person (orders from outside the simulation), and the current squad rules. The
-  platoon leader is built behind this interface from the start. The squad leader's decisions move behind it when a
-  backlog item touches them, as a refactor with its scenario tests unchanged.
+  `ScriptedLeader` grows into one) and a person (orders from outside the simulation). The platoon leader is built
+  behind this interface from the start. Today's squad rules are the exception: they act on the squad directly, not
+  through orders, so they stay in the systems until a backlog item moves a decision behind the interface, as a refactor
+  with its scenario tests unchanged.
 - **Open point 9, orders from a planner during a drill: a planner waits for the drill.** The execution monitor gives no
   order to a unit whose drill under fire is still before `ReturningFire` (the stage in which it returns fire and waits
-  for orders); the step waits, and "reflex ended" is one of the replanning triggers. The orders P2 already lets through
-  without ending a drill (`SetPosture`, `SetSquadPosture`, `DirectSquadFire`, `SquadCeaseFire`) may still be given.
+  for orders); the step waits, and "reflex ended" is one of the replanning triggers. The short drill on a bound under
+  fire or while coming level (P1) never reaches `ReturningFire`; it ends in `FiringPositionSystem`, and the step waits
+  for that end. The orders P2 already lets through without ending a drill (`SetPosture`, `SetSquadPosture`,
+  `DirectSquadFire`, `SquadCeaseFire`, and a `Rejoin` by a member that already follows) may still be given.
   Orders from a person or a scenario file keep P2 as it is: a person may still cut a drill short.
 - **Open point 10, refused orders: refusal is a result, with a reason.** Besides the throwing `Simulation.Issue`, which
   stays for people, scenario files and tests, the order path offers a call that returns the refusal: a reason from a
-  closed set (unknown unit, out of action, off the map, no route, not a squad leader, ...) and a text. A refusal is
-  logged as an event. The planner treats a refusal as a trigger: the precondition that failed becomes a fact in its
-  belief, and it plans again. Orders that fail later, while running (a route that turns out to be blocked), report
+  closed set (unknown unit, out of action, off the map, not a squad leader, ...) and a text. A refusal is logged as an
+  event. The planner treats a refusal as a trigger: the precondition that failed becomes a fact in its planning state
+  (not in its belief, which only perception writes, ADR 0019), and it plans again. Orders that fail later, while running (a route that turns out to be blocked), report
   back the same way; which ones do is decided in the backlog item that needs it.
 - **Open point 8 is not decided here.** The hybrid relies on the principle that the platoon leader's orders stand over
   the squad leader's own ideas: the platoon planner's orders take that place. The product owner must confirm the
