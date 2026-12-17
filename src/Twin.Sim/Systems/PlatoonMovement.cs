@@ -1,0 +1,415 @@
+using Twin.Sim.Combat;
+using Twin.Sim.Events;
+using Twin.Sim.Geometry;
+using Twin.Sim.Orders;
+using Twin.Sim.Platoons;
+using Twin.Sim.Squads;
+using Twin.Sim.Units;
+
+namespace Twin.Sim.Systems;
+
+/// <summary>
+/// A platoon on the move (backlog 0025). A <see cref="MoveTo"/> to the platoon leader is a move of the whole platoon: the
+/// leader commands it (<see cref="CommandIssued"/>), and each squad leader and leader-group member acts on it after its
+/// reaction time (<see cref="CommandReceived"/>). The platoon arrives when its 1st squad does: the leader's own move is
+/// shortened so that the 1st squad's foremost member ends at the destination.
+/// <para>
+/// Every follower (a squad leader, or a leader-group member) has a place relative to the platoon leader, laid out by the
+/// formation (<see cref="Layout"/>), and walks toward the point <see cref="PlatoonDoctrine.LookAheadMeters"/> ahead of it
+/// on its own line, no faster than its place moves once it is level with it; one that is ahead of its place but off its
+/// line steps sideways onto it. The squads follow their leaders as before (backlog 0004). The platoon leader walks at
+/// <see cref="PlatoonDoctrine.LeaderSpeedFactor"/> of its speed and paces the platoon as a squad leader paces its squad
+/// (S2e): it slows evenly as the largest lag of a follower behind or beside its place grows from
+/// <see cref="SquadDoctrine.RegroupMeters"/> to <see cref="SquadDoctrine.StragglerMeters"/>, and waits beyond that.
+/// </para>
+/// Runs at the end of <see cref="SquadCohesionSystem"/>, after the squads' own pacing and before anyone moves, so the
+/// system order (ADR 0013) is unchanged.
+/// </summary>
+internal static class PlatoonMovement
+{
+    /// <summary>A follower off its line by more than this, while ahead of its place, steps sideways onto the line.</summary>
+    private const double SidestepMeters = 1;
+
+    /// <summary>The platoon leader takes a move: the platoon's move starts, replacing any other.</summary>
+    internal static void Start(Simulation simulation, Platoon platoon, Unit leader, MoveTo order)
+    {
+        End(simulation, platoon);
+        var now = simulation.TimeSeconds;
+        var toDestination = order.Destination - leader.Position.Xy;
+        var direction = toDestination.Length > Tolerance.Epsilon ? toDestination.Normalized() : platoon.Direction;
+        var layout = Layout(simulation, platoon);
+        var own = new MoveTo(order.Destination - (direction * layout.Front));
+        leader.CurrentOrder = own;
+        platoon.LeaderOrder = own;
+        platoon.Direction = direction;
+
+        var commandId = simulation.NextCommandId();
+        simulation.Log(new CommandIssued(now, leader.Id, platoon.Id, commandId, order.ToString()));
+        var reaction = simulation.Config.SquadDoctrine;
+        foreach (var place in layout.Places)
+        {
+            var experience = place.SquadId is { } squadId
+                ? ExperienceOf(simulation, simulation.GetSquad(squadId).LeaderId)
+                : ExperienceOf(simulation, place.UnitId);
+            platoon.Followers.Add(place.Key, new Platoon.Follower(place.SquadId, place.UnitId, place.Offset, place.Formation, commandId,
+                now + reaction.ReactionSeconds(experience)));
+        }
+    }
+
+    /// <summary>The platoon's move ends: the platoon leader took another order. Followers keep what they were doing.</summary>
+    internal static void End(Simulation simulation, Platoon platoon)
+    {
+        if (platoon.LeaderOrder is null)
+        {
+            return;
+        }
+
+        platoon.LeaderOrder = null;
+        var leader = simulation.GetUnit(platoon.LeaderId);
+        leader.HeldBySquad = false;
+        leader.SquadSpeedFactor = 1;
+        foreach (var follower in platoon.Followers.Values.Where(f => f.SquadId is null && f.UnitId is not null))
+        {
+            var unit = simulation.GetUnit(follower.UnitId!);
+            unit.HeldBySquad = false;
+            unit.SquadSpeedFactor = 1;
+        }
+
+        platoon.Followers.Clear();
+    }
+
+    /// <summary>Delivers the platoon leader's command, steers and paces every platoon on the move.</summary>
+    internal static void Update(Simulation simulation, double dtSeconds)
+    {
+        foreach (var platoon in simulation.Platoons)
+        {
+            if (platoon.LeaderOrder is { } order)
+            {
+                Update(simulation, platoon, order, dtSeconds);
+            }
+        }
+    }
+
+    private static void Update(Simulation simulation, Platoon platoon, MoveTo order, double dtSeconds)
+    {
+        var leader = simulation.GetUnit(platoon.LeaderId);
+        var leaderMoving = ReferenceEquals(leader.CurrentOrder, order);
+        var direction = platoon.Direction;
+        var left = new Vec2(-direction.Y, direction.X);
+        var origin = leader.Position.Xy;
+        Vec2 Place(Vec2 from, Vec2 offset) => from + (direction * offset.X) + (left * offset.Y);
+
+        foreach (var follower in platoon.Followers.Values)
+        {
+            if (follower.SquadId is null && follower.UnitId is { } groupId)
+            {
+                var member = simulation.GetUnit(groupId);
+                member.HeldBySquad = false; // set again below while it follows
+                member.SquadSpeedFactor = 1;
+            }
+        }
+
+        // Who lags most behind or beside its place, also before the command has reached it.
+        var largest = 0.0;
+        foreach (var follower in platoon.Followers.Values)
+        {
+            if (follower.Done || UnitOf(simulation, follower) is not { Health: not Health.OutOfAction } unit)
+            {
+                continue;
+            }
+
+            var gap = Place(origin, follower.Offset) - unit.Position.Xy;
+            var behind = Math.Max(0, gap.Dot(direction));
+            largest = Math.Max(largest, Math.Sqrt((behind * behind) + Math.Pow(gap.Dot(left), 2)));
+        }
+
+        var squadDoctrine = simulation.Config.SquadDoctrine;
+        var leaderStep = 0.0;
+        if (leaderMoving)
+        {
+            var pace = largest <= squadDoctrine.RegroupMeters ? 1
+                : largest >= squadDoctrine.StragglerMeters ? 0
+                : 1 - ((largest - squadDoctrine.RegroupMeters) / (squadDoctrine.StragglerMeters - squadDoctrine.RegroupMeters));
+            leader.HeldBySquad = pace <= 0;
+            leader.SquadSpeedFactor = simulation.Config.PlatoonDoctrine.LeaderSpeedFactor * Math.Max(pace, 0);
+            leaderStep = leader.HeldBySquad || leader.IsImmobilized ? 0 : leader.MaxSpeedMps * leader.SpeedFactor * dtSeconds;
+        }
+        else
+        {
+            leader.HeldBySquad = false;
+            leader.SquadSpeedFactor = 1;
+        }
+
+        foreach (var follower in platoon.Followers.Values)
+        {
+            if (follower.Done)
+            {
+                continue;
+            }
+
+            if (!follower.Received)
+            {
+                if (simulation.TimeSeconds >= follower.Due - CombatQueries.TimeEpsilon)
+                {
+                    Deliver(simulation, platoon, follower, Target(follower, null));
+                }
+
+                continue;
+            }
+
+            if (UnitOf(simulation, follower) is not { } unit)
+            {
+                follower.Done = true;
+                continue;
+            }
+
+            if (!follower.Started)
+            {
+                if (!ReferenceEquals(unit.CurrentOrder, follower.Order))
+                {
+                    continue; // a squad leader's move takes effect on the next tick
+                }
+
+                follower.Started = true;
+            }
+            else if (!ReferenceEquals(unit.CurrentOrder, follower.Order))
+            {
+                follower.Done = true; // arrived, or given another order
+                continue;
+            }
+
+            var target = Target(follower, unit);
+            if (target.DistanceTo(follower.Order!.Destination) > Tolerance.Epsilon && simulation.Terrain.Contains(target))
+            {
+                var move = new MoveTo(target);
+                unit.CurrentOrder = move;
+                follower.Order = move;
+            }
+
+            if (leaderMoving && !follower.Sidestepping)
+            {
+                var behind = Math.Max(0, (Place(origin, follower.Offset) - unit.Position.Xy).Dot(direction));
+                var allowed = behind + leaderStep;
+                var factor = unit.MaxSpeedMps * dtSeconds > 0 ? allowed / (unit.MaxSpeedMps * dtSeconds) : 0;
+                unit.SquadSpeedFactor = Math.Min(unit.SquadSpeedFactor, factor);
+                unit.HeldBySquad |= allowed <= Tolerance.Epsilon;
+            }
+        }
+
+        if (!leaderMoving && platoon.Followers.Values.All(f => f.Done))
+        {
+            End(simulation, platoon);
+        }
+
+        Vec2 Target(Platoon.Follower follower, Unit? unit)
+        {
+            var place = Place(origin, follower.Offset);
+            var final = Place(order.Destination, follower.Offset);
+            follower.Sidestepping = false;
+            if (!leaderMoving)
+            {
+                return final;
+            }
+
+            if (unit is not null)
+            {
+                var gap = place - unit.Position.Xy;
+                var side = gap.Dot(left);
+                if (gap.Dot(direction) <= 0 && Math.Abs(side) > SidestepMeters)
+                {
+                    follower.Sidestepping = true;
+                    return unit.Position.Xy + (left * side); // ahead of its place: onto its line first
+                }
+            }
+
+            var toFinal = Math.Max(0, (final - place).Dot(direction));
+            return place + (direction * Math.Min(simulation.Config.PlatoonDoctrine.LookAheadMeters, toFinal));
+        }
+    }
+
+    /// <summary>
+    /// The command reaches a follower: it logs <see cref="CommandReceived"/>; a squad leader commands its squad's
+    /// formation for the platoon's, then takes the move through the order queue, as from its platoon leader; a leader-group
+    /// member takes it at once.
+    /// </summary>
+    private static void Deliver(Simulation simulation, Platoon platoon, Platoon.Follower follower, Vec2 target)
+    {
+        var now = simulation.TimeSeconds;
+        string unitId;
+        if (follower.SquadId is { } squadId)
+        {
+            var squad = simulation.GetSquad(squadId);
+            if (squad.LeaderId is not { } leaderId || simulation.GetUnit(leaderId).Health == Health.OutOfAction)
+            {
+                return; // the squad's leader's place is empty: the command waits for its successor
+            }
+
+            unitId = leaderId;
+            follower.UnitId = leaderId;
+            simulation.Log(new CommandReceived(now, unitId, follower.CommandId));
+            var leader = simulation.GetUnit(leaderId);
+            if (squad.Formation != follower.Formation)
+            {
+                SquadSystem.Command(simulation, squad, leader, new SetSquadFormation(follower.Formation));
+            }
+
+            follower.Received = true;
+            if (!simulation.Terrain.Contains(target))
+            {
+                follower.Done = true;
+                return;
+            }
+
+            var move = new MoveTo(target);
+            follower.Order = move;
+            simulation.Issue(leaderId, move);
+            return;
+        }
+
+        unitId = follower.UnitId!;
+        var unit = simulation.GetUnit(unitId);
+        follower.Received = true;
+        if (unit.Health == Health.OutOfAction || !simulation.Terrain.Contains(target))
+        {
+            follower.Done = true;
+            return;
+        }
+
+        simulation.Log(new CommandReceived(now, unitId, follower.CommandId));
+        var own = new MoveTo(target);
+        unit.CurrentOrder = own;
+        follower.Order = own;
+        follower.Started = true;
+        _ = platoon;
+    }
+
+    private static Unit? UnitOf(Simulation simulation, Platoon.Follower follower)
+    {
+        if (follower.SquadId is { } squadId && !follower.Received)
+        {
+            return simulation.GetSquad(squadId).LeaderId is { } leaderId ? simulation.GetUnit(leaderId) : null;
+        }
+
+        return follower.UnitId is { } unitId ? simulation.GetUnit(unitId) : null;
+    }
+
+    private static Experience ExperienceOf(Simulation simulation, string? unitId) =>
+        unitId is not null && simulation.GetUnit(unitId).Combatant is { } combatant ? combatant.Experience : Experience.Regular;
+
+    /// <summary>A follower's place in the formation: a squad (by id) or a leader-group member (by unit id).</summary>
+    internal sealed record PlacedFollower(string Key, string? SquadId, string? UnitId, Vec2 Offset, SquadFormation Formation);
+
+    /// <summary>
+    /// Where every follower walks relative to the platoon leader (along, across; across positive to the left), and
+    /// <c>Front</c>: how far ahead of the platoon leader the 1st squad's foremost member walks (0 with no squads).
+    /// <list type="bullet">
+    /// <item><b>File:</b> the 1st squad, its last member <see cref="PlatoonDoctrine.SquadGapMeters"/> ahead of the platoon
+    /// leader; the leader group behind the platoon leader, 2 m apart; each further squad that gap behind the element
+    /// before it; the deputies <see cref="PlatoonDoctrine.DeputyGapMeters"/> behind the last squad. Every squad in file.</item>
+    /// <item><b>Wedge:</b> the 1st squad in a squad wedge, its leader <see cref="PlatoonDoctrine.WedgeLeadMeters"/> ahead;
+    /// the others in file, their leaders level with the platoon leader, alternately left and right, each further pair
+    /// another <see cref="PlatoonDoctrine.SideSquadMeters"/> out.</item>
+    /// <item><b>Line:</b> every squad in file, its leader level with the platoon leader: the 1st
+    /// <see cref="PlatoonDoctrine.LineInnerMeters"/> left, the 2nd <see cref="PlatoonDoctrine.LineOuterMeters"/> further
+    /// left, the 3rd <see cref="PlatoonDoctrine.LineInnerMeters"/> right, further ones alternately outward.</item>
+    /// </list>
+    /// In wedge and line the leader group, deputies included, stands round the platoon leader: two by two, 3 m behind
+    /// each other, 2 m to either side.
+    /// </summary>
+    internal static (double Front, IReadOnlyList<PlacedFollower> Places) Layout(Simulation simulation, Platoon platoon)
+    {
+        var doctrine = simulation.Config.PlatoonDoctrine;
+        var squadDoctrine = simulation.Config.SquadDoctrine;
+        var squads = platoon.Squads.Select(simulation.GetSquad).ToList();
+        var places = new List<PlacedFollower>();
+        var group = platoon.LeaderGroup.Where(m => m.Role != PlatoonRole.PlatoonLeader).ToList();
+
+        SquadFormation FormationOf(int index) =>
+            platoon.Formation == PlatoonFormation.Wedge && index == 0 ? SquadFormation.Wedge : SquadFormation.File;
+
+        (double Front, double Rear) Extent(int index)
+        {
+            var formation = FormationOf(index);
+            var slots = FormationSlots.For(formation, squads[index].Definition, squadDoctrine.IntervalFor(formation));
+            return (slots.Max(s => s.Along), slots.Min(s => s.Along));
+        }
+
+        void AddSquad(int index, Vec2 offset) =>
+            places.Add(new PlacedFollower("squad:" + squads[index].Id, squads[index].Id, null, offset, FormationOf(index)));
+
+        void AddMember(PlatoonMember member, Vec2 offset) =>
+            places.Add(new PlacedFollower("unit:" + member.UnitId, null, member.UnitId, offset, SquadFormation.File));
+
+        var front = 0.0;
+        if (platoon.Formation == PlatoonFormation.File)
+        {
+            var close = group.Where(m => m.Role != PlatoonRole.Deputy).ToList();
+            for (var k = 0; k < close.Count; k++)
+            {
+                AddMember(close[k], new Vec2(-2 * (k + 1), 0));
+            }
+
+            var cursor = -2.0 * close.Count; // the leader group's rear
+            if (squads.Count > 0)
+            {
+                var (front1, rear1) = Extent(0);
+                var lead = doctrine.SquadGapMeters - rear1;
+                AddSquad(0, new Vec2(lead, 0));
+                front = lead + front1;
+            }
+
+            for (var i = 1; i < squads.Count; i++)
+            {
+                var (frontI, rearI) = Extent(i);
+                var at = cursor - doctrine.SquadGapMeters - frontI;
+                AddSquad(i, new Vec2(at, 0));
+                cursor = at + rearI;
+            }
+
+            var deputies = group.Where(m => m.Role == PlatoonRole.Deputy).ToList();
+            for (var k = 0; k < deputies.Count; k++)
+            {
+                AddMember(deputies[k], new Vec2(cursor - doctrine.DeputyGapMeters - (2 * k), 0));
+            }
+
+            return (front, places);
+        }
+
+        for (var k = 0; k < group.Count; k++)
+        {
+            AddMember(group[k], new Vec2(-3 * ((k / 2) + 1), k % 2 == 0 ? 2 : -2));
+        }
+
+        for (var i = 0; i < squads.Count; i++)
+        {
+            Vec2 offset;
+            if (platoon.Formation == PlatoonFormation.Wedge)
+            {
+                var rank = ((i - 1) / 2) + 1;
+                offset = i == 0 ? new Vec2(doctrine.WedgeLeadMeters, 0)
+                    : new Vec2(0, (i % 2 == 1 ? 1 : -1) * doctrine.SideSquadMeters * rank);
+            }
+            else
+            {
+                var (leftSide, rank) = i switch
+                {
+                    0 => (true, 0),
+                    1 => (true, 1),
+                    2 => (false, 0),
+                    _ when i % 2 == 1 => (true, (i + 1) / 2),
+                    _ => (false, (i - 2) / 2),
+                };
+                offset = new Vec2(0, (leftSide ? 1 : -1) * (doctrine.LineInnerMeters + (rank * doctrine.LineOuterMeters)));
+            }
+
+            AddSquad(i, offset);
+        }
+
+        if (squads.Count > 0)
+        {
+            front = places.Single(p => p.SquadId == squads[0].Id).Offset.X + Extent(0).Front;
+        }
+
+        return (front, places);
+    }
+}

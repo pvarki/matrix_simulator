@@ -6,6 +6,7 @@ using Twin.Sim.Events;
 using Twin.Sim.Geometry;
 using Twin.Sim.Movement;
 using Twin.Sim.Orders;
+using Twin.Sim.Platoons;
 using Twin.Sim.Squads;
 using Twin.Sim.Systems;
 using Twin.Sim.Terrain;
@@ -30,6 +31,7 @@ public sealed class Simulation
     private readonly SortedDictionary<string, AgentSnapshot> _logged = new(StringComparer.Ordinal);
     private readonly SortedDictionary<string, WatchSnapshot> _loggedWatch = new(StringComparer.Ordinal);
     private readonly SortedDictionary<string, Squad> _squads = new(StringComparer.Ordinal);
+    private readonly SortedDictionary<string, Platoon> _platoons = new(StringComparer.Ordinal);
     private readonly List<Pit> _pits = [];
 
     // The pits by the cell (PitCell) their centre lies in, as indices into _pits in the order they were made, so that
@@ -214,6 +216,41 @@ public sealed class Simulation
         Log(new SquadFormed(TimeSeconds, leaderId, squad.Id, squad.Teams, teamLeaderIds, squad.Formation));
         return squad;
     }
+
+    /// <summary>
+    /// Forms a platoon from a leader group and squads already formed (backlog 0025). Moves no one and logs nothing.
+    /// </summary>
+    /// <exception cref="ArgumentException">The platoon is invalid (see <see cref="PlatoonDefinition"/>); nothing is changed.</exception>
+    public Platoon AddPlatoon(PlatoonDefinition definition)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        PlatoonValidator.Validate(this, definition);
+        var platoon = new Platoon(definition);
+        _platoons.Add(platoon.Id, platoon);
+        return platoon;
+    }
+
+    /// <summary>Gets a platoon by id.</summary>
+    public Platoon GetPlatoon(string id) =>
+        _platoons.TryGetValue(id, out var platoon) ? platoon : throw new KeyNotFoundException($"No platoon with id '{id}'.");
+
+    /// <summary>All platoons, ordered by id (backlog 0025).</summary>
+    public IReadOnlyCollection<Platoon> Platoons => _platoons.Values;
+
+    /// <summary>True if a platoon with this id exists.</summary>
+    internal bool HasPlatoon(string id) => _platoons.ContainsKey(id);
+
+    /// <summary>The platoon whose leader group <paramref name="unitId"/> belongs to, or null.</summary>
+    internal Platoon? PlatoonOfUnit(string unitId) =>
+        _platoons.Values.FirstOrDefault(p => p.LeaderGroup.Any(m => string.Equals(m.UnitId, unitId, StringComparison.Ordinal)));
+
+    /// <summary>The platoon <paramref name="squadId"/> belongs to, or null.</summary>
+    internal Platoon? PlatoonOfSquad(string squadId) =>
+        _platoons.Values.FirstOrDefault(p => p.Squads.Contains(squadId, StringComparer.Ordinal));
+
+    /// <summary>The platoon <paramref name="unitId"/> leads, or null.</summary>
+    internal Platoon? PlatoonLedBy(string unitId) =>
+        _platoons.Values.FirstOrDefault(p => string.Equals(p.LeaderId, unitId, StringComparison.Ordinal));
 
     /// <summary>Gets a squad by id.</summary>
     public Squad GetSquad(string id) =>
@@ -579,6 +616,7 @@ public sealed class Simulation
         hash.Add(_lastCommandId);
         hash.AddAll(_units.Values, unit => unit.AddTo(hash));
         hash.AddAll(_squads.Values, squad => squad.AddTo(hash));
+        hash.AddAll(_platoons.Values, platoon => platoon.AddTo(hash));
         hash.AddAll(_pits, pit => pit.AddTo(hash));
         return hash.Value;
     }

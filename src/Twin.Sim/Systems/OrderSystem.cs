@@ -113,6 +113,11 @@ internal sealed class OrderSystem : ISimSystem
                 SquadAdvancing.End(simulation, advancing, unit, AdvanceEndReason.Order);
             }
 
+            if (order is not (SetPosture or CeaseFire) && simulation.PlatoonLedBy(unitId) is { } platoonLed)
+            {
+                PlatoonMovement.End(simulation, platoonLed); // a new order to the platoon leader ends the platoon's move (0025)
+            }
+
             switch (order)
             {
                 case SetPosture posture:
@@ -208,6 +213,11 @@ internal sealed class OrderSystem : ISimSystem
                         led.StartAfresh();
                         led.NewMovementOrder(order, unitId);
                         SquadSystem.Command(simulation, led, unit, order); // the leader briefs its squad (backlog 0004, S2b)
+                    }
+
+                    if (order is MoveTo platoonMove && simulation.PlatoonLedBy(unitId) is { } platoon)
+                    {
+                        PlatoonMovement.Start(simulation, platoon, unit, platoonMove); // a move of the whole platoon (backlog 0025)
                     }
 
                     break;

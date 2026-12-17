@@ -68,6 +68,8 @@ internal sealed class SquadCohesionSystem : ISimSystem
             squad.RegroupHeld = noOwnMoveOrder && squad.LeaderHeld;
             leader.HeldBySquad = squad.LeaderHeld;
         }
+
+        PlatoonMovement.Update(simulation, dtSeconds); // platoons pace their squads and leader groups (backlog 0025)
     }
 
     /// <summary>Clears last tick's squad hold and speed factor on every member; this tick's rules set them again.</summary>

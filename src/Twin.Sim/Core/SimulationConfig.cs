@@ -1,5 +1,6 @@
 using Twin.Sim.Combat;
 using Twin.Sim.Command;
+using Twin.Sim.Platoons;
 using Twin.Sim.Squads;
 
 namespace Twin.Sim;
@@ -29,6 +30,9 @@ public sealed record SimulationConfig(int TickRateHz = 20, ulong Seed = 1)
 
     /// <summary>How commands travel in a squad: reaction, relay and takeover times (backlog 0004).</summary>
     public SquadDoctrine SquadDoctrine { get; init; } = SquadDoctrine.Default;
+
+    /// <summary>The spacings of the platoon formations (backlog 0025).</summary>
+    public PlatoonDoctrine PlatoonDoctrine { get; init; } = PlatoonDoctrine.Default;
 
     /// <summary>The scenario, variant and commit logged in <see cref="Events.RunStarted"/> (backlog 0022).</summary>
     public RunInfo Run { get; init; } = RunInfo.None;
