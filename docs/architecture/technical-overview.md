@@ -1,6 +1,6 @@
 # Technical Overview
 
-As of PR #22 (`d180154`), 2026-11-19. Decisions behind most of what follows are in [`docs/adr/`](../adr/README.md).
+As of PR #106 (`f248754`), 2026-12-17. Decisions behind most of what follows are in [`docs/adr/`](../adr/README.md).
 
 Owner: Team 10. Maintained by hand; update it when the architecture changes significantly.
 
@@ -9,7 +9,7 @@ Owner: Team 10. Maintained by hand; update it when the architecture changes sign
 ### Problem and users
 
 The team is building a digital twin of a military operating environment: terrain plus agents that move, observe and
-fight in it by explicit, testable rules. The backlog names two users: operators, who order units and watch them carry
+fight in it by explicit, testable rules. Agents act on what they have perceived, not on the true state. The backlog names two users: operators, who order units and watch them carry
 the orders out, and exercise designers, who place agents and squads on real terrain and watch them engage.
 
 The purpose of Twin is to simulate realistic warfare. It is owned by Team 10.
@@ -109,7 +109,7 @@ C4Component
     ContainerDb(eventlog, "Event log", "JSON Lines")
 
     Container_Boundary(sim, "Twin.Sim") {
-        Component(core, "Simulation (Core)", "C#", "Owns all state, Step() advances one fixed tick, Issue() validates orders, state hash, seeded random")
+        Component(core, "Simulation (Core)", "C#", "Owns all state, Step() advances one fixed tick, Issue() validates orders, state hash, keyed random streams")
         Component(scenario, "Scenarios", "C#, System.Text.Json", "Parses scenario.json and builds a simulation")
         Component(orders, "Orders", "C# records", "Immutable order types")
         Component(systems, "Systems", "C#, ISimSystem", "Systems run in a fixed order each tick")
@@ -117,9 +117,12 @@ C4Component
         Component(squads, "Squads", "C#", "Roles, teams, chain of command, formation slots")
         Component(combat, "Combat", "C#", "Weapons, posture, health, line of sight, hits, suppression")
         Component(command, "Command", "C#", "Doctrine as data, scripted Leader")
+        Component(perception, "Perception", "C#", "The only path from truth to belief: spotting, reports, contact ageing")
+        Component(belief, "Belief", "C#", "AgentBelief: each agent's contacts with source and uncertainty")
+        Component(decisions, "Decisions", "C#, IAgentView", "Chooses what an agent does from its belief; changes no state")
         Component(movement, "Movement", "C#", "A* pathfinder on the raster, movement profiles")
         Component(corridors, "Corridors", "C#", "Corridors, hard boundaries, permits")
-        Component(world, "World and Terrain", "C#", "Raster world, world files, heightmap terrain")
+        Component(world, "World and Terrain", "C#", "Raster world, world files, heightmap terrain, geometry")
         Component(events, "Events", "C#, System.Text.Json", "Event types, JSON Lines log, EventReplay")
     }
 
@@ -135,6 +138,10 @@ C4Component
     Rel(systems, combat, "Uses rules")
     Rel(systems, movement, "Plans routes")
     Rel(systems, command, "Asks leader, reads doctrine")
+    Rel(systems, perception, "Run perception")
+    Rel(perception, belief, "Writes")
+    Rel(systems, decisions, "Ask what an agent does")
+    Rel(decisions, belief, "Reads, through IAgentView")
     Rel(systems, events, "Record events")
     Rel(movement, corridors, "Costs and boundaries")
     Rel(movement, world, "Height and terrain class")
@@ -145,8 +152,13 @@ C4Component
 ```
 
 Simulation is the only entry point: callers issue orders and step time, and code outside the library sees state
-read-only. Behaviour lives in the systems, and their fixed order is part of the behaviour. Rule values and doctrine
-are data with defaults that scenarios and tests can override.
+read-only. Behaviour lives in the systems, and their fixed order is part of the behaviour, pinned by a test
+([ADR 0013](../adr/0013-system-order.md)). Decision code reads only belief, through `IAgentView`, and returns what the
+agent wants; the system that owns the state applies it ([ADR 0019](../adr/0019-agents-decide-on-belief.md)). Each
+entity and purpose has its own random stream, so one agent's draws do not shift another's
+([ADR 0018](../adr/0018-keyed-random-streams.md)). Architecture tests enforce these boundaries. Rule values and doctrine
+are data with defaults that scenarios and tests can override. The event log format is versioned and pinned by golden
+logs ([ADR 0014](../adr/0014-event-log-compatibility.md)).
 
 #### 2.3.2 Twin.Client
 
@@ -187,8 +199,8 @@ recorded. The client holds no game rules ([ADR 0002](../adr/0002-simulation-pres
 
 #### 2.3.3 Twin.Headless
 
-Twin.Headless is a thin console front end to Twin.Sim: it runs a demo for the CI smoke run, or runs a scenario until
-it is over and writes its event log.
+Twin.Headless is a thin console front end to Twin.Sim: it runs a demo for the CI smoke run, or (`replay`) runs a
+scenario or a built-in demo until it is over, writes its event log and replays it. `./dev replay` calls it.
 
 #### 2.3.4 Map preprocessing (prep)
 
@@ -201,7 +213,7 @@ layers, cliff lines and checksummed manifest of a scenario's world.
 
 1. **Simulation core independent of any engine** ([ADR 0002](../adr/0002-simulation-presentation-separation.md)) — rules outlive engines, and tests, replays and batch
    runs need them without graphics.
-2. **Deterministic by construction** ([ADR 0005](../adr/0005-determinism.md)) — tests, replays and debugging need identical runs from the same seed
+2. **Deterministic by construction** ([ADR 0005](../adr/0005-determinism.md), [ADR 0018](../adr/0018-keyed-random-streams.md)) — tests, replays and debugging need identical runs from the same seed
    and orders.
 3. **Units integrate through files, not networks** (no ADR yet) — files are easy to inspect, version and reproduce.
 4. **One frame of reference: SI units, X east, Y north, Z up** ([ADR 0003](../adr/0003-coordinates-and-units.md)) — "go to X, Y, Z" must mean the same thing
@@ -210,6 +222,8 @@ layers, cliff lines and checksummed manifest of a scenario's world.
    not by code.
 6. **Tests are the specification, enforced by tooling and explained by ADRs** ([ADR 0001](../adr/0001-record-decisions.md), [ADR 0006](../adr/0006-code-quality-gates.md), [ADR 0008](../adr/0008-tdd-and-ai-harness.md)) — people and AI
    agents follow rules more reliably when hooks, CI and quality gates enforce them and ADRs give the reasons.
+7. **Agents decide on belief, not on truth** ([ADR 0019](../adr/0019-agents-decide-on-belief.md)) — an agent that reads
+   the true state reacts to threats it never perceived, and no test notices.
 
 ## 3. Technologies
 
@@ -218,10 +232,10 @@ and `prep/requirements.txt`.
 
 | Component | Language/runtime | Frameworks | Testing | Lint/format | Build |
 | --- | --- | --- | --- | --- | --- |
-| Twin.Sim | C# latest, .NET 10 (SDK 10.0.100) | – (base library only) | xUnit projects: Sim, Scenarios, Architecture, Acceptance | `.editorconfig`, `dotnet format`, nullable, warnings as errors | MSBuild, central package management |
-| Twin.Client | C# latest, .NET 10 | Godot 4.7.2 .NET, GL Compatibility renderer | – | `.editorconfig`, nullable; warnings not errors | Godot.NET.Sdk 4.7.2 |
+| Twin.Sim | C# latest, .NET 10 (SDK 10.0.403) | – (base library only) | xUnit projects: Sim, Scenarios, Architecture, Acceptance | `.editorconfig`, `dotnet format`, nullable, warnings as errors, analysis level 10.0-recommended | MSBuild, central package management, lock files |
+| Twin.Client | C# latest, .NET 10 | Godot 4.7.2 .NET, GL Compatibility renderer | – | `.editorconfig`, nullable, warnings as errors; not format-checked in CI | Godot.NET.Sdk 4.7.2, no lock file |
 | Twin.Headless | C# latest, .NET 10 | – | 60 s smoke run in CI | As Twin.Sim | MSBuild console app |
-| prep | Python 3 (not pinned) | GDAL/OGR 3.12.0, numpy (not pinned) | pytest 8.3.4 | – | Docker (`ghcr.io/osgeo/gdal:ubuntu-small-3.12.0`) |
+| prep | Python 3 from the GDAL image | GDAL/OGR 3.12.0, numpy, both from the image | pytest 8.3.4 (hash-pinned) | – | Docker (`ghcr.io/osgeo/gdal:ubuntu-small-3.12.0`, pinned by digest) |
 | Test suites | C# latest, .NET 10 | xUnit 2.9.3, scenario kit (Twin.Testing) | – | As Twin.Sim | MSBuild; xunit.runner.visualstudio 3.0.2, Microsoft.NET.Test.Sdk 17.12.0 |
 
 The test suites and the dev tooling are used only during development, so the runtime container diagram does not show
@@ -230,15 +244,18 @@ reads and writes both with the .NET base library only.
 
 | Area | Technology | Notes |
 | --- | --- | --- |
-| CI | GitHub Actions (`checkout`, `setup-dotnet`, `upload-artifact`, all v4) | Format check, build, tests and a 60 s headless run on Ubuntu and Windows; tests in Docker; no deployment |
-| Containers | Docker: `mcr.microsoft.com/dotnet/sdk:10.0.100` (tests), GDAL image (prep) | – (no compose, no orchestration) |
-| Dependency policy | Central package management | Exact versions, 14-day rule, one PR per package change ([ADR 0006](../adr/0006-code-quality-gates.md)) |
-| AI harness | Claude Code hooks, permissions, skills, reviewer subagent | Enforce the TDD phase and green tests ([ADR 0008](../adr/0008-tdd-and-ai-harness.md)) |
+| CI | GitHub Actions (`checkout` v7, `setup-dotnet` v6, `upload-artifact` v7, pinned to SHAs) | Format check, build, tests and a 60 s headless run on Ubuntu and Windows; tests in Docker; a check that test edits come with a test commit or approval; no deployment |
+| Containers | Docker: `mcr.microsoft.com/dotnet/sdk:10.0.403` (tests), GDAL image (prep), both pinned by digest | – (no compose, no orchestration) |
+| Dependency policy | Central package management, NuGet lock files, locked restore | Exact versions, 14-day rule, one PR per package change ([ADR 0006](../adr/0006-code-quality-gates.md)) |
+| AI harness | Claude Code hooks, permissions, skills, reviewer subagent; shared `matrix` plugin | Enforce the TDD phase and green tests ([ADR 0008](../adr/0008-tdd-and-ai-harness.md), [ADR 0012](../adr/0012-shared-harness-as-plugin-and-clone.md)) |
 | Version control | Git, Git LFS | Rasters and binary assets in LFS |
+| Developer CLI | `./dev` (`tools/dev.cs`, a .NET file-based app) | setup, test, check, format, TDD phase, run, replay |
 
 ## 4. Open items
 
 - No deployment target, Godot export presets or release pipeline: CI builds and tests only.
 - The live client runs on synthetic terrain; only replay mode uses real MML data.
-- [ADR 0007](../adr/0007-tech-stack.md) is out of date: it names rasterio/geopandas and `tools/` for map preprocessing; the actual stack is GDAL/OGR, numpy and `prep/`.
-- Tooling gaps: prep's Python is not pinned, prep has no linter, Actions are pinned to tags not SHAs, Twin.Client is not format-checked in CI (outside `Twin.Core.slnf`), and the reason for Linux plus Windows CI is undocumented (TODO).
+- The client technology is open: web, game engine or both ([ADR 0015](../adr/0015-client-web-or-game-engine.md), Proposed).
+- The behaviour model and how contact interrupts orders wait for the product owner ([ADR 0017](../adr/0017-behaviour-model-and-interrupt-priority.md), Proposed).
+- Rust for proven hotspots is decided but unused ([ADR 0016](../adr/0016-simulation-language-csharp-rust-for-hotspots.md)).
+- Tooling gaps: prep has no linter and its tests do not run in CI, Twin.Client is not format-checked in CI (outside `Twin.Core.slnf`), and the reason for Linux plus Windows CI is undocumented (TODO).
