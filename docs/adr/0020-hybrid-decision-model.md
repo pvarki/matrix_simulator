@@ -153,8 +153,9 @@ set by the backlog item that adds it, with the table and `SystemOrderTests` chan
     search's cost and are not military reasons; dropping the distance limit, and letting the platoon leader bound the
     area, are follow-ups.
 - **Open point 8 is not decided here.** The hybrid depends on the principle that the platoon leader's orders stand over
-  the squad leader's own ideas; in the hybrid, the platoon planner gives those orders. The product owner must confirm
-  the principle before this ADR and ADR 0017 can be accepted.
+  the squad leader's own ideas; in the hybrid, the platoon planner gives those orders. The developer confirmed the
+  principle (2026-12-17), and the backlog items for step 3 build on it. The product owner must still confirm it before
+  this ADR and ADR 0017 can be accepted.
 
 ### 6. Order of work
 Each step is a backlog item with spec tests first:
