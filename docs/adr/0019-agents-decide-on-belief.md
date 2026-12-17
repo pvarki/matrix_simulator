@@ -81,9 +81,11 @@ How each source sets the position:
 - **Reported:** a report from another agent: today a squad mate in voice range, later also reports up the chain of
   command. A first-hand report (from an agent whose contact is observed or last seen) carries a random report error
   around the reporter's believed position, drawn once per sighting: the speaker says the same again, in a repeat, a drill
-  report or the briefing, until it reports a move or its belief of the enemy moves more than 10 m. Everything else (a fired-upon or reported contact) is passed on word
-  for word, so errors do not add up or change along the chain, and a report is never more precise than the speaker's
-  own belief (decided 2026-12-14 and 2026-12-15, backlog 0015 B4; this replaces "errors add up along the chain").
+  report or the briefing, until it reports a move, or its belief of the enemy moves more than
+  `SquadDoctrine.TrackReportMeters` from where it drew, or it forgets the enemy; each of these gives a new draw.
+  Everything else (a fired-upon or reported contact) is passed on word for word, so errors do not add up or change
+  along the chain, and a report is never more precise than the speaker's own belief (decided 2026-12-14 and
+  2026-12-15, backlog 0015 B4; this replaces "errors add up along the chain").
 
 A heard shot (`ShotHeard`) creates no contact in v1, as today.
 
@@ -105,8 +107,9 @@ contact) and grows while no new information arrives, at a rate from `Observation
 radius, also from `ObservationRules`, the contact is forgotten. A new observation, shot or report resets it. Growth
 needs no random draw. A forgotten enemy is no longer spotted either: seeing it again is spotting it anew. An enemy seen
 again, if only by its muzzle flash, while its contact is a guess from fire is observed where it is, as when it is first
-spotted (review of #93). A last-seen or reported contact seen again only by a flash keeps its position, as the
-position follows only a clear view (backlog 0006, ET1); once reports carry an error (B4) this may need the same rule.
+spotted (review of #93). So is an enemy whose contact is a reported one: a reported position carries the report error
+and is no position to keep (backlog 0015 B4.12, review of #104). A last-seen contact seen again only by a flash keeps
+its position, as the position follows only a clear view (backlog 0006, ET1).
 
 **The two squad writers.** Both go through perception, so perception stays the only writer:
 - **Briefing at resume.** The leader's copy to its members when a halt ends is a report: for each enemy a member does

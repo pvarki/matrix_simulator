@@ -2,7 +2,8 @@
 
 **Status:** R1 and B1 implemented (PRs #76 and #77, merged 2026-12-12). B2 and B3 implemented (PRs #91 and #102,
 merged 2026-12-15). B4 implemented on branch `feature/0015-b4-report-error` (2026-12-14; one draw per sighting, B4.11,
-added 2026-12-15); `main` was merged into its branch on 2026-12-17 (Jere took PR #104 over); it waits for review. B4 changed SP8 and SP10 (reviewed spec), and AW13 and BC5 now measure from what the leader believes, checked against the
+added 2026-12-15); `main` was merged into its branch on 2026-12-17 (Jere took PR #104 over); the review's four problems
+(relay loops, corrections reported as moves) were fixed on 2026-12-17; it waits for review. B4 changed SP8 and SP10 (reviewed spec), and AW13 and BC5 now measure from what the leader believes, checked against the
 report error, instead of the enemy's true position (Arttu, 2026-12-14). B5 not implemented; drafted 2026-12-08. Fired-upon contacts age and are
 forgotten (B3); reported contacts carry the report radius, which grows, but are not forgotten (B4); last-seen contacts
 keep their exact position until a later part. An enemy known only from fire received is not news to the squad (no halt, no
@@ -123,7 +124,9 @@ passed on word for word.
    the same position. It carries the report error only for an enemy the leader sees or has seen itself.
 6. A report about an enemy the hearer observes changes nothing: seeing beats hearing.
 7. A relay stops once the leader has heard this report or a newer one of that enemy, or observes it; the relaying member
-   is the nearest one with a contact of the enemy.
+   is the one nearest the leader of those who have this report or newer news of the enemy, or observe it, and never
+   the leader itself (review of PR #104, 2026-12-17). A hearer that already believes the enemy at the reported
+   position takes the report's news time, so it has heard it too.
 8. A report carries no posture: a reported contact's posture is unknown (decision 2026-12-14).
 9. `SpotReceived.EnemyPosition` stays the reported position; `SpotReceived` gets the optional `radius` field and the
    optional `actual` field, the enemy's true position. The golden log gets a line with them.
@@ -133,6 +136,11 @@ passed on word for word.
     (a spot report, the drill's contact report, the briefing) until it reports a move (item 10), or its belief of the
     enemy moves more than 10 m from where it drew, by any path (a mate's report, fire), or it forgets the enemy. The
     hearers' position changes only when the speaker's belief changes (Hugo, 2026-12-14).
+12. Corrections are not reported (Hugo, 2026-12-17): when a member that heard of an enemy sees it, it holds the enemy
+    where it sees it, if only by its muzzle flash, and reports only a move of more than `TrackReportMeters` from
+    there (ET2). Known cost: members who do not see the enemy keep the reported position, with its error, until the
+    enemy moves that far. This holds however far the seen position is from the heard one: an enemy that moved unseen
+    after the report and then stands still is not reported again by a member that had heard of it (open, for Hugo).
 
 Open, not decided in B4 (review of PR #104, 2026-12-17): a contact guessed from fire received is set anew at every
 shot, so it counts as newer news than an older sighting. A leader or hearer under fire therefore keeps its guess, and

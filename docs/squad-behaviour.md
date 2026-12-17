@@ -73,7 +73,8 @@ fire hard and breaks contact. Rules of engagement should be given in natural lan
   error (a few degrees and a share of the range); relays and repeats pass it on word for word. A mate who sees the enemy
   ignores the report: seeing beats hearing (backlog 0015 B4).
 - A fighter follows an enemy it has spotted while it sees it (ET1); a move of more than 10 m is reported and relayed
-  like a spotting (ET2). Neither is a new contact (ET3).
+  like a spotting (ET2). Neither is a new contact (ET3). A mate that heard of an enemy and then sees it reports no
+  correction: only a move of more than 10 m from where it sees it (backlog 0015 B4).
 - When the RJ learns (seeing it or hearing it reported) that a known enemy has moved outside the squad's front, it
   distributes fire again its reaction time later, so the members turn to it (ET5). A move within the front changes
   nothing; a leader holding fire gives no fire distribution.
