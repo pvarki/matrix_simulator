@@ -168,6 +168,21 @@ public class RunReportTests
     }
 
     [Fact]
+    public void RT7_a_sample_is_skipped_while_the_believing_agent_is_out_of_action()
+    {
+        // Blue's belief is 10 m off at 2 s; blue is out of action from 3 s and believes nothing more, so 3 s and 4 s are
+        // not samples (its contact stays in the snapshot, review of #106).
+        var report = RunReport.From(Log(
+            new FiredUpon(2, "blue-1", "red-1", new Vec2(90, 0), Radius: 20),
+            new HealthChanged(3, "blue-1", Health.OutOfAction),
+            new ShotFired(4, "red-1", "blue-1", Hit: false)));
+
+        var error = Only(report);
+        Assert.Equal(1, error.Samples);
+        Assert.Equal(10, error.MeanMeters, 1e-9);
+    }
+
+    [Fact]
     public void RT5_the_step_sets_how_often_the_error_is_sampled()
     {
         // Belief 10 m off from 0 s to 4 s: samples at 0, 2 and 4 s with a step of 2 s.
@@ -205,6 +220,37 @@ public class RunReportTests
         Assert.Contains("red-1", invariant, StringComparison.Ordinal);
         Assert.Contains("30", invariant, StringComparison.Ordinal); // mean metres of error
         Assert.Contains("40", invariant, StringComparison.Ordinal); // maximum metres of error
+    }
+
+    [Fact]
+    public void RT9_the_text_has_every_number_of_the_report()
+    {
+        // Last event at 7 s, two shots; blue-2 out of action (1 of 2 blue); blue-1 in cover 2 s to 5 s (3 s) and in snap
+        // shots 5 s to the end (2 s). Blue-1's belief is 10 m off at 2 s, then 40 m off at 3 s to 7 s: 6 samples, mean 35,
+        // max 40, and the truth is inside the radius of 20 m in 1 of them (17 %).
+        var report = RunReport.From(
+        [
+            new AgentPlaced(0, "blue-1", BlueAt, Side.Blue),
+            new AgentPlaced(0, "blue-2", new Vec3(10, 0, 0), Side.Blue),
+            new AgentPlaced(0, "red-1", RedAt, Side.Red),
+            new FiredUpon(2, "blue-1", "red-1", new Vec2(90, 0), Radius: 20),
+            new ContactDrillStageChanged(2, "blue-1", ContactDrillStage.MovingToCover),
+            new AgentMoved(3, "red-1", new Vec3(130, 0, 0)),
+            new ShotFired(4, "red-1", "blue-1", Hit: false),
+            new ContactDrillStageChanged(5, "blue-1", ContactDrillStage.SnapShots),
+            new HealthChanged(6, "blue-2", Health.OutOfAction),
+            new ShotFired(7, "red-1", "blue-1", Hit: false),
+        ]);
+
+        var text = report.ToText();
+
+        Assert.Contains("Last event at 7.0 s, 2 shots", text, StringComparison.Ordinal);
+        Assert.Contains("Out of action, Blue: 1 of 2", text, StringComparison.Ordinal);
+        Assert.Contains("Changes into MovingToCover: 1", text, StringComparison.Ordinal);
+        Assert.Contains("Changes into MovingToFiringPosition: 0", text, StringComparison.Ordinal);
+        Assert.Matches(@"blue-1\s+MovingToCover\s+3\.0", text);
+        Assert.Matches(@"blue-1\s+SnapShots\s+2\.0", text);
+        Assert.Contains("6 samples, mean 35.0 m off, max 40.0 m, 17 % inside the radius", text, StringComparison.Ordinal);
     }
 
     // ---- RT10: from the log file alone ----

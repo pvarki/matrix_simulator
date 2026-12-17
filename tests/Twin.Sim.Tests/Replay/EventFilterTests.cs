@@ -52,4 +52,23 @@ public class EventFilterTests
     {
         Assert.Equal([1.0], Times(EventFilter.Select(Log, "EnemySpotted", "a", "red-1")));
     }
+
+    [Theory]
+    [InlineData("FiredUpon")]
+    [InlineData("firedupon")]
+    [InlineData("EnemySpotted")]
+    public void RT11_the_name_of_an_event_type_is_known_whatever_the_case(string name)
+    {
+        Assert.True(EventFilter.IsEventType(name));
+    }
+
+    [Theory]
+    [InlineData("FireUpon")]
+    [InlineData("")]
+    [InlineData("all")]
+    public void RT11_any_other_name_is_not_an_event_type(string name)
+    {
+        // A mistyped name must not read as "no such event in the run" (review of #106).
+        Assert.False(EventFilter.IsEventType(name));
+    }
 }
