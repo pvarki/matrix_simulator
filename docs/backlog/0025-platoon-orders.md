@@ -17,20 +17,22 @@ know which orders exist and what each one asks of a squad.
 - Every order is given through `Simulation.Issue` (or `TryIssue`, PR #109) and takes effect at the next tick. It has
   no sender, no id and no delay, and the event log has no event for an order given (only for one rejected).
 - `ScriptedLeader` only answers requests (PR #110 `ILeader.Reply`); it gives no orders.
-- ADR 0020: a plan is "a list of today's orders, each for one unit", given through the existing order path, and
-  "no new kind of order".
+- ADR 0020: a plan is "a list of today's orders, each for one unit", given through the existing order path. A new
+  squad order is added like any other, with its own backlog item (section 1, clause added in PR #108).
 
 ## What is missing
 1. **The step type.** What a plan step holds: the receiving squad, the order, its id.
 2. **The platoon leader's order set.** Which squad orders a platoon leader may give, and which it may not (a squad
    leader's own commands).
-3. **Orders an attack needs that do not exist.** The ADR's example plan has `support(s1)`, `move(s2, right)`,
-   `fire(s3)`, `close(s3)`. Today there is no squad order to **support by fire** (take a firing position and keep an
-   enemy or an area under fire until told otherwise), and none to **move to a line and wait there** (an assembly area
-   or a release line) without a squad's own contact rules taking over.
+3. **Support by fire,** an order an attack needs that does not exist: take a firing position and keep an enemy or an
+   area under fire until told otherwise. `Defend` plus `DirectSquadFire` fires only at an enemy the squad sees, so the
+   fire stops when the enemy goes to ground, just when the other squad crosses. **Its own backlog item, not this
+   one:** a behaviour change with its own scenario tests and doctrine values (how long, when fire shifts or lifts,
+   ammunition).
 4. **The order id.** Backlog 0024 ties a squad's reports to an order by id; orders have none today.
-5. **Delivery.** An order from the platoon leader goes over the platoon radio net (backlog 0027), like the reports
-   of 0024. Today an order arrives at the next tick.
+5. **Handing an order to the net.** The radio itself (who carries it, the queue, the time on the air) is backlog
+   0027. This item only gives a platoon leader's order to the net and takes it into effect when it arrives. Today an
+   order arrives at the next tick.
 6. **The sender.** An order from a platoon leader to a squad that is not its own is a fault; the log should show who
    gave an order.
 7. **A refusal back to the leader.** An order a squad cannot take must reach the platoon leader, with its id and
@@ -40,21 +42,24 @@ know which orders exist and what each one asks of a squad.
 ## Decisions to make (developer, with the PO where marked)
 - **The step type.** Proposal: `PlatoonOrder(string SquadId, Order Order)`; the id is given when the order is sent,
   not when it is planned, so a plan that is never carried out uses no ids. **[PROPOSAL]**
-- **New squad orders against "no new kind of order" (ADR 0020).** Support by fire and "move to a line and wait" are new
-  squad orders, not a back door: they go through `Issue` and `OrderValidator` like any other. The ADR's sentence then
-  needs a clause, or the methods must make do with today's orders (`Defend` at a firing position plus
-  `DirectSquadFire` comes close to support by fire, but `Defend` holds and fires only at what it sees). Decide which,
-  before the spec.
-- **Which doctrine tasks are in the first set.** Proposal for one attack mission: move (to a line, in formation),
-  support by fire, attack (today's `Attack`), take an objective, defend an area, break contact. Reconnoitre is already
-  there. Each new one gets doctrine values marked **[PROPOSAL]** until a military expert checks them (PO).
 - **The order id.** Who gives it (the simulation, at `Issue`), its form (a counter per run, so a replay stays the
   same), and whether every order gets one or only orders from a leader.
-- **Delivery.** Over the platoon radio net of backlog 0027, as backlog 0024's reports, in the same version (radio
-  always works; pm#113 adds failure). An order is validated when it arrives, so a squad that went out of action
-  meanwhile drops it as ADR 0020 section 5 describes ("an accepted order dropped before it takes effect").
+- **Validation on arrival.** An order is validated when it arrives from the net (0027), so a squad that went out of
+  action meanwhile drops it as ADR 0020 section 5 describes ("an accepted order dropped before it takes effect").
 - **The sender.** Whether `Issue` gets an optional sender, or the platoon leader gives orders through a call of its
   own that checks the receiver is one of its squads (a new rejection reason, for example `NotSubordinate`).
+
+## Decided (developer, after Hugo's review on PR #123, 2026-12-17)
+- **A new squad order is allowed.** ADR 0020 section 1 gets a clause (PR #108): no new order path and no back door
+  into unit or squad state; a new squad order is added like any other, an `Order` record validated in
+  `OrderValidator`, with its own backlog item and scenario tests.
+- **Support by fire is its own backlog item** (not written yet). This item adds no new squad order.
+- **"Move to a line and wait" is `Defend(L)` in the first version.** `Defend` goes to the point and holds it, and the
+  squad leader neither strikes on its own nor chases; the difference is that the squad fires at an enemy it sees. The
+  first attack replay shows whether that matters; if it does, a new order goes beside `Defend`. `Defend` stays as its
+  tests pin it.
+- **The first order set is today's squad orders,** plus support by fire when its item lands.
+- **The radio stays in 0027.** This item hands orders to the net and takes them off it; it builds no radio.
 
 ## Agreed with Hugo (PR #120, 2026-12-17)
 - An order id is enough to tie a squad's reports to a plan step: the execution monitor keeps the table from order id
@@ -70,11 +75,9 @@ know which orders exist and what each one asks of a squad.
 3. An order to a squad outside the platoon, or one of a squad leader's own commands, is rejected with a reason.
 4. An order the squad cannot take when it arrives is refused, and the refusal reaches the platoon leader over the net
    with the order's id and the reason.
-5. Each new squad order (support by fire, move to a line) has scenario tests of its own, given by a script, without a
-   planner: what the squad does, when it is done, and how it ends.
-6. A plan step of the engine (backlog 0023) can hold a platoon order, and a hand-built plan of platoon orders is
+5. A plan step of the engine (backlog 0023) can hold a platoon order, and a hand-built plan of platoon orders is
    carried out by a scripted leader in a scenario test.
-7. Nothing changes for orders given by a person, a scenario file or a test: they arrive at the next tick as today
+6. Nothing changes for orders given by a person, a scenario file or a test: they arrive at the next tick as today
    (golden event logs unchanged, unless the log format change of criterion 2 is decided to touch them).
 
 ## Out of scope
@@ -82,9 +85,10 @@ know which orders exist and what each one asks of a squad.
 - Replanning (step 4) and more missions (step 5).
 - The squad leader planning its own orders (ADR 0020 Q3).
 - Orders from the company commander to the platoon leader.
-- Radio failure, range and runners (pm#113).
+- The radio net (0027); radio failure, range and runners (pm#113).
+- Support by fire, a new squad order: its own backlog item.
 
 ## Doctrine
 To be filled from *Jääkärijoukkueen ja -ryhmän käsikirja* (2018) and *Johtajan käsikirja* (2022), as in backlog
-0024: the tasks a platoon leader gives its squads in attack and defence, what each one means for a squad, and what the
-squad reports on it. Not filled yet: nothing above is taken from the manuals.
+0024: what today's squad orders mean as tasks a platoon leader gives in attack and defence, and what the squad reports
+on each. Not filled yet: nothing above is taken from the manuals.
