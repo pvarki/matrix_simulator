@@ -1,7 +1,7 @@
 # 0023. A defending squad fights from its prepared positions, and withdraws to its backup positions when outnumbered
 
-**Status:** spec phase (2026-12-17). The points under "Decided" were confirmed by the developer. Everything marked
-**[PROPOSAL]** is a starting value or a design to confirm in the test review. Builds on
+**Status:** implemented (2026-12-17). The points under "Decided" were confirmed by the developer. Everything marked
+**[PROPOSAL]** is a starting value or a design to confirm. Builds on
 [0009](0009-squad-defensive-position.md) (D4), [0013](0013-exchange-and-backup-positions.md) and
 [0012](0012-squad-withdrawal.md).
 
@@ -149,7 +149,38 @@ General:
 - **Out of contact, no hurry.** Moves out of contact stay at walking speed. HU3 checks the walk back from the backup
   positions in 0013's preparation.
 
+## Implementation decisions (2026-12-17, to confirm)
+- **Where it runs.** No new system: `SquadSystem` runs `DefenceWithdrawal` and then `DefenceFighting` each tick, after
+  `SquadDefending`. A squad that withdraws in a tick gets no sector move in it.
+- **Sectors** **[PROPOSAL]**:
+  - The leader re-scores every tick once the preparation is done or stopped.
+  - Cost: half the sum over sectors of |attack points − the squad's share there|, plus the switch penalty.
+  - Ties go to the nearest team.
+  - With no enemy known, the assignment stays.
+  - The first all-front assignment is logged without a command.
+- **Hurry** **[PROPOSAL]**:
+  - The leader decides it once, when it commands.
+  - In contact means the leader or any member in action knows of an enemy in action.
+  - It covers every move the command gives, a team's move back to the front included.
+  - A hurried member crouches and moves at 1.5 × its upright walk (× the wounded factor).
+- **Withdrawal check** **[PROPOSAL]**:
+  - It runs every tick once every member in action remembers a backup spot, even before the preparation is done.
+  - A defender holds a remembered position within 1 m of a remembered spot, its position taken.
+  - Defence height is against the mean ground of the enemies the leader knows of.
+- **An ordered withdrawal with enemies known** logs, from the nearest enemy, **[PROPOSAL]**:
+  - the attack points at that distance
+  - the distance
+  - the limit there (0 beyond 300 m)
+- **`Withdraw`** **[PROPOSAL]**:
+  - It is accepted with the fight switched off.
+  - A second one is accepted and ignored.
+- **After a withdrawal:**
+  - The preparation is over for good. Commands still on their way are dropped.
+  - The squad keeps its sectors as they were and assigns none.
+
 ## Not covered yet
+- The forest-edge permit on the way to the backup spots in a withdrawal. Today a withdrawal takes none (the
+  preparation's permit ends when it is done). A backup spot behind a forest edge may then be out of reach.
 - Hurrying on an ordered withdrawal with no enemy known. Criterion 18 is tested in contact only.
 - A second withdrawal from the backup positions, where there is nowhere further back.
 - Enemies out of action not counting, in a scenario. The unit tests leave that to the caller.

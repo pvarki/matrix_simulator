@@ -293,6 +293,6 @@ internal static class DefenceFighting
     };
 
     /// <summary>The ground height at <paramref name="point"/>; null off the map.</summary>
-    private static double? Ground(Simulation simulation, Vec2 point) =>
+    internal static double? Ground(Simulation simulation, Vec2 point) =>
         simulation.Terrain.Contains(point) ? simulation.Terrain.HeightAt(point) : null;
 }
