@@ -1,5 +1,6 @@
 using System.Globalization;
 using Twin.Sim.Combat;
+using Twin.Sim.Events;
 using Twin.Sim.Geometry;
 using Twin.Sim.Units;
 using Twin.Sim.World;
@@ -28,9 +29,9 @@ internal static class OrderValidator
             return Reject(OrderRejectionReason.UnknownUnit, $"No unit with id '{unitId}'.");
         }
 
-        if (unit.Health == Health.OutOfAction)
+        if (OutOfAction(unit) is { } outOfAction)
         {
-            return Reject(OrderRejectionReason.OutOfAction, $"Unit '{unitId}' is out of action.");
+            return outOfAction;
         }
 
         if (order is FireAt fireAt && CheckFireAt(simulation, unit, fireAt) is { } fire)
@@ -110,6 +111,18 @@ internal static class OrderValidator
             _ => null,
         };
     }
+
+    /// <summary>The rejection of any order to <paramref name="unit"/> because it is out of action, or null.</summary>
+    public static OrderRejection? OutOfAction(Unit unit) => unit.Health == Health.OutOfAction
+        ? Reject(OrderRejectionReason.OutOfAction, $"Unit '{unit.Id}' is out of action.")
+        : null;
+
+    /// <summary>
+    /// The event for <paramref name="rejection"/>. It names the order by its type only: a record's text depends on the
+    /// culture and on property names (ADR 0014).
+    /// </summary>
+    public static OrderRejected Rejected(double time, string unitId, Order order, OrderRejection rejection) =>
+        new(time, unitId, order.GetType().Name, rejection.Reason, rejection.Text);
 
     private static OrderRejection Reject(OrderRejectionReason reason, string text) => new(reason, text);
 

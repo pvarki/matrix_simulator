@@ -164,12 +164,16 @@ public sealed record ShotFired(
 public sealed record DirectionFired(double Time, string AgentId, Vec2 AimPoint, int Rounds) : SimEvent(Time, AgentId);
 
 /// <summary>
-/// An order given with <see cref="Simulation.TryIssue"/> was rejected (ADR 0020). Nothing was queued and no state changed.
-/// <see cref="Simulation.Issue"/> throws instead and logs nothing.
+/// An order was rejected (ADR 0020): when given with <see cref="Simulation.TryIssue"/>, which then queues nothing and
+/// changes no state (<see cref="Simulation.Issue"/> throws instead and logs nothing), or when its unit went out of action
+/// after the order was accepted and before it took effect, given either way.
 /// </summary>
 /// <param name="Time">Simulated time.</param>
 /// <param name="AgentId">The unit the order was for: the id as given, even if no such unit exists.</param>
-/// <param name="Order">The order, in words (as <see cref="CommandIssued.Command"/>).</param>
+/// <param name="Order">
+/// The order's type, such as <c>MoveTo</c>, not the record's culture-dependent text. Renaming an order record changes the
+/// log format (ADR 0014).
+/// </param>
 /// <param name="Reason">Why it was rejected.</param>
 /// <param name="Text">The rejection's message.</param>
 public sealed record OrderRejected(double Time, string AgentId, string Order, OrderRejectionReason Reason, string Text)
