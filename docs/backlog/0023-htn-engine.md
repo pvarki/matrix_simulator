@@ -1,6 +1,6 @@
 # 0023. HTN engine (the planner alone)
 
-**Status:** spec tests written, waiting for review (2026-12-17). Step 2 of
+**Status:** implemented on `feature/0023-htn-engine` (2026-12-17), not merged. Step 2 of
 [ADR 0020](../adr/0020-hybrid-decision-model.md) section 6 (the ADR is in PR #108, still Proposed). Part "HTN engine" of
 ticket [#110](https://github.com/pvarki/markdown-projectmatrix-pm/issues/110). Independent of the refusal result
 (`TryIssue`), which is built separately.
@@ -78,6 +78,13 @@ All of it lives in `Twin.Sim.Decisions.Planning` and uses nothing else of `Twin.
 - `tests/Twin.Sim.Tests/Planning/StartConditionTests.cs`: criterion 9.
 - `tests/Twin.Sim.Tests/Planning/PlanningStateTests.cs`: facts, tasks and the state's order.
 - `tests/Twin.Architecture.Tests/PlanningBoundaryTests.cs`: criterion 13.
+
+## Implementation notes
+- Five files in `src/Twin.Sim/Decisions/Planning/`. Nothing calls the engine yet.
+- The search solves each task with "the rest of the plan" as a continuation; a task whose rest fails undoes its
+  effects and tries its next alternative. The undo log is each step's own list of effects that changed the state.
+- `Operator` is a keyword in Visual Basic, so the type carries a `SuppressMessage` for CA1716 with a justification
+  (ADR 0006), as `Orders/Order.cs` does.
 
 ## For later items
 - **Limit values.** Proposal for the platoon leader's doctrine record: 10 000 nodes, depth 32 **[PROPOSAL]**, not
