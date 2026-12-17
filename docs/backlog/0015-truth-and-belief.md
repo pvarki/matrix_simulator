@@ -87,7 +87,8 @@ after they land, or rebases onto them.
 
 ### B3. Fired-upon contacts with error
 1. A fighter shot at by an enemy it does not observe gets a `FiredUpon` contact, within the bearing and range error of
-   the shooter's true position (sizes **[PROPOSAL]**, ADR 0019 Q1).
+   the shooter's true position (sizes **[PROPOSAL]**, ADR 0019 Q1). Later shots from the same shooter are fused in
+   (sprint task 2 below), so this bound holds for the first shot.
 2. The error is drawn once per shot received, from the fighter's `FiredUponError` stream: between shots the believed
    position does not move.
 3. With error sizes 0 the contact is at the shooter's true position when each shot is received (exact belief).
@@ -123,6 +124,36 @@ after they land, or rebases onto them.
    it; each such test is listed in the pull request and reviewed.
 5. These decisions live in `Twin.Sim.Decisions` and pass the architecture test.
 
+## Fired-upon contacts converge (sprint task 2)
+**Problem.** In B3 every shot received draws a new, independent guess that replaces the last one. In `st1-firedupon`
+ten shots from one hidden shooter made the believed position jump inside a box of about 130 m × 90 m, and beliefs from
+fire were 20–80 m off (task 4's measurements). Repeated fire from the same shooter should sharpen the belief.
+
+**Decision (2026-12-17).** A new guess is fused with the fired-upon contact the fighter already holds of that shooter,
+each weighted by `1/radius²`; the fused radius is `1/√(1/r_before² + 1/r_shot²)`. `r_before` is the old radius grown
+by its age (`ObservationRules.RadiusAt`), so old knowledge weighs less. No shot counter and no new state in a
+contact. A shooter that moved needs no reset rule: after a pause the grown radius lets the new shot decide.
+
+### Part 2a: criteria
+- **FC1.** After several shots from the same shooter, the mean error of the believed position is smaller than after
+  one shot (over the 10 seeds of the belief tests).
+- **FC2.** Each shot after the first shrinks the radius to `1/√(1/r_before² + 1/r_shot²)`, where `r_before` is the grown radius.
+- **FC3.** After a pause the new shot decides the belief almost alone: a shooter that moved is found without a reset
+  rule.
+- **FC4.** A shot over an open line (half the error) weighs more than one from cover.
+- **FC5.** The draws stay in the fighter's own `FiredUponError` stream, two values per shot as before: fire received
+  by another fighter does not change the result (ADR 0018).
+- **FC6.** With error sizes 0 the belief is the shooter's true position at every shot (B3.3 unchanged).
+- **FC7.** The log does not change: `FiredUpon` carries the fused position and radius, and the replay matches the
+  live state.
+
+### Part 2b: waits for B4 (#104)
+- A new contact replaces an older one of the same enemy only if its current radius is smaller ("a better contact is
+  not replaced by a worse one"); an observed contact is never replaced. The same weighting can fuse them.
+- A last-seen contact's radius is 0 until last-seen contacts age (sprint task 1), so the rule "the smaller current
+  radius wins" needs that task too.
+- Includes the finding from the review of #104: a guess from fire against an older sighting (`HasHeard`).
+
 ## Watching belief
 Tests check single cases; two built-in demos show the behaviour on the st1 map, so a person can spot what no test asks
 about. Both print each agent's contacts at every step (where, source, radius at the last refresh, age, metres off the truth).
@@ -134,7 +165,7 @@ dotted line to where the enemy really is. Beliefs close together share one label
 | Demo | Shows |
 |---|---|
 | `./dev replay st1-contacts --godot` | B2: a red walker crosses a blue squad's view into a wood and out again. Observed, then last seen at the wood, then observed again; squad mates that never see red follow it by report. |
-| `./dev replay st1-firedupon --godot` | B3: a hidden red rifle that never hits fires at a blue rifleman holding fire: the believed position jumps per shot, then the contact stays put until it is forgotten. Red moves and fires at a second rifleman, whose drill reacts to the believed position. |
+| `./dev replay st1-firedupon --godot` | B3: a hidden red rifle that never hits fires at a blue rifleman holding fire: the believed position settles as each shot is fused in (sprint task 2), then the contact stays put until it is forgotten. Red moves and fires at a second rifleman, whose drill reacts to the believed position. |
 
 Seen in the first runs (2026-12-12), for review, not yet decided:
 - Possible defect: a spotted enemy stays spotted for good: after `ContactLost`, seeing it again is `EnemyTracked` at once, with no new

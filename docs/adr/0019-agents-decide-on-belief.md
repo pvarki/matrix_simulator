@@ -267,12 +267,15 @@ Recorded only; the values they need are **[PROPOSAL]** values until decided.
   - fired upon: bearing within ±15°, range within ±40 % of the true range; half that over an open line to the shooter
     (one along which it would see the muzzle flash, as across a lake), as flash and dust give a better guess than sound
     through forest (decision 2026-12-10);
+  - repeated fire from the same shooter: each new guess is fused with the fired-upon contact already held, weighted
+    by `1/radius²`, the old radius grown by its age; the fused radius is `1/√(1/r_before² + 1/r_shot²)` (backlog 0015,
+    sprint task 2a, decision 2026-12-17);
   - report: bearing within ±10°, range within ±20 % of the range from the reporter to its believed position;
   - the starting radius is the larger error extent, `max(r · sin(bearing error), range error · r)`: 0.4 · r under
     fire, 0.2 · r for a report. It gives the size of the error, not a bound on it: both errors together can put the
-    believed point farther off, up to about 0.51 · r under fire (review of #93, decision 2026-12-14). Only forgetting
-    reads it in v1; if a decision ever needs a radius that holds the true position, use the combined extent
-    `r · √(s² − 2s · cos θ + 1)`, with s the largest range factor and θ the largest bearing error.
+    believed point farther off, up to about 0.51 · r under fire (review of #93, decision 2026-12-14). Forgetting
+    reads it, and so does the fusion of repeated fire above, as the weight; no decision reads it in v1. If a decision
+    ever needs a radius that holds the true position, use the combined extent `r · √(s² − 2s · cos θ + 1)`, with s the largest range factor and θ the largest bearing error.
 - **Q2: growth rate and forget radius**: one general value, or one per enemy type? One option: the radius grows at the
   enemy type's top speed, so one common forget radius still forgets fast vehicles sooner than infantry. Starting values
   for B3 (2026-12-10), **[PROPOSAL]** placeholders: one growth rate for all, 1.5 m/s (walking infantry, the only enemy
