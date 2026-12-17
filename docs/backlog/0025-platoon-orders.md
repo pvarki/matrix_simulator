@@ -29,10 +29,13 @@ know which orders exist and what each one asks of a squad.
    enemy or an area under fire until told otherwise), and none to **move to a line and wait there** (an assembly area
    or a release line) without a squad's own contact rules taking over.
 4. **The order id.** Backlog 0024 ties a squad's reports to an order by id; orders have none today.
-5. **Delivery.** An order from the platoon leader goes by radio, with a delay, like the reports of 0024. Today an
-   order arrives at the next tick.
+5. **Delivery.** An order from the platoon leader goes over the platoon radio net (backlog 0027), like the reports
+   of 0024. Today an order arrives at the next tick.
 6. **The sender.** An order from a platoon leader to a squad that is not its own is a fault; the log should show who
    gave an order.
+7. **A refusal back to the leader.** An order a squad cannot take must reach the platoon leader, with its id and
+   reason, so the planner can plan again (ADR 0020 section 5). Today a rejection goes only to whoever called
+   `TryIssue`.
 
 ## Decisions to make (developer, with the PO where marked)
 - **The step type.** Proposal: `PlatoonOrder(string SquadId, Order Order)`; the id is given when the order is sent,
@@ -47,23 +50,31 @@ know which orders exist and what each one asks of a squad.
   there. Each new one gets doctrine values marked **[PROPOSAL]** until a military expert checks them (PO).
 - **The order id.** Who gives it (the simulation, at `Issue`), its form (a counter per run, so a replay stays the
   same), and whether every order gets one or only orders from a leader.
-- **Delivery.** The same radio and the same fixed delay as backlog 0024's reports, in the same version (radio always
-  works; pm#113 adds failure). An order is validated when it arrives, so a squad that went out of action meanwhile
-  drops it as ADR 0020 section 5 describes ("an accepted order dropped before it takes effect").
+- **Delivery.** Over the platoon radio net of backlog 0027, as backlog 0024's reports, in the same version (radio
+  always works; pm#113 adds failure). An order is validated when it arrives, so a squad that went out of action
+  meanwhile drops it as ADR 0020 section 5 describes ("an accepted order dropped before it takes effect").
 - **The sender.** Whether `Issue` gets an optional sender, or the platoon leader gives orders through a call of its
   own that checks the receiver is one of its squads (a new rejection reason, for example `NotSubordinate`).
 
+## Agreed with Hugo (PR #120, 2026-12-17)
+- An order id is enough to tie a squad's reports to a plan step: the execution monitor keeps the table from order id
+  to step number; the engine knows only step numbers.
+- The id is in the squad's `Starting` report (0024), since the monitor reads "active" from it.
+- An order the squad refuses also reaches the platoon leader, with its id and reason.
+
 ## Acceptance criteria (sketch, for the spec phase)
-1. A platoon leader's order to one of its squads reaches the squad's leader one radio delay after it is sent, and
-   takes effect then, as the same order given through `Issue` would.
+1. A platoon leader's order to one of its squads reaches the squad's leader when its time on the net ends (0027),
+   and takes effect then, as the same order given through `Issue` would.
 2. Every order a platoon leader sends gets an id; the event log shows the id, the sender, the receiver and the order's
    type when it is sent and when it arrives.
 3. An order to a squad outside the platoon, or one of a squad leader's own commands, is rejected with a reason.
-4. Each new squad order (support by fire, move to a line) has scenario tests of its own, given by a script, without a
+4. An order the squad cannot take when it arrives is refused, and the refusal reaches the platoon leader over the net
+   with the order's id and the reason.
+5. Each new squad order (support by fire, move to a line) has scenario tests of its own, given by a script, without a
    planner: what the squad does, when it is done, and how it ends.
-5. A plan step of the engine (backlog 0023) can hold a platoon order, and a hand-built plan of platoon orders is
+6. A plan step of the engine (backlog 0023) can hold a platoon order, and a hand-built plan of platoon orders is
    carried out by a scripted leader in a scenario test.
-6. Nothing changes for orders given by a person, a scenario file or a test: they arrive at the next tick as today
+7. Nothing changes for orders given by a person, a scenario file or a test: they arrive at the next tick as today
    (golden event logs unchanged, unless the log format change of criterion 2 is decided to touch them).
 
 ## Out of scope
