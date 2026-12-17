@@ -283,7 +283,7 @@ internal sealed class SpottingSystem : ISimSystem
         observer.Spotted.Add(target.Id);
         var position = target.Position.Xy;
         simulation.Log(new EnemySpotted(simulation.TimeSeconds, observer.Id, target.Id, position));
-        SquadAlerts.Learn(simulation, observer, target.Id, position, ContactSource.Observed);
+        SquadAlerts.Learn(simulation, observer, target.Id, position, ContactSource.Observed, target.Posture);
     }
 
     /// <summary>The smallest angle between <paramref name="toTarget"/> and the centre of any of the unit's sectors.</summary>
@@ -583,7 +583,8 @@ internal static class SquadAlerts
     /// (<paramref name="source"/> is <see cref="ContactSource.Observed"/>), and halts the squad if it leads it; a leader
     /// whose squad holds after an advance ends the hold (backlog 0006, AB4).
     /// </summary>
-    public static void Learn(Simulation simulation, Unit unit, string enemyId, Vec2 position, ContactSource source)
+    public static void Learn(
+        Simulation simulation, Unit unit, string enemyId, Vec2 position, ContactSource source, Posture? seenPosture = null)
     {
         // Not ||: Noticed must always run, as it marks the enemy as taken in.
         var isNew = !unit.Belief.ByEnemy.ContainsKey(enemyId) | Perceive.Noticed(unit, enemyId);
@@ -592,7 +593,7 @@ internal static class SquadAlerts
         switch (source)
         {
             case ContactSource.Observed:
-                Perceive.Observed(unit, enemyId, position, simulation.GetUnit(enemyId).Posture, now);
+                Perceive.Observed(unit, enemyId, position, seenPosture ?? simulation.GetUnit(enemyId).Posture, now);
                 break;
             case ContactSource.FiredUpon:
                 break; // the fire set the contact as it was received, and logged it (B3); the report only tells of it
