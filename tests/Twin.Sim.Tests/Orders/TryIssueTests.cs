@@ -91,7 +91,7 @@ public class TryIssueTests
         Assert.Null(rejection);
         Assert.Equal(UnitActivity.Moving, tried.Unit("red").Activity);
         Assert.Equal(issued.Simulation.ComputeStateHash(), tried.Simulation.ComputeStateHash());
-        Assert.Equal(issued.Events, tried.Events);
+        Assert.Equal(EventLog.ToJsonLines(issued.Events), EventLog.ToJsonLines(tried.Events));
     }
 
     [Fact]
