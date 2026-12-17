@@ -1,3 +1,4 @@
+using Twin.Sim.Belief;
 using Twin.Sim.Combat;
 using Twin.Sim.Geometry;
 using Twin.Sim.Movement;
@@ -201,6 +202,9 @@ public sealed class Unit
 
     internal double FlashUntil { get; set; } = double.NegativeInfinity;
 
+    /// <summary>When the unit last fired; a soldier that fired recently does not dig (backlog 0014).</summary>
+    internal double LastShotAt { get; set; } = double.NegativeInfinity;
+
     /// <summary>Agents that have shot at this one, in the order they first did (the duty to return fire).</summary>
     internal List<string> Attackers { get; } = [];
 
@@ -222,8 +226,11 @@ public sealed class Unit
     /// <summary>Enemies the unit has spotted itself: only these does it fire at.</summary>
     internal SortedSet<string> Spotted { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>Enemies the unit knows of, spotted or reported, with their last known position.</summary>
-    internal SortedDictionary<string, Vec2> KnownEnemies { get; } = new(StringComparer.Ordinal);
+    /// <summary>
+    /// What the unit believes of the enemies it knows of: its contacts (docs/adr/0019). Only perception writes it
+    /// (<c>Twin.Sim.Perception</c>).
+    /// </summary>
+    public AgentBelief Belief { get; } = new();
 
     /// <summary>
     /// The route to a firing position a squad member in contact is on its way to (backlog 0005), starting where it set
@@ -233,6 +240,24 @@ public sealed class Unit
 
     /// <summary>The next point of <see cref="FiringRoute"/>.</summary>
     internal int FiringRouteNext { get; set; }
+
+    /// <summary>
+    /// The member ahead of this one in its team's file on a concealed route (backlog 0006 A2g, EW2): on its
+    /// <see cref="FiringRoute"/> it keeps a squad interval behind that member. Null when it follows no one.
+    /// </summary>
+    internal string? FileAhead { get; set; }
+
+    /// <summary>
+    /// Where the member is in a rush of a bound under fire (backlog 0006 A4, BF1–BF2): getting up, running or going down.
+    /// <see cref="RushStage.None"/> when it is not rushing.
+    /// </summary>
+    internal RushStage RushStage { get; set; }
+
+    /// <summary>When the member entered its <see cref="RushStage"/>.</summary>
+    internal double RushSince { get; set; }
+
+    /// <summary>The index in <see cref="FiringRoute"/> of its rush place: the rush ends once it gets there.</summary>
+    internal int RushStop { get; set; }
 
     /// <summary>
     /// The unit's progress on a <see cref="Orders.DefendPosition"/> order (backlog 0007): the route to the position it
@@ -262,8 +287,9 @@ public sealed class Unit
     internal double? CannotFireSince { get; set; }
 
     /// <summary>
-    /// The picture (enemies known, fire area) in which the member last found no firing position and told its leader;
-    /// null if it has not. It does not report again until the picture changes (backlog 0005).
+    /// The picture (enemies known, fire area) in which the member last found no firing position and told its leader, or,
+    /// in a team that cannot bound, did not need to (backlog 0006 A4, BF3); null if it has not. It does not look or report
+    /// again until the picture changes (backlog 0005).
     /// </summary>
     internal (int Enemies, object? Area)? ReportedCannotFire { get; set; }
 
@@ -272,6 +298,12 @@ public sealed class Unit
     /// <see cref="Squads.SquadDoctrine.TrackReportMeters"/> from there is reported (backlog 0006 A2c, ET2).
     /// </summary>
     internal SortedDictionary<string, Vec2> ReportedAt { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Enemies the unit knows of only from fire it received, which its squad alert has not taken in yet (backlog 0015
+    /// B3): spotting or hearing of one of them, or reporting contact with it, is still news. Written by perception.
+    /// </summary>
+    internal SortedSet<string> KnownOnlyFromFire { get; } = new(StringComparer.Ordinal);
 
     /// <summary>Enemies the unit has reported or relayed: a member reports a new enemy once.</summary>
     internal SortedSet<string> Reported { get; } = new(StringComparer.Ordinal);
@@ -338,6 +370,12 @@ public sealed class Unit
     /// <summary>True after a squad cease fire reached the unit, until a new fire distribution (S5b).</summary>
     internal bool CeasedFire { get; set; }
 
+    /// <summary>
+    /// A machine gunner's cover of another team's bound (backlog 0016): set when the bound is ordered, it lapses with the
+    /// bound. Null when it covers none.
+    /// </summary>
+    internal Squads.CoverTask? Cover { get; set; }
+
     /// <summary>True once the unit has heard a heavy machine gun, or been told of one in a report (backlog 0004 S5a2).</summary>
     internal bool KnowsHeavyMachineGun { get; set; }
 
@@ -381,10 +419,14 @@ public sealed class Unit
             hash.Add(entry.Key);
             hash.Add(entry.Value);
         });
-        hash.AddAll(KnownEnemies, entry =>
+        hash.AddAll(Belief.Contacts, contact =>
         {
-            hash.Add(entry.Key);
-            hash.Add(entry.Value);
+            hash.Add(contact.EnemyId);
+            hash.Add(contact.Position);
+            hash.Add(contact.TimeSeconds);
+            hash.Add((long)contact.Source);
+            hash.Add(contact.Radius);
+            hash.Add(contact.Posture is { } posture ? (long)posture : -1);
         });
         hash.AddAll(ReportedAt, entry =>
         {
@@ -401,8 +443,10 @@ public sealed class Unit
         hash.Add(PinnedUntil);
         hash.Add(NextShotTime);
         hash.Add(FlashUntil);
+        hash.Add(LastShotAt);
         hash.AddAll(Attackers, hash.Add);
         hash.AddAll(KnownAttackers, hash.Add);
+        hash.AddAll(KnownOnlyFromFire, hash.Add);
         hash.Add(UnderFireAt);
         hash.Add(Drill is not null);
         Drill?.AddTo(hash);
@@ -438,6 +482,10 @@ public sealed class Unit
         }
 
         hash.Add(FiringRouteNext);
+        hash.Add(FileAhead);
+        hash.Add((long)RushStage);
+        hash.Add(RushSince);
+        hash.Add(RushStop);
         hash.Add(Defence is not null);
         Defence?.AddTo(hash);
         hash.AddAll(Remembered, remembered =>
@@ -457,5 +505,8 @@ public sealed class Unit
             hash.Add(area is not null);
             area?.AddTo(hash);
         }
+
+        hash.Add(Cover is not null);
+        Cover?.AddTo(hash);
     }
 }

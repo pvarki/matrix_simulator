@@ -1,4 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using Twin.Sim.Belief;
 using Twin.Sim.Combat;
 using Twin.Sim.Events;
 using Twin.Sim.Geometry;
@@ -28,7 +30,24 @@ public sealed class Simulation
     private readonly SortedDictionary<string, AgentSnapshot> _logged = new(StringComparer.Ordinal);
     private readonly SortedDictionary<string, WatchSnapshot> _loggedWatch = new(StringComparer.Ordinal);
     private readonly SortedDictionary<string, Squad> _squads = new(StringComparer.Ordinal);
+    private readonly List<Pit> _pits = [];
+
+    // The pits by the cell (PitCell) their centre lies in, as indices into _pits in the order they were made, so that
+    // finding the pit at a point looks only at the pits near it (backlog 0014, review of PR #73).
+    private readonly SortedDictionary<(int I, int J), List<int>> _pitCells = [];
+
+    // The largest cell number of the pit index, either way (PitCell).
+    private const double PitCellLimit = 1 << 30;
     private readonly SortedDictionary<string, Squad> _squadOfUnit = new(StringComparer.Ordinal);
+
+    /// <summary>The random streams drawn from so far, by entity id (ordinal) and purpose (ADR 0018).</summary>
+    private readonly SortedDictionary<(string Entity, RandomPurpose Purpose), DeterministicRandom> _streams =
+        new(Comparer<(string Entity, RandomPurpose Purpose)>.Create((a, b) =>
+        {
+            var byEntity = string.CompareOrdinal(a.Entity, b.Entity);
+            return byEntity != 0 ? byEntity : a.Purpose.CompareTo(b.Purpose);
+        }));
+
     private int _lastCommandId;
 
     /// <summary>Creates a simulation over the given terrain.</summary>
@@ -36,13 +55,18 @@ public sealed class Simulation
     /// The configuration has a tick rate that is not positive, a scripted leader or permission rules with a negative or
     /// non-finite value, or an undefined leader answer.
     /// </exception>
+    /// <exception cref="ArgumentNullException">The configuration's run information or one of its fields is null.</exception>
+    /// <exception cref="NotSupportedException">The terrain is of a kind <see cref="TerrainChecksum"/> does not know.</exception>
     public Simulation(ITerrain terrain, SimulationConfig? config = null)
     {
         ArgumentNullException.ThrowIfNull(terrain);
         Terrain = terrain;
         Config = config ?? new SimulationConfig();
         SetupValidator.Validate(Config);
-        Random = new DeterministicRandom(Config.Seed);
+
+        // The first line of every log says which run and which code produced it (backlog 0022). Not in the state hash.
+        var run = Config.Run;
+        _events.Add(new RunStarted(0, Config.Seed, Config.TickRateHz, TerrainChecksum.Of(terrain), run.Scenario, run.Variant, run.EngineVersion, run.Commit));
 
         // System order is part of the simulation's behaviour (ADR 0013, pinned by SystemOrderTests). Change it
         // deliberately. Orders apply first: _orders is the instance Issue queues to.
@@ -51,6 +75,7 @@ public sealed class Simulation
             _orders, new CombatStatusSystem(), new SquadFollowSystem(), new SquadCohesionSystem(), new MovementSystem(),
             new CorridorMovementSystem(), new ContactDrillSystem(), new SpottingSystem(), new SpotReportSystem(),
             new FireSystem(), new SquadSystem(), new SquadAdvanceSystem(), new FiringPositionSystem(), new ObservationSystem(),
+            new DiggingSystem(),
         ];
     }
 
@@ -63,8 +88,48 @@ public sealed class Simulation
     /// <summary>Sight lines reused while neither end moves; a memo, not state (not in the state hash).</summary>
     internal SightCache SightLines { get; } = new();
 
-    /// <summary>The only source of randomness systems may use.</summary>
-    public DeterministicRandom Random { get; }
+    /// <summary>Whether squares of ground are in sight of known enemies (backlog 0006 A2g); a memo, not state.</summary>
+    internal GroundSightCache GroundSight { get; } = new();
+
+    /// <summary>
+    /// The random stream of a unit for one purpose: the only source of randomness systems may use, besides the world
+    /// stream (ADR 0018). A group's decision draws from its leader's stream, with a purpose of its own. Created on first use from <see cref="SimulationConfig.Seed"/> and the
+    /// key (<see cref="RandomStreams.Seed"/>), then held, so each draw continues the stream.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="purpose"/> is <see cref="RandomPurpose.World"/>.</exception>
+    public DeterministicRandom RandomFor(string entityId, RandomPurpose purpose)
+    {
+        ArgumentNullException.ThrowIfNull(entityId);
+        if (purpose == RandomPurpose.World)
+        {
+            throw new ArgumentException("The World purpose belongs to the world stream: use RandomFor(RandomPurpose.World).", nameof(purpose));
+        }
+
+        return Stream(entityId, purpose);
+    }
+
+    /// <summary>The world stream, for draws that belong to no entity (ADR 0018).</summary>
+    /// <exception cref="ArgumentException"><paramref name="purpose"/> is not <see cref="RandomPurpose.World"/>.</exception>
+    public DeterministicRandom RandomFor(RandomPurpose purpose)
+    {
+        if (purpose != RandomPurpose.World)
+        {
+            throw new ArgumentException("Only the world stream has no entity: use RandomFor(entityId, purpose).", nameof(purpose));
+        }
+
+        return Stream(RandomStreams.WorldEntity, purpose);
+    }
+
+    private DeterministicRandom Stream(string entityId, RandomPurpose purpose)
+    {
+        if (!_streams.TryGetValue((entityId, purpose), out var stream))
+        {
+            stream = RandomStreams.Create(Config.Seed, entityId, purpose); // determinism-ok: the stream table itself
+            _streams.Add((entityId, purpose), stream);
+        }
+
+        return stream;
+    }
 
     /// <summary>Number of ticks completed.</summary>
     public long Tick { get; private set; }
@@ -196,17 +261,27 @@ public sealed class Simulation
     /// <summary>
     /// The nearest cover for an agent against the given attackers (backlog 0003): a point within the drill's search
     /// distance, reachable without crossing a hard boundary of its corridor order, where no attacker can see it lying
-    /// prone. Null if there is none.
+    /// prone. Each attacker is taken to stand where it is, as the drill takes a believed enemy (backlog 0015 B3). Null if
+    /// there is none.
     /// </summary>
     public Vec2? FindCover(string agentId, params string[] attackerIds) =>
-        Destination(CoverSearch.Cover(this, GetUnit(agentId), Fighters(attackerIds)));
+        Destination(Decisions.CoverSearch.Cover(new Perception.UnitView(this, GetUnit(agentId)), StandingContactsOf(attackerIds)));
 
     /// <summary>
     /// The nearest firing position for an agent against the given attackers (backlog 0003), forward first: cover from
-    /// which it sees an attacker when crouching, in range, with a clear fire sector. Null if there is none.
+    /// which it sees an attacker when crouching, in range, with a clear fire sector. Each attacker is taken to stand where
+    /// it is, as in <see cref="FindCover"/>. Null if there is none.
     /// </summary>
     public Vec2? FindFiringPosition(string agentId, params string[] attackerIds) =>
-        Destination(CoverSearch.FiringPosition(this, GetUnit(agentId), Fighters(attackerIds)));
+        Destination(Decisions.CoverSearch.FiringPosition(new Perception.UnitView(this, GetUnit(agentId)), StandingContactsOf(attackerIds)));
+
+    /// <summary>
+    /// The given fighters as contacts where they are, standing, in the order of their ids: the drill's searches with exact
+    /// belief.
+    /// </summary>
+    private List<Contact> StandingContactsOf(string[] attackerIds) =>
+        [.. Fighters(attackerIds).OrderBy(a => a.Id, StringComparer.Ordinal)
+            .Select(a => new Contact(a.Id, a.Position.Xy, TimeSeconds, ContactSource.Observed, 0) { Posture = Posture.Standing })];
 
     /// <summary>
     /// The best firing position for an agent against an enemy within <paramref name="radiusMeters"/> (backlog 0005): the
@@ -217,6 +292,145 @@ public sealed class Simulation
     {
         var enemy = GetUnit(enemyId);
         return Destination(FiringPositionSearch.Best(this, GetUnit(agentId), [new FiringPositionSearch.Target(enemy, enemy.Position.Xy)], radiusMeters));
+    }
+
+    /// <summary>Every pit on the map, dug or placed by the scenario (backlog 0014), in the order they were made.</summary>
+    public IReadOnlyList<Pit> Pits => _pits;
+
+    /// <summary>
+    /// Places a pit at <paramref name="centre"/>, already dug for <paramref name="dugSeconds"/> (backlog 0014): one a
+    /// scenario starts with. It is not logged, even when it is dug in.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="centre"/> is off the map, or <paramref name="dugSeconds"/> is negative or not finite.
+    /// </exception>
+    public Pit AddPit(Vec2 centre, double dugSeconds)
+    {
+        if (!Terrain.Contains(centre))
+        {
+            throw new ArgumentOutOfRangeException(nameof(centre), centre, "A pit must be on the map.");
+        }
+
+        if (!double.IsFinite(dugSeconds) || dugSeconds < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(dugSeconds), dugSeconds, "The time dug must be finite and not negative.");
+        }
+
+        return NewPit(centre, dugSeconds);
+    }
+
+    /// <summary>The pit <paramref name="unitId"/> stands in (backlog 0014), or null.</summary>
+    /// <exception cref="KeyNotFoundException">There is no unit <paramref name="unitId"/>.</exception>
+    public Pit? PitOf(string unitId) => PitAt(GetUnit(unitId).Position.Xy);
+
+    /// <summary>
+    /// The chance that an aimed shot <paramref name="shooterId"/> fires at <paramref name="targetId"/> now would hit
+    /// (backlog 0002, with the pit of backlog 0014 the target stands still in); 0 for a unit without a weapon.
+    /// </summary>
+    /// <exception cref="KeyNotFoundException">There is no unit with one of the ids.</exception>
+    public double HitChance(string shooterId, string targetId)
+    {
+        var shooter = GetUnit(shooterId);
+        var target = GetUnit(targetId);
+        return shooter.Combatant is { } combatant
+            ? CombatQueries.HitProbability(this, shooter, combatant, target, CombatQueries.Sight(this, shooter, target), FireMode.Aimed)
+            : 0;
+    }
+
+    /// <summary>The pit a soldier at <paramref name="point"/> is in: the nearest within the pit radius, the first made of equals.</summary>
+    internal Pit? PitAt(Vec2 point)
+    {
+        var radius = Config.Digging.PitRadiusMeters;
+        var (from, to) = PitCellsAround(point);
+        Pit? nearest = null;
+        var best = radius;
+        var first = int.MaxValue;
+        for (var i = from.I; i <= to.I; i++)
+        {
+            for (var j = from.J; j <= to.J; j++)
+            {
+                if (!_pitCells.TryGetValue((i, j), out var cell))
+                {
+                    continue;
+                }
+
+                foreach (var index in cell)
+                {
+                    var distance = _pits[index].Centre.DistanceTo(point);
+                    if (distance < best || (distance == best && index < first))
+                    {
+                        nearest = _pits[index];
+                        best = distance;
+                        first = index;
+                    }
+                }
+            }
+        }
+
+        return nearest;
+    }
+
+    /// <summary>
+    /// Every pit a soldier at <paramref name="point"/> could be in: those whose centre lies within the pit radius of it, in
+    /// the order they were made. <see cref="PitAt"/> is the nearest of them.
+    /// </summary>
+    internal List<Pit> PitsAt(Vec2 point)
+    {
+        var radius = Config.Digging.PitRadiusMeters;
+        var (from, to) = PitCellsAround(point);
+        var indices = new List<int>();
+        for (var i = from.I; i <= to.I; i++)
+        {
+            for (var j = from.J; j <= to.J; j++)
+            {
+                if (_pitCells.TryGetValue((i, j), out var cell))
+                {
+                    indices.AddRange(cell.Where(index => _pits[index].Centre.DistanceTo(point) <= radius));
+                }
+            }
+        }
+
+        indices.Sort();
+        return [.. indices.Select(index => _pits[index])];
+    }
+
+    /// <summary>Makes a pit at <paramref name="centre"/>, dug for <paramref name="dugSeconds"/>, with the next id.</summary>
+    internal Pit NewPit(Vec2 centre, double dugSeconds)
+    {
+        var pit = new Pit(string.Create(CultureInfo.InvariantCulture, $"pit-{_pits.Count + 1}"), centre, dugSeconds, Config.Digging);
+        var key = PitCell(centre);
+        if (!_pitCells.TryGetValue(key, out var cell))
+        {
+            cell = [];
+            _pitCells[key] = cell;
+        }
+
+        cell.Add(_pits.Count);
+        _pits.Add(pit);
+        return pit;
+    }
+
+    /// <summary>
+    /// The first and the last cell of the pit index that a pit within the pit radius of <paramref name="point"/> can lie
+    /// in: at most two cells each way, as a cell is twice the radius across.
+    /// </summary>
+    private ((int I, int J) From, (int I, int J) To) PitCellsAround(Vec2 point)
+    {
+        var radius = new Vec2(Config.Digging.PitRadiusMeters, Config.Digging.PitRadiusMeters);
+        return (PitCell(point - radius), PitCell(point + radius));
+    }
+
+    /// <summary>
+    /// The cell of the pit index that <paramref name="point"/> lies in. A cell is twice the pit radius across, at least
+    /// 1 m. Its numbers stop at ±<see cref="PitCellLimit"/>, far beyond any map, so that the loops over the cells around a
+    /// point off the map (even an infinite one, or one that is not a number) end at once.
+    /// </summary>
+    private (int I, int J) PitCell(Vec2 point)
+    {
+        var size = Math.Max(2 * Config.Digging.PitRadiusMeters, 1);
+        return (Cell(point.X / size), Cell(point.Y / size));
+
+        static int Cell(double x) => (int)Math.Clamp(Math.Floor(x), -PitCellLimit, PitCellLimit);
     }
 
     /// <summary>
@@ -232,7 +446,15 @@ public sealed class Simulation
             Squads = _squads.Values
                 .Select(s => new SquadSnapshot(s.Id, s.LeaderId, [.. s.TeamLeaderIds], s.Formation, s.IsHalted)).ToList(),
             KnownEnemies = _units.Values
-                .SelectMany(u => u.KnownEnemies.Select(k => new KnownEnemySnapshot(u.Id, k.Key, k.Value))).ToList(),
+                .SelectMany(u => u.Belief.Contacts.Select(c => new KnownEnemySnapshot(u.Id, c.EnemyId, c.Position)
+                {
+                    Source = c.Source,
+                    TimeSeconds = c.TimeSeconds, // an observed contact is refreshed every tick (ADR 0019)
+                    Radius = c.Radius,
+                    // Its posture too: the enemy's now, which differs from the belief only for a tick after a change late in
+                    // it (a hit forcing the enemy prone), as the replay has it from PostureChanged.
+                    Posture = c.Source == ContactSource.Observed ? GetUnit(c.EnemyId).Posture : c.Posture,
+                })).ToList(),
             Watches = _units.Values.Select(Watch).ToList(),
         };
 
@@ -348,10 +570,16 @@ public sealed class Simulation
         // and squad adds its own fields; configuration and the event log are not state.
         var hash = new StateHasher();
         hash.Add(Tick);
-        hash.Add((long)Random.State);
+        hash.AddAll(_streams, stream =>
+        {
+            hash.Add(stream.Key.Entity);
+            hash.Add((long)stream.Key.Purpose);
+            hash.Add((long)stream.Value.State);
+        });
         hash.Add(_lastCommandId);
         hash.AddAll(_units.Values, unit => unit.AddTo(hash));
         hash.AddAll(_squads.Values, squad => squad.AddTo(hash));
+        hash.AddAll(_pits, pit => pit.AddTo(hash));
         return hash.Value;
     }
 }

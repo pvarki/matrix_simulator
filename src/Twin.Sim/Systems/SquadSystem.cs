@@ -77,7 +77,7 @@ internal sealed class SquadSystem : ISimSystem
         squad.WatchAssignmentDue = null;
         SquadAlerts.TakeBackWatch(simulation, squad);
         if (squad.LeaderId is not { } leaderId || simulation.GetUnit(leaderId) is not { Health: not Health.OutOfAction, Combatant: { } combatant } leader ||
-            leader.KnownEnemies.Count == 0)
+            leader.Belief.Count == 0)
         {
             return; // a successor that knows of enemies distributes fire and decides on taking over
         }
@@ -100,8 +100,9 @@ internal sealed class SquadSystem : ISimSystem
         var doctrine = simulation.Config.SquadDoctrine;
         var commandId = simulation.NextCommandId();
         simulation.Log(new CommandIssued(now, leader.Id, squad.Id, commandId, command.ToString()));
-        if (command is SetSquadFormation formation)
+        if (command is SetSquadFormation formation && formation.Formation != squad.Formation)
         {
+            // Only a change is logged; a command for the formation the squad is in still goes out to the members.
             squad.Formation = formation.Formation;
             simulation.Log(new FormationChanged(now, leader.Id, squad.Id, formation.Formation));
         }
@@ -140,7 +141,7 @@ internal sealed class SquadSystem : ISimSystem
     {
         var doctrine = simulation.Config.SquadDoctrine;
         var here = leader.Position.Xy;
-        var bearings = leader.KnownEnemies.Values.Select(p => p - here).Where(d => d.Length > Tolerance.Epsilon).Select(d => d.Normalized()).ToList();
+        var bearings = leader.Belief.Positions.Select(p => p - here).Where(d => d.Length > Tolerance.Epsilon).Select(d => d.Normalized()).ToList();
         if (bearings.Count == 0)
         {
             return;
@@ -302,17 +303,35 @@ internal sealed class SquadSystem : ISimSystem
                 }
 
                 break;
+            case ComeLevel level when squad.Member(unit.Id).Team == level.Team && squad.IsFollowing(unit.Id) &&
+                squad.Advance is { } advance && advance.Levels.Contains(level):
+                SquadLevelling.Take(simulation, squad, advance, unit, level); // its place in its team's slice of the line (0006 A2g, CL2)
+                break;
             case BoundToPosition bound when bound.Spots.TryGetValue(unit.Id, out var boundSpot):
                 // The leader's bound answers the fire, as an order does: it ends the member's drill under fire (0006).
                 ContactDrillSystem.End(simulation, unit);
                 ContactDrillSystem.Answer(unit);
-                FiringPositionSystem.Head(simulation, unit, [unit.Position.Xy, boundSpot]); // its spot in its team's bound (0006)
+                if (bound.Route is { } route && route.Ways.TryGetValue(unit.Id, out var way))
+                {
+                    // Round by the team's concealed route, in file behind the one ahead of it (0006 A2g, EW2).
+                    FiringPositionSystem.Head(simulation, unit, [unit.Position.Xy, .. way]);
+                    var place = route.File.ToList().IndexOf(unit.Id);
+                    unit.FileAhead = place > 0 ? route.File[place - 1] : null;
+                }
+                else
+                {
+                    FiringPositionSystem.Head(simulation, unit, [unit.Position.Xy, boundSpot]); // its spot in its team's bound (0006)
+                }
+
                 unit.ReportedCannotFire = null;
                 if (SquadAdvancing.ForwardWatch(simulation, squad, unit) is { } forward)
                 {
                     unit.WatchDirection = forward; // it sets off watching straight forward (0006 A2d, WD1)
                 }
 
+                break;
+            case CoverBound cover when cover.Gunner == unit.Id:
+                CoverFiring.Take(simulation, unit, cover); // it walks the commanded zone (backlog 0016, CF4)
                 break;
             case MoveTeamToFiringPosition move when unit.Drill is null && !FiringPositionSystem.SquadNotFighting(squad) &&
                 move.Spots.TryGetValue(unit.Id, out var spot): // not once the squad has moved on (PR 24 review)
@@ -377,13 +396,13 @@ internal sealed class SquadSystem : ISimSystem
             squad.LeaderId = takesOver;
             simulation.Log(new LeaderChanged(now, takesOver, squad.Id));
             var newLeader = simulation.GetUnit(takesOver);
-            if (newLeader.KnownEnemies.Count > 0 && CombatQueries.RulesOf(simulation, newLeader) != RulesOfEngagement.HoldFire && !squad.Quiet)
+            if (newLeader.Belief.Count > 0 && CombatQueries.RulesOf(simulation, newLeader) != RulesOfEngagement.HoldFire && !squad.Quiet)
             {
                 // A successor that knows of enemies distributes fire its reaction time after taking over (S5b).
                 squad.FireCommandDue = now + simulation.Config.SquadDoctrine.ReactionSeconds(newLeader.Combatant!.Experience);
             }
 
-            if (newLeader.KnownEnemies.Count > 0 && squad.Advance is null && !squad.HoldsOnOrder && !squad.Quiet)
+            if (newLeader.Belief.Count > 0 && squad.Advance is null && !squad.HoldsOnOrder && !squad.Quiet)
             {
                 // A successor that knows of enemies decides whether to strike its reaction time after taking over (0006 A2).
                 squad.StrikeDecisionAt = now + simulation.Config.SquadDoctrine.ReactionSeconds(newLeader.Combatant!.Experience);

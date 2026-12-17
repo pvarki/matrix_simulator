@@ -28,6 +28,13 @@ public class AdvanceSpecDefaultsTests
                 NearRouteFraction: SpecAdvance.NearRouteFraction,
                 NearRouteMaxMeters: SpecAdvance.NearRouteMaxMeters,
                 OutOfContactSeconds: SpecBreakContact.OutOfContactSeconds,
-                SameEnemyDegrees: SpecBreakContact.SameEnemyDegrees),
+                SameEnemyDegrees: SpecBreakContact.SameEnemyDegrees,
+                ExposedShare: SpecAdvance.ExposedShare,
+                ExposedWayWeightPerMeter: SpecAdvance.ExposedWayWeightPerMeter,
+                OpenWayWeightPerMeter: SpecAdvance.OpenWayWeightPerMeter,
+                DetourMaxMeters: SpecAdvance.DetourMaxMeters,
+                RushMinSeconds: SpecAdvance.RushMinSeconds,
+                RushMaxSeconds: SpecAdvance.RushMaxSeconds,
+                RushSpeedFactor: SpecAdvance.RushSpeedFactor),
             AdvanceRules.Default);
 }

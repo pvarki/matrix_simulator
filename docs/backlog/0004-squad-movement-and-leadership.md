@@ -41,7 +41,7 @@ otherwise. Decided with the product owner on 2026-11-18:
 | **S5b** | The RJ directs fire: commands members or teams to fire at reported enemies (fire control) | new criteria |
 | **CC** | Casualty care (0002's foundation): tell the dead from the badly wounded; the dead are left, the wounded are carried or helped by squad mates (`GivingAid`), which slows the squad and takes fighters out of the fight; the RJ reports casualties to the platoon leader | new criteria; replaces S2a's provisional "out of action halts the squad" |
 | **S6a** | Bounding forward: one team moves a bound while two fire; the RJ advances on its own against a weak enemy (≤ 3 fighters, no reinforcing factor); a team that cannot move reports `BoundImpossible` and the next one bounds; an order to the RJ overrides its decision; afterwards the squad re-forms and resumes the corridor | UF3, UF8, UF10, BO1–BO5 |
-| **S6b** | (On the platoon leader's order: [0006 A2e](0006-caterpillar-advance.md); the RJ's own decision: 0006 Q15.) Breaking contact by bounds back along the route after 2 casualties or 120 s of fire, until out of contact for 60 s; then the squad re-forms. Wounded are taken along (CC), not left; the squad's return fire frees a pinned member to move | UF9, BO for withdrawal |
+| **S6b** | (On the platoon leader's order: [0006 A2e](0006-caterpillar-advance.md); the RJ's own decision after casualties or with its ammunition spent, and carrying the wounded (CC): [0012](0012-squad-withdrawal.md), which takes over S6b's triggers: 2 casualties (pinned ones not counted) or half the members at their ammunition reserve, not 120 s of fire; against a strong enemy when alone: 0006 Q15.) Breaking contact by bounds back along the route after 2 casualties or 120 s of fire (the draft triggers), until out of contact for 60 s; then the squad re-forms. Wounded are taken along (CC), not left; the squad's return fire frees a pinned member to move | UF9, BO for withdrawal |
 | **Ambush** | The st1 ambush end to end as an acceptance test and a replay to watch in Godot | new |
 
 **Open questions, each decided in its part's spec phase** (not yet decided):
@@ -472,7 +472,8 @@ place each fighter with it), `Scenario.ForSquad`, `WithSquad`,
   rejected; to a member already following it changes nothing.
 - **Formation changes:** `SetSquadFormation(formation)` to the RJ, through the chain of command as in S1: each member
   takes its new slot when it acts on the command. The squad's formation at forming is `SquadDefinition.Formation`
-  (default file).
+  (default file); a value that is not a defined formation is refused at forming. A command for the formation the squad
+  is already in goes out to the members as any other, but logs no `FormationChanged` *(2026-12-13)*.
 
 #### Known limitations of S2a (inputs to the next parts)
 None of these is reached by an S2a scenario; each is recorded so its part decides it on purpose.
@@ -612,6 +613,21 @@ Decided with the product owner.
   order, one interval apart, centred on the RJ's axis (k1 and k2 in the 14 m test corridor); a third line if needed,
   and so on. *Compressing the line is the
   alternative and may replace this.*
+- **Where no line fits** *(found in a review, 2026-12-13)*:
+  - *Which way the line faces:* the line faces the way the route leaves the forest (from the RJ toward the crossing)
+    where the edge near the crossing has no clear direction (round a small clearing, for example) or its fitted way
+    out points more than `45°` off the route. Before, the line at a 10 m clearing faced 90° off and never formed.
+  - *No spot:* lines are tried up to four behind the first. A member with no usable spot in any of them keeps its
+    formation slot; the RJ does not wait for it. Before, all such members were sent to one unchecked point 50 m behind
+    the RJ.
+  - *No deployment:* where no point of the route is 5 m inside the forest and the RJ is not standing in the forest
+    (a strip under about 10 m deep), the RJ walks to the last forest point of its route before the edge. Wherever it
+    deploys, if it has able members following and none of them has a spot, it commands nothing and asks at once; the
+    squad stays in formation. Before, it "deployed" where
+    it stood when it planned, however far from the forest, and asked at the 60 s limit.
+
+  The 45° limit and the straightness limit of the edge fit (0.2 on a scale where 1 is a straight edge) are the
+  developer's choice. Tests: `SquadEdgeDeploymentThinForestTests`.
 - **Asking:** the RJ asks (`PermissionRequested` for the forest edge, as v0.1) in the same step as the squad has
   deployed: every able (not out of action) member that follows the squad stands in its spot (`EdgeDeployed`, by the RJ).
   At the latest it asks `60 s` **[PROPOSAL]** after its command, without `EdgeDeployed`.
@@ -764,6 +780,13 @@ advanced. Causes, from the event log:
   swings the far slots. The smoothed direction is also the way members face, so observation sectors turn with it, not
   with each jog. *(Implementation, 2026-12-02: the tests were drafted with half an interval; on the 45° turns of
   a cell-center route that turned the formation so fast that the inner flank's slots ran backward.)*
+- **An about turn re-forms the squad** *(found in a review, 2026-12-13)*: when the RJ's own movement order takes it
+  more than 90° away from the way it walked, its walked path starts again where it stands, so the formation is laid out
+  straight behind it in the new direction (the file's rear behind it, the point team ahead). Up to 90° the turn is a
+  bend and the rear follows the walked path round it. The two directions are taken over 6 m of the trail and of the
+  route ahead, and a step back of 3 m or less is a route's jog, not a turn. Before, the rear's slots lay ahead of the
+  RJ for about 64 m after the turn, wedge slots coincided, and slots then jumped up to 75 m in one step. The 90° limit
+  and the 6 m are the developer's choice. Tests: `SquadAboutTurnTests`.
 - **No shuffling** *(found in the implementation)*: while the RJ is on its way, a member within 1 m of where it heads
   does not step against its last step; it waits a moment instead. On the inside of a turn its slot shuffles to and fro
   by centimetres. Once the RJ has arrived, every member walks the last bit into its slot.
@@ -953,9 +976,9 @@ watches its area and fires once it spots an enemy there; fire ends when the targ
   fighter's own position. The machine gunner's sector is the whole front.
 - **In its sector** a member watches the sector's centre and fires at the enemies it has spotted there, nearest first; it
   does not fire outside it, except back at its own attacker (0003's duty to return fire). An enemy known but not yet
-  spotted is not fired at (direction fire is a later ticket) — **except by the machine gun:** it fires suppressive bursts
-  at the known positions of enemies in its sector even if it has not spotted them, as snap fire (0003's snap hit model);
-  its misses suppress as any rounds do.
+  spotted is not fired at (direction fire is a later ticket, [0016](0016-direction-fire.md)) — **except by the machine
+  gun:** it fires suppressive bursts at the known positions of enemies in its sector even if it has not spotted them,
+  as snap fire (0003's snap hit model); its misses suppress as any rounds do.
 - **Fire ends** at a target out of action (the member moves on to the next enemy in its sector, or stops and keeps
   watching), or on `SquadCeaseFire`: then members fire only back at their own attackers until a new distribution.
   0003's reserve applies to all fire without a `FireAt` order.
@@ -993,9 +1016,9 @@ for the rework (st1 ambush, review 2026-11-19): with three red fighters within a
 the front is about 23° wide and each widened share about 12°; seen from the support team's own positions its share
 misses the enemy (t1 spotted all three within 245 m but never fired), so only the middle team engages; blue lost
 3 of 9 and red none, where before S5b it was 2 and 2. The machine gun fires only at known enemies it can see (not yet
-spotted); suppressing one out of sight is direction fire, a later ticket. Known enemies out of action still widen the
-front. A leader holding fire still distributes when ordered from outside; `DirectSquadFire` with no known enemy does
-nothing.
+spotted); suppressing one out of sight is direction fire, a later ticket ([0016](0016-direction-fire.md)). Known enemies
+out of action still widen the front. A leader holding fire still distributes when ordered from outside;
+`DirectSquadFire` with no known enemy does nothing.
 
 #### S5b PR review decisions (2026-12-01; tests reviewed and implemented)
 Decided with the product owner after the PR review:
@@ -1126,7 +1149,8 @@ for the spotting time
   restarts from zero when the enemy leaves the line of sight or the field of view.
 - **A muzzle flash in the field of view** spots its shooter at once (0003: a target seen only by its flash gets snap
   shots). **Sounds are heard all round** (`ShotHeard`, unchanged); hearing alone spots nobody.
-- Later tickets (product owner): *movement reveals* (a moving enemy is spotted sooner), darkness, night vision.
+- Later tickets (product owner): *movement reveals* (a moving enemy is spotted sooner; draft: backlog 0018),
+  darkness, night vision.
 
 **Watch direction.** Every combatant has one. *Merged with S2c (product owner, 2026-11-18; replaces the sector table
 first drafted here):* a squad member following its squad watches its S2c observation sectors (decision 20): the centre
@@ -1156,8 +1180,8 @@ the RJ resumes it in formation, and members take back their posture from before 
 
 **Fire.** A fighter fires aimed shots only at an enemy it has spotted itself; at one it has not spotted it can only
 fire toward the direction (product owner). Direction fire (area fire at a heard or reported position) is a later
-ticket, as in 0003, so in S5a1: free fire engages only spotted enemies, and an attacker seen only by its muzzle flash
-gets snap shots as in 0003.
+ticket, as in 0003 (drafted as [0016](0016-direction-fire.md)), so in S5a1: free fire engages only spotted enemies,
+and an attacker seen only by its muzzle flash gets snap shots as in 0003.
 
 **0002 and 0003 tests.** They test firing, not spotting, so they keep instant all-round sight: `SpecShooting.Rules`
 pins `ObservationRules.Off` (no spotting time, no field of view). New spotting tests use `SpecSpotting`. (Agreed by
@@ -1329,7 +1353,7 @@ Shared layouts: `Squad/SpottingLayouts.cs`.
     adjustable for night vision; movement reveals and darkness later. A spotter reports to the RJ and to squad mates
     near it; spoken for now, hand signals later. When the RJ knows of an enemy the whole squad halts at once and
     crouches. Without spotting an enemy a fighter can only fire toward its direction (direction fire is a later
-    ticket). Watch sectors follow the member's place in the formation.
+    ticket, [0016](0016-direction-fire.md)). Watch sectors follow the member's place in the formation.
 
 ## Decisions (product owner, 2026-11-17)
 1. **Hard boundary:** the RJ asks; its permit covers the whole formation's width and the squad crosses in formation.

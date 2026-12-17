@@ -84,7 +84,8 @@ for orders. Squads (backlog 0004) add `SquadFormed` (with the teams and their fi
 replay rebuilds each squad's leader, team leaders and formation. A
 leader's place is empty from its `HealthChanged` to `OutOfAction` until its successor's change event. Firing positions
 (backlog 0005) add `CannotFireReported`, `TeamMoveRequested` and `TeamMoveAnswered`; the caterpillar advance (backlog
-0006) adds `AdvanceEnded` (each bound is a `CommandIssued`, `Bound <team> (<x>, <y>)`), and a completed `MoveTo` now logs
+0006) adds `AdvanceEnded` (each bound is a `CommandIssued`, `Bound <team> (<x>, <y>)`; coming level is `Level <team>
+(<x>, <y>)` for each team and `Hold <team> (<x>, <y>)` for the front team), and a completed `MoveTo` now logs
 `Arrived` too, as a corridor move does.
 
 To look at a run, `./dev replay st1` runs the scenario until the agent is idle or blocked (at most 2 h of simulated
@@ -92,6 +93,14 @@ time), writes the log to `replays/st1-Grant.jsonl` (ignored by Git), reads it ba
 every 60 s of simulated time. Options: `--answer Grant|Deny|NoAnswer` (the scripted leader), `--every <seconds>`,
 `--out <file.jsonl>`, `--max-seconds <s>` (exit code 2 if the agent is still busy when it runs out). `./dev replay replays/st1-Grant.jsonl` only replays an existing log.
 Relative paths are relative to the repository root. The code is `src/Twin.Headless/ScenarioReplay.cs`.
+
+Every log starts with a `RunStarted` line at time 0 (backlog 0022) that says which run and which code produced it:
+`seed` (a decimal string, so JavaScript reads it exactly), `tickRateHz`, `terrain` (a checksum of the terrain the
+simulation loaded), `scenario` (a scenario file's folder name such as `st1-ambush`, or a built-in demo's name such as
+`st1-combat`), `variant` (the leader's answer; empty for the built-in demos), `engineVersion` (the build's version
+number, `1.0.0` until the project numbers its releases) and `commit` (the git commit, with `-dirty` for uncommitted
+changes in `src/`, `scenarios/`, `Directory.Build.props`, `Directory.Packages.props` or `global.json`). A field the
+runner does not know reads `unknown` (version, commit) or is empty (scenario, variant). `./dev replay` prints it as its first line. Replay skips it, and logs recorded before it existed still read.
 
 Add `--godot` to watch the run on the map: `./dev replay st1 --godot` (or `./dev replay replays/st1-Grant.jsonl --godot`)
 builds the client and opens `src/Twin.Client/Replay.tscn` in Godot (found through `GODOT`, `PATH` or
@@ -122,6 +131,17 @@ concealment model yet (prone fighters at a forest edge are spotted across the op
 only when it opens fire. It writes `replays/st1-patrol.jsonl`. `./dev replay st1-hill` is the same patrol ambushed from
 the south edge of the wooded rise north-west of the field, about 125 m from the route and 8 m above it (from lower ground
 nearer the route a low swell in the field hides the route); the wedge comes past x = 450 m, the fire past x = 520 m.
+
+Three demos show the open line (avorivi, backlog 0011 O1), all in the big forest north of the fields: a squad keeps off
+open fields, where there is no cover. `./dev replay st1-openline` (built in, `src/Twin.Headless/OpenLineDemo.cs`): the
+reference squad walks east through the forest in file; past x = 160 m its leader commands the open line, and past
+x = 250 m three red fighters appear about 80 m ahead and open fire, so the contact comes from the front, where the line has
+all its rifles. `./dev replay st1-openline-narrow` (built in): the squad starts in the open line, already compressed to
+2.4 m between neighbours to fit a corridor only 24 m wide (as between two neighbouring squads), and walks east along
+y = 850 m; a second corridor, 100 m wide, lets it open out to its 8 m interval. The demo ends when everyone has stopped at
+its end. `./dev replay st1-openline-ambush` runs the scenario
+`scenarios/st1-openline-ambush`: the squad starts in the open line and walks north through the forest; three red fighters
+75 m east of the route meet the line's weak side, its flank. Add `--godot` to watch any of them.
 
 The viewer draws agents as dots in their side's colour (blue, red; grey for an agent that is not a fighter), smaller the
 lower the posture, ringed orange when pinned, red when wounded and yellow when suppressed, grey with a cross when out of

@@ -6,6 +6,7 @@ using Twin.Sim.Geometry;
 using Twin.Sim.Orders;
 using Twin.Sim.Squads;
 using Twin.Sim.Units;
+using Twin.Sim.World;
 
 namespace Twin.Sim.Systems;
 
@@ -125,10 +126,29 @@ internal static class SquadAdvancing
         {
             NextTurn = advance.NextTurn,
             TargetIds = targetIds ?? new SortedSet<string>(StringComparer.Ordinal),
+            ExposedAskedAt = advance.ExposedAskedAt, // the platoon leader's leave (A2g, EW5) is for the rest of the advance
+            ExposedAnswer = advance.ExposedAnswer,
+            CannotMoveReported = advance.CannotMoveReported, // a new target does not free a team that cannot rush (A4, BF3-BF4)
         };
+        foreach (var (team, at) in advance.CannotBound)
+        {
+            squad.Advance.CannotBound[team] = at;
+        }
         if (KnownEnemies(simulation, leader).Count == 0)
         {
-            MoveInFormation(simulation, squad, leader, target);
+            MoveInFormation(simulation, squad, leader, target); // the next contact starts the bounds afresh, coming level too
+            return;
+        }
+
+        // A new target keeps the coming-level stage under way (A2g, CL1, CL4), or that the leader has looked since the last
+        // bound.
+        squad.Advance.LevelChecked = advance.LevelChecked;
+        squad.Advance.Bounded = advance.Bounded;
+        squad.Advance.Levels.AddRange(advance.Levels);
+        squad.Advance.LevelTaken.UnionWith(advance.LevelTaken);
+        foreach (var (team, rusher) in advance.LevelRushers)
+        {
+            squad.Advance.LevelRushers[team] = rusher;
         }
     }
 
@@ -185,7 +205,7 @@ internal static class SquadAdvancing
         Simulation simulation, Squad squad, SquadAdvance advance, string team, SortedDictionary<string, Vec2> spots, double front,
         bool atObjective)
     {
-        if (!advance.Bounded.Contains(team))
+        if (!advance.BoundedTeams.Contains(team))
         {
             return false;
         }
@@ -265,7 +285,10 @@ internal static class SquadAdvancing
             return;
         }
 
-        advance.Bound = null;
+        EndBound(advance);
+        advance.LevelDone();
+        advance.CannotBound.Clear(); // a held squad makes no bounds: the teams hold and fire alike
+        advance.CannotMoveReported = false;
         advance.Request = null;
         advance.Holding = true;
         // A held objective is defended (product owner, 2026-12-02): after any advance the squad holds and waits for the
@@ -329,8 +352,8 @@ internal static class SquadAdvancing
 
         simulation.Log(new AdvanceEnded(now, leader.Id, squad.Id, AdvanceEndReason.ContactBroken));
         advance.ContactBroken = true;
-        advance.Bound = null;
-        advance.Bounded.Clear();
+        EndBound(advance);
+        advance.BoundedTeams.Clear();
         advance.Request = null;
         advance.SearchAfter = null;
         squad.Deliveries.RemoveAll(d => d.Command is BoundToPosition);
@@ -376,14 +399,32 @@ internal static class SquadAdvancing
             return; // in contact with no enemy left in action: it bounds no more and waits until it is out of contact (BC3)
         }
 
+        CanBoundAgain(simulation, squad, advance);
+        var finished = advance.Bound; // a machine gunner that own troops kept from covering it may bound next (0016 CF5b)
         if (advance.Bound is { } bound)
         {
-            if (!ReadyToFire(simulation, squad, bound))
+            if (!advance.BoundUnderFire && UnderFire(simulation, advance, bound))
             {
-                return;
+                advance.BoundUnderFire = true; // the team goes on by rushes (A4, BF1)
             }
 
-            advance.Bound = null;
+            if (advance.BoundUnderFire && NoOneCanRush(simulation, squad, advance, bound) is { } stuck)
+            {
+                StopBound(simulation, squad, advance, bound, stuck);
+                if (advance.Bound is not null)
+                {
+                    return;
+                }
+            }
+            else
+            {
+                if (!ReadyToFire(simulation, squad, bound))
+                {
+                    return;
+                }
+
+                EndBound(advance);
+            }
         }
 
         var rules = simulation.Config.SquadDoctrine.Advance;
@@ -470,6 +511,14 @@ internal static class SquadAdvancing
             return; // waiting for the platoon leader's answer: the squad holds and fires
         }
 
+        if (advance.ExposedAskedAt is not null)
+        {
+            // Waiting for leave to bound into the enemy's sight (A2g, EW5): the squad holds and fires. It acts on the answer
+            // from the next tick.
+            ExposedAnswered(simulation, leader, advance);
+            return;
+        }
+
         if (advance.Strike && enemies.Count == 0 && !InAction(simulation, squad).Any(m => KnownEnemies(simulation, m).Count > 0))
         {
             End(simulation, squad, leader, AdvanceEndReason.EnemyDefeated); // every enemy it knew of is out of action (AW4)
@@ -513,6 +562,20 @@ internal static class SquadAdvancing
         // In contact the bounds place the members: a member waiting at a boundary does not ask any more.
         squad.PendingRequest = null;
 
+        if (EveryTeamCannotBound(simulation, squad, advance))
+        {
+            // Every team has reported it cannot bound (A4, BF4): the squad holds and fires. The leader looks again after the
+            // retry time; if no team can rush by then, it tells its platoon leader, once.
+            if (!advance.CannotMoveReported &&
+                simulation.TimeSeconds >= advance.CannotBound.Values.Max() + rules.RetrySeconds - CombatQueries.TimeEpsilon)
+            {
+                simulation.Log(new SquadCannotMoveReported(simulation.TimeSeconds, leader.Id));
+                advance.CannotMoveReported = true;
+            }
+
+            return;
+        }
+
         if (advance.SearchAfter is { } after && simulation.TimeSeconds < after - CombatQueries.TimeEpsilon)
         {
             return; // found nothing a moment ago; looks again later
@@ -548,35 +611,49 @@ internal static class SquadAdvancing
             return;
         }
 
+        // Before every bound the teams behind that cannot affect the enemy come level first, and the turns go on once they
+        // are ready to fire (A2g, CL1, CL4). After the first bound only a team that cannot see the enemy, or reach it, comes
+        // level: one masked by its own team in front bounds past it in its turn. Not when breaking contact or moving back.
+        var back = advance.Mode == AdvanceMode.BreakContact || advance.Back;
+        if (advance.Levels.Count > 0)
+        {
+            if (!SquadLevelling.Ready(simulation, squad, advance))
+            {
+                return;
+            }
+
+            advance.LevelDone();
+        }
+        else if (!advance.LevelChecked)
+        {
+            advance.LevelChecked = true;
+            if (!back && !advance.AtAssaultDistance &&
+                SquadLevelling.Start(simulation, squad, leader, advance, places, front, enemies, sightOnly: advance.Bounded))
+            {
+                return;
+            }
+        }
+
         var atObjective = frontPlace.DistanceTo(advance.Objective) <= rules.ObjectiveRadiusMeters ||
             front + rules.BoundMinAheadMeters > advance.Progress(advance.Objective);
         var waitForTeamBehind = false;
-        foreach (var requireFire in new[] { true, false })
+        void TeamBehindWaits() => waitForTeamBehind = true;
+
+        // A concealed bound first (A2g, EW1–EW3). Breaking contact or moving back, each team in turn bounds by a concealed
+        // way if it has one and otherwise as before A2g (EW6), so the teams keep their turns. In an advance, into the
+        // enemy's sight only with the platoon leader's leave (EW5).
+        var leave = !back && advance.ExposedAnswer == LeaderAnswer.Grant;
+        var concealed = Concealed(simulation, advance, enemies);
+        (int Index, string Team, Vec2 Middle, SortedDictionary<string, Vec2> Spots, TeamRoute? Route)? Find(string? only) =>
+            FindBound(simulation, squad, advance, places, front, atObjective, enemies, concealed, orOpen: back, only, TeamBehindWaits) ??
+            (leave ? FindBound(simulation, squad, advance, places, front, atObjective, enemies, concealed: null, only: only, teamBehindWaits: TeamBehindWaits) : null);
+
+        // A machine gunner that own troops kept from covering the bound just over: its team bounds next (0016 CF5b).
+        var found = GunnerBoundsNext(simulation, squad, finished, Find) ?? Find(null);
+        if (Bound(simulation, squad, leader, advance, found) ||
+            (!back && !leave && AskToBoundIntoSight(simulation, squad, leader, advance, places, front, atObjective, enemies)))
         {
-            for (var k = 0; k < advance.Turns.Count; k++)
-            {
-                var index = (advance.NextTurn + k) % advance.Turns.Count;
-                var team = advance.Turns[index];
-                if (!places.TryGetValue(team, out var place) ||
-                    Search(simulation, squad, advance, team, place, front, atObjective, enemies, requireFire) is not { } found)
-                {
-                    continue;
-                }
-
-                if (MovesNobody(simulation, squad, advance, team, found.Spots, front, atObjective))
-                {
-                    waitForTeamBehind |= front - advance.Progress(place) > rules.InLineDepthMeters + 1e-6;
-                    continue;
-                }
-
-                var command = new BoundToPosition(team, found.Middle, found.Spots);
-                advance.Bound = command;
-                advance.Bounded.Add(team);
-                advance.SearchAfter = null;
-                advance.NextTurn = (index + 1) % advance.Turns.Count;
-                SquadSystem.Command(simulation, squad, leader, command);
-                return;
-            }
+            return;
         }
 
         if (advance.AtAssaultDistance)
@@ -627,8 +704,8 @@ internal static class SquadAdvancing
             for (var k = 0; k < advance.Turns.Count; k++)
             {
                 var team = advance.Turns[(advance.NextTurn + k) % advance.Turns.Count];
-                if (!places.TryGetValue(team, out var place) ||
-                    Search(simulation, squad, open, team, place, front, atObjective, enemies, requireFire) is not { } found ||
+                if (!places.TryGetValue(team, out var place) || advance.CannotBound.ContainsKey(team) ||
+                    Search(simulation, squad, open, team, place, front, atObjective, enemies, requireFire, concealed: null) is not { } found ||
                     MovesNobody(simulation, squad, advance, team, found.Spots, front, atObjective))
                 {
                     continue;
@@ -704,6 +781,223 @@ internal static class SquadAdvancing
         advance.Request = null;
         advance.SearchAfter = null;
         return true;
+    }
+
+    /// <summary>
+    /// No team has a concealed bound (A2g, EW5). If one has a bound into the enemy's sight, the squad leader asks its
+    /// platoon leader for leave, once, and the squad holds and fires while it waits; an answer given at once takes effect at
+    /// once. After a denial, or no answer, the squad holds and the leader looks for a concealed bound again after
+    /// <see cref="AdvanceRules.RetrySeconds"/>; at assault distance the advance ends instead (AB5). True if it asked, waits
+    /// or holds; false if no team has a bound into the enemy's sight either, or the advance is to end at assault distance,
+    /// so the advance goes on as before A2g.
+    /// </summary>
+    private static bool AskToBoundIntoSight(
+        Simulation simulation, Squad squad, Unit leader, SquadAdvance advance, SortedDictionary<string, Vec2> places, double front,
+        bool atObjective, IReadOnlyList<FiringPositionSearch.Target> enemies)
+    {
+        var now = simulation.TimeSeconds;
+        var retry = now + simulation.Config.SquadDoctrine.Advance.RetrySeconds;
+        if (advance.ExposedAnswer is not null)
+        {
+            if (advance.AtAssaultDistance)
+            {
+                return false; // the teams that cannot come level unseen stay where they are, and the advance ends (AB5)
+            }
+
+            advance.SearchAfter = retry; // denied: nobody goes into the enemy's sight
+            return true;
+        }
+
+        if (FindBound(simulation, squad, advance, places, front, atObjective, enemies, concealed: null) is not { } open)
+        {
+            return false;
+        }
+
+        simulation.Log(new ExposedBoundRequested(now, leader.Id));
+        advance.ExposedAskedAt = now;
+        if (!ExposedAnswered(simulation, leader, advance))
+        {
+            return true; // waits for the answer
+        }
+
+        if (advance.ExposedAnswer == LeaderAnswer.Grant)
+        {
+            // A concealed route may now go farther, or else the bound goes into the enemy's sight as before A2g.
+            Bound(simulation, squad, leader, advance,
+                FindBound(simulation, squad, advance, places, front, atObjective, enemies, Concealed(simulation, advance, enemies)) ?? open);
+        }
+        else
+        {
+            advance.SearchAfter = retry;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// The platoon leader answers the request to bound into the enemy's sight (A2g, EW5), after its delay; with no answer
+    /// within the permission timeout (0004 S2b) the request counts as denied, logged as <see cref="LeaderAnswer.NoAnswer"/>.
+    /// The answer holds for the rest of the advance. True once answered.
+    /// </summary>
+    private static bool ExposedAnswered(Simulation simulation, Unit leader, SquadAdvance advance)
+    {
+        var now = simulation.TimeSeconds;
+        var answer = simulation.Config.Leader?.ExposedBoundAnswer;
+        var timeout = simulation.Config.Permission.TimeoutSeconds;
+        var waited = now - advance.ExposedAskedAt!.Value;
+        LeaderAnswer given;
+        if (answer is { Answer: not LeaderAnswer.NoAnswer } && answer.DelaySeconds <= timeout &&
+            waited >= answer.DelaySeconds - CombatQueries.TimeEpsilon)
+        {
+            given = answer.Answer;
+        }
+        else if (waited >= timeout - CombatQueries.TimeEpsilon)
+        {
+            given = LeaderAnswer.NoAnswer;
+        }
+        else
+        {
+            return false;
+        }
+
+        simulation.Log(new ExposedBoundAnswered(now, leader.Id, given));
+        advance.ExposedAnswer = given;
+        advance.ExposedAskedAt = null;
+        advance.SearchAfter = null;
+        return true;
+    }
+
+    /// <summary>
+    /// The search for concealed bounds (A2g, EW1–EW3) against the enemies the leader knows of: routes within
+    /// <see cref="AdvanceRules.BoundMaxMeters"/> of a team's place and inside the corridor's limits, or with the platoon
+    /// leader's leave (EW5) within <see cref="AdvanceRules.DetourMaxMeters"/> and outside them. Null without ground heights.
+    /// </summary>
+    private static ConcealedSearch? Concealed(Simulation simulation, SquadAdvance advance, IReadOnlyList<FiringPositionSearch.Target> enemies)
+    {
+        if (simulation.Terrain is not IWorldQuery world)
+        {
+            return null;
+        }
+
+        var rules = simulation.Config.SquadDoctrine.Advance;
+        var leave = advance.ExposedAnswer == LeaderAnswer.Grant;
+        return new ConcealedSearch(
+            new EnemySight(simulation, world, enemies.Select(e => e.Known)), leave ? rules.DetourMaxMeters : rules.BoundMaxMeters, corridorLimits: !leave,
+            advance.Progress);
+    }
+
+    /// <summary>The squad leader commands the bound <paramref name="found"/>, if there is one (AD6). True if it did.</summary>
+    private static bool Bound(
+        Simulation simulation, Squad squad, Unit leader, SquadAdvance advance,
+        (int Index, string Team, Vec2 Middle, SortedDictionary<string, Vec2> Spots, TeamRoute? Route)? found)
+    {
+        if (found is not { } bound)
+        {
+            return false;
+        }
+
+        var command = new BoundToPosition(bound.Team, bound.Middle, bound.Spots, Route: bound.Route);
+        advance.Bound = command;
+        advance.BoundAt = simulation.TimeSeconds;
+        advance.BoundUnderFire = false;
+        advance.Rusher = null;
+        advance.SearchAfter = null;
+        advance.LevelChecked = false; // after this bound the leader looks again whether a team must come level (A2g, CL4)
+        advance.Bounded = true;
+        advance.BoundedTeams.Add(bound.Team);
+        advance.NextTurn = (bound.Index + 1) % advance.Turns.Count;
+        SquadSystem.Command(simulation, squad, leader, command);
+        CoverFiring.Start(simulation, squad, leader, command); // its machine gunners cover it (backlog 0016)
+        return true;
+    }
+
+    /// <summary>
+    /// The intermediate point of the first team in turn that has one (AD4): first one from which the team can fire, then
+    /// one without (AD5). Concealed ones only with <paramref name="concealed"/> (A2g); otherwise as before A2g. With
+    /// <paramref name="orOpen"/> (EW6) a team with no concealed one at all, with or without fire, takes one as before A2g.
+    /// With <paramref name="only"/>, that team's alone (0016 CF5b). A bound that would move nobody (<see cref="MovesNobody"/>)
+    /// is passed over; <paramref name="teamBehindWaits"/> is told if its team is still behind the front (AD7).
+    /// </summary>
+    private static (int Index, string Team, Vec2 Middle, SortedDictionary<string, Vec2> Spots, TeamRoute? Route)? FindBound(
+        Simulation simulation, Squad squad, SquadAdvance advance, SortedDictionary<string, Vec2> places, double front,
+        bool atObjective, IReadOnlyList<FiringPositionSearch.Target> enemies, ConcealedSearch? concealed, bool orOpen = false,
+        string? only = null, Action? teamBehindWaits = null)
+    {
+        var rules = simulation.Config.SquadDoctrine.Advance;
+        foreach (var requireFire in new[] { true, false })
+        {
+            for (var k = 0; k < advance.Turns.Count; k++)
+            {
+                var index = (advance.NextTurn + k) % advance.Turns.Count;
+                var team = advance.Turns[index];
+                if ((only is not null && team != only) || !places.TryGetValue(team, out var place) || advance.CannotBound.ContainsKey(team))
+                {
+                    continue; // no one left, or it cannot bound until one of its members can rush again (A4, BF3)
+                }
+
+                var found = Search(simulation, squad, advance, team, place, front, atObjective, enemies, requireFire, concealed);
+                if (found is null && orOpen && concealed is not null &&
+                    (!requireFire || Search(simulation, squad, advance, team, place, front, atObjective, enemies, requireFire: false, concealed) is null))
+                {
+                    found = Search(simulation, squad, advance, team, place, front, atObjective, enemies, requireFire, concealed: null);
+                }
+
+                if (found is not { } bound)
+                {
+                    continue;
+                }
+
+                if (MovesNobody(simulation, squad, advance, team, bound.Spots, front, atObjective))
+                {
+                    if (front - advance.Progress(place) > rules.InLineDepthMeters + 1e-6)
+                    {
+                        teamBehindWaits?.Invoke();
+                    }
+
+                    continue;
+                }
+
+                return (index, team, bound.Middle, bound.Spots, bound.Route);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The team of a machine gunner that own troops kept from firing at the whole enemy group during the bound just over
+    /// (backlog 0016, CF5b), with its bound as <paramref name="find"/> finds it for that team (a concealed one first, A2g):
+    /// it bounds next, whether or not the gunner found a place to the side, unless the gunner could fire at more aim points
+    /// from that place than from its spot in its team's bound. Null if no gunner was kept from it, or its team has no bound.
+    /// </summary>
+    private static (int Index, string Team, Vec2 Middle, SortedDictionary<string, Vec2> Spots, TeamRoute? Route)? GunnerBoundsNext(
+        Simulation simulation, Squad squad, BoundToPosition? finished,
+        Func<string, (int Index, string Team, Vec2 Middle, SortedDictionary<string, Vec2> Spots, TeamRoute? Route)?> find)
+    {
+        if (finished is null)
+        {
+            return null;
+        }
+
+        foreach (var member in squad.Members)
+        {
+            if (member.Role != SquadRole.MachineGunner ||
+                simulation.GetUnit(member.UnitId) is not { Health: not Health.OutOfAction, Cover: { Blocked: true } task } gunner ||
+                !ReferenceEquals(task.Bound, finished) || find(member.Team) is not { } bound)
+            {
+                continue;
+            }
+
+            if (task.Aside is { } aside && bound.Spots.TryGetValue(gunner.Id, out var spot) &&
+                CoverFiring.ClearAimPoints(simulation, gunner, task, aside) > CoverFiring.ClearAimPoints(simulation, gunner, task, spot))
+            {
+                continue; // the place aside lets it fire better than its spot ahead: the turns go on
+            }
+
+            return bound;
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -1049,9 +1343,9 @@ internal static class SquadAdvancing
     /// the objective; at the objective, a line within its radius; at assault distance, level with the front and no
     /// farther. Null if there is none, or the team needs no bound (already at the objective, or level).
     /// </summary>
-    private static (Vec2 Middle, SortedDictionary<string, Vec2> Spots)? Search(
+    private static (Vec2 Middle, SortedDictionary<string, Vec2> Spots, TeamRoute? Route)? Search(
         Simulation simulation, Squad squad, SquadAdvance advance, string team, Vec2 place, double front, bool atObjective,
-        IReadOnlyList<FiringPositionSearch.Target> enemies, bool requireFire)
+        IReadOnlyList<FiringPositionSearch.Target> enemies, bool requireFire, ConcealedSearch? concealed)
     {
         var rules = simulation.Config.SquadDoctrine.Advance;
         var members = TeamMembers(simulation, squad, team);
@@ -1085,7 +1379,7 @@ internal static class SquadAdvancing
 
             return FiringPositionSearch.BoundSpots(simulation, squad, members, enemies, place, rules.BoundMaxMeters, place, requireFire,
                 corridor, (middle, _) => advance.Progress(middle) <= front + 1e-6 &&
-                    front - advance.Progress(middle) <= rules.InLineDepthMeters + 1e-6 && OutsideAssaultDistance(middle));
+                    front - advance.Progress(middle) <= rules.InLineDepthMeters + 1e-6 && OutsideAssaultDistance(middle), concealed);
         }
 
         if (atObjective)
@@ -1097,7 +1391,8 @@ internal static class SquadAdvancing
 
             return FiringPositionSearch.BoundSpots(simulation, squad, members, enemies, advance.Objective, rules.ObjectiveRadiusMeters, place,
                 requireFire, corridor, (middle, spots) =>
-                    spots.Values.All(s => s.DistanceTo(advance.Objective) <= rules.ObjectiveRadiusMeters + 1e-6) && OutsideAssaultDistance(middle));
+                    spots.Values.All(s => s.DistanceTo(advance.Objective) <= rules.ObjectiveRadiusMeters + 1e-6) && OutsideAssaultDistance(middle),
+                concealed);
         }
 
         var objective = advance.Progress(advance.Objective);
@@ -1107,8 +1402,111 @@ internal static class SquadAdvancing
                 var along = advance.Progress(middle);
                 return along >= front + rules.BoundMinAheadMeters - 1e-6 && along <= objective + 1e-6 &&
                     middle.DistanceTo(place) <= rules.BoundMaxMeters + 1e-6 && OutsideAssaultDistance(middle);
-            });
+            }, concealed);
     }
+
+    /// <summary>
+    /// True once a member of the bounding team, in action, has come under fire since the bound was commanded, or is
+    /// suppressed (backlog 0006 A4, BF1).
+    /// </summary>
+    private static bool UnderFire(Simulation simulation, SquadAdvance advance, BoundToPosition bound) =>
+        bound.Spots.Keys.Select(simulation.GetUnit).Any(u => u.Health != Health.OutOfAction &&
+            (u.IsSuppressed || u.UnderFireAt >= (advance.BoundAt ?? double.PositiveInfinity) - CombatQueries.TimeEpsilon));
+
+    /// <summary>
+    /// On a bound under fire with no rush under way and the command delivered: the members still on their way if none of
+    /// them can rush (each suppressed or pinned, BF3); null otherwise.
+    /// </summary>
+    private static List<Unit>? NoOneCanRush(Simulation simulation, Squad squad, SquadAdvance advance, BoundToPosition bound)
+    {
+        if (advance.Rusher is not null || !Delivered(squad, bound))
+        {
+            return null;
+        }
+
+        var onTheWay = bound.Spots.Keys.Select(simulation.GetUnit)
+            .Where(u => u.Health != Health.OutOfAction && u.FiringRoute is not null).ToList();
+        return onTheWay.Count > 0 && !onTheWay.Any(BoundRushes.CanRush) ? onTheWay : null;
+    }
+
+    /// <summary>
+    /// None of the members still on their way can rush (BF3). If no member of the team in action can rush either, the team
+    /// stops its bound where it is, its team leader reports <see cref="BoundImpossible"/>, and the team gets no bound
+    /// until one of its members can rush again; the leader gives the turn to the next team. Otherwise the members that
+    /// can rush are at their spots: those still on their way stay where they are, and the bound ends once the others are
+    /// ready to fire, as it would without them.
+    /// </summary>
+    private static void StopBound(Simulation simulation, Squad squad, SquadAdvance advance, BoundToPosition bound, List<Unit> stuck)
+    {
+        foreach (var unit in stuck)
+        {
+            unit.FiringRoute = null;
+            unit.FileAhead = null;
+            unit.RushStage = RushStage.None;
+            unit.Velocity = Vec3.Zero;
+            CombatQueries.SetActivity(unit, UnitActivity.Idle);
+        }
+
+        var team = TeamMembers(simulation, squad, bound.Team);
+        if (team.Any(BoundRushes.CanRush))
+        {
+            if (ReadyToFire(simulation, squad, bound))
+            {
+                EndBound(advance);
+            }
+
+            return;
+        }
+
+        var now = simulation.TimeSeconds;
+        // The team leader reports; with its place empty (out of action, a successor not yet in), the first member in action.
+        var reporter = team.FirstOrDefault(u => u.Id == squad.TeamLeaderId(bound.Team))?.Id ?? team.FirstOrDefault()?.Id ?? stuck[0].Id;
+        simulation.Log(new BoundImpossible(now, reporter, bound.Team));
+        advance.CannotBound[bound.Team] = now;
+        EndBound(advance);
+    }
+
+    /// <summary>The bound under way is over: done, or stopped.</summary>
+    private static void EndBound(SquadAdvance advance)
+    {
+        advance.Bound = null;
+        advance.BoundAt = null;
+        advance.BoundUnderFire = false;
+        advance.Rusher = null;
+    }
+
+    /// <summary>
+    /// A team that reported it cannot bound gets bounds again once one of its members in action can rush (BF3); the squad
+    /// leader may then report again that the squad cannot move (BF4). A team with nobody left in action is dropped.
+    /// </summary>
+    private static void CanBoundAgain(Simulation simulation, Squad squad, SquadAdvance advance)
+    {
+        foreach (var team in advance.CannotBound.Keys.ToList())
+        {
+            var members = TeamMembers(simulation, squad, team);
+            if (members.Any(BoundRushes.CanRush))
+            {
+                advance.CannotBound.Remove(team);
+                advance.CannotMoveReported = false;
+            }
+            else if (members.Count == 0)
+            {
+                advance.CannotBound.Remove(team); // nobody left in action: it counts for BF4 as a team that has reported
+            }
+        }
+    }
+
+    /// <summary>True if every team with a member in action has reported it cannot bound (BF4).</summary>
+    private static bool EveryTeamCannotBound(Simulation simulation, Squad squad, SquadAdvance advance) =>
+        advance.CannotBound.Count > 0 &&
+        advance.Turns.All(team => advance.CannotBound.ContainsKey(team) || TeamMembers(simulation, squad, team).Count == 0);
+
+    /// <summary>
+    /// True if the member's team reported it cannot bound (backlog 0006 A4, BF3): its members still crawl to better firing
+    /// positions where they can (0005).
+    /// </summary>
+    public static bool TeamCannotBound(Squad squad, Unit unit) =>
+        squad.Advance is { } advance && advance.CannotBound.ContainsKey(squad.Member(unit.Id).Team);
 
     /// <summary>
     /// The team that moved is ready to fire (AD2): the bound has reached every member (or lapsed), and each member able to
@@ -1117,8 +1515,7 @@ internal static class SquadAdvancing
     /// </summary>
     private static bool ReadyToFire(Simulation simulation, Squad squad, BoundToPosition bound)
     {
-        if (squad.Deliveries.Any(d => ReferenceEquals(d.Command, bound) &&
-            (bound.Spots.ContainsKey(d.UnitId) || d.RelayTo.Any(bound.Spots.ContainsKey))))
+        if (!Delivered(squad, bound))
         {
             return false;
         }
@@ -1141,6 +1538,15 @@ internal static class SquadAdvancing
         return true;
     }
 
+    /// <summary>
+    /// True once <paramref name="bound"/> has reached <paramref name="unitId"/>, or with none every member it moves: no
+    /// delivery of it to them, direct or relayed, is still on its way.
+    /// </summary>
+    internal static bool Delivered(Squad squad, BoundToPosition bound, string? unitId = null) =>
+        !squad.Deliveries.Any(d => ReferenceEquals(d.Command, bound) && (unitId is null
+            ? bound.Spots.ContainsKey(d.UnitId) || d.RelayTo.Any(bound.Spots.ContainsKey)
+            : d.UnitId == unitId || d.RelayTo.Contains(unitId)));
+
     /// <summary>The teams in turn order (AD4): the point team(s), the squad leader's, then the machine gunner's.</summary>
     private static List<string> Turns(Squad squad)
     {
@@ -1162,8 +1568,8 @@ internal static class SquadAdvancing
     }
 
     private static List<FiringPositionSearch.Target> KnownEnemies(Simulation simulation, Unit leader) =>
-        [.. leader.KnownEnemies
-            .Select(e => new FiringPositionSearch.Target(simulation.GetUnit(e.Key), e.Value))
+        [.. leader.Belief.Contacts
+            .Select(c => new FiringPositionSearch.Target(simulation.GetUnit(c.EnemyId), c.Position))
             .Where(t => t.Enemy.Health != Health.OutOfAction)];
 
     /// <summary>
@@ -1173,7 +1579,8 @@ internal static class SquadAdvancing
     private static List<Unit> InAction(Simulation simulation, Squad squad) =>
         [.. squad.Members.Where(m => squad.IsFollowing(m.UnitId)).Select(m => simulation.GetUnit(m.UnitId)).Where(u => u.Health != Health.OutOfAction)];
 
-    private static List<Unit> TeamMembers(Simulation simulation, Squad squad, string team) =>
+    /// <summary>The members of <paramref name="team"/> that follow the squad and are in action.</summary>
+    internal static List<Unit> TeamMembers(Simulation simulation, Squad squad, string team) =>
         [.. squad.Members.Where(m => m.Team == team && squad.IsFollowing(m.UnitId)).Select(m => simulation.GetUnit(m.UnitId))
             .Where(u => u.Health != Health.OutOfAction)];
 

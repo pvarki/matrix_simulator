@@ -26,7 +26,10 @@ namespace Twin.Sim.Systems;
 /// <para>
 /// While a squad advances by bounds, or holds after it (backlog 0006, <see cref="SquadAdvanceSystem"/>, which runs just
 /// before), the steps above stand aside for its members (but a member already on its way finishes the move), and the
-/// bounds place the teams; the members' moves to their bound spots are made here.
+/// bounds place the teams; the members' moves to their bound spots are made here, by rushes once the bound is under fire
+/// (<see cref="BoundRushes"/>). Coming level is made here too: the members walk to their places, or rush when two or more
+/// teams come level at once (A2g, CL3, CL5). The members of a team that reported it cannot bound take the first step above
+/// again: each looks for a better firing position nearby and crawls there if it can (A4, BF3).
 /// </para>
 /// </summary>
 internal sealed class FiringPositionSystem : ISimSystem
@@ -42,6 +45,7 @@ internal sealed class FiringPositionSystem : ISimSystem
 
         foreach (var squad in simulation.Squads)
         {
+            BoundRushes.Pick(simulation, squad);
             foreach (var member in squad.Members)
             {
                 Fighter(simulation, squad, simulation.GetUnit(member.UnitId), dtSeconds);
@@ -53,11 +57,48 @@ internal sealed class FiringPositionSystem : ISimSystem
 
     private static void Fighter(Simulation simulation, Squad squad, Unit unit, double dt)
     {
+        if (unit.RushStage != RushStage.None && !BoundRushes.IsRusher(squad, unit))
+        {
+            unit.RushStage = RushStage.None; // its bound or coming level was called off, ended or replaced while it rushed
+        }
+
+        var rushes = BoundRushes.InRushes(squad, unit);
+        if ((rushes || SquadLevelling.OrderOf(squad, unit) is not null) && unit.Health is not (Health.OutOfAction or Health.Pinned) &&
+            unit.CurrentOrder is null && unit.Combatant is not null)
+        {
+            // On a bound under fire, or coming level, the drill does not end the move: the member drops and fires its snap
+            // shots, and once it has reported contact the order answers the fire, as a new one would (backlog 0006 A4, BF1;
+            // A2g, CL3). It then goes on to its place, or stays at it. By rushes it rushes in its turn, or waits for it lying
+            // prone, also while the order is still on its way to it.
+            if (unit.Drill is not null)
+            {
+                if (!unit.IsAwaitingOrders)
+                {
+                    unit.Velocity = Vec3.Zero;
+                    return;
+                }
+
+                ContactDrillSystem.End(simulation, unit);
+                ContactDrillSystem.Answer(unit);
+                if (!rushes && unit.FiringRoute is null)
+                {
+                    CombatQueries.WantPosture(unit, unit.IsSuppressed ? Posture.Prone : Posture.Crouching); // stays at its place
+                }
+            }
+
+            if (rushes && (unit.FiringRoute is not null || !BoundRushes.Reached(squad, unit)))
+            {
+                BoundRushes.Step(simulation, squad, unit, dt);
+                return;
+            }
+        }
+
         if (unit.Health is Health.OutOfAction or Health.Pinned || unit.Combatant is null || unit.Profile is null ||
             unit.Drill is not null || unit.CurrentOrder is not null)
         {
             // The drill under fire, an order of its own, or being out of it ends the move and the hold.
             unit.FiringRoute = null;
+            unit.FileAhead = null;
             unit.HoldsFiringPosition = false;
             unit.CannotFireSince = null;
             return;
@@ -69,6 +110,7 @@ internal sealed class FiringPositionSystem : ISimSystem
             // its way to a firing position and the hold (PR 24 second review). Not a bound or a move alongside: the advance
             // and the watch by direction place the members then (backlog 0006 AD10, A2d RC3).
             unit.FiringRoute = null;
+            unit.FileAhead = null;
             unit.HoldsFiringPosition = false;
             unit.CannotFireSince = null;
             unit.ReportedCannotFire = null;
@@ -81,7 +123,7 @@ internal sealed class FiringPositionSystem : ISimSystem
             return;
         }
 
-        if (SquadAdvancing.Advancing(squad) || squad.Quiet)
+        if ((SquadAdvancing.Advancing(squad) && !SquadAdvancing.TeamCannotBound(squad, unit)) || squad.Quiet)
         {
             unit.CannotFireSince = null; // the bounds place the teams (backlog 0006, AD10); a reconnoitring squad stays put (RC2)
             return;
@@ -102,7 +144,7 @@ internal sealed class FiringPositionSystem : ISimSystem
             return;
         }
 
-        var picture = (unit.KnownEnemies.Count, (object?)unit.FireArea);
+        var picture = (unit.Belief.Count, (object?)unit.FireArea);
         if (unit.ReportedCannotFire == picture)
         {
             return; // told its leader already; nothing has changed since
@@ -112,6 +154,14 @@ internal sealed class FiringPositionSystem : ISimSystem
             FiringPositionSearch.Best(simulation, unit, targets, simulation.Config.SquadDoctrine.FiringPositions.FighterSearchMeters) is { } route)
         {
             Head(simulation, unit, route);
+            return;
+        }
+
+        if (SquadAdvancing.Advancing(squad))
+        {
+            // A member of a team that cannot bound (A4, BF3): the bounds still place the teams, so there is no team move to
+            // ask for. It has looked for this picture, and looks again when the picture changes.
+            unit.ReportedCannotFire = picture;
             return;
         }
 
@@ -135,6 +185,7 @@ internal sealed class FiringPositionSystem : ISimSystem
             CombatQueries.WantPosture(unit, Posture.Crouching);
         }
 
+        unit.FileAhead = null;
         if (route.Count < 2)
         {
             return;
@@ -162,7 +213,7 @@ internal sealed class FiringPositionSystem : ISimSystem
             CombatQueries.WantPosture(unit, Posture.Crouching);
         }
 
-        if (!mayMove || simulation.Terrain is not IWorldQuery world)
+        if (!mayMove || simulation.Terrain is not IWorldQuery world || HeldInFile(simulation, unit))
         {
             unit.Velocity = Vec3.Zero;
             CombatQueries.SetActivity(unit, UnitActivity.MovingToFiringPosition);
@@ -194,6 +245,7 @@ internal sealed class FiringPositionSystem : ISimSystem
         if (unit.FiringRouteNext >= route.Count)
         {
             unit.FiringRoute = null;
+            unit.FileAhead = null;
             unit.Velocity = Vec3.Zero;
             CombatQueries.SetActivity(unit, UnitActivity.Idle);
             return;
@@ -201,6 +253,25 @@ internal sealed class FiringPositionSystem : ISimSystem
 
         unit.Velocity = (unit.Position - previous) * (1 / dt);
         CombatQueries.SetActivity(unit, UnitActivity.MovingToFiringPosition);
+    }
+
+    /// <summary>
+    /// True while the member waits a squad interval behind the one ahead of it in its team's file (backlog 0006 A2g, EW2):
+    /// that member is still nearer, and still to set out or on its way. Never behind one unable to move (out of action,
+    /// pinned, heavily suppressed) or no longer on its way, so a file never stalls.
+    /// </summary>
+    private static bool HeldInFile(Simulation simulation, Unit unit)
+    {
+        if (unit.FileAhead is not { } aheadId || !simulation.TryGetUnit(aheadId, out var ahead) ||
+            ahead.Health is Health.OutOfAction or Health.Pinned || ahead.IsHeavilySuppressed ||
+            ahead.Position.Xy.DistanceTo(unit.Position.Xy) >= simulation.Config.SquadDoctrine.IntervalMeters - Tolerance.Epsilon)
+        {
+            return false;
+        }
+
+        return ahead.FiringRoute is not null ||
+            (simulation.SquadOf(unit.Id) is { } squad &&
+                squad.Deliveries.Any(d => d.Command is BoundToPosition && (d.UnitId == aheadId || d.RelayTo.Contains(aheadId))));
     }
 
     private static double Speed(IWorldQuery world, Movement.MovementProfile profile, Vec2 a, Vec2 b)
@@ -457,9 +528,9 @@ internal sealed class FiringPositionSystem : ISimSystem
     private static List<FiringPositionSearch.Target> ShouldFireAt(Simulation simulation, Unit unit)
     {
         var here = unit.Position.Xy;
-        return [.. unit.KnownEnemies
-            .Where(e => unit.FireArea is not { } area || area.Covers(e.Value - here))
-            .Select(e => new FiringPositionSearch.Target(simulation.GetUnit(e.Key), e.Value))
+        return [.. unit.Belief.Contacts
+            .Where(c => unit.FireArea is not { } area || area.Covers(c.Position - here))
+            .Select(c => new FiringPositionSearch.Target(simulation.GetUnit(c.EnemyId), c.Position))
             .Where(t => t.Enemy.Health != Health.OutOfAction)];
     }
 
@@ -478,7 +549,7 @@ internal sealed class FiringPositionSystem : ISimSystem
     /// firing, which a fire area a step behind the enemy picture must not skew.
     /// </summary>
     private static bool CanFireNow(Simulation simulation, Unit unit) =>
-        unit.KnownEnemies.Keys.Any(id => CanFireAt(simulation, unit, simulation.GetUnit(id)));
+        unit.Belief.EnemyIds.Any(id => CanFireAt(simulation, unit, simulation.GetUnit(id)));
 
     private static List<Unit> TeamMembers(Simulation simulation, Squad squad, string team) =>
         [.. squad.Members.Where(m => m.Team == team).Select(m => simulation.GetUnit(m.UnitId)).Where(u => u.Health != Health.OutOfAction)];

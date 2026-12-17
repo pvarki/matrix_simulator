@@ -6,6 +6,7 @@ using Twin.Sim.Geometry;
 using Twin.Sim.Movement;
 using Twin.Sim.Orders;
 using Twin.Sim.Squads;
+using Twin.Sim.Systems;
 using Twin.Sim.World;
 
 namespace Twin.Sim.Scenarios;
@@ -22,10 +23,11 @@ public sealed class ScenarioDefinition
     private const double DtMatchTolerance = 1e-12;
 
     private ScenarioDefinition(
-        LoadedWorld world, string agentId, Vec2 start, Corridor corridor, ScriptedLeader leader, PermissionRules permission,
+        string id, LoadedWorld world, string agentId, Vec2 start, Corridor corridor, ScriptedLeader leader, PermissionRules permission,
         MovementProfile profile, ulong seed, int tickRateHz, Doctrine doctrine, SquadDefinition? squad,
         IReadOnlyDictionary<string, Combatant> squadCombatants, IReadOnlyList<ScenarioEnemy> enemies)
     {
+        Id = id;
         Doctrine = doctrine;
         World = world;
         AgentId = agentId;
@@ -40,6 +42,9 @@ public sealed class ScenarioDefinition
         Seed = seed;
         TickRateHz = tickRateHz;
     }
+
+    /// <summary>The scenario's id: the name of the folder it was read from, for example <c>st1-ambush</c> (backlog 0022).</summary>
+    public string Id { get; }
 
     /// <summary>The world and its ETRS origin.</summary>
     public LoadedWorld World { get; }
@@ -119,6 +124,7 @@ public sealed class ScenarioDefinition
         }
 
         var world = WorldFiles.Load(Path.Combine(directory, Get(root, "$", "world", Text, "world")));
+        var id = Path.GetFileName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)));
         Vec2 Local(JsonElement point, string path)
         {
             var (easting, northing) = Point(point, path);
@@ -205,7 +211,7 @@ public sealed class ScenarioDefinition
             CheckSquad(world, squad, combatants, start, corridor);
             CheckUnique(ids, squad.Members.Select((m, i) => (m.UnitId, $"$.squad.members[{i}].id")).Concat(enemyIds));
             return new ScenarioDefinition(
-                world, squad.Members.First(m => m.Role == SquadRole.SquadLeader).UnitId, start, corridor, leader, permission, MovementProfile.Infantry, seed, tickRate, ReadDoctrine(root),
+                id, world, squad.Members.First(m => m.Role == SquadRole.SquadLeader).UnitId, start, corridor, leader, permission, MovementProfile.Infantry, seed, tickRate, ReadDoctrine(root),
                 squad, combatants, enemies.Select(e => e.Enemy).ToList());
         }
 
@@ -215,7 +221,7 @@ public sealed class ScenarioDefinition
         CheckPosition(world, agentStart, "$.agent.start", $"agent '{agentId}'");
         CheckUnique(ids, enemyIds.Prepend((agentId, "$.agent.id")));
         return new ScenarioDefinition(
-            world, agentId, agentStart, corridor, leader,
+            id, world, agentId, agentStart, corridor, leader,
             permission, MovementProfile.Infantry with { CanRappel = Get(agent, "$.agent", "canRappel", Flag, false) },
             seed, tickRate, ReadDoctrine(root), null, new SortedDictionary<string, Combatant>(StringComparer.Ordinal),
             enemies.Select(e => e.Enemy).ToList());
@@ -322,14 +328,20 @@ public sealed class ScenarioDefinition
 
     /// <summary>
     /// Where each member starts: its slot of the starting formation around <paramref name="start"/>, laid out along the
-    /// corridor's first segment (the squad leader at the start).
+    /// corridor's first segment (the squad leader at the start), compressed to fit the corridor as on the move, or a file
+    /// if the formation cannot be compressed that far (backlog 0011 O1, OL3).
     /// </summary>
     private static IEnumerable<(string Id, Vec2 At)> StartingPositions(SquadDefinition squad, Vec2 start, Corridor corridor)
     {
         var forward = (corridor.Centerline[1] - corridor.Centerline[0]).Normalized();
         var left = new Vec2(-forward.Y, forward.X);
-        return FormationSlots.For(squad.Formation, squad, SquadDoctrine.Default.IntervalMeters)
-            .Select(slot => (slot.UnitId, start + (forward * slot.Along) + (left * slot.Across)));
+        var table = SquadSlots.Table(squad, squad.Formation, SquadDoctrine.Default, corridor, out _);
+        return FormationSlots.For(squad.Formation, squad, SquadDoctrine.Default.IntervalFor(squad.Formation))
+            .Select(slot =>
+            {
+                var (along, across) = table[slot.UnitId];
+                return (slot.UnitId, start + (forward * along) + (left * across));
+            });
     }
 
     /// <summary>One entry of <c>enemies</c> (backlog 0004 S2d).</summary>
@@ -376,12 +388,19 @@ public sealed class ScenarioDefinition
 
     /// <summary>
     /// Creates the simulation with the agent placed at A and its corridor order issued, the leader answering
-    /// <paramref name="answer"/> after the scenario's delay. No ticks have run yet.
+    /// <paramref name="answer"/> after the scenario's delay. No ticks have run yet. The log's <see cref="Events.RunStarted"/>
+    /// names this scenario (<see cref="Id"/>), the answer as the variant, <paramref name="engineVersion"/> and
+    /// <paramref name="commit"/>.
     /// </summary>
-    public Simulation CreateSimulation(LeaderAnswer answer)
+    /// <param name="answer">The scripted leader's answer: the run's variant.</param>
+    /// <param name="commit">The git commit of the code, if the caller knows it (backlog 0022).</param>
+    /// <param name="engineVersion">The build's version number, if the caller knows it (backlog 0022).</param>
+    public Simulation CreateSimulation(
+        LeaderAnswer answer, string commit = RunInfo.UnknownCommit, string engineVersion = RunInfo.UnknownEngineVersion)
     {
         var config = new SimulationConfig(TickRateHz, Seed)
         {
+            Run = new RunInfo(Id, answer.ToString(), commit, engineVersion),
             Leader = Leader with { Answer = answer },
             Permission = Permission,
             Combat = CombatRules.Default with { Doctrine = Doctrine },

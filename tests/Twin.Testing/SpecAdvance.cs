@@ -44,13 +44,36 @@ public static partial class SpecAdvance
     /// <summary>The name of the squad leader's bound command, as it starts <see cref="CommandIssued.Command"/> (AD6).</summary>
     public const string BoundCommand = "Bound";
 
+    /// <summary>
+    /// A member's way to its spot may be in a known enemy's sight for at most this share of the bound's progress along the
+    /// axis (A2g, EW1). The tests measure a share of the walked way's length, which the stricter rule meets.
+    /// </summary>
+    public const double ExposedShare = 0.2;
+
+    /// <summary>A bound's score loses this per metre of a member's way over open ground in a known enemy's sight (A2g, EW3).</summary>
+    public const double ExposedWayWeightPerMeter = 10;
+
+    /// <summary>...and this per metre of open ground out of the enemy's sight (A2g, EW3).</summary>
+    public const double OpenWayWeightPerMeter = 3;
+
+    /// <summary>With the platoon leader's grant, a concealed route may reach this far from the team's place, in metres (A2g, EW5).</summary>
+    public const double DetourMaxMeters = 200;
+
     /// <summary>The advance rules with the values above.</summary>
     public static AdvanceRules Rules { get; } = new(
         BoundMinAheadMeters: BoundMinAheadMeters,
         BoundMaxMeters: BoundMaxMeters,
         InLineDepthMeters: InLineDepthMeters,
         ObjectiveRadiusMeters: ObjectiveRadiusMeters,
-        AssaultDistanceMeters: AssaultDistanceMeters);
+        AssaultDistanceMeters: AssaultDistanceMeters,
+        ExposedShare: ExposedShare,
+        ExposedWayWeightPerMeter: ExposedWayWeightPerMeter,
+        OpenWayWeightPerMeter: OpenWayWeightPerMeter,
+        DetourMaxMeters: DetourMaxMeters,
+        RetrySeconds: RetrySeconds,
+        RushMinSeconds: RushMinSeconds,
+        RushMaxSeconds: RushMaxSeconds,
+        RushSpeedFactor: RushSpeedFactor);
 
     /// <summary>
     /// <see cref="SpecSpotting.Doctrine"/> (0004's squad doctrine with spotting) with the advance rules above; 0005's

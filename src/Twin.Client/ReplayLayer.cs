@@ -12,9 +12,9 @@ namespace Twin.Client;
 
 /// <summary>
 /// Draws one moment of a recorded run: the corridor, cliffs, each agent's planned route and the trail it has walked,
-/// permission requests, recent shots, observation (watch sectors, fresh sightings and spot reports, where each side
-/// believes the enemy is) and the agents themselves as dots in their side's colour. Everything comes from the event log
-/// and the scenario; pure presentation.
+/// permission requests, recent shots and direction bursts, observation (watch sectors, fresh sightings and spot reports,
+/// where each side believes the enemy is), the pits dug in and the agents themselves as dots in their side's colour.
+/// Everything comes from the event log and the scenario; pure presentation.
 /// </summary>
 public partial class ReplayLayer : Node2D
 {
@@ -27,12 +27,23 @@ public partial class ReplayLayer : Node2D
     // How far a watch sector is drawn from its agent.
     private const double SectorMeters = 25;
 
+    // A pit dug in (backlog 0014) is a ring PitMeters across on the ground, but never under PitMinPixels: wide enough to
+    // show around a soldier sitting in it (its dot and outline at most 16.5 px across), the ring of its remembered
+    // position (13.5 px) and a squad leader's ring (22 px). The replay draws 1 px per metre and zooms with the camera,
+    // so there the minimum always applies.
+    private const double PitMeters = 1.5;
+    private const float PitMinPixels = 26f;
+    private static readonly Color PitColor = new(0.22f, 0.16f, 0.1f, 0.9f);
+
     /// <summary>How <see cref="CommandIssued"/> writes the order to go back to the primary positions (backlog 0013).</summary>
     private const string ReturnToPositionsCommand = "ReturnToPositions";
 
     private static readonly Color BlueSide = new(0.15f, 0.4f, 1f);
     private static readonly Color RedSide = new(0.9f, 0.12f, 0.12f);
     private static readonly Color NoSide = new(0.35f, 0.35f, 0.35f);
+
+    /// <summary>A direction burst's line and ring (backlog 0016, CF10): amber, apart from fire at a unit.</summary>
+    private static readonly Color DirectionFireColor = new(1f, 0.6f, 0.05f);
 
     private readonly IReadOnlyList<SimEvent> _events = [];
     private readonly Corridor? _corridor;
@@ -84,6 +95,7 @@ public partial class ReplayLayer : Node2D
         var primaries = new SortedDictionary<string, (SquadDefenceAssigned Assigned, SquadDefenceReady? Ready)>(StringComparer.Ordinal);
         var remembered = new SortedDictionary<string, SortedDictionary<PositionKind, SquadPositionsRemembered>>(StringComparer.Ordinal);
         var prepared = new SortedSet<string>(StringComparer.Ordinal);
+        var pits = new List<Vec2>();
         var positions = Snapshot.Agents.ToDictionary(a => a.Id, a => a.Position.Xy, StringComparer.Ordinal);
         var sides = Snapshot.Agents.ToDictionary(a => a.Id, a => a.Side, StringComparer.Ordinal);
         DrawSectors(sides);
@@ -118,6 +130,12 @@ public partial class ReplayLayer : Node2D
                                          positions.TryGetValue(shot.AgentId, out var from) &&
                                          positions.TryGetValue(shot.TargetId, out var to):
                     DrawLine(_mapper.ToScreen(from), _mapper.ToScreen(to), shot.Hit ? Colors.Red : new Color(0.3f, 0.3f, 0.3f), 2f);
+                    break;
+                case DirectionFired burst when time - e.Time <= ShotVisibleSeconds && positions.TryGetValue(burst.AgentId, out var gunner):
+                    // Fire at a point, not at a unit (backlog 0016): dashed, in amber, with a ring where the burst lands.
+                    var aim = _mapper.ToScreen(burst.AimPoint);
+                    DrawDashedLine(_mapper.ToScreen(gunner), aim, DirectionFireColor, 2f, 8f);
+                    DrawArc(aim, 5f, 0, Mathf.Tau, 16, DirectionFireColor, 2f);
                     break;
                 case EnemySpotted spotted when time - e.Time <= SightingVisibleSeconds && positions.TryGetValue(e.AgentId, out var eye):
                     DrawDashedLine(_mapper.ToScreen(eye), _mapper.ToScreen(spotted.EnemyPosition), SideColor(sides.GetValueOrDefault(e.AgentId)), 1.5f, 6f);
@@ -160,6 +178,9 @@ public partial class ReplayLayer : Node2D
                     // The squad goes back to its primary positions after a rehearsal (backlog 0013): show that placement again.
                     defences[back.SquadId] = primary;
                     break;
+                case PitDug dug:
+                    pits.Add(dug.Position);
+                    break;
                 case CasualtyOccurred casualty:
                     var c = _mapper.ToScreen(casualty.Position);
                     DrawLine(c - new Vector2(6, 6), c + new Vector2(6, 6), Colors.DarkRed, 2.5f);
@@ -182,6 +203,12 @@ public partial class ReplayLayer : Node2D
             {
                 DrawRemembered(set, SideColor(sides.GetValueOrDefault(set.AgentId)), font);
             }
+        }
+
+        var pitRadius = Math.Max(_mapper.ToScreenLength(PitMeters), PitMinPixels) / 2;
+        foreach (var pit in pits)
+        {
+            DrawArc(_mapper.ToScreen(pit), pitRadius, 0, Mathf.Tau, 32, PitColor, 2f);
         }
 
         foreach (var request in requests)

@@ -34,7 +34,7 @@ public sealed record SquadMember(string UnitId, SquadRole Role, string Team);
 /// A squad to form from agents already on the map (<see cref="Simulation.AddSquad"/>). It needs exactly one
 /// <see cref="SquadRole.SquadLeader"/>, at most one <see cref="SquadRole.SecondInCommand"/>, and in every team at least one
 /// member and exactly one leader (the squad leader, the second-in-command or a team leader). Members are fighters on one
-/// side, each in one squad only.
+/// side, each in one squad only. The formation must be a defined <see cref="SquadFormation"/>.
 /// </summary>
 /// <param name="Id">The squad's id, unique in the simulation.</param>
 /// <param name="Teams">The team names. (The formation order of teams follows the roles: see <see cref="FormationSlots"/>.)</param>
@@ -50,8 +50,17 @@ public enum SquadFormation
     /// <summary>Jono: everyone on the leader's path, one interval apart.</summary>
     File,
 
-    /// <summary>Kiila: one squad wedge with the first member at its apex and the leader on its axis.</summary>
+    /// <summary>
+    /// Kiila: one squad wedge, the open line folded back at its middle member (the apex); the leader keeps its own place
+    /// in the folded line (see <see cref="FormationSlots"/>).
+    /// </summary>
     Wedge,
+
+    /// <summary>
+    /// Avorivi: everyone level with the leader in the line order, <see cref="SquadDoctrine.OpenLineIntervalMeters"/>
+    /// apart; the leader walks its own place in the line (backlog 0011 O1).
+    /// </summary>
+    OpenLine,
 }
 
 /// <summary>
@@ -134,6 +143,19 @@ public sealed record SquadDoctrine(
     public double MoveOffShare { get; init; } = 2.0 / 3;
 
     /// <summary>
+    /// Distance between neighbours in the open line on the move (backlog 0011 O1, Q4). File and wedge keep
+    /// <see cref="IntervalMeters"/>, and so does the forest-edge line. ⚠ Provisional: decided by the developer, not yet
+    /// confirmed by the product owner.
+    /// </summary>
+    public double OpenLineIntervalMeters { get; init; } = 8;
+
+    /// <summary>The interval a formation's slots are laid out with: <see cref="OpenLineIntervalMeters"/> for the open
+    /// line, <see cref="IntervalMeters"/> otherwise.</summary>
+    /// <param name="formation">The formation.</param>
+    public double IntervalFor(SquadFormation formation) =>
+        formation == SquadFormation.OpenLine ? OpenLineIntervalMeters : IntervalMeters;
+
+    /// <summary>
     /// A member reports a known enemy it sees this many metres from where it last reported or learned it, and the report is
     /// relayed on until the leader knows a position this near (backlog 0006 A2c, ET2). **[PROPOSAL]**
     /// </summary>
@@ -155,6 +177,12 @@ public sealed record SquadDoctrine(
 
     /// <summary>How a defending squad prepares exchange and backup positions (backlog 0013).</summary>
     public DefencePreparationRules DefencePreparation { get; init; } = DefencePreparationRules.Default;
+
+    /// <summary>
+    /// The machine gunner's cover fire during another team's bound and its two rates (backlog 0016, parts D0 and D1).
+    /// Null, the default, turns both off: the gunner fires as before. Turning it on for the demos is part D5.
+    /// </summary>
+    public CoverFireRules? CoverFire { get; init; }
 
     /// <summary>
     /// True if a fighter with this experience acts on the squad leader's command directly; otherwise it waits for its

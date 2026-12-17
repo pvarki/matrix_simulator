@@ -36,6 +36,19 @@ public static class SpecSquad
     /// </summary>
     public const double IntervalMeters = 10;
 
+    /// <summary>
+    /// Distance between neighbours in the open line (avorivi) on the move (backlog 0011 O1, Q4: the proposal, decided by the
+    /// developer 2026-12-07). The forest-edge line keeps <see cref="IntervalMeters"/> (Q10).
+    /// </summary>
+    public const double OpenLineIntervalMeters = 8;
+
+    /// <summary>
+    /// The interval a formation's slots are laid out with on the move: <see cref="OpenLineIntervalMeters"/> for the open
+    /// line, <see cref="IntervalMeters"/> for file and wedge (backlog 0011 O1, Q4). For tests that run for every formation.
+    /// </summary>
+    public static double IntervalOf(SquadFormation formation) =>
+        formation == SquadFormation.OpenLine ? OpenLineIntervalMeters : IntervalMeters;
+
     /// <summary>A compressed formation keeps at least this lateral gap between neighbouring slots, or becomes a file.</summary>
     public const double MinimumGapMeters = 1;
 
@@ -122,8 +135,8 @@ public static class SpecSquad
 
     /// <summary>
     /// The doctrine of backlog 0004: command delays (reaction 1 s / 3 s, relay 2 s, takeover 5 s), squad movement
-    /// (10 m interval, 1 m minimum gap, leader at 0.8 ×, slowing from a 5 m lag and halting beyond 20 m, moving off when
-    /// two thirds are in place, 64 m search window),
+    /// (10 m interval, 8 m in the open line (backlog 0011), 1 m minimum gap, leader at 0.8 ×, slowing from a 5 m lag and
+    /// halting beyond 20 m, moving off when two thirds are in place, 64 m search window),
     /// the forest edge and observation (5 m inside the edge, 60 s limit, second line 10 m deeper, 90° sectors), the
     /// slower command under suppression (1.5 × suppressed, 3 × heavily suppressed; S5a2), the voice range of spot
     /// reports (<see cref="SpecSpotting.VoiceRangeMeters"/>; S5a1), fire control (front margin 10°, team shares
@@ -155,6 +168,7 @@ public static class SpecSquad
         VoiceRangeMeters = SpecSpotting.VoiceRangeMeters,
         MoveOffShare = MoveOffShare,
         ForwardCrossingDegrees = ForwardCrossingDegrees,
+        OpenLineIntervalMeters = OpenLineIntervalMeters,
         DefencePreparation = SpecDefence.Preparation with { Enabled = false },
     };
 

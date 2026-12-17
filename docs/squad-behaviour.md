@@ -132,6 +132,35 @@ Teams bound past each other in turn (point, command, support), each to the best 
 waiting until the last is ready to fire. Ends when the whole squad holds the objective, or at assault distance for an
 objective near the enemy.
 
+When the bounds start in contact, a team behind the front team whose members cannot all fire comes level first (0006
+A2g, CL1): the RJ orders every such team `Level` at once and tells the front team to `Hold`. The teams take slices of the
+line in the open line's order (from the left: support, command, point), each its members × the squad interval wide and
+reaching `InLineDepthMeters` ahead and behind. Each member chooses its own place in its slice with 0007's search, one from
+which it can fire, and logs `PositionChosen`; with none it looks one slice farther out. Members of the front team that can
+fire stay. The turns begin once everyone is ready to fire. Not when breaking contact, moving back or at assault
+distance.
+
+The RJ looks again before every later bound (CL4), but then only a team with a member that cannot see an enemy, or reach
+it, comes level: one masked by its own team in front bounds past it in its turn. A member that a new contact drill stops
+on its way to its place goes on once it has reported (CL3). When two or more teams come level at once, each goes by rushes
+as on a bound under fire, one member at a time, the one farthest from its place first (CL5). A team coming level alone
+walks.
+
+A bound's way keeps out of the known enemies' sight (0006 A2g): each member may be in sight for at most `ExposedShare`
+of the bound's progress, and a team goes by a concealed route in file behind its team leader when the straight way is
+too exposed. Open ground costs a bound's score, most of all in sight. With no concealed bound the RJ asks its platoon
+leader (`ExposedBoundRequested`) and holds while it waits. A grant lets a route go round farther and then allows bounds
+into sight; a denial, or no answer within the permission timeout, keeps the squad where it is. A squad with no
+`ScriptedLeader` gets no answer, so it waits out the timeout (120 s by default) and then holds for the rest of the
+advance. Breaking contact and moving back, each team bounds concealed if it can and otherwise as before, without asking.
+
+A team under fire on its bound goes on by rushes, one member at a time (0006 A4): the one with the longest way left
+first, the next when the last lies prone again. A rush lasts 3–5 s from getting up to lying down and runs at 2.5 × walking
+speed; the member picks where it ends from its own picture of the enemy (cover, concealment, height, and a view of an
+enemy to cover the next rush). A team none of whose members can rush stops and reports `BoundImpossible`, and gets no
+bound until one can. When every team has reported, the RJ looks again after `RetrySeconds` and then reports
+`SquadCannotMoveReported` to its platoon leader, once.
+
 ### Firing positions (0005)
 Members and teams in contact look for better firing positions (cover, concealment, height), and the RJ grants a team's
 move on fire superiority.
@@ -154,6 +183,14 @@ order.
 | `NearRouteFraction` | 0.5 | An enemy is near the route within this share of the remaining route... |
 | `NearRouteMaxMeters` | 100 | ... but never farther (to be honed, 0006 Q8) |
 | `OutOfContactSeconds` | 60 | A squad breaking contact is out of contact once no member has been in sight of an enemy, nor under fire, this long (0006 A2e, BC3) |
+| `SameEnemyDegrees` | 45 | After a broken contact, an enemy seen within this angle of the bearing to the old enemy is taken for it (0006 A2e2, BC4b) |
+| `ExposedShare` | 0.2 | A member's way to its bound's spot may be in a known enemy's sight for at most this share of the bound's progress (0006 A2g, EW1) |
+| `ExposedWayWeightPerMeter` | 10 | A bound's score loses this per metre of a member's way over open ground in sight (EW3) |
+| `OpenWayWeightPerMeter` | 3 | ... and this per metre of open ground out of sight (EW3) |
+| `DetourMaxMeters` | 200 | With the platoon leader's leave, a concealed route may reach this far from the team's place (EW5) |
+| `RushMinSeconds` | 3 | A rush of a bound under fire lasts at least this long, getting up and lying down included (0006 A4, BF2) |
+| `RushMaxSeconds` | 5 | ... and at most this long |
+| `RushSpeedFactor` | 2.5 | A rush runs at this times walking speed (BF2) |
 
 ### `ObservationRules` (0004 S5a1, accepted starting values)
 | Name | Value | Meaning |
@@ -181,7 +218,8 @@ order.
 | Weak enemy | ≤ 3 fighters, no heavy MG | 0004 UF8 (in code, not a parameter yet) |
 
 Others: `FiringPositionRules` (0005: search distances, cover and concealment weights, fire superiority),
-`ContactDrillRules` (the drill under fire), `SuppressionRules` (0002/0003), `PermissionRules` (crossing a boundary).
+`ContactDrillRules` (the drill under fire), `SuppressionRules` (0002/0003), `PermissionRules` (crossing a boundary),
+`CoverFireRules` (0016: the machine gunner's cover fire during a bound and its two rates; off by default).
 
 ## Open questions
 

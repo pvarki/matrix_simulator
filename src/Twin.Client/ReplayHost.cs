@@ -234,7 +234,7 @@ public partial class ReplayHost : Node2D
         for (var i = _events.Count - 1; i >= 0 && lines.Count < EventLines; i--)
         {
             var e = _events[i];
-            if (e.Time > _time + EventReplay.TimeTolerance || e is AgentMoved or WatchChanged)
+            if (e.Time > _time + EventReplay.TimeTolerance || e is AgentMoved or WatchChanged or RunStarted)
             {
                 continue;
             }
@@ -257,6 +257,7 @@ public partial class ReplayHost : Node2D
         Arrived => "arrived",
         Blocked b => $"blocked: {b.Reason}",
         ShotFired s => $"fires at {s.TargetId}: {(s.Hit ? "hit" : "miss")}",
+        DirectionFired d => string.Create(CultureInfo.InvariantCulture, $"direction fire at ({d.AimPoint.X:0}, {d.AimPoint.Y:0})"),
         ShotHeard h => $"hears {h.ShooterId}",
         HealthChanged h => $"health {h.Health}",
         CasualtyOccurred c => $"casualty ({c.Health})",
@@ -287,6 +288,7 @@ public partial class ReplayHost : Node2D
         PositionChosen p => string.Create(CultureInfo.InvariantCulture, $"chooses a position ({p.Score.Total:0.00})"),
         PositionNotFound n => $"finds no position: {n.Reason}",
         PositionImproved i => string.Create(CultureInfo.InvariantCulture, $"moves to a better position ({i.Before.Total:0.00} -> {i.After.Total:0.00})"),
+        PitDug d => $"{d.PitId} dug in",
         _ => e.GetType().Name,
     };
 

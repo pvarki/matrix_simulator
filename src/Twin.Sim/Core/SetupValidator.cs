@@ -11,7 +11,7 @@ namespace Twin.Sim;
 /// </summary>
 internal static class SetupValidator
 {
-    /// <summary>Checks the tick rate, the scripted leader and the permission rules.</summary>
+    /// <summary>Checks the tick rate, the scripted leader, the permission rules and the digging rules (backlog 0014).</summary>
     public static void Validate(SimulationConfig config)
     {
         if (config.TickRateHz <= 0)
@@ -19,15 +19,44 @@ internal static class SetupValidator
             throw Invalid(nameof(config.TickRateHz), config.TickRateHz, "must be positive");
         }
 
+        // Run information is logged as is (backlog 0022): null would not read back as written.
+        ArgumentNullException.ThrowIfNull(config.Run, nameof(config.Run));
+        ArgumentNullException.ThrowIfNull(config.Run.Scenario, nameof(config.Run.Scenario));
+        ArgumentNullException.ThrowIfNull(config.Run.Variant, nameof(config.Run.Variant));
+        ArgumentNullException.ThrowIfNull(config.Run.Commit, nameof(config.Run.Commit));
+        ArgumentNullException.ThrowIfNull(config.Run.EngineVersion, nameof(config.Run.EngineVersion));
+
         if (config.Leader is { } leader)
         {
             Defined(nameof(leader.Answer), leader.Answer);
             NotNegative(nameof(leader.DelaySeconds), leader.DelaySeconds);
             NotNegative(nameof(leader.PermitRadiusMeters), leader.PermitRadiusMeters);
+            if (leader.ExposedBound is { } exposed)
+            {
+                Defined($"{nameof(leader.ExposedBound)}.{nameof(exposed.Answer)}", exposed.Answer);
+                NotNegative($"{nameof(leader.ExposedBound)}.{nameof(exposed.DelaySeconds)}", exposed.DelaySeconds);
+            }
         }
 
         NotNegative(nameof(config.Permission.Threshold), config.Permission.Threshold);
         NotNegative(nameof(config.Permission.TimeoutSeconds), config.Permission.TimeoutSeconds);
+
+        var digging = config.Digging ?? throw new ArgumentNullException(nameof(config), "The digging rules are missing.");
+        if (!double.IsFinite(digging.MaxProtection) || digging.MaxProtection < 0 || digging.MaxProtection > 1)
+        {
+            throw Invalid(nameof(digging.MaxProtection), digging.MaxProtection, "must be between 0 and 1");
+        }
+
+        Positive(nameof(digging.HalfGapSeconds), digging.HalfGapSeconds);
+        NotNegative(nameof(digging.PitRadiusMeters), digging.PitRadiusMeters);
+        NotNegative(nameof(digging.QuietAfterShotSeconds), digging.QuietAfterShotSeconds);
+        if (!(digging.MarkerProtection > 0 && digging.MarkerProtection < digging.MaxProtection))
+        {
+            // At 0 or at the maximum and above, no pit ever crosses the level and PitDug is never logged.
+            throw Invalid(nameof(digging.MarkerProtection), digging.MarkerProtection, "must be above 0 and below MaxProtection");
+        }
+
+        NotNegative(nameof(digging.ScoreWeight), digging.ScoreWeight);
     }
 
     /// <summary>Checks the maximum speed of a unit without a movement profile.</summary>

@@ -14,13 +14,13 @@ The next steps (natural-language orders, more squad behaviour, a second leader l
 team should agree on it explicitly, or replace it knowingly. This ADR records the model **as it is implemented** on
 `main` (599d9c9) and the open points. It changes no behaviour.
 
-**What this ADR does not decide.** Two questions are being prepared separately, outside this repository, and will get
-ADRs of their own:
+**What this ADR does not decide.** Two questions are left to ADRs of their own:
 - whether agents should decide on what they *believe* rather than on the true state (today some decision rules read
-  the true positions of enemies; see Consequences), and how randomness is split into streams;
+  the true positions of enemies; see Consequences), and how randomness is split into streams: decided in
+  [ADR 0019](0019-agents-decide-on-belief.md) and [ADR 0018](0018-keyed-random-streams.md);
 - what decides behaviour in future: hand-written rules only (today), a **hybrid** (rules for the fighter's reflexes, a
   planner for the squad leader's goals that gives orders through the existing order path), or a planner for
-  everything.
+  everything. Still open.
 
 Whatever is chosen, the priority rules in section 3 are today's behaviour, pinned by scenario tests. A new model keeps
 each of them or changes it knowingly, with its changed tests reviewed by a person (golden rule 5).
@@ -39,8 +39,10 @@ points there for the details.
 - The numbers the rules use are data: doctrine records (`Doctrine`, `SquadDoctrine`, `AdvanceRules`,
   `ObservationRules`, `FiringPositionRules`, `ContactDrillRules`, `SuppressionRules`, `PermissionRules`), one set per
   simulation, reached from `SimulationConfig`.
-- Rules are deterministic ([ADR 0005](0005-determinism.md)); any chance goes through `Simulation.Random`. Today the
-  only draw is the hit roll (`FireSystem`); no decision rule draws.
+- Rules are deterministic ([ADR 0005](0005-determinism.md)); any chance goes through a stream keyed by entity and
+  purpose, `Simulation.RandomFor` ([ADR 0018](0018-keyed-random-streams.md); until backlog 0015 R1, one shared
+  `Simulation.Random`). Today the only draw is the hit roll (`FireSystem`, the shooter's `Fire` stream); no decision
+  rule draws.
 - The squad leader is an ordinary `Unit` with a squad role. Its decisions (halt, strike, hold, advance, place the squad
   in an area, distribute fire, report) live in the squad systems and helpers (`SquadSystem`,
   `SquadAdvanceSystem`/`SquadAdvancing`, `SquadDefending`, `SquadAlerts` in `SpottingSystems.cs`, `SpotReportSystem`).
@@ -67,8 +69,8 @@ column names members, not lines, as of commit `599d9c9`.
 
 | # | Situation | What wins | Where |
 |---|---|---|---|
-| P1 | A fighter on `ReturnFire` or `FreeFire`, with no `FireAt` order, comes under fire | **The drill under fire** interrupts the order: it is dropped (kept in `ContactDrill.SuspendedOrder` for its hard boundaries, and for the squad halt to take over, P4), the fighter goes prone, takes cover and returns fire, then waits for orders (0003) | `ContactDrillSystem` |
-| P2 | A new order reaches a fighter in its drill | **The order** ends the drill and answers the fire; `DefendArea` and `DefendPosition` do so like any other order. The exceptions are `SetPosture`, `SetSquadPosture`, `DirectSquadFire`, `SquadCeaseFire`, and a `Rejoin` by a member that already follows; these leave the drill running. `SetSquadFormation` and a unit `CeaseFire` are not exceptions: they end the drill (open point 7). A leader's bound to a member, and a new leader taking up the squad's order, end it too | `OrderSystem.Update`; `SquadSystem.CarryOut` (bound); `SquadSystem.GiveOrder` |
+| P1 | A fighter on `ReturnFire` or `FreeFire`, with no `FireAt` order, comes under fire | **The drill under fire** interrupts the order: it is dropped (kept in `ContactDrill.SuspendedOrder` for its hard boundaries, and for the squad halt to take over, P4), the fighter goes prone, takes cover and returns fire, then waits for orders (0003). On its team's bound under fire (0006 A4, BF1), or coming level (0006 A2g, CL3), a member drops and fires its snap shots only: once it has reported contact, the order answers the fire and the member goes on (on a bound or by rushes, rush by rush), without the move to cover or the wait | `ContactDrillSystem`; `FiringPositionSystem` (bound under fire, coming level) |
+| P2 | A new order reaches a fighter in its drill | **The order** ends the drill and answers the fire; `DefendArea` and `DefendPosition` do so like any other order. The exceptions are `SetPosture`, `SetSquadPosture`, `DirectSquadFire`, `SquadCeaseFire`, a machine gunner's cover command (`CoverBound`, 0016), and a `Rejoin` by a member that already follows; these leave the drill running. `SetSquadFormation` and a unit `CeaseFire` are not exceptions: they end the drill (open point 7). A leader's bound to a member, and a new leader taking up the squad's order, end it too | `OrderSystem.Update`; `SquadSystem.CarryOut` (bound); `SquadSystem.GiveOrder` |
 | P3 | A squad posture command reaches a member in its drill | **The drill**: the posture is kept in `PostureAfterDrill` and taken after the drill (0004 S5a2) | `SquadSystem.CarryOut` |
 | P4 | The leader learns of a new enemy | **The halt**: the squad is halted (`IsHalted`), moving or not; if it was moving, the movement order (or the one the leader's drill dropped) is kept in `Squad.SuspendedOrder`. Enemies in `HaltedFor` do not halt it again (0004 S5a1) | `SquadAlerts.Halt` (`SpottingSystems.cs`) |
 | P5 | The squad is halted | **The platoon leader's next order, or the leader's own decision after its reaction time** (`StrikeDecisionAt`), by the decision table "On a new enemy". `ResumeMovement` takes the suspended order back up (0004, 0006 A2) | `SquadAlerts.Resume`; `SquadAdvancing.Decide` |
@@ -82,6 +84,8 @@ column names members, not lines, as of commit `599d9c9`.
 | P13 | The squad is reconnoitring and has not been fired on (`Quiet`), or is advancing and not holding | **The order**: no own strike decision (0006 A2d; A1) | `SquadAdvancing.Decide` |
 | P14 | Two rules change the same state in one tick | **The later system in the ADR 0013 order** sees the earlier one's write; an order is applied first in the tick | ADR 0013 |
 | P15 | A squad defending an area (`DefendArea`) gets another order | **Another mission order or a `Stop` to the leader** ends the defence: an assignment on its way is called off and the members leave their positions; a new `DefendArea` replaces it. Any other order to the leader (a posture, formation or fire command, `ResumeMovement`, or an order for the leader alone: `FireAt`, its own `DefendPosition`) leaves the defence standing (0009 SO1–SO3; only the posture command is pinned by a test) | `OrderSystem.Update`; `SquadDefending.End` |
+| P16 | Another team of the squad bounds and the machine gunner has no target of its own (cover fire on, 0016) | **In this order:** a `FireAt` order, the drill and return fire at its own attacker, hold fire, the reserve and a squad cease fire, then **the cover fire**, which takes the place of free fire during the bound (CF2) | `FireSystem.ChooseTarget`, `FireSystem.Free` |
+| P17 | Own troops blocked a machine gunner's cover fire during the bound just over (0016) | **The gunner's team bounds next**, ahead of the turn order, unless the place it stepped aside to lets it fire at more aim points than its spot in that bound (CF5b) | `SquadAdvancing.GunnerBoundsNext` |
 
 In words: reflexes that keep a fighter alive (P1) interrupt the fighter's order; an explicit order from above ends a
 reflex (P2), except posture and squad fire commands, which leave the drill running (a squad posture waits for it, P3);

@@ -27,15 +27,39 @@ public sealed class Scenario
 
     private readonly List<(string Id, Vec2 At, double SpeedMps, MovementProfile? Profile, Combatant? Combatant)> _units = [];
     private readonly List<SquadDefinition> _squads = [];
+    private readonly List<(Vec2 At, double DugSeconds)> _pits = [];
     private ITerrain _terrain = TestTerrain.Flat(1000);
-    private SimulationConfig _config = new();
+
+    // Nobody digs unless a test asks (backlog 0014): tests written before it keep their meaning.
+    private SimulationConfig _config = new() { Digging = SpecDigging.Off };
+    private ScriptedAnswer? _exposedBound;
 
     private Scenario()
     {
     }
 
-    /// <summary>Starts describing a scenario. Defaults: 1 km flat map, 20 Hz, seed 1.</summary>
+    /// <summary>Starts describing a scenario. Defaults: 1 km flat map, 20 Hz, seed 1, no digging (<see cref="WithDigging"/>).</summary>
     public static Scenario Create() => new();
+
+    /// <summary>
+    /// Soldiers with nothing else to do dig pits (backlog 0014), with <see cref="SpecDigging.Rules"/>: the simulation's
+    /// default, which the test kit otherwise switches off.
+    /// </summary>
+    public Scenario WithDigging()
+    {
+        _config = _config with { Digging = SpecDigging.Rules };
+        return this;
+    }
+
+    /// <summary>
+    /// A pit at <paramref name="at"/>, already dug for <paramref name="dug"/> when the scenario starts (backlog 0014). It
+    /// protects whoever stands in it, with digging on or off.
+    /// </summary>
+    public Scenario WithPit(Vec2 at, TimeSpan dug)
+    {
+        _pits.Add((at, dug.TotalSeconds));
+        return this;
+    }
 
     /// <summary>Sets the terrain.</summary>
     public Scenario WithTerrain(ITerrain terrain)
@@ -133,8 +157,14 @@ public sealed class Scenario
     /// <summary>
     /// Starts a squad scenario (backlog 0004): <see cref="ForCombat"/> plus the <see cref="SpecSquad.Doctrine"/> command
     /// delays. dt = 0.5 s, so every spec delay is a whole number of ticks.
+    /// <para>
+    /// Its platoon leader grants a squad leader's request to bound into the enemy's sight at once (backlog 0006 A2g, EW5),
+    /// so a squad advances across open ground as it did before A2g. It answers no other request. Tests of EW5 set their
+    /// own answer with <see cref="WithExposedBoundAnswer"/>; <see cref="WithLeader"/> leaves this answer as it is.
+    /// </para>
     /// </summary>
-    public static Scenario ForSquad() => ForCombat().WithSquadDoctrine(SpecSquad.Doctrine);
+    public static Scenario ForSquad() =>
+        ForCombat().WithSquadDoctrine(SpecSquad.Doctrine).WithExposedBoundAnswer(LeaderAnswer.Grant, TimeSpan.Zero);
 
     /// <summary>
     /// Starts a spotting scenario (backlog 0004 S5a1): <see cref="ForCombat"/> with <see cref="SpecSpotting.Rules"/>, so
@@ -173,6 +203,25 @@ public sealed class Scenario
         return this;
     }
 
+    /// <summary>
+    /// As <see cref="WithSquad"/>, but each member stands where <paramref name="place"/> puts it (backlog 0006 CL1: a squad
+    /// in file, or teams deployed apart). <see cref="SpecComingLevel.InFile"/> gives the file a squad walks in.
+    /// </summary>
+    public Scenario WithSquadPlaced(
+        SquadSpec squad, Func<SquadMemberSpec, Vec2> place, Side side = Side.Blue, RulesOfEngagement rules = RulesOfEngagement.HoldFire,
+        WeaponProfile? weapon = null, Func<SquadMemberSpec, WeaponProfile>? weapons = null)
+    {
+        ArgumentNullException.ThrowIfNull(squad);
+        ArgumentNullException.ThrowIfNull(place);
+        foreach (var member in squad.Members)
+        {
+            WithFighter(member.UnitId, place(member), side, rules, weapons?.Invoke(member) ?? weapon, experience: member.Experience);
+        }
+
+        _squads.Add(squad.Definition);
+        return this;
+    }
+
     /// <summary>Sets the squad command delays. Tests pass <see cref="SpecSquad.Doctrine"/>.</summary>
     public Scenario WithSquadDoctrine(SquadDoctrine doctrine)
     {
@@ -194,6 +243,18 @@ public sealed class Scenario
     public Scenario WithLeader(LeaderAnswer answer, TimeSpan after, double permitRadiusMeters)
     {
         _config = _config with { Leader = new ScriptedLeader(answer, after.TotalSeconds, permitRadiusMeters) };
+        return this;
+    }
+
+    /// <summary>
+    /// Sets how the platoon leader answers a squad leader's request to bound into the enemy's sight when no team has a
+    /// concealed bound (backlog 0006 A2g, EW5): after <paramref name="after"/> of simulated time it grants, denies or never
+    /// answers. Every other request is answered as <see cref="WithLeader"/> says (no leader: never). The order of the two
+    /// calls does not matter.
+    /// </summary>
+    public Scenario WithExposedBoundAnswer(LeaderAnswer answer, TimeSpan after)
+    {
+        _exposedBound = new ScriptedAnswer(answer, after.TotalSeconds);
         return this;
     }
 
@@ -224,7 +285,13 @@ public sealed class Scenario
     /// <summary>Creates the simulation, ready to receive orders. No ticks have run yet.</summary>
     public ScenarioRun Build()
     {
-        var simulation = new Simulation(_terrain, _config);
+        var config = _exposedBound is null
+            ? _config
+            : _config with
+            {
+                Leader = (_config.Leader ?? new ScriptedLeader(LeaderAnswer.NoAnswer, 0, 0)) with { ExposedBound = _exposedBound },
+            };
+        var simulation = new Simulation(_terrain, config);
         foreach (var (id, at, speed, profile, combatant) in _units)
         {
             if (profile is null)
@@ -244,6 +311,11 @@ public sealed class Scenario
         foreach (var squad in _squads)
         {
             simulation.AddSquad(squad);
+        }
+
+        foreach (var (at, dugSeconds) in _pits)
+        {
+            simulation.AddPit(at, dugSeconds);
         }
 
         return new ScenarioRun(simulation);
