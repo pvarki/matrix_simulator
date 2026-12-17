@@ -20,7 +20,8 @@ team should agree on it explicitly, or replace it knowingly. This ADR records th
   [ADR 0019](0019-agents-decide-on-belief.md) and [ADR 0018](0018-keyed-random-streams.md);
 - what decides behaviour in future: hand-written rules only (today), a **hybrid** (rules for the fighter's reflexes, a
   planner for the squad leader's goals that gives orders through the existing order path), or a planner for
-  everything. Still open.
+  everything. Proposed in [ADR 0020](0020-hybrid-decision-model.md): the hybrid, with an HTN planner for leaders,
+  the platoon leader first.
 
 Whatever is chosen, the priority rules in section 3 are today's behaviour, pinned by scenario tests. A new model keeps
 each of them or changes it knowingly, with its changed tests reviewed by a person (golden rule 5).
@@ -69,8 +70,8 @@ column names members, not lines, as of commit `599d9c9`.
 
 | # | Situation | What wins | Where |
 |---|---|---|---|
-| P1 | A fighter on `ReturnFire` or `FreeFire`, with no `FireAt` order, comes under fire | **The drill under fire** interrupts the order: it is dropped (kept in `ContactDrill.SuspendedOrder` for its hard boundaries, and for the squad halt to take over, P4), the fighter goes prone, takes cover and returns fire, then waits for orders (0003) | `ContactDrillSystem` |
-| P2 | A new order reaches a fighter in its drill | **The order** ends the drill and answers the fire; `DefendArea` and `DefendPosition` do so like any other order. The exceptions are `SetPosture`, `SetSquadPosture`, `DirectSquadFire`, `SquadCeaseFire`, and a `Rejoin` by a member that already follows; these leave the drill running. `SetSquadFormation` and a unit `CeaseFire` are not exceptions: they end the drill (open point 7). A leader's bound to a member, and a new leader taking up the squad's order, end it too | `OrderSystem.Update`; `SquadSystem.CarryOut` (bound); `SquadSystem.GiveOrder` |
+| P1 | A fighter on `ReturnFire` or `FreeFire`, with no `FireAt` order, comes under fire | **The drill under fire** interrupts the order: it is dropped (kept in `ContactDrill.SuspendedOrder` for its hard boundaries, and for the squad halt to take over, P4), the fighter goes prone, takes cover and returns fire, then waits for orders (0003). On its team's bound under fire (0006 A4, BF1), or coming level (0006 A2g, CL3), a member drops and fires its snap shots only: once it has reported contact, the order answers the fire and the member goes on (on a bound or by rushes, rush by rush), without the move to cover or the wait | `ContactDrillSystem`; `FiringPositionSystem` (bound under fire, coming level) |
+| P2 | A new order reaches a fighter in its drill | **The order** ends the drill and answers the fire; `DefendArea` and `DefendPosition` do so like any other order. The exceptions are `SetPosture`, `SetSquadPosture`, `DirectSquadFire`, `SquadCeaseFire`, a machine gunner's cover command (`CoverBound`, 0016), and a `Rejoin` by a member that already follows; these leave the drill running. `SetSquadFormation` and a unit `CeaseFire` are not exceptions: they end the drill (open point 7). A leader's bound to a member, and a new leader taking up the squad's order, end it too | `OrderSystem.Update`; `SquadSystem.CarryOut` (bound); `SquadSystem.GiveOrder` |
 | P3 | A squad posture command reaches a member in its drill | **The drill**: the posture is kept in `PostureAfterDrill` and taken after the drill (0004 S5a2) | `SquadSystem.CarryOut` |
 | P4 | The leader learns of a new enemy | **The halt**: the squad is halted (`IsHalted`), moving or not; if it was moving, the movement order (or the one the leader's drill dropped) is kept in `Squad.SuspendedOrder`. Enemies in `HaltedFor` do not halt it again (0004 S5a1) | `SquadAlerts.Halt` (`SpottingSystems.cs`) |
 | P5 | The squad is halted | **The platoon leader's next order, or the leader's own decision after its reaction time** (`StrikeDecisionAt`), by the decision table "On a new enemy". `ResumeMovement` takes the suspended order back up (0004, 0006 A2) | `SquadAlerts.Resume`; `SquadAdvancing.Decide` |
@@ -84,6 +85,8 @@ column names members, not lines, as of commit `599d9c9`.
 | P13 | The squad is reconnoitring and has not been fired on (`Quiet`), or is advancing and not holding | **The order**: no own strike decision (0006 A2d; A1) | `SquadAdvancing.Decide` |
 | P14 | Two rules change the same state in one tick | **The later system in the ADR 0013 order** sees the earlier one's write; an order is applied first in the tick | ADR 0013 |
 | P15 | A squad defending an area (`DefendArea`) gets another order | **Another mission order or a `Stop` to the leader** ends the defence: an assignment on its way is called off and the members leave their positions; a new `DefendArea` replaces it. Any other order to the leader (a posture, formation or fire command, `ResumeMovement`, or an order for the leader alone: `FireAt`, its own `DefendPosition`) leaves the defence standing (0009 SO1–SO3; only the posture command is pinned by a test) | `OrderSystem.Update`; `SquadDefending.End` |
+| P16 | Another team of the squad bounds and the machine gunner has no target of its own (cover fire on, 0016) | **In this order:** a `FireAt` order, the drill and return fire at its own attacker, hold fire, the reserve and a squad cease fire, then **the cover fire**, which takes the place of free fire during the bound (CF2) | `FireSystem.ChooseTarget`, `FireSystem.Free` |
+| P17 | Own troops blocked a machine gunner's cover fire during the bound just over (0016) | **The gunner's team bounds next**, ahead of the turn order, unless the place it stepped aside to lets it fire at more aim points than its spot in that bound (CF5b) | `SquadAdvancing.GunnerBoundsNext` |
 
 In words: reflexes that keep a fighter alive (P1) interrupt the fighter's order; an explicit order from above ends a
 reflex (P2), except posture and squad fire commands, which leave the drill running (a squad posture waits for it, P3);
@@ -98,7 +101,8 @@ request.
 
 ## Alternatives considered
 These are the structures considered for the model this ADR records. They are not rejected for good: the choice of a
-future decision model (rules, hybrid or planner) is open and is decided separately (see Context).
+future decision model (rules, hybrid or planner) is decided separately, in [ADR 0020](0020-hybrid-decision-model.md)
+(see Context).
 
 - **A hybrid: reflex rules plus a planner for the squad leader** (for example a hierarchical task network, HTN, that
   turns a mission into squad orders and plans again when something changes). The current code already has its shape:
@@ -148,10 +152,12 @@ future decision model (rules, hybrid or planner) is open and is decided separate
 1. **An explicit arbitration layer.** Should the priority rules P1–P15 become one place in the code (a small priority
    list, a behaviour tree, or the reflex/planner split of a hybrid), so that a new rule states its place instead of
    adding a flag? Part of the decision on the future decision model (see Context); worth making before a second leader
-   level (platoon) is added.
+   level (platoon) is added. **Proposed in ADR 0020** (section 5): the reflex/planner split; the priority rules
+   stay in the systems, and a planner meets them only through the order path.
 2. **The squad leader as one component.** Gather the leader's decisions behind one interface, so the leader can be a
    rule set, a human or a script. (`ScriptedLeader` in `Command/Leader.cs` already scripts the answers of the leader
-   above the squad.)
+   above the squad.) **Proposed in ADR 0020** (section 5): one leader interface; the platoon leader is built behind it,
+   the squad leader moves behind it when a backlog item touches its decisions.
 3. **Doctrine per squad or per order.** `SquadDoctrine` is one set for the whole simulation and cannot be loaded from a
    scenario file (`ScenarioDefinition.SquadDoctrine`); nor is `Doctrine.Drill` (`ContactDrillRules`), while the rest of
    `Doctrine` is. Different units or experience levels may need their own.
@@ -175,7 +181,10 @@ future decision model (rules, hybrid or planner) is open and is decided separate
    the priority table, so the product owner should confirm it before this ADR is accepted.
 9. **Orders from a planner during a drill.** Under P2 any new order ends a fighter's drill. If a planner (hybrid) starts
    to give orders, it needs a rule: wait until the drill waits for orders, or let some orders through as today's
-   posture and squad fire commands are.
-10. **Refused orders.** `OrderValidator` rejects an invalid order by throwing `OrderRejectedException`. That is enough
-    for a person or a scenario file, but a leader that decides on its own (a planner especially) needs the refusal and
-    its reason back, so it can choose again.
+   posture and squad fire commands are. **Proposed in ADR 0020** (section 5): both; a planner waits until the drill
+   returns fire (or its short drill ends) in every unit the order reaches, with a time limit, except for the orders
+   P2 already lets through. Orders from a person keep P2.
+10. **Rejected orders.** `OrderValidator` rejects an invalid order by throwing `OrderRejectedException`. That is enough
+    for a person or a scenario file, but a leader that decides on its own (a planner especially) needs the rejection
+    and its reason back, so it can choose again. **Proposed in ADR 0020** (section 5): a call that returns the rejection with
+    a reason from a closed set, logged as an event by that call only; the throwing `Simulation.Issue` stays.

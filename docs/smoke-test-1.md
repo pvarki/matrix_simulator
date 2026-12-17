@@ -84,7 +84,8 @@ for orders. Squads (backlog 0004) add `SquadFormed` (with the teams and their fi
 replay rebuilds each squad's leader, team leaders and formation. A
 leader's place is empty from its `HealthChanged` to `OutOfAction` until its successor's change event. Firing positions
 (backlog 0005) add `CannotFireReported`, `TeamMoveRequested` and `TeamMoveAnswered`; the caterpillar advance (backlog
-0006) adds `AdvanceEnded` (each bound is a `CommandIssued`, `Bound <team> (<x>, <y>)`), and a completed `MoveTo` now logs
+0006) adds `AdvanceEnded` (each bound is a `CommandIssued`, `Bound <team> (<x>, <y>)`; coming level is `Level <team>
+(<x>, <y>)` for each team and `Hold <team> (<x>, <y>)` for the front team), and a completed `MoveTo` now logs
 `Arrived` too, as a corridor move does.
 
 To look at a run, `./dev replay st1` runs the scenario until the agent is idle or blocked (at most 2 h of simulated
@@ -146,7 +147,9 @@ The viewer draws agents as dots in their side's colour (blue, red; grey for an a
 lower the posture, ringed orange when pinned, red when wounded and yellow when suppressed, grey with a cross when out of
 action; a squad leader has a second ring and its squad's id and formation (or `halted`) next to it. Each agent's watch direction is a short line, its observation sectors translucent wedges, and a small mark above
 it shows that it watches the air. A fresh sighting (`EnemySpotted`) is a dashed line to the enemy for 4 s, a spot report a
-ring of the 30 m voice range, and where each side believes an enemy is a hollow diamond with the enemy's id. For this the
+ring of the 30 m voice range, and, once the belief view is on (key `b`; off by default since backlog 0015), where each side believes an enemy is: a
+marker per kind of contact (seen now, last seen, reported, fired upon), with a circle for its radius and a dotted line to
+where the enemy really is; a key in the corner explains them. For this the
 log records each fighter's side in `AgentPlaced` and its watch in `WatchChanged` (direction, sectors, air watch, logged
 when they change); replay rebuilds both.
 

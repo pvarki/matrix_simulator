@@ -144,6 +144,88 @@ passed on word for word.
    it; each such test is listed in the pull request and reviewed.
 5. These decisions live in `Twin.Sim.Decisions` and pass the architecture test.
 
+## Watching belief
+Tests check single cases; two built-in demos show the behaviour on the st1 map, so a person can spot what no test asks
+about. Both print each agent's contacts at every step (where, source, radius at the last refresh, age, metres off the truth).
+In the Godot replay beliefs are off by default, so every replay looks as plain as before; `b` shows them (with
+the truth, then beliefs only, then off again) with a key in the corner. Shapes: diamond seen, square last seen, triangle
+reported, cross fired upon; a circle for the radius at the last update (the log does not carry the growth rate) and a
+dotted line to where the enemy really is. Beliefs close together share one label block.
+
+| Demo | Shows |
+|---|---|
+| `./dev replay st1-contacts --godot` | B2: a red walker crosses a blue squad's view into a wood and out again. Observed, then last seen at the wood, then observed again; squad mates that never see red follow it by report. |
+| `./dev replay st1-firedupon --godot` | B3: a hidden red rifle that never hits fires at a blue rifleman holding fire: the believed position jumps per shot, then the contact stays put until it is forgotten. Red moves and fires at a second rifleman, whose drill reacts to the believed position. |
+
+Seen in the first runs (2026-12-12), for review, not yet decided:
+- Possible defect: a spotted enemy stays spotted for good: after `ContactLost`, seeing it again is `EnemyTracked` at once, with no new
+  spotting time, even well inside a wood.
+- A suppressed fighter goes prone in the same tick the shot arrives, so that shot's error is drawn as if the line were
+  not open (full error); the shot before it, standing, got half error.
+- Return fire gives the shooter a fired-upon contact that replaces its exact last-seen contact of the same enemy.
+- Possible defect: the second burst in `st1-firedupon` is one shot: the target drops prone in its drill and the shooter loses sight. The
+  target then stays in `ReturningFire` for over a minute without firing, until it spots the shooter.
+- Every member that sees the enemy repeats a voice report about every 7.5 s; a member that only hears reports lags
+  behind the enemy by up to that.
+
+## Replay tools (sprint task 5)
+**Goal.** Checking behaviour from a replay is quick and repeatable, so tuning (task 4) and later belief work are not
+judged by eye alone. Today a person watches the map and counts by hand. The tool reads the event log as it is; it adds
+no log field (ADR 0014) and lives in `src/Twin.Headless`, outside `src/Twin.Sim` (ADR 0002).
+
+**Vocabulary** (new, in `Twin.Headless`, public so that `tests/Twin.Sim.Tests` can reach it):
+- `RunReport.From(IReadOnlyList<SimEvent> events, double stepSeconds = 1.0)` sums a run up. It has `EndSeconds`,
+  `Shots`, `OutOfAction(Side)`, `Moves(ContactDrillStage)`, `Moves(string agentId, ContactDrillStage)`,
+  `SecondsIn(string agentId, ContactDrillStage)`, `BeliefErrors` and `ToText()`.
+- `BeliefError(AgentId, EnemyId, Source, Samples, MeanMeters, MaxMeters, InsideRadiusShare)`.
+- `EventFilter.Select(events, type, agentId, enemyId)` lists events; each filter is optional (null).
+
+**Decided in this draft (to confirm in the test review).**
+- A move to cover is a `ContactDrillStageChanged` to `MovingToCover`; a move to a firing position is one to
+  `MovingToFiringPosition`. No new event is needed.
+- Belief error is sampled at every whole `stepSeconds` from 0 to the end of the run, with `EventReplay.SnapshotAt`. A
+  sample counts only while the agent holds a contact of that enemy, the enemy is not out of action and the agent
+  itself is not out of action (an agent out of action believes nothing more; review of #106). Contacts are
+  grouped by agent, enemy and source. The radius is the radius at the last refresh (the log carries no growth rate).
+- `InsideRadiusShare` is the share of samples in which the true position lies within the radius; null when the
+  contact has no radius or a radius of 0 (an observed contact).
+
+### Acceptance criteria (draft)
+RT1. `EndSeconds` is the time of the last event; `Shots` counts `ShotFired` events. The text calls it "Last event at":
+     the log does not record when a run really ended, so the tool does not claim to know (review of #106).
+RT2. `OutOfAction(side)` counts the agents of that side out of action at the end of the run.
+RT3. `Moves(stage)` counts the changes into that stage over all agents, `Moves(agent, stage)` for one agent. A stage
+     entered again after another stage counts again.
+RT4. `SecondsIn(agent, stage)` is the time from each change into the stage to that agent's next change (or the end of
+     the run), summed.
+RT5. `BeliefErrors` has one entry per (agent, enemy, source) with the mean and the maximum distance in meters between
+     believed and true position.
+RT6. `InsideRadiusShare` is as decided above, and null without a radius.
+RT7. A sample is skipped while the enemy is out of action, and while the believing agent is out of action.
+RT8. `EventFilter.Select` filters by event type name (case-insensitive), by agent and by enemy (events that carry an
+     enemy id), alone or together; the order of the log is kept.
+RT9. `ToText()` is a pure function of the log: the same log gives the same text, whatever the culture, and the text
+     contains every number of RT1–RT6: the time of the last event, the shots, the agents out of action per side, the
+     moves, the time in a stage, and per belief the samples, the mean, the maximum and the share inside the radius.
+RT10. A report of a log that went through `EventLog.ToJsonLines` and back equals the report of the events in memory
+     (the tool needs the log file alone).
+RT11. `EventFilter.IsEventType(name)` is true for the name of an event type (whatever the case) and false for any
+     other. `./dev replay --events <name>` with a name that is neither an event type nor `all` prints the usage and
+     exits with code 1, instead of an empty list that reads as "no such event in the run" (review of #106).
+
+Not covered by a unit test, checked by hand and written in the pull request: the `--summary` option of
+`./dev replay`; the exit code 1 of an unknown `--events` type; that the summary of each demo in task 4's table gives the numbers counted by hand at the same
+commit; the branch rebased on main with `./dev check` green, the belief view still off by default and the existing
+demos unchanged. The two `./dev replay` rows for `AGENTS.md` go in the pull request description (human-only file).
+
+**Use.** `./dev replay st1-firedupon --summary` prints the summary of a run (a demo or a `.jsonl` log) instead of the
+state at every step; `./dev replay st1-firedupon --events FiredUpon --agent b-hold` lists matching events (`--events
+all`, `--agent` and `--enemy` also work alone).
+
+**Open.** Output as text only, or also CSV or JSON? Running a demo over several seeds and summing (belief tests use
+10): this task or a later one? Showing the radius growing in the Godot replay needs the growth rate in the log (ADR
+0014): out of this task.
+
 ## Open questions
 The questions of ADR 0019 (Q1–Q6). For this item:
 - **Error sizes, growth rate and forget radius** (Q1, Q2): B3 starts with **[PROPOSAL]** values, read by the spec tests

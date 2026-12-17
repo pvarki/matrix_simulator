@@ -18,6 +18,10 @@ internal static class ScenarioReplay
     /// <summary>Command line help, printed on any usage error.</summary>
     public const string Usage =
         "Usage: ./dev replay <scenario | log.jsonl> [--answer Grant|Deny|NoAnswer] [--every 60] [--out file.jsonl] [--max-seconds 7200]\n" +
+        "         [--summary] [--events <type|all>] [--agent <id>] [--enemy <id>]\n" +
+        "  --summary prints a summary of the run from its log instead of the state at every step: shots, out of action, moves to\n" +
+        "  cover and to a firing position, time in each drill stage, belief against the truth (backlog 0015, replay tools).\n" +
+        "  --events, --agent and --enemy list the events of the log that match, in log order, instead of the state at every step.\n" +
         "  <scenario> is a directory or a name under scenarios/ (e.g. st1). The log goes to replays/<scenario>-<answer>.jsonl.\n" +
         "  Every log starts with a RunStarted line: scenario, variant (the answer), seed, tick rate, terrain checksum, engine version,\n" +
         "  git commit.\n" +
@@ -32,6 +36,10 @@ internal static class ScenarioReplay
         "  st3-forest a squad defends a forest block on st1, moves to a second one, and a red squad attacks it there (backlog 0009).\n" +
         "  st3-hilltop a squad defends a wooded hilltop on st1, rehearses its exchange and backup positions, digs in, then a red squad attacks\n" +
         "  (backlogs 0013 and 0014). Its --max-seconds defaults to 10800.\n" +
+        "  st1-contacts a red walker crosses a blue squad's view into a wood and out again: observed, last-seen and reported contacts (backlog 0015 B2).\n" +
+        "  st1-firedupon a hidden red rifle that never hits fires at two blue riflemen: fired-upon contacts with error, forgetting, the drill (B3).\n" +
+        "  Both print each agent's contacts at every step.\n" +
+        "  st1-cover a squad attacks a forest edge on st1 by bounds while its machine gunner covers each bound with direction fire (backlog 0016).\n" +
         "  A squad scenario (e.g. st1-ambush) runs until its leader arrives or is blocked, one side has nobody in action, or nobody\n" +
         "  has fired for 120 s after the first shot.\n" +
         "  Exit code 2: the run was not over (agent idle or blocked, fight decided) when --max-seconds ran out.";
@@ -45,6 +53,8 @@ internal static class ScenarioReplay
         }
 
         var target = args[0];
+        var summary = args.Skip(1).Contains("--summary", StringComparer.Ordinal);
+        args = [.. args.Where(a => !string.Equals(a, "--summary", StringComparison.Ordinal))];
         var options = new SortedDictionary<string, string>(StringComparer.Ordinal);
         for (var i = 1; i < args.Length; i += 2)
         {
@@ -57,6 +67,17 @@ internal static class ScenarioReplay
             options[args[i]] = args[i + 1];
         }
 
+        var listing = options.ContainsKey("--events") || options.ContainsKey("--agent") || options.ContainsKey("--enemy");
+        var type = options.GetValueOrDefault("--events");
+        if (type is not null && !string.Equals(type, "all", StringComparison.OrdinalIgnoreCase) && !EventFilter.IsEventType(type))
+        {
+            Console.WriteLine($"--events: '{type}' is not an event type (use a type name such as FiredUpon, or all).\n{Usage}");
+            return 1;
+        }
+
+        _report = new ReportOptions(
+            summary, listing, string.Equals(type, "all", StringComparison.OrdinalIgnoreCase) ? null : type,
+            options.GetValueOrDefault("--agent"), options.GetValueOrDefault("--enemy"));
         if (!TryNumber(options, "--every", 60.0, out var every) || every <= 0 ||
             !TryNumber(options, "--max-seconds", TimeSpan.FromHours(2).TotalSeconds, out var maxSeconds) || maxSeconds <= 0)
         {
@@ -185,6 +206,21 @@ internal static class ScenarioReplay
                 options.ContainsKey("--max-seconds") ? maxSeconds : St3HilltopDemo.MaxRunSeconds, St3HilltopDemo.Script(hilltop));
         }
 
+        if (target == CoverFireDemo.Name)
+        {
+            if (options.ContainsKey("--answer"))
+            {
+                Console.WriteLine("--answer does not apply to the cover fire demo: its platoon leader always grants.");
+                return 1;
+            }
+
+            var cover = CoverFireDemo.Create("scenarios");
+            return RunAndReplay(
+                cover, () => CoverFireDemo.IsOver(cover), CoverFireDemo.Name,
+                options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{CoverFireDemo.Name}.jsonl"),
+                () => CoverFireDemo.Outcome(cover), every, maxSeconds, CoverFireDemo.Script(cover, "scenarios"));
+        }
+
         if (target == St3ContactDemo.Name)
         {
             if (options.ContainsKey("--answer"))
@@ -198,6 +234,36 @@ internal static class ScenarioReplay
                 contact, () => St3ContactDemo.IsOver(contact), St3ContactDemo.Name,
                 options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{St3ContactDemo.Name}.jsonl"),
                 () => St3ContactDemo.Outcome(contact), every, maxSeconds, St3ContactDemo.Script(contact, "scenarios"));
+        }
+
+        if (target == ContactsDemo.Name)
+        {
+            if (options.ContainsKey("--answer"))
+            {
+                Console.WriteLine("--answer does not apply to the contacts demo: it asks the platoon leader nothing.");
+                return 1;
+            }
+
+            var seen = ContactsDemo.Create("scenarios");
+            return RunAndReplay(
+                seen, () => ContactsDemo.IsOver(seen), ContactsDemo.Name,
+                options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{ContactsDemo.Name}.jsonl"),
+                () => ContactsDemo.Outcome(seen), every, maxSeconds, ContactsDemo.Script(seen), contacts: true);
+        }
+
+        if (target == FiredUponDemo.Name)
+        {
+            if (options.ContainsKey("--answer"))
+            {
+                Console.WriteLine("--answer does not apply to the fired-upon demo: it has no leader.");
+                return 1;
+            }
+
+            var fired = FiredUponDemo.Create("scenarios");
+            return RunAndReplay(
+                fired, () => FiredUponDemo.IsOver(fired), FiredUponDemo.Name,
+                options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{FiredUponDemo.Name}.jsonl"),
+                () => FiredUponDemo.Outcome(fired), every, maxSeconds, FiredUponDemo.Script(fired), contacts: true);
         }
 
         if (target == CombatDemo.Name)
@@ -267,7 +333,7 @@ internal static class ScenarioReplay
 
     private static int RunAndReplay(
         Simulation simulation, Func<bool> isDone, string title, string outFile, Func<string> outcome, double every, double maxSeconds,
-        Action? beforeStep = null)
+        Action? beforeStep = null, bool contacts = false)
     {
         do
         {
@@ -283,7 +349,7 @@ internal static class ScenarioReplay
             $"Ran {title} to t={simulation.TimeSeconds:0.0} s, {outcome()}; {simulation.EventLog.Count} events -> {file}"));
 
         // Replay from the file alone, not from the simulation in memory.
-        Print(EventLog.FromJsonLines(File.ReadAllText(file)), simulation.TimeSeconds, every);
+        Print(EventLog.FromJsonLines(File.ReadAllText(file)), simulation.TimeSeconds, every, contacts);
         if (!isDone())
         {
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"TIMED OUT: the run was not over after --max-seconds {maxSeconds:0.#}."));
@@ -304,7 +370,7 @@ internal static class ScenarioReplay
             $"out of action blue {OutOfAction(Side.Blue)}/{Total(Side.Blue)} red {OutOfAction(Side.Red)}/{Total(Side.Red)}";
     }
 
-    private static void Print(IReadOnlyList<SimEvent> events, double endSeconds, double every)
+    private static void Print(IReadOnlyList<SimEvent> events, double endSeconds, double every, bool contacts = false)
     {
         // Logs recorded before backlog 0022 have no run line.
         if (events.OfType<RunStarted>().FirstOrDefault() is { } run)
@@ -313,19 +379,37 @@ internal static class ScenarioReplay
                 $"Run: scenario '{run.Scenario}', variant '{run.Variant}', seed {run.Seed}, {run.TickRateHz} Hz, terrain {run.Terrain}, version {run.EngineVersion}, commit {run.Commit}"));
         }
 
+        if (_report.Summary || _report.Listing)
+        {
+            if (_report.Summary)
+            {
+                Console.Write(RunReport.From(events).ToText());
+            }
+
+            if (_report.Listing)
+            {
+                foreach (var e in EventFilter.Select(events, _report.Type, _report.Agent, _report.Enemy))
+                {
+                    Console.WriteLine(EventFilter.Format(e));
+                }
+            }
+
+            return;
+        }
+
         var steps = (long)Math.Floor((endSeconds / every) + EventReplay.TimeTolerance);
         for (long i = 0; i <= steps; i++)
         {
-            Show(EventReplay.SnapshotAt(events, i * every));
+            Show(EventReplay.SnapshotAt(events, i * every), contacts);
         }
 
         if (endSeconds - (steps * every) > EventReplay.TimeTolerance)
         {
-            Show(EventReplay.SnapshotAt(events, endSeconds));
+            Show(EventReplay.SnapshotAt(events, endSeconds), contacts);
         }
     }
 
-    private static void Show(WorldSnapshot snapshot)
+    private static void Show(WorldSnapshot snapshot, bool contacts)
     {
         foreach (var a in snapshot.Agents)
         {
@@ -333,9 +417,29 @@ internal static class ScenarioReplay
                 $"t={snapshot.TimeSeconds,7:0.0} s  {a.Id,-8} {a.Activity,-21} {a.Health,-10} {a.Posture,-9} " +
                 $"{(a.Suppressed ? "suppressed" : string.Empty),-10} x={a.Position.X,7:0.0} y={a.Position.Y,7:0.0} z={a.Position.Z,6:0.0}"));
         }
+
+        if (!contacts)
+        {
+            return;
+        }
+
+        // What each agent believes (backlog 0015): where, from what, how old, and how far off the enemy's true position.
+        var truth = snapshot.Agents.Where(a => a.Health != Health.OutOfAction).ToDictionary(a => a.Id, a => a.Position.Xy, StringComparer.Ordinal);
+        foreach (var k in snapshot.KnownEnemies)
+        {
+            var off = truth.TryGetValue(k.EnemyId, out var at) ? string.Create(CultureInfo.InvariantCulture, $"{k.Position.DistanceTo(at),6:0.0} m off") : "enemy out of action";
+            var age = k.TimeSeconds is { } t ? string.Create(CultureInfo.InvariantCulture, $"{snapshot.TimeSeconds - t,5:0} s old") : "age ?";
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"            {k.AgentId,-8} believes {k.EnemyId,-8} {k.Source?.ToString() ?? "?",-9} x={k.Position.X,7:0.0} y={k.Position.Y,7:0.0} radius at refresh {k.Radius ?? 0,4:0} m, {age}, {off}"));
+        }
     }
 
-    private static readonly string[] KnownOptions = ["--answer", "--every", "--out", "--max-seconds"];
+    private static readonly string[] KnownOptions = ["--answer", "--every", "--out", "--max-seconds", "--events", "--agent", "--enemy"];
+
+    /// <summary>What to print instead of the state at every step: a summary of the run, or a list of matching events.</summary>
+    private sealed record ReportOptions(bool Summary, bool Listing, string? Type, string? Agent, string? Enemy);
+
+    private static ReportOptions _report = new(false, false, null, null, null);
 
     private static bool TryNumber(SortedDictionary<string, string> options, string name, double fallback, out double value)
     {

@@ -5,6 +5,7 @@ using Twin.Sim.Belief;
 using Twin.Sim.Combat;
 using Twin.Sim.Command;
 using Twin.Sim.Geometry;
+using Twin.Sim.Orders;
 using Twin.Sim.Squads;
 using Twin.Sim.Units;
 
@@ -147,6 +148,16 @@ public static class EventLog
             case PermissionTimedOut timedOut:
                 w.WriteString("boundary", timedOut.BoundaryId);
                 break;
+            case ExposedBoundRequested:
+                break;
+            case BoundImpossible impossible:
+                w.WriteString("team", impossible.Team);
+                break;
+            case SquadCannotMoveReported:
+                break;
+            case ExposedBoundAnswered exposedAnswered:
+                w.WriteString("answer", exposedAnswered.Answer.ToString());
+                break;
             case Arrived arrived:
                 WritePoint(w, "position", arrived.Position);
                 break;
@@ -158,6 +169,15 @@ public static class EventLog
                 w.WriteBoolean("hit", shot.Hit);
                 w.WriteString("mode", shot.Mode.ToString());
                 w.WriteNumber("rounds", shot.Rounds);
+                break;
+            case DirectionFired direction:
+                WritePoint(w, "aimPoint", direction.AimPoint);
+                w.WriteNumber("rounds", direction.Rounds);
+                break;
+            case OrderRejected rejected:
+                w.WriteString("order", rejected.Order);
+                w.WriteString("reason", rejected.Reason.ToString());
+                w.WriteString("text", rejected.Text);
                 break;
             case ShotHeard heard:
                 w.WriteString("shooter", heard.ShooterId);
@@ -459,11 +479,18 @@ public static class EventLog
             Tags.PermissionRequested => new PermissionRequested(time, agent, Text(j, "boundary"), Point2(j.GetProperty("at"))),
             Tags.PermissionAnswered => new PermissionAnswered(time, agent, Text(j, "boundary"), Enum.Parse<LeaderAnswer>(Text(j, "answer"))),
             Tags.PermissionTimedOut => new PermissionTimedOut(time, agent, Text(j, "boundary")),
+            Tags.ExposedBoundRequested => new ExposedBoundRequested(time, agent),
+            Tags.BoundImpossible => new BoundImpossible(time, agent, Text(j, "team")),
+            Tags.SquadCannotMoveReported => new SquadCannotMoveReported(time, agent),
+            Tags.ExposedBoundAnswered => new ExposedBoundAnswered(time, agent, Enum.Parse<LeaderAnswer>(Text(j, "answer"))),
             Tags.Arrived => new Arrived(time, agent, Point2(j.GetProperty("position"))),
             Tags.Blocked => new Blocked(time, agent, Text(j, "reason")),
             Tags.ShotFired => new ShotFired(time, agent, Text(j, "target"), j.GetProperty("hit").GetBoolean(),
                 j.TryGetProperty("mode", out var mode) ? Enum.Parse<FireMode>(mode.GetString() ?? string.Empty) : FireMode.Aimed,
                 j.TryGetProperty("rounds", out var rounds) ? rounds.GetInt32() : 1),
+            Tags.DirectionFired => new DirectionFired(time, agent, Point2(j.GetProperty("aimPoint")), j.GetProperty("rounds").GetInt32()),
+            Tags.OrderRejected => new OrderRejected(
+                time, agent, Text(j, "order"), Enum.Parse<OrderRejectionReason>(Text(j, "reason")), Text(j, "text")),
             Tags.ShotHeard => new ShotHeard(time, agent, Text(j, "shooter"), Point2(j.GetProperty("shooterPosition")),
                 j.TryGetProperty("weaponClass", out var weaponClass) ? Enum.Parse<WeaponClass>(weaponClass.GetString() ?? string.Empty) : WeaponClass.Rifle),
             Tags.EnemyEstimateChanged => new EnemyEstimateChanged(time, agent, Text(j, "squad"), j.GetProperty("fighters").GetInt32(),
@@ -557,9 +584,15 @@ public static class EventLog
         PermissionRequested => Tags.PermissionRequested,
         PermissionAnswered => Tags.PermissionAnswered,
         PermissionTimedOut => Tags.PermissionTimedOut,
+        ExposedBoundRequested => Tags.ExposedBoundRequested,
+        BoundImpossible => Tags.BoundImpossible,
+        SquadCannotMoveReported => Tags.SquadCannotMoveReported,
+        ExposedBoundAnswered => Tags.ExposedBoundAnswered,
         Arrived => Tags.Arrived,
         Blocked => Tags.Blocked,
         ShotFired => Tags.ShotFired,
+        DirectionFired => Tags.DirectionFired,
+        OrderRejected => Tags.OrderRejected,
         ShotHeard => Tags.ShotHeard,
         EnemyEstimateChanged => Tags.EnemyEstimateChanged,
         HealthChanged => Tags.HealthChanged,
@@ -764,11 +797,23 @@ public static class EventLog
 
         public const string PermissionTimedOut = "PermissionTimedOut";
 
+        public const string ExposedBoundRequested = "ExposedBoundRequested";
+
+        public const string ExposedBoundAnswered = "ExposedBoundAnswered";
+
+        public const string BoundImpossible = "BoundImpossible";
+
+        public const string SquadCannotMoveReported = "SquadCannotMoveReported";
+
         public const string Arrived = "Arrived";
 
         public const string Blocked = "Blocked";
 
         public const string ShotFired = "ShotFired";
+
+        public const string DirectionFired = "DirectionFired";
+
+        public const string OrderRejected = "OrderRejected";
 
         public const string ShotHeard = "ShotHeard";
 

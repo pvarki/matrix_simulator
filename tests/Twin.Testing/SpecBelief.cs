@@ -72,6 +72,17 @@ public static class SpecBelief
     };
 
     /// <summary>
+    /// <see cref="Rules"/> with exact reports: a report carries no report error (backlog 0015 B4). Fired-upon error, ageing
+    /// and forgetting stay as above. For tests of behaviour that is specified for exact reports so far: cover fire
+    /// (backlog 0016), and one test each of coming level (backlog 0006 A2g, CL4) and the reconnaissance contact (A2d, RC2b);
+    /// see the open question under B4 in backlog 0015.
+    /// </summary>
+    public static CombatRules ExactReports => Rules with
+    {
+        Observation = Rules.Observation with { ReportBearingErrorDegrees = 0, ReportRangeErrorFraction = 0 },
+    };
+
+    /// <summary>
     /// The radius a first-hand report starts with, <paramref name="rangeMeters"/> from the reporter to where it believes the
     /// enemy: the larger error extent, <c>max(r · sin(bearing error), range error · r)</c> (backlog 0015 B4).
     /// </summary>

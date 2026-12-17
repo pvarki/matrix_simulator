@@ -88,6 +88,9 @@ public sealed class Simulation
     /// <summary>Sight lines reused while neither end moves; a memo, not state (not in the state hash).</summary>
     internal SightCache SightLines { get; } = new();
 
+    /// <summary>Whether squares of ground are in sight of known enemies (backlog 0006 A2g); a memo, not state.</summary>
+    internal GroundSightCache GroundSight { get; } = new();
+
     /// <summary>
     /// The random stream of a unit for one purpose: the only source of randomness systems may use, besides the world
     /// stream (ADR 0018). A group's decision draws from its leader's stream, with a purpose of its own. Created on first use from <see cref="SimulationConfig.Seed"/> and the
@@ -470,12 +473,40 @@ public sealed class Simulation
     /// ends the current order and leaves the unit idle where it is, with no current order. Squad orders go only to a
     /// squad's leader. Units out of action take no orders.
     /// </summary>
-    /// <exception cref="OrderRejectedException">The unit does not exist or the order is invalid.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="unitId"/> or <paramref name="order"/> is null.</exception>
+    /// <exception cref="OrderRejectedException">
+    /// The unit does not exist or the order is invalid; <see cref="OrderRejectedException.Reason"/> says why.
+    /// </exception>
     public void Issue(string unitId, Order order)
     {
+        ArgumentNullException.ThrowIfNull(unitId);
         ArgumentNullException.ThrowIfNull(order);
-        OrderValidator.Validate(this, unitId, order);
+        if (OrderValidator.Check(this, unitId, order) is { } rejection)
+        {
+            throw new OrderRejectedException(rejection);
+        }
+
         _orders.Enqueue(unitId, order);
+    }
+
+    /// <summary>
+    /// Issues an order like <see cref="Issue"/>, but returns a rejection instead of throwing (ADR 0020). On null the order
+    /// was accepted and queued exactly as by <see cref="Issue"/>. On a rejection nothing is queued, no state changes, and
+    /// <see cref="OrderRejected"/> is logged.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="unitId"/> or <paramref name="order"/> is null.</exception>
+    public OrderRejection? TryIssue(string unitId, Order order)
+    {
+        ArgumentNullException.ThrowIfNull(unitId);
+        ArgumentNullException.ThrowIfNull(order);
+        if (OrderValidator.Check(this, unitId, order) is { } rejection)
+        {
+            Log(OrderValidator.Rejected(TimeSeconds, unitId, order, rejection));
+            return rejection;
+        }
+
+        _orders.Enqueue(unitId, order);
+        return null;
     }
 
     /// <summary>Advances the simulation by exactly one tick.</summary>
