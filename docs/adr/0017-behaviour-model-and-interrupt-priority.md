@@ -184,7 +184,7 @@ future decision model (rules, hybrid or planner) is decided separately, in [ADR 
    posture and squad fire commands are. **Proposed in ADR 0020** (section 5): both; a planner waits until the drill
    returns fire (or its short drill ends) in every unit the order reaches, with a time limit, except for the orders
    P2 already lets through. Orders from a person keep P2.
-10. **Refused orders.** `OrderValidator` rejects an invalid order by throwing `OrderRejectedException`. That is enough
-    for a person or a scenario file, but a leader that decides on its own (a planner especially) needs the refusal and
-    its reason back, so it can choose again. **Proposed in ADR 0020** (section 5): a call that returns the refusal with
+10. **Rejected orders.** `OrderValidator` rejects an invalid order by throwing `OrderRejectedException`. That is enough
+    for a person or a scenario file, but a leader that decides on its own (a planner especially) needs the rejection
+    and its reason back, so it can choose again. **Proposed in ADR 0020** (section 5): a call that returns the rejection with
     a reason from a closed set, logged as an event by that call only; the throwing `Simulation.Issue` stays.

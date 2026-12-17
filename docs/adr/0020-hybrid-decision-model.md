@@ -64,7 +64,7 @@ rules, unchanged.
   doctrine value: a step that has not started or finished by then counts as failed.
 - **Execution monitor.** Gives each step to the order path when its conditions hold, and watches the assumptions, the
   results of the orders it gave and the steps' time limits.
-- **Replanning.** A plan stands until a trigger: a new mission, an order refused (section 5), a step failed or timed
+- **Replanning.** A plan stands until a trigger: a new mission, an order rejected (section 5), a step failed or timed
   out, a subordinate squad halted (under P5 the main trigger), a reflex ended, an assumption broken, or a periodic
   check. No plan is swapped for another without a trigger. The target is local repair: the lowest broken part is
   planned again, then its parent, and a failed root is reported upward. The first version may plan again from the root,
@@ -132,21 +132,21 @@ set by the backlog item that adds it, with the table and `SystemOrderTests` chan
   The orders P2 already lets through without ending a drill (`SetPosture`,
   `SetSquadPosture`, `DirectSquadFire`, `SquadCeaseFire`, and a `Rejoin` by a member that already follows) may still be
   given. Orders from a person or a scenario file keep P2 as it is: a person may still cut a drill short.
-- **Open point 10, refused orders: refusal is a result, with a reason.** Besides the throwing `Simulation.Issue`, which
-  stays for people, scenario files and tests, the order path offers a call that returns the refusal: a reason from a
-  closed set (unknown unit, out of action, off the map, not a squad leader, ...) and a text. Only this returning call
-  logs the refusal as an event; the throwing `Simulation.Issue` logs nothing new, so existing runs with a rejected
-  order keep their event logs. The planner treats a refusal as a trigger: the precondition that failed becomes a fact
-  in its planning state (not in its belief, which only perception writes, ADR 0019), and it plans again. Orders that
-  fail later, while running (a route that turns out to be blocked), report back the same way; which ones do is decided
-  in the backlog item that needs it.
+- **Open point 10, rejected orders: a rejection is a result, with a reason.** Besides the throwing `Simulation.Issue`,
+  which stays for people, scenario files and tests, the order path offers a call that returns the rejection: a reason
+  from a closed set (unknown unit, out of action, off the map, not a squad leader, ...) and a text. Only this returning
+  call logs the rejection as an event; the throwing `Simulation.Issue` logs nothing new, so existing runs with a
+  rejected order keep their event logs. The planner treats a rejection as a trigger: the precondition that failed
+  becomes a fact in its planning state (not in its belief, which only perception writes, ADR 0019), and it plans again.
+  Orders that fail later, while running (a route that turns out to be blocked), report back the same way; which ones do
+  is decided in the backlog item that needs it.
 - **Open point 8 is not decided here.** The hybrid depends on the principle that the platoon leader's orders stand over
   the squad leader's own ideas; in the hybrid, the platoon planner gives those orders. The product owner must confirm
   the principle before this ADR and ADR 0017 can be accepted.
 
 ### 6. Order of work
 Each step is a backlog item with spec tests first:
-1. **No behaviour change:** the leader interface; the refusal result and its event (open point 10).
+1. **No behaviour change:** the leader interface; the rejection result and its event (open point 10).
 2. **The engine alone:** planning state with an undo log for backtracking within the search, the search from the root
    with a node limit, the decomposition tree. Tested in `tests/Twin.Sim.Tests` without the simulation: hand-built
    states give the expected steps, backtracking included, the same state always gives the same plan, and a search that
@@ -156,7 +156,7 @@ Each step is a backlog item with spec tests first:
    assert the outcome and the `PlanChosen` sequence, not single ticks. This step **reviews again** the leader
    interface from step 1 now that a real leader uses it, and changes it if the platoon leader needs something else; the
    platoon leader's picture (Q6) is a task of its own here.
-4. **Replanning** after a refused order, a failed or timed-out step, a halted squad, a broken assumption and an ended
+4. **Replanning** after a rejected order, a failed or timed-out step, a halted squad, a broken assumption and an ended
    reflex; from the root first, local repair when this item decides (section 2).
 5. More missions, one backlog item each. Every method gets one test where it is chosen and one where it is rejected for
    the right reason. Method thresholds are doctrine values marked **[PROPOSAL]** until a military expert has checked
