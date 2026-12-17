@@ -87,8 +87,8 @@ Setup: a platoon of a platoon leader, holding a place behind, and two squads on 
   each). A replay shows what the platoon leader knew and when.
 - Determinism: reports in a tick are sent and received in a fixed order (squad id, then report kind).
 
-## The leader view (proposal, to agree with Hugo)
-What the planner needs, read from backlog 0023 (branch `feature/0023-htn-engine`, 2026-12-17):
+## The leader view (proposal, to agree with Hugo on PR #120)
+What the planner needs, read from backlog 0023 (PR #120, 2026-12-17):
 - The engine reads no view. It takes a `PlanningState`: a set of facts, each a name and arguments, such as
   `covered-route(right)`, and tasks with squad ids as arguments (`support(s1)`, `move(s2, right)`). ADR 0020 step 3
   adds a situation estimate that turns the leader's view into these facts. So the view must hold what such facts are
@@ -102,12 +102,19 @@ Proposal, in `Twin.Sim.Decisions`:
 - `ILeaderView : IAgentView`. The inherited `Contacts` already hold the enemies the platoon leader was told of (source
   `Reported`) and those it sees itself.
 - `IReadOnlyList<SquadReport> Squads`, ordered by squad id: per squad, the latest reported state.
-- `SquadReport`: `SquadId`, `LeaderId`, `Position` and `PositionAt` (time), `Task` (the order's type name) and `Stage`
-  (`Starting`, `Underway`, `Done` with its reason, `Halted`, `HoldsLevel`, `CannotMove`) with `StageAt`, `Contact`
-  (`None`, `Reconnaissance`, `Combat`), the enemy estimate (fighters, heavy machine gun, strong or weak; marked as an
-  estimate), own state (fit, wounded, killed), the ammunition colour, `CanCarryOut` (an estimate), and `ReportedAt`.
+- `SquadReport`: `SquadId`, `LeaderId`, `Position` and `PositionAt` (time), `OrderId` and `Task` (the order's type
+  name), `Stage` (`Starting`, `Underway`, `Done` with its reason, `Halted`, `HoldsLevel`, `CannotMove`) with
+  `StageAt`, `Contact` (`None`, `Reconnaissance`, `Combat`), the enemy estimate (fighters, heavy machine gun, strong or
+  weak; marked as an estimate), own state (fit, wounded, killed), the ammunition colour, `CanCarryOut` (an estimate),
+  and `ReportedAt`.
 - Each part keeps its own time, so the monitor sees a change (a stage that turned `Done` after a step was given) without
   a list of messages, and a later source, such as a battle management system, can update `Position` alone.
+- **Decided (developer, 2026-12-17):**
+  - The situation estimate that turns the view into facts belongs to the item for ADR 0020 step 3, not this one: only
+    the attack methods know which facts they need.
+  - A report names the order it answers by an **order id**, so the monitor can tie "starting" and "done" to a plan step,
+    and tell the "done" of an old order from a new one. Orders have no id today; the spec decides how one is given.
+  - The view holds the **latest state per squad with times**, no list of messages. The history is in the event log.
 - Facts the situation estimate could make of it, for example: `squad(s1)`, `stage(s1, done)`, `halted(s1)`,
   `contact(s1, combat)`, `ammo(s1, red)`, `unable(s1)`, `enemy(E1)`, `strong(E1)`.
 
