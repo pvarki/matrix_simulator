@@ -39,5 +39,13 @@ public static class EventFilter
         }
     }
 
+    /// <summary>True if <paramref name="name"/> is the name of an event type, whatever the case.</summary>
+    public static bool IsEventType(string name) =>
+        !string.IsNullOrEmpty(name) && EventTypes.Contains(name);
+
+    private static readonly HashSet<string> EventTypes = new(
+        typeof(SimEvent).Assembly.GetTypes().Where(t => !t.IsAbstract && t.IsSubclassOf(typeof(SimEvent))).Select(t => t.Name),
+        StringComparer.OrdinalIgnoreCase);
+
     private static string? EnemyOf(SimEvent e) => e.GetType().GetProperty("EnemyId")?.GetValue(e) as string;
 }

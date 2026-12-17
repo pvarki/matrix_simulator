@@ -68,6 +68,12 @@ internal static class ScenarioReplay
 
         var listing = options.ContainsKey("--events") || options.ContainsKey("--agent") || options.ContainsKey("--enemy");
         var type = options.GetValueOrDefault("--events");
+        if (type is not null && !string.Equals(type, "all", StringComparison.OrdinalIgnoreCase) && !EventFilter.IsEventType(type))
+        {
+            Console.WriteLine($"--events: '{type}' is not an event type (use a type name such as FiredUpon, or all).\n{Usage}");
+            return 1;
+        }
+
         _report = new ReportOptions(
             summary, listing, string.Equals(type, "all", StringComparison.OrdinalIgnoreCase) ? null : type,
             options.GetValueOrDefault("--agent"), options.GetValueOrDefault("--enemy"));

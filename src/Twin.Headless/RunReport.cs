@@ -113,7 +113,7 @@ public sealed class RunReport
         var text = new StringBuilder();
         void Line(FormattableString line) => text.AppendLine(line.ToString(CultureInfo.InvariantCulture));
 
-        Line($"Run ended at {EndSeconds:0.0} s, {Shots} shots");
+        Line($"Last event at {EndSeconds:0.0} s, {Shots} shots");
         foreach (var (side, counts) in _sides.OrderBy(s => s.Key))
         {
             Line($"Out of action, {side}: {counts.OutOfAction} of {counts.Total}");
@@ -164,7 +164,8 @@ public sealed class RunReport
             var truth = snapshot.Agents.Where(a => a.Health != Health.OutOfAction).ToDictionary(a => a.Id, a => a.Position.Xy, StringComparer.Ordinal);
             foreach (var contact in snapshot.KnownEnemies)
             {
-                if (!truth.TryGetValue(contact.EnemyId, out var at))
+                // An agent out of action believes nothing more, though its contacts stay in the snapshot.
+                if (!truth.ContainsKey(contact.AgentId) || !truth.TryGetValue(contact.EnemyId, out var at))
                 {
                     continue;
                 }

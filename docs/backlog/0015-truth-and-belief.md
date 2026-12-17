@@ -193,7 +193,7 @@ RT11. `EventFilter.IsEventType(name)` is true for the name of an event type (wha
      exits with code 1, instead of an empty list that reads as "no such event in the run" (review of #106).
 
 Not covered by a unit test, checked by hand and written in the pull request: the `--summary` option of
-`./dev replay`; that the summary of each demo in task 4's table gives the numbers counted by hand at the same
+`./dev replay`; the exit code 1 of an unknown `--events` type; that the summary of each demo in task 4's table gives the numbers counted by hand at the same
 commit; the branch rebased on main with `./dev check` green, the belief view still off by default and the existing
 demos unchanged. The two `./dev replay` rows for `AGENTS.md` go in the pull request description (human-only file).
 
