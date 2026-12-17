@@ -1,0 +1,111 @@
+name: Merge conflict ping
+# Pings the author of an open PR into main on Discord when the PR has merge conflicts.
+# A push to main can make open PRs conflict, so each push checks all open PRs into main (first 100).
+# pull_request_target catches a PR that opens, gets new commits or leaves draft with a conflict:
+# pull_request does not run on a PR with merge conflicts. The job checks out no code and gets all
+# event data through env, so it runs no code from the PR. Fork PR authors are pinged too.
+# Each conflict pings once: after the ping, the job adds the merge-conflict label. When the PR can
+# merge again, the job removes the label, so a new conflict pings again.
+# Draft PRs and bot PRs do not ping. PRs into other branches, such as stacked PRs, are not checked.
+# GitHub computes mergeability lazily, so the job polls up to 10 times, 10 s apart. A PR that is
+# still UNKNOWN after that gets a warning and is skipped until the next run.
+# Without DISCORD_WEBHOOK the job changes no labels, so a later run with the secret still pings.
+#
+# Setup:
+# - Label merge-conflict: create it once with `gh label create merge-conflict`.
+#   The job only adds and removes it.
+# - Secret DISCORD_WEBHOOK: the plain Discord webhook URL (no /github suffix).
+# - Secret DISCORD_USER_MAP: a JSON object from GitHub login to Discord
+#   numeric user ID, such as {"octocat": "<Discord user ID>"}. Write each ID
+#   as a quoted string: a 17-19 digit JSON number loses precision. Logins match
+#   case-insensitively. A missing, empty or unquoted ID posts the login without
+#   a ping.
+#   Discord mentions need the numeric ID: in Discord, turn on Developer Mode,
+#   then right-click the user and select "Copy User ID".
+#   The login-to-ID mapping lives only in this secret.
+on:
+  push:
+    branches: [main]
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+    branches: [main]
+# One run at a time, so two runs cannot ping the same conflict twice.
+concurrency:
+  group: merge-conflict-ping
+  cancel-in-progress: false
+permissions: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Write access only to add and remove the merge-conflict label.
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Ping authors of conflicted PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          USER_MAP: ${{ secrets.DISCORD_USER_MAP }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ -z "$WEBHOOK" ]; then
+            echo "::warning::DISCORD_WEBHOOK is not set or not available to this run, so no ping is sent and no label changes"
+            exit 0
+          fi
+          if [ -z "$USER_MAP" ]; then
+            echo "::warning::DISCORD_USER_MAP is not set or not available to this run, so nobody is pinged"
+          elif ! jq -en --arg map "$USER_MAP" '$map | try fromjson catch null | type == "object"' > /dev/null; then
+            echo "::warning::DISCORD_USER_MAP is not a JSON object, so nobody is pinged"
+          fi
+          # shellcheck disable=SC2016 # $owner and $name are GraphQL variables.
+          query='query($owner: String!, $name: String!) {
+            repository(owner: $owner, name: $name) {
+              pullRequests(states: OPEN, baseRefName: "main", first: 100) {
+                nodes {
+                  number title url isDraft mergeable
+                  author { login __typename }
+                  labels(first: 50) { nodes { name } }
+                }
+              }
+            }
+          }'
+          for _ in $(seq 10); do
+            prs=$(gh api graphql -f query="$query" -f owner="${REPO%/*}" -f name="${REPO#*/}" \
+              --jq '.data.repository.pullRequests.nodes')
+            jq -e 'any(.[]; .mergeable == "UNKNOWN")' <<< "$prs" > /dev/null || break
+            sleep 10
+          done
+          while read -r pr; do
+            read -r n state draft labeled bot login < <(jq -r '[.number, .mergeable, .isDraft,
+              any(.labels.nodes[]; .name == "merge-conflict"),
+              .author.__typename == "Bot", .author.login // "ghost"] | @tsv' <<< "$pr")
+            if [ "$state" = UNKNOWN ]; then
+              echo "::warning::GitHub has not computed whether PR #$n can merge, so it is skipped"
+              continue
+            fi
+            if [ "$state" = MERGEABLE ] && [ "$labeled" = true ]; then
+              gh api -X DELETE "repos/$REPO/issues/$n/labels/merge-conflict" --silent
+            fi
+            if [ "$state" != CONFLICTING ] || [ "$draft" = true ] || [ "$bot" = true ] || [ "$labeled" = true ]; then
+              continue
+            fi
+            # Prints the first non-empty string ID for the login, or "" when there is none.
+            id=$(jq -rn --arg login "$login" --arg map "$USER_MAP" '
+              [$map | fromjson? | objects | to_entries[]
+               | select(.key | ascii_downcase == ($login | ascii_downcase))
+               | .value | strings | select(. != "")] | .[0] // ""')
+            if [[ "$id" =~ ^[0-9]+$ ]]; then who="<@$id>"; else id=""; who="$login"; fi
+            jq --arg who "$who" --arg id "$id" --arg repo "$REPO" '
+              # Drop brackets and backslashes: the Discord link parser ignores backslash escapes, so they
+              # are the only way a title could change where the link points.
+              (.title | gsub("[\\[\\]\\\\]"; "")) as $title
+              | {
+                  content: "\($who) your PR on \($repo) has merge conflicts with main. Please resolve them: [\($title)](\(.url))",
+                  allowed_mentions: {users: (if $id == "" then [] else [$id] end)}
+                }' <<< "$pr" > payload.json
+            curl --fail-with-body -sS --max-time 15 --retry 3 -H 'Content-Type: application/json' \
+              --data @payload.json "$WEBHOOK"
+            # Label after the post: a failed post fails the run, and the next run tries again.
+            gh api -X POST "repos/$REPO/issues/$n/labels" -f "labels[]=merge-conflict" --silent
+          done < <(jq -c '.[]' <<< "$prs")

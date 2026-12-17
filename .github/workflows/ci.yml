@@ -18,17 +18,17 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      # Consider pinning actions to commit SHAs for supply-chain safety (ADR 0006).
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           lfs: true
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
       - name: Restore
-        run: dotnet restore Twin.sln
+        run: dotnet restore Twin.sln --locked-mode
 
       - name: Check formatting
         run: dotnet format Twin.Core.slnf --verify-no-changes --no-restore
@@ -44,7 +44,7 @@ jobs:
 
       - name: Upload test results
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-results-${{ matrix.os }}
           path: TestResults
@@ -54,13 +54,35 @@ jobs:
     name: tests in docker
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           lfs: true
 
       - name: Build test image
         run: docker build --file docker/test.Dockerfile --tag twin-test .
 
-      - name: Run tests in container (limit 60 s)
-        timeout-minutes: 1
+      - name: Run tests in container (limit 120 s)
+        timeout-minutes: 2
         run: docker run --rm twin-test
+  # Test-first commits (docs/workflow.md): a commit that is not "test: ..." must not modify or delete existing tests
+  # unless its message has a "Test-change-approved-by: <name>" line. Needs the full history and git 2.38 or later.
+  test-edits:
+    name: test edits need a test commit or approval
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Check commits for unapproved test edits
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: dotnet run tools/check-test-edits.cs -- "$BASE" "$HEAD_SHA"

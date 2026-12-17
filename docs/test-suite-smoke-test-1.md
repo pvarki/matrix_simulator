@@ -138,9 +138,9 @@ bog and a field. Leaving forest is a hard boundary, so the agent must ask at lea
 | ID | In plain words | Status | Tests / note |
 |---|---|---|---|
 | P1 | Finding a route on 1 × 1 km and on 2 × 2 km takes an acceptable time. | Partial | `P1_pathfinding_time_is_measured_and_recorded` measures and prints but **has no limit**, so it can never fail. A limit has to be decided with the team. |
-| P2 | The whole core test suite runs in Linux (Docker) in under 60 s. | Partial | `./dev docker-test` and the CI job print the time; whether CI fails above 60 s needs checking. |
+| P2 | The whole core test suite runs in Linux (Docker) in under 2 minutes (60 s until 2026-12-06). | Partial | `./dev docker-test` and the CI job print the time; CI fails above 2 minutes (`timeout-minutes: 2`). |
 | P3 | Preparing a map takes seconds (measured about 0.1 s). | Missing (**new**) | Only measured by hand. |
-| P4 | The visual client runs the whole area at an acceptable frame rate. | Manual | Not measured yet; viewer not built for this area. |
+| P4 | The visual client runs the whole area at an acceptable frame rate. | Manual | Not measured yet. |
 
 ## 6. Combat (backlogs 0002 and 0003)
 
@@ -303,7 +303,7 @@ position, then wait for the leader's orders.
 | D3b **[v3]** | The drill stage and waiting state rebuilt from the log match the live state. | Covered | `D4_suppression_drill_stage_and_waiting_rebuilt_from_the_log_match_the_live_state` |
 | D4 | The whole simulation state is identical at every tick for the same scenario; the fingerprint changes when the world changes. | Covered | `Same_scenario_and_orders_produce_identical_state_every_tick`, `State_hash_changes_when_the_world_changes` |
 | D5 | The random generator repeats for the same seed, differs for others, gives a known first value, and stays between 0 and 1. | Covered | `DeterministicRandomTests` (4) |
-| D6 | Every event type survives writing to the log and reading back. | Missing (**new**) | Only a bad line (`A_malformed_log_line_is_reported_as_invalid_data`) and the replay time (`Replay_at_a_literal_time_…`) are tested directly. |
+| D6 | Every event type survives writing to the log and reading back. | Covered | `EventLogContractTests`: the golden v1 log (`Core/Data/event-log-v1.jsonl`) reads and writes back byte for byte, replays to a known snapshot and contains every event type (ADR 0014). |
 | D7 | A combat fight on the real map gives identical logs twice and replays correctly. | Missing (**new**) | D1 and D3 use small test maps. |
 
 ## 8. Structure and data rules
@@ -360,7 +360,7 @@ planned. Most of this is about how we work, so much of it is checked by people, 
 1. **The detailed spec.** The brief is now covered in section 10, but the v0.1 spec with the W/M/C/A IDs is still not in
    the repository. Sections 1–9 follow the repository; compare them with that spec when it is available.
 2. **Numbers and thresholds that need a decision, not just a test:** the pathfinding time limit (P1/K3), whether the
-   60 s Linux limit makes CI fail, and whether A5 is worth having.
+   Linux time limit makes CI fail (decided 2026-12-06: yes, at 2 minutes), and whether A5 is worth having.
 3. **Status "check" notes.** A few statuses (W11, X2, R14) are based on test names, not on reading the tests. Confirm
    them when writing the code tests.
 4. **Not in this suite on purpose:** the stop order (backlog 0001) and casualty care beyond its foundation; neither is

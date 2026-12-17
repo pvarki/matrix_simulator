@@ -17,7 +17,22 @@ public enum LeaderAnswer
 /// <param name="Answer">The answer.</param>
 /// <param name="DelaySeconds">Simulated seconds from the request to the answer.</param>
 /// <param name="PermitRadiusMeters">A granted permit is valid within this distance of the requested point.</param>
-public sealed record ScriptedLeader(LeaderAnswer Answer, double DelaySeconds, double PermitRadiusMeters);
+public sealed record ScriptedLeader(LeaderAnswer Answer, double DelaySeconds, double PermitRadiusMeters)
+{
+    /// <summary>
+    /// How the leader answers a squad leader's request to bound into the enemy's sight, having no concealed bound (backlog
+    /// 0006 A2g, EW5); null to answer it as every other request (<see cref="Answer"/> after <see cref="DelaySeconds"/>).
+    /// </summary>
+    public ScriptedAnswer? ExposedBound { get; init; }
+
+    /// <summary>The answer to a request to bound into the enemy's sight (EW5), and its delay.</summary>
+    public ScriptedAnswer ExposedBoundAnswer => ExposedBound ?? new ScriptedAnswer(Answer, DelaySeconds);
+}
+
+/// <summary>A scripted leader's answer to one kind of request, after a fixed delay.</summary>
+/// <param name="Answer">The answer.</param>
+/// <param name="DelaySeconds">Simulated seconds from the request to the answer.</param>
+public sealed record ScriptedAnswer(LeaderAnswer Answer, double DelaySeconds);
 
 /// <summary>When an agent asks for permission and how long it waits.</summary>
 /// <param name="Threshold">Ask when the boundary-respecting route is missing or costs more than this times the reference route.</param>
@@ -25,5 +40,5 @@ public sealed record ScriptedLeader(LeaderAnswer Answer, double DelaySeconds, do
 public sealed record PermissionRules(double Threshold, double TimeoutSeconds)
 {
     /// <summary>Spec v0.1 starting values: threshold 1.5, timeout 120 s.</summary>
-    public static PermissionRules Default { get; } = new(1.5, 120);
+    public static PermissionRules Default { get; } = new(Threshold: 1.5, TimeoutSeconds: 120);
 }

@@ -5,7 +5,10 @@ using Twin.Sim.Squads;
 namespace Twin.Sim;
 
 /// <summary>Fixed parameters of a simulation run. See docs/adr/0005-determinism.md.</summary>
-/// <param name="TickRateHz">Simulation updates per simulated second. Independent of frame rate.</param>
+/// <param name="TickRateHz">
+/// Simulation updates per simulated second. Independent of frame rate. A timer resolves to the first tick at or after it
+/// is due, so at most one tick late; weapon rates are average rates and do not depend on the tick rate.
+/// </param>
 /// <param name="Seed">Seed for all randomness in the run.</param>
 public sealed record SimulationConfig(int TickRateHz = 20, ulong Seed = 1)
 {
@@ -21,6 +24,12 @@ public sealed record SimulationConfig(int TickRateHz = 20, ulong Seed = 1)
     /// <summary>Rules of line of sight, hits, posture and suppression (backlog 0002).</summary>
     public CombatRules Combat { get; init; } = CombatRules.Default;
 
+    /// <summary>How soldiers dig pits that protect them from fire (backlog 0014).</summary>
+    public DiggingRules Digging { get; init; } = DiggingRules.Default;
+
     /// <summary>How commands travel in a squad: reaction, relay and takeover times (backlog 0004).</summary>
     public SquadDoctrine SquadDoctrine { get; init; } = SquadDoctrine.Default;
+
+    /// <summary>The scenario, variant and commit logged in <see cref="Events.RunStarted"/> (backlog 0022).</summary>
+    public RunInfo Run { get; init; } = RunInfo.None;
 }

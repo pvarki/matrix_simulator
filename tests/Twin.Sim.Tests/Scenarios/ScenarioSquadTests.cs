@@ -2,7 +2,6 @@ using Twin.Sim.Combat;
 using Twin.Sim.Command;
 using Twin.Sim.Geometry;
 using Twin.Sim.Orders;
-using Twin.Sim.Scenarios;
 using Twin.Sim.Squads;
 using Twin.Testing;
 
@@ -98,6 +97,22 @@ public class ScenarioSquadTests
             var expected = SquadMovementAssertions.OnStraightRoute(Start, East, slot);
             var at = simulation.GetUnit(slot.UnitId).Position.Xy;
             Assert.True(at.DistanceTo(expected) < 0.01, $"{slot.UnitId} starts at {at}, expected its slot {expected}");
+        }
+    }
+
+    [Fact]
+    public void OL7_a_squad_section_in_open_line_starts_the_members_in_their_open_line_slots_8_m_apart()
+    {
+        // Backlog 0011 O1: "openLine" is the formation's scenario name; its slots use the open line's own interval.
+        var openLine = ReferenceSquad.Replace("\"formation\": \"wedge\"", "\"formation\": \"openLine\"", StringComparison.Ordinal);
+        var simulation = TestScenarioFolder.Load(Scenario(openLine)).CreateSimulation(LeaderAnswer.Grant);
+
+        Assert.Equal(SquadFormation.OpenLine, simulation.Squads.Single().Formation);
+        foreach (var slot in FormationSlots.For(SquadFormation.OpenLine, SpecSquad.Reference().Definition, SpecSquad.OpenLineIntervalMeters))
+        {
+            var expected = SquadMovementAssertions.OnStraightRoute(Start, East, slot);
+            var at = simulation.GetUnit(slot.UnitId).Position.Xy;
+            Assert.True(at.DistanceTo(expected) < 0.01, $"{slot.UnitId} starts at {at}, expected its open-line slot {expected}");
         }
     }
 

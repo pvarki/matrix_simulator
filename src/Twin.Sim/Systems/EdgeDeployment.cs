@@ -21,19 +21,38 @@ internal static class EdgeDeployment
     /// <summary>A spot counts as on its depth if it is within this of it, in metres.</summary>
     private const double DepthToleranceMeters = 1;
 
-    /// <summary>Lines tried behind the first before a member just stays behind the leader.</summary>
+    /// <summary>Lines tried behind the first before a member is left without a spot and keeps its formation slot.</summary>
     private const int MaxLines = 5;
+
+    /// <summary>
+    /// The edge cell sides near the crossing must lie along one line at least this clearly for their fitted direction to
+    /// count: 1 is a perfectly straight edge, 0 no direction at all (round a small clearing, for example). Below this the
+    /// line faces from the leader toward the crossing. A developer's choice.
+    /// </summary>
+    private const double MinEdgeStraightness = 0.2;
+
+    /// <summary>
+    /// The fitted edge's way out may point at most this many degrees away from the direction from the leader to the
+    /// crossing; beyond it the fit describes some other edge nearby, and the line faces toward the crossing instead.
+    /// A developer's choice.
+    /// </summary>
+    private const double MaxOutwardOffRouteDegrees = 45;
+
+    /// <summary>Cosines closer than this are equal up to rounding.</summary>
+    private const double AngleTolerance = 1e-9;
 
     /// <summary>
     /// The RJ's route to its deployment point: along <paramref name="route"/> to the last point before the crossing it must
     /// ask for (<paramref name="crossingAt"/>, the route point just outside the forest) that lies
-    /// <paramref name="insetMeters"/> inside the edge, or where it stands if it is already closer. Edges the route leaves
-    /// the forest at earlier (into a clearing, with a permit already) do not count.
+    /// <paramref name="insetMeters"/> inside the edge. If no point of the route is that far inside: where it stands, if it
+    /// stands in the forest (it is already closer to the edge); otherwise the last forest point of the route before the
+    /// crossing (the forest there is too thin). Edges the route leaves the forest at earlier (into a clearing, with a
+    /// permit already) do not count.
     /// </summary>
     public static List<Vec2> RouteToEdge(IWorldQuery world, IReadOnlyList<Vec2> route, Vec2 crossingAt, double insetMeters)
     {
         var end = 1;
-        while (end < route.Count - 1 && route[end].DistanceTo(crossingAt) > 1e-9)
+        while (end < route.Count - 1 && route[end].DistanceTo(crossingAt) > Tolerance.Epsilon)
         {
             end++;
         }
@@ -52,22 +71,43 @@ internal static class EdgeDeployment
         {
             if (DistanceInside(world, samples[i].Point, insetMeters + 1) >= insetMeters)
             {
-                var path = route.Take(samples[i].Segment).ToList();
-                if (path.Count == 0 || path[^1].DistanceTo(samples[i].Point) > 1e-9)
-                {
-                    path.Add(samples[i].Point);
-                }
+                return UpTo(route, samples[i]);
+            }
+        }
 
-                return path;
+        if (IsForest(world, route[0]))
+        {
+            return [route[0]];
+        }
+
+        for (var i = samples.Count - 1; i > 0; i--)
+        {
+            if (IsForest(world, samples[i].Point))
+            {
+                return UpTo(route, samples[i]);
             }
         }
 
         return [route[0]];
     }
 
+    /// <summary>The route from its start to <paramref name="sample"/>, a point on its segment into that route point.</summary>
+    private static List<Vec2> UpTo(IReadOnlyList<Vec2> route, (Vec2 Point, int Segment) sample)
+    {
+        var path = route.Take(sample.Segment).ToList();
+        if (path.Count == 0 || path[^1].DistanceTo(sample.Point) > Tolerance.Epsilon)
+        {
+            path.Add(sample.Point);
+        }
+
+        return path;
+    }
+
     /// <summary>
     /// The open line for <paramref name="squad"/> with its leader at <paramref name="leaderAt"/>, the route leaving the
-    /// forest at <paramref name="crossingAt"/>.
+    /// forest at <paramref name="crossingAt"/>. A member with no usable spot in the first line or in any line behind it
+    /// gets none (<see cref="EdgeLine.Spots"/>): it keeps its formation slot, or stays where it is if the leader has no
+    /// path to lay a formation along.
     /// </summary>
     public static EdgeLine Line(Simulation simulation, Squad squad, Vec2 leaderAt, Vec2 crossingAt)
     {
@@ -104,7 +144,7 @@ internal static class EdgeDeployment
             }
         }
 
-        for (var line = 1; leftOver.Count > 0; line++)
+        for (var line = 1; leftOver.Count > 0 && line < MaxLines; line++)
         {
             var depth = line * doctrine.SecondLineDepthMeters;
             var centre = leaderAt - (outward * depth);
@@ -112,10 +152,7 @@ internal static class EdgeDeployment
             for (var j = 0; j < leftOver.Count; j++)
             {
                 var nominal = centre + (left * ((((leftOver.Count - 1) / 2.0) - j) * doctrine.IntervalMeters));
-                var spot = line >= MaxLines
-                    ? centre
-                    : Spot(simulation, world, leftOver[j], corridor, nominal, outward, doctrine.EdgeInsetMeters + depth);
-                if (spot is { } usable)
+                if (Spot(simulation, world, leftOver[j], corridor, nominal, outward, doctrine.EdgeInsetMeters + depth) is { } usable)
                 {
                     spots.Add(leftOver[j], usable);
                 }
@@ -163,11 +200,13 @@ internal static class EdgeDeployment
 
     /// <summary>
     /// Out of the forest at the crossing: perpendicular to the edge fitted through the edge's cell sides near
-    /// <paramref name="crossingAt"/>, pointing from the leader toward the crossing.
+    /// <paramref name="crossingAt"/>, pointing from the leader toward the crossing. Where those cell sides give no clear
+    /// direction (<see cref="MinEdgeStraightness"/>) or one too far off the route (<see cref="MaxOutwardOffRouteDegrees"/>),
+    /// the direction from the leader to the crossing: the way the route leaves the forest.
     /// </summary>
     private static Vec2 Outward(IWorldQuery world, Vec2 leaderAt, Vec2 crossingAt)
     {
-        var toCrossing = (crossingAt - leaderAt).Length > 1e-9 ? (crossingAt - leaderAt).Normalized() : new Vec2(1, 0);
+        var toCrossing = (crossingAt - leaderAt).Length > Tolerance.Epsilon ? (crossingAt - leaderAt).Normalized() : new Vec2(1, 0);
         var points = new List<Vec2>();
         var cell = world.CellSize;
         var reach = (int)Math.Ceiling(EdgeFitMeters / cell);
@@ -208,9 +247,18 @@ internal static class EdgeDeployment
             d += q.Y * q.Y;
         }
 
+        // The spread along the fitted line less the spread across it, as a share of both: 1 for points on one line.
+        var straightness = a + d > 0 ? Math.Sqrt(((a - d) * (a - d)) + (4 * b * b)) / (a + d) : 0;
+        if (straightness < MinEdgeStraightness)
+        {
+            return toCrossing;
+        }
+
         var angle = 0.5 * Math.Atan2(2 * b, a - d);
         var normal = new Vec2(-Math.Sin(angle), Math.Cos(angle));
-        return normal.Dot(toCrossing) >= 0 ? normal : normal * -1;
+        var outward = normal.Dot(toCrossing) >= 0 ? normal : normal * -1;
+        // Exactly at the limit, up to rounding, the fitted direction stands: a route leaving a straight edge diagonally.
+        return outward.Dot(toCrossing) >= Math.Cos(MaxOutwardOffRouteDegrees * Math.PI / 180) - AngleTolerance ? outward : toCrossing;
     }
 
     /// <summary>

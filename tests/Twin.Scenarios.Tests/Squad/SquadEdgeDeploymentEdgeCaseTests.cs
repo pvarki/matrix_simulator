@@ -60,7 +60,15 @@ public class SquadEdgeDeploymentEdgeCaseTests
         sim.RunUntil(s => s.Events.OfType<EdgeDeployed>().Any(), TwentyMinutes, "squad deployed at the forest edge");
 
         sim.Unit("rj").Should().BeAt(new Vec2(300 - SpecSquad.EdgeInsetMeters, 101), Tolerance);
-        Assert.InRange(DeploymentCommand(sim).Time, 60, double.MaxValue); // not before it has walked through the band
+        // Not before rj has walked through the band: 70 m of open ground, then forest up to where it stopped, at its
+        // leader's speed. Slack below: the one segment across the forest edge moves at the average of the two classes
+        // (up to one cell at forest speed) and the time is rounded to a tick. 25 % above allows for regroup halts.
+        // Measured 2026-11-22: 303 s against bounds of 265.4–335.9 s (minimum walk 268.7 s), 33 s below the upper bound.
+        var leaderOpen = SpecV01.Infantry.OpenMps * SpecSquad.LeaderSpeedFactor;
+        var leaderForest = SpecV01.Infantry.ForestMps * SpecSquad.LeaderSpeedFactor;
+        var minWalk = ((150 - 80) / leaderOpen) + ((sim.Unit("rj").Position.X - 150) / leaderForest);
+        var slack = (SpecV01.CellSize / leaderForest) + SpecV01.DtSeconds;
+        Assert.InRange(DeploymentCommand(sim).Time, minWalk - slack, minWalk * 1.25);
         sim.Step();
         var request = Assert.Single(sim.Events.OfType<PermissionRequested>());
         Assert.Equal(("rj", HardBoundary.ForestEdgeId), (request.AgentId, request.BoundaryId));
@@ -68,10 +76,11 @@ public class SquadEdgeDeploymentEdgeCaseTests
     }
 
     [Fact]
-    public void After_a_clearing_on_the_way_the_squad_deploys_again_at_the_far_edge()
+    public void After_a_clearing_on_the_way_the_first_permit_covers_the_far_edge()
     {
-        // Forest with a clearing x 200–230 and open land east of x = 330: the squad deploys at x = 200, is granted, crosses
-        // the clearing, and deploys again 5 m inside the edge at x = 330.
+        // Forest with a clearing x 200–230 and open land east of x = 330: the squad deploys at x = 200 and is granted; the
+        // squad-wide forest-edge permit (decided 2026-11-19) covers the far edge at x = 330 too, so the squad neither deploys
+        // nor asks again there.
         var world = TestMap.Create(widthMeters: 500, heightMeters: 200, fill: TerrainClass.Forest)
             .Fill(TerrainClass.Open, 200, 0, 230, 200)
             .Fill(TerrainClass.Open, 330, 0, 500, 200).Build();
@@ -88,12 +97,10 @@ public class SquadEdgeDeploymentEdgeCaseTests
         }, TwentyMinutes, "squad settled at B");
 
         sim.Unit("rj").Should().BeAt(new Vec2(420, 101));
-        Assert.Equal(2, deployedAt.Count);
-        Assert.InRange(deployedAt[0].X, 200 - SpecSquad.EdgeInsetMeters - Tolerance, 200 - SpecSquad.EdgeInsetMeters + Tolerance);
-        Assert.InRange(deployedAt[1].X, 330 - SpecSquad.EdgeInsetMeters - Tolerance, 330 - SpecSquad.EdgeInsetMeters + Tolerance);
-        var requests = sim.Events.OfType<PermissionRequested>().ToList();
-        Assert.All(requests, e => Assert.Equal("rj", e.AgentId));
-        Assert.Equal(2, requests.Count);
+        var deployed = Assert.Single(deployedAt);
+        Assert.InRange(deployed.X, 200 - SpecSquad.EdgeInsetMeters - Tolerance, 200 - SpecSquad.EdgeInsetMeters + Tolerance);
+        var request = Assert.Single(sim.Events.OfType<PermissionRequested>());
+        Assert.Equal("rj", request.AgentId);
     }
 
     [Fact]

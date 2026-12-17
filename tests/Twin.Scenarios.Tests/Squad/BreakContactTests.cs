@@ -1,0 +1,392 @@
+using Twin.Sim.Combat;
+using Twin.Sim.Events;
+using Twin.Sim.Geometry;
+using Twin.Sim.Orders;
+using Twin.Sim.Squads;
+using Twin.Testing;
+
+namespace Twin.Scenarios.Tests.Squad;
+
+/// <summary>
+/// Breaking contact (*irti*), backlog 0006 part A2e, BC1–BC6 (resolves Q13 together with part A2f): the platoon leader's
+/// order <see cref="BreakContact"/> takes the squad back by bounds toward a rally point, one team at a time while the
+/// others fire, until it is out of contact; then it moves to the rally point in formation and holds there, and the contact
+/// is dropped. A reconnoitring squad fired on strikes a weak enemy and breaks contact from a strong one on its own (BC5).
+/// <para>
+/// The layout: open ground 240 m × 400 m with a bank across it: an east–west rise along y = 101, 3 m high at its crest,
+/// its slopes 0.3 (20 m wide at its foot). The reference squad stands in a row facing north from rj at (100, 161), 3 m
+/// apart (x 100–124). Four red fighters holding fire (a strong enemy, 0004 UF8) stand 160 m north, at x 70, 90, 110 and
+/// 130 on y = 321. The rally point (100, 41) lies 60 m behind the bank, out of the red fighters' sight, so the axis runs
+/// south along x = 100. The squad's weapons never hit. The order is given once rj knows of every red fighter.
+/// </para>
+/// </summary>
+public class BreakContactTests
+{
+    private static readonly TimeSpan TwoMinutes = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan FiveMinutes = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan BreakingContact = TimeSpan.FromMinutes(30);
+    private static readonly Vec2 Leader = new(100, 161);
+    private static readonly Vec2 RallyPoint = new(100, 41);
+    private static readonly Vec2 South = new(0, -1);
+    private static readonly string[] Teams = [SpecSquad.CommandTeam, SpecSquad.PointTeam, SpecSquad.SupportTeam];
+
+    private static readonly (string Id, Vec2 At)[] StrongReds =
+    [
+        ("red-a", new Vec2(70, 321)), ("red-b", new Vec2(90, 321)), ("red-c", new Vec2(110, 321)), ("red-d", new Vec2(130, 321)),
+    ];
+
+    /// <summary>The bank: 3 m high at y = 101, falling 0.3 m per metre to either side.</summary>
+    private static double Bank(Vec2 p) => Math.Max(0, 3 - (0.3 * Math.Abs(p.Y - 101)));
+
+    private static WeaponProfile NeverHits(SquadMemberSpec member) =>
+        SpecSuppression.NeverHits(member.UnitId == "kk" ? SpecSuppression.MachineGun : SpecShooting.Rifle);
+
+    private static ScenarioRun Squad((string Id, Vec2 At)[]? reds = null)
+    {
+        reds ??= StrongReds;
+        var scenario = Scenario.ForSquadSpotting()
+            .WithSquadDoctrine(SpecAdvance.Doctrine)
+            .WithTerrain(TestMap.Create(widthMeters: 240, heightMeters: 400).WithHeights(Bank).Build())
+            .WithSquad(SpecSquad.Reference(), Leader, rules: RulesOfEngagement.ReturnFire, weapons: NeverHits);
+        foreach (var (id, at) in reds)
+        {
+            scenario.WithFighter(id, at, Side.Red, RulesOfEngagement.HoldFire);
+        }
+
+        var sim = scenario.Build();
+        if (reds.Length > 0)
+        {
+            sim.RunUntil(s => reds.All(r => s.Simulation.KnowsOf("rj", r.Id)), TwoMinutes, "rj knows of every red fighter");
+        }
+
+        return sim;
+    }
+
+    /// <summary>
+    /// The layout with the break-contact order given; returns once the order has taken effect, with the number of bounds
+    /// ordered before it (rj may have struck at the first red fighters it learned of, while its estimate was still weak).
+    /// </summary>
+    private static (ScenarioRun Sim, int BoundsBefore) Breaking()
+    {
+        var sim = Squad().Order("rj", new BreakContact(RallyPoint)).Step();
+        return (sim, SpecAdvance.Bounds(sim).Count);
+    }
+
+    private static bool ContactBroken(ScenarioRun sim) =>
+        sim.Events.OfType<AdvanceEnded>().Any(e => e.Reason == AdvanceEndReason.ContactBroken);
+
+    private static AdvanceEnded RunUntilContactBroken(ScenarioRun sim)
+    {
+        sim.RunUntil(ContactBroken, BreakingContact, "the squad breaks contact");
+        return sim.Events.OfType<AdvanceEnded>().First(e => e.Reason == AdvanceEndReason.ContactBroken);
+    }
+
+    /// <summary>
+    /// Runs until the squad breaks contact, and at the tick each bound after the first <paramref name="boundsBefore"/> is
+    /// ordered records every team's place.
+    /// </summary>
+    private static List<(SpecAdvance.Bound Bound, IReadOnlyDictionary<string, Vec2> Places)> RecordBoundsUntilContactBroken(
+        ScenarioRun sim, int boundsBefore)
+    {
+        var seen = new List<(SpecAdvance.Bound, IReadOnlyDictionary<string, Vec2>)>();
+        sim.RunUntil(s =>
+        {
+            var bounds = SpecAdvance.Bounds(s);
+            for (var i = boundsBefore + seen.Count; i < bounds.Count; i++)
+            {
+                seen.Add((bounds[i], Teams.ToDictionary(t => t, t => SpecAdvance.Place(s, t))));
+            }
+
+            return ContactBroken(s);
+        }, BreakingContact, "the squad breaks contact");
+        return seen;
+    }
+
+    /// <summary>Breaks contact, then runs until rj has arrived at the rally point and the squad has stood there for two minutes.</summary>
+    private static ScenarioRun AtTheRallyPoint()
+    {
+        var (sim, _) = Breaking();
+        var end = RunUntilContactBroken(sim);
+        sim.RunUntil(s => s.Events.OfType<Arrived>().Any(e => e.AgentId == "rj" && e.Time >= end.Time), FiveMinutes,
+            "rj arrives at the rally point");
+        return sim.RunFor(TwoMinutes);
+    }
+
+    // ---- BC1: the order ----
+
+    [Fact]
+    public void BC1_only_a_squad_leader_breaks_contact_and_only_to_a_point_on_the_map()
+    {
+        var sim = Squad();
+
+        Assert.Throws<OrderRejectedException>(() => sim.Order("k1", new BreakContact(RallyPoint)));
+        Assert.Throws<OrderRejectedException>(() => sim.Order("red-a", new BreakContact(RallyPoint)));
+        Assert.Throws<OrderRejectedException>(() => sim.Order("nobody", new BreakContact(RallyPoint)));
+        Assert.Throws<OrderRejectedException>(() => sim.Order("rj", new BreakContact(new Vec2(100, 450))));
+    }
+
+    [Fact]
+    public void BC1_with_no_enemy_known_the_squad_moves_to_the_rally_point_in_formation_without_bounds()
+    {
+        var sim = Squad(reds: []).Order("rj", new BreakContact(RallyPoint));
+
+        sim.RunUntil(s => s.Events.OfType<Arrived>().Any(e => e.AgentId == "rj"), FiveMinutes, "rj arrives");
+
+        sim.Unit("rj").Should().BeAt(RallyPoint, toleranceMeters: 2);
+        Assert.Empty(SpecAdvance.Bounds(sim));
+    }
+
+    [Fact]
+    public void BC1_breaking_contact_ends_an_advance_under_way()
+    {
+        var sim = Squad().Order("rj", new TakeObjective(new Vec2(100, 241)));
+        var boundsBefore = SpecAdvance.Bounds(sim).Count;
+        sim.RunUntil(s => SpecAdvance.Bounds(s).Count > boundsBefore, BreakingContact, "the advance's first bound");
+        var endedBefore = sim.Events.OfType<AdvanceEnded>().Count();
+
+        sim.Order("rj", new BreakContact(RallyPoint)).Step();
+
+        var end = Assert.Single(sim.Events.OfType<AdvanceEnded>().Skip(endedBefore));
+        Assert.Equal(AdvanceEndReason.Order, end.Reason);
+    }
+
+    // ---- BC2: by bounds back, the others firing ----
+
+    [Fact]
+    public void BC2_the_teams_bound_back_one_at_a_time_and_the_next_bound_waits_until_the_team_that_moved_is_ready_to_fire()
+    {
+        var (sim, boundsBefore) = Breaking();
+        var violations = new List<string>();
+        var checkedBounds = boundsBefore;
+
+        sim.RunUntil(s =>
+        {
+            var moving = SpecAdvance.TeamsMoving(s);
+            if (moving.Count > 1)
+            {
+                violations.Add($"t={s.TimeSeconds:0.##}: {string.Join(", ", moving)} bound together");
+            }
+
+            var bounds = SpecAdvance.Bounds(s);
+            for (; checkedBounds < bounds.Count; checkedBounds++)
+            {
+                if (checkedBounds == boundsBefore)
+                {
+                    continue;
+                }
+
+                // Checked at the tick the new bound is ordered: the team that moved last must be ready to fire.
+                var notReady = SpecAdvance.NotReadyToFire(s, bounds[checkedBounds - 1]);
+                if (notReady.Count > 0)
+                {
+                    violations.Add($"t={s.TimeSeconds:0.##}: {bounds[checkedBounds].Team} ordered while " +
+                        $"{string.Join(", ", notReady)} of the {bounds[checkedBounds - 1].Team} team were not ready to fire");
+                }
+            }
+
+            return ContactBroken(s);
+        }, BreakingContact, "the squad breaks contact");
+
+        Assert.True(SpecAdvance.Bounds(sim).Count - boundsBefore >= 3, "the squad should break contact by bounds, every team at least once");
+        Assert.True(violations.Count == 0, string.Join("\n", violations));
+    }
+
+    [Fact]
+    public void BC2_every_bound_ends_behind_the_rearmost_team_toward_the_rally_point_and_no_farther_than_the_longest_bound()
+    {
+        var (sim, boundsBefore) = Breaking();
+
+        var record = RecordBoundsUntilContactBroken(sim, boundsBefore);
+
+        Assert.NotEmpty(record);
+        foreach (var (bound, places) in record)
+        {
+            var rearmost = places.Values.OrderByDescending(p => SpecAdvance.Along(p, Leader, South)).First();
+            if (rearmost.DistanceTo(RallyPoint) <= SpecAdvance.ObjectiveRadiusMeters)
+            {
+                continue; // at the rally point the bounds fill it, as at an objective (AD3, last sentence)
+            }
+
+            var behind = SpecAdvance.Along(bound.Point, Leader, South) - SpecAdvance.Along(rearmost, Leader, South);
+            Assert.True(behind >= SpecAdvance.BoundMinAheadMeters - 1,
+                $"t={bound.Time:0.##}: {bound.Team}'s bound to {bound.Point} ends {behind:0.#} m behind the rearmost team at {rearmost}");
+            var length = bound.Point.DistanceTo(places[bound.Team]);
+            Assert.True(length <= SpecAdvance.BoundMaxMeters + 1,
+                $"t={bound.Time:0.##}: {bound.Team}'s bound to {bound.Point} is {length:0.#} m long");
+        }
+    }
+
+    [Fact]
+    public void BC2_while_a_team_bounds_back_the_teams_in_place_fire_at_the_enemy()
+    {
+        var (sim, boundsBefore) = Breaking();
+        sim.RunUntil(s => SpecAdvance.Bounds(s).Count >= boundsBefore + 3 || ContactBroken(s), BreakingContact,
+            "three bounds back ordered");
+        var bounds = SpecAdvance.Bounds(sim).Skip(boundsBefore).Take(3).ToList();
+        Assert.True(bounds.Count == 3, "the squad should bound back at least three times before it is out of contact");
+
+        // The first two bounds: between a bound's order and the next, a member of another team fires at a red fighter.
+        for (var i = 0; i < 2; i++)
+        {
+            var (bound, next) = (bounds[i], bounds[i + 1]);
+            var team = SpecAdvance.TeamMembers(sim, bound.Team);
+            Assert.True(sim.Events.OfType<ShotFired>().Any(e => e.Time >= bound.Time && e.Time <= next.Time &&
+                    !team.Contains(e.AgentId) && sim.Squad("r1").Contains(e.AgentId) && e.TargetId.StartsWith("red-", StringComparison.Ordinal)),
+                $"nobody outside the {bound.Team} team fired at the enemy between t={bound.Time:0.##} and t={next.Time:0.##}");
+        }
+    }
+
+    // ---- BC3: out of contact, then to the rally point ----
+
+    [Fact]
+    public void BC3_the_squad_breaks_contact_once_no_member_has_been_in_sight_of_an_enemy_for_60_s()
+    {
+        var (sim, _) = Breaking();
+        var lastInSight = sim.TimeSeconds;
+        var orderedAt = sim.TimeSeconds;
+
+        sim.RunUntil(s =>
+        {
+            if (SpecBreakContact.InSightOfAnEnemy(s))
+            {
+                lastInSight = s.TimeSeconds;
+            }
+
+            return ContactBroken(s);
+        }, BreakingContact, "the squad gets out of the enemy's sight and breaks contact");
+
+        var end = sim.Events.OfType<AdvanceEnded>().First(e => e.Reason == AdvanceEndReason.ContactBroken);
+        Assert.False(SpecBreakContact.ShotAtSince(sim, orderedAt), "the layout: the red fighters hold fire");
+        Assert.True(end.Time - lastInSight >= SpecBreakContact.OutOfContactSeconds - 0.5,
+            $"contact broken at t={end.Time:0.##}, {end.Time - lastInSight:0.#} s after a member was last in sight of an enemy");
+    }
+
+    [Fact]
+    public void BC3_out_of_contact_the_squad_bounds_no_more_and_moves_to_the_rally_point_in_formation()
+    {
+        var (sim, _) = Breaking();
+        var end = RunUntilContactBroken(sim);
+        var boundsAtEnd = SpecAdvance.Bounds(sim).Count;
+
+        sim.RunUntil(s => s.Events.OfType<Arrived>().Any(e => e.AgentId == "rj" && e.Time >= end.Time), FiveMinutes,
+            "rj arrives at the rally point");
+
+        sim.Unit("rj").Should().BeAt(RallyPoint, toleranceMeters: 2);
+        Assert.Equal(boundsAtEnd, SpecAdvance.Bounds(sim).Count);
+    }
+
+    [Fact]
+    public void BC3_at_the_rally_point_the_squad_holds_and_waits_for_the_platoon_leader()
+    {
+        var sim = AtTheRallyPoint();
+        var before = sim.Squad("r1").Members.ToDictionary(m => m.UnitId, m => sim.Unit(m.UnitId).Position.Xy);
+        var bounds = SpecAdvance.Bounds(sim).Count;
+
+        sim.RunFor(FiveMinutes);
+
+        foreach (var (id, at) in before)
+        {
+            sim.Unit(id).Should().BeAt(at, toleranceMeters: 1);
+            sim.Unit(id).Should().BeAt(RallyPoint, toleranceMeters: SpecAdvance.ObjectiveRadiusMeters);
+        }
+
+        Assert.Equal(bounds, SpecAdvance.Bounds(sim).Count);
+    }
+
+    // ---- BC4: the contact is dropped ----
+
+    [Fact]
+    public void BC4_after_breaking_contact_a_movement_order_moves_normally_in_formation_without_bounds()
+    {
+        // East along the back of the bank, out of the red fighters' sight. Ordered in contact, the move would go by bounds
+        // (AW16b); the contact was broken, so it is a normal move.
+        var sim = AtTheRallyPoint();
+        var bounds = SpecAdvance.Bounds(sim).Count;
+        var orderedAt = sim.TimeSeconds;
+
+        sim.Order("rj", new MoveTo(new Vec2(200, 41)));
+        sim.RunUntil(s => s.Events.OfType<Arrived>().Any(e => e.AgentId == "rj" && e.Time > orderedAt), FiveMinutes, "rj arrives");
+
+        sim.Unit("rj").Should().BeAt(new Vec2(200, 41), toleranceMeters: 2);
+        Assert.Equal(bounds, SpecAdvance.Bounds(sim).Count);
+    }
+
+    [Fact]
+    public void BC4_seeing_an_enemy_of_the_broken_contact_again_is_a_new_contact_and_the_squad_halts()
+    {
+        // Back north over the bank, toward the red fighters the squad broke contact with.
+        var sim = AtTheRallyPoint();
+        var orderedAt = sim.TimeSeconds;
+
+        sim.Order("rj", new MoveTo(Leader));
+
+        sim.RunUntil(s => s.Events.OfType<SquadHalted>().Any(e => e.Time > orderedAt && e.EnemyId.StartsWith("red-", StringComparison.Ordinal)),
+            FiveMinutes, "the squad halts on seeing a red fighter again");
+    }
+
+    // ---- BC5: a reconnoitring squad fired on (refines RC2b) ----
+
+    // Open flat ground 320 m × 500 m. The reference squad stands in a row from rj at (100, 141) and is ordered to reconnoitre
+    // (100, 481). Red fighters stand in the open north-east of it from (170, 261), 10 m apart; the first fires on the squad
+    // (it faces it, free to fire), the others hold fire. As in ReconnaissanceContactTests, 100 m farther north, so the
+    // squad has room to withdraw south-west.
+    private static readonly Vec2 ReconRedsMiddleOfFour = new(185, 261);
+
+    private static ScenarioRun ReconnoitringFiredOn(int reds)
+    {
+        var scenario = Scenario.ForSquadSpotting()
+            .WithSquadDoctrine(SpecAdvance.Doctrine)
+            .WithTerrain(TestMap.Create(widthMeters: 320, heightMeters: 500).Build())
+            .WithSquad(SpecSquad.Reference(), new Vec2(100, 141), rules: RulesOfEngagement.ReturnFire, weapons: NeverHits);
+        for (var i = 0; i < reds; i++)
+        {
+            scenario.WithFighter($"red-{(char)('a' + i)}", new Vec2(170 + (i * 10), 261), Side.Red,
+                i == 0 ? RulesOfEngagement.FreeFire : RulesOfEngagement.HoldFire);
+        }
+
+        var sim = scenario.Build().Order("rj", new Reconnoitre(new Vec2(100, 481))).Order("red-a", new Watch(new Vec2(0, -1)));
+        sim.RunUntil(s => s.Events.OfType<ShotFired>().Any(e => e.AgentId == "red-a"), TwoMinutes, "red-a fires at the squad");
+        return sim;
+    }
+
+    private static int StrikesBy(ScenarioRun sim) => sim.Events.OfType<CommandIssued>()
+        .Count(e => e.AgentId == "rj" && e.Command.StartsWith(nameof(TakeObjective), StringComparison.Ordinal));
+
+    [Fact]
+    public void BC5_a_reconnoitring_squad_fired_on_by_a_weak_enemy_strikes_it()
+    {
+        var sim = ReconnoitringFiredOn(reds: 2);
+
+        sim.RunUntil(s => StrikesBy(s) > 0, TimeSpan.FromMinutes(1), "rj strikes the two red fighters");
+    }
+
+    [Fact]
+    public void BC5_a_reconnoitring_squad_fired_on_by_a_strong_enemy_breaks_contact_on_its_own_bounding_straight_away_from_it()
+    {
+        var sim = ReconnoitringFiredOn(reds: 4);
+        var start = sim.Unit("rj").Position.Xy;
+        var away = (start - ReconRedsMiddleOfFour).Normalized();
+        var boundsBefore = SpecAdvance.Bounds(sim).Count;
+        var seen = new List<(SpecAdvance.Bound Bound, IReadOnlyDictionary<string, Vec2> Places)>();
+
+        sim.RunUntil(s =>
+        {
+            var bounds = SpecAdvance.Bounds(s);
+            for (var i = boundsBefore + seen.Count; i < bounds.Count; i++)
+            {
+                seen.Add((bounds[i], Teams.ToDictionary(t => t, t => SpecAdvance.Place(s, t))));
+            }
+
+            return seen.Count >= 3;
+        }, TimeSpan.FromMinutes(20), "rj orders three bounds after the squad is fired on");
+
+        Assert.Equal(0, StrikesBy(sim));
+        foreach (var (bound, places) in seen)
+        {
+            var rearmost = places.Values.Max(p => SpecAdvance.Along(p, start, away));
+            var behind = SpecAdvance.Along(bound.Point, start, away) - rearmost;
+            Assert.True(behind >= SpecAdvance.BoundMinAheadMeters - 1,
+                $"t={bound.Time:0.##}: {bound.Team}'s bound to {bound.Point} ends {behind:0.#} m farther from the enemy than the rearmost team");
+        }
+    }
+}

@@ -1,7 +1,9 @@
 using Twin.Sim.Combat;
+using Twin.Sim.Decisions;
 using Twin.Sim.Events;
 using Twin.Sim.Geometry;
 using Twin.Sim.Orders;
+using Twin.Sim.Perception;
 using Twin.Sim.Units;
 using Twin.Sim.World;
 
@@ -22,7 +24,7 @@ namespace Twin.Sim.Systems;
 /// command does not). In a squad the contact report is spoken to its squad mates like a spot report (backlog 0004 S5a2).
 /// Runs after movement and before <see cref="FireSystem"/>.
 /// </summary>
-public sealed class ContactDrillSystem : ISimSystem
+internal sealed class ContactDrillSystem : ISimSystem
 {
     /// <inheritdoc />
     public void Update(Simulation simulation, double dtSeconds)
@@ -41,7 +43,10 @@ public sealed class ContactDrillSystem : ISimSystem
                     TakeCover(simulation, unit, drill);
                     var contact = ReportContact(simulation, unit);
                     simulation.Log(contact);
-                    SquadAlerts.ContactReported(simulation, unit, contact.AttackerId, contact.AttackerPosition);
+                    if (contact.Believed is { } believed)
+                    {
+                        SquadAlerts.ContactReported(simulation, unit, contact.AttackerId, believed);
+                    }
                     break;
                 case ContactDrillStage.MovingToCover when Move(simulation, unit, drill, dtSeconds):
                     TakeFiringPosition(simulation, unit, drill);
@@ -61,7 +66,7 @@ public sealed class ContactDrillSystem : ISimSystem
     /// </summary>
     internal static void Start(Simulation simulation, Unit agent, double now)
     {
-        if (agent.Drill is not null || agent.Combatant is not { Rules: not RulesOfEngagement.HoldFire } ||
+        if (agent.Drill is not null || agent.Combatant is null || CombatQueries.RulesOf(simulation, agent) == RulesOfEngagement.HoldFire ||
             agent.Health == Health.OutOfAction || agent.CurrentOrder is FireAt)
         {
             return;
@@ -112,21 +117,30 @@ public sealed class ContactDrillSystem : ISimSystem
         return simulation.TimeSeconds >= drill.StartedAt + reaction + snaps - CombatQueries.TimeEpsilon;
     }
 
+    /// <summary>
+    /// The contact report: the attacker the agent believes nearest, where it believes it (backlog 0015 B3.4). If it places
+    /// no attacker (its contacts were forgotten), it reports its first, with no believed position, and its squad mates hear
+    /// nothing: there is nothing to tell them.
+    /// </summary>
     private static ContactReported ReportContact(Simulation simulation, Unit unit)
     {
         unit.IsAwaitingOrders = true;
-        var attacker = CombatQueries.Attackers(simulation, unit)
-            .OrderBy(a => a.Position.Xy.DistanceTo(unit.Position.Xy)).ThenBy(a => a.Id, StringComparer.Ordinal)
-            .FirstOrDefault() ?? simulation.GetUnit(unit.Attackers[0]);
+        if (DrillDecisions.AttackerToReport(new UnitView(simulation, unit)) is { } believed)
+        {
+            return new ContactReported(simulation.TimeSeconds, unit.Id, believed.EnemyId, simulation.GetUnit(believed.EnemyId).Position.Xy)
+            {
+                Believed = believed.Position,
+            };
+        }
+
+        var attacker = simulation.GetUnit(unit.Attackers[0]);
         return new ContactReported(simulation.TimeSeconds, unit.Id, attacker.Id, attacker.Position.Xy);
     }
 
-    /// <summary>Stage 2: into cover if an attacker can see the agent, else on to stage 3.</summary>
+    /// <summary>Stage 2: into cover if an attacker, where the agent believes it, can see the agent, else on to stage 3.</summary>
     private static void TakeCover(Simulation simulation, Unit unit, ContactDrill drill)
     {
-        var attackers = CombatQueries.Attackers(simulation, unit);
-        if (attackers.Any(a => CombatQueries.Sees(simulation, a, unit)) &&
-            CoverSearch.Cover(simulation, unit, attackers) is { } route && Leads(route))
+        if (DrillDecisions.CoverRoute(new UnitView(simulation, unit)) is { } route)
         {
             Head(simulation, unit, drill, route, ContactDrillStage.MovingToCover, toFiringPosition: false);
             return;
@@ -138,23 +152,14 @@ public sealed class ContactDrillSystem : ISimSystem
     /// <summary>Stage 3: to a covered firing position, or if the agent's own block its sector, to a clear one; else stage 4.</summary>
     private static void TakeFiringPosition(Simulation simulation, Unit unit, ContactDrill drill)
     {
-        var attackers = CombatQueries.Attackers(simulation, unit);
-        if (CoverSearch.FiringPosition(simulation, unit, attackers) is { } covered)
+        var choice = DrillDecisions.FiringPosition(new UnitView(simulation, unit));
+        if (choice.Route is { } route)
         {
-            if (Leads(covered))
-            {
-                Head(simulation, unit, drill, covered, ContactDrillStage.MovingToFiringPosition, toFiringPosition: true);
-                return;
-            }
-
-            drill.AtFiringPosition = true; // already there
-        }
-        else if (!attackers.Any(a => CombatQueries.SectorClear(simulation, unit, unit.Position.Xy, a.Position.Xy)) &&
-            CoverSearch.ClearSectorPosition(simulation, unit, attackers) is { } clear && Leads(clear))
-        {
-            Head(simulation, unit, drill, clear, ContactDrillStage.MovingToFiringPosition, toFiringPosition: false);
+            Head(simulation, unit, drill, route, ContactDrillStage.MovingToFiringPosition, toFiringPosition: choice.Covered);
             return;
         }
+
+        drill.AtFiringPosition |= choice.Covered; // already there
 
         ReturnFire(simulation, unit, drill);
     }
@@ -165,8 +170,6 @@ public sealed class ContactDrillSystem : ISimSystem
         unit.DesiredPosture = drill.AtFiringPosition ? Posture.Crouching : Posture.Prone;
         Enter(simulation, unit, ContactDrillStage.ReturningFire);
     }
-
-    private static bool Leads(List<Vec2> route) => route.Count > 1;
 
     private static void Head(
         Simulation simulation, Unit unit, ContactDrill drill, List<Vec2> route, ContactDrillStage stage, bool toFiringPosition)
@@ -200,7 +203,7 @@ public sealed class ContactDrillSystem : ISimSystem
         while (remaining > 0 && drill.Next < drill.Route.Count)
         {
             var target = drill.Route[drill.Next];
-            var speed = Speed(world, profile, position, target) * unit.SpeedFactor;
+            var speed = profile.SegmentSpeed(world, position, target) * unit.SpeedFactor;
             var needed = position.DistanceTo(target) / speed;
             if (needed <= remaining)
             {
@@ -227,17 +230,6 @@ public sealed class ContactDrillSystem : ISimSystem
         unit.Velocity = (unit.Position - previous) * (1 / dt);
         CombatQueries.SetActivity(unit, UnitActivity.Moving);
         return false;
-    }
-
-    /// <summary>Walking speed between two points: the mean base speed of their terrain times the slope factor.</summary>
-    private static double Speed(IWorldQuery world, Movement.MovementProfile profile, Vec2 a, Vec2 b)
-    {
-        var sa = profile.BaseSpeed(world.ClassAt(a.X, a.Y));
-        var sb = profile.BaseSpeed(world.ClassAt(b.X, b.Y));
-        var baseSpeed = sa > 0 && sb > 0 ? (sa + sb) / 2 : Math.Max(sa, sb);
-        var length = a.DistanceTo(b);
-        var slope = length > 0 ? (world.GroundHeight(b.X, b.Y) - world.GroundHeight(a.X, a.Y)) / length : 0;
-        return Math.Max(baseSpeed * profile.SlopeSpeedFactor(slope), 0.01);
     }
 
     private static void Enter(Simulation simulation, Unit unit, ContactDrillStage stage)

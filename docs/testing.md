@@ -7,7 +7,11 @@
 | `Twin.Scenarios.Tests` | Behaviour of agents in a simulated world | ms each | most tests |
 | `Twin.Sim.Tests` | Pure logic: terrain sampling, math, random | µs each | many |
 | `Twin.Architecture.Tests` | Structural rules (no engine in sim, no non-determinism) | fast | few, stable |
+| `Twin.Acceptance.Tests` | Acceptance tests on real preprocessed maps in `scenarios/` (also alone: `./dev smoke`) | slowest (path search on real maps) | few |
 | Godot client | Manual play-testing for now; GdUnit4 when the client grows logic | slow | very few |
+
+Test IDs such as `M2` or `SU1` are unique only within their ticket. Filter with the class and end the ID with `_`
+(`--filter` matches substrings, so `SU1` also finds `SU12`): `./dev test --filter FireModeTests.M2_`.
 
 All of `./dev test` should run in seconds. If it gets slow, the tests or the simulation need attention.
 
@@ -17,7 +21,7 @@ All of `./dev test` should run in seconds. If it gets slow, the tests or the sim
 a test framework and lives in the test tree, so it is changed in the spec phase like any test code.
 
 ```csharp
-var sim = Scenario.Create()                     // 1 km flat map, 20 Hz, seed 1 by default
+var sim = Scenario.Create()                     // 1 km flat map, 20 Hz, seed 1, no digging (WithDigging) by default
     .WithTerrain(TestTerrain.Hill(peak: new(500, 500), heightMeters: 40))
     .WithUnit("alpha", at: new(100, 100), speedMps: 5)
     .Build();

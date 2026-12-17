@@ -3,8 +3,8 @@ using System.Text;
 using Godot;
 using Twin.Sim.Corridors;
 using Twin.Sim.Events;
-using Twin.Sim.Geometry;
 using Twin.Sim.Scenarios;
+using Twin.Sim.Squads;
 using Twin.Sim.World;
 
 namespace Twin.Client;
@@ -17,7 +17,7 @@ namespace Twin.Client;
 public partial class ReplayHost : Node2D
 {
     private const string Help =
-        "space: play/pause   left/right: -/+1 s (shift: 10 s)   up/down: speed   home/end: start/end   wheel: zoom   drag: pan";
+        "space: play/pause   left/right: -/+1 s (shift: 10 s)   up/down: speed   home/end: start/end   b: show beliefs   wheel: zoom   drag: pan";
 
     private const int EventLines = 14;
     private const float MinZoom = 0.05f;
@@ -30,7 +30,9 @@ public partial class ReplayHost : Node2D
     private Camera2D _camera = null!;
     private Label _status = null!;
     private Label _log = null!;
+    private Label? _attribution;
     private HSlider _slider = null!;
+    private BeliefLegend _legend = null!;
     private double _time;
     private double _end;
     private double _speed = 10;
@@ -46,7 +48,7 @@ public partial class ReplayHost : Node2D
         AddChild(hud);
         _status = HudLabel(hud, new Vector2(12, 8));
 
-        if (!TryLoad(out var world, out var corridor, out var title, out var error))
+        if (!TryLoad(out var world, out var corridor, out var title, out var attribution, out var voiceRange, out var error))
         {
             _status.Text = $"{error}\n\nUsage: ./dev replay <scenario> --godot\n   or: godot --path src/Twin.Client res://Replay.tscn -- --scenario <dir> --log <file.jsonl>";
             return;
@@ -58,7 +60,7 @@ public partial class ReplayHost : Node2D
         // One pixel per meter; the camera zoom fits the map to the window (LayoutHud).
         _mapper = new CoordinateMapper(world.WidthMeters, world.DepthMeters, pixelsPerMeter: 1f);
         AddChild(new MapView(world, _mapper));
-        _layer = new ReplayLayer(_events, corridor, world, _mapper);
+        _layer = new ReplayLayer(_events, corridor, world, _mapper, voiceRange);
         AddChild(_layer);
 
         _focus = Focus(world, corridor);
@@ -77,6 +79,17 @@ public partial class ReplayHost : Node2D
             }
         };
         hud.AddChild(_slider);
+        _legend = new BeliefLegend { Size = BeliefLegend.LegendSize, MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
+        hud.AddChild(_legend);
+        if (attribution is not null)
+        {
+            // The map data's licence requires this text wherever the map is shown.
+            _attribution = HudLabel(hud, Vector2.Zero);
+            _attribution.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            _attribution.GrowVertical = Control.GrowDirection.Begin;
+            _attribution.Text = attribution;
+        }
+
         GetViewport().SizeChanged += LayoutHud;
         LayoutHud();
     }
@@ -156,6 +169,18 @@ public partial class ReplayHost : Node2D
                     case Key.End:
                         _time = _end;
                         break;
+                    case Key.B:
+                        _layer.Beliefs = _layer.Beliefs switch
+                        {
+                            BeliefView.Off => BeliefView.WithTruth,
+                            BeliefView.WithTruth => BeliefView.BeliefsOnly,
+                            BeliefView.BeliefsOnly => BeliefView.Off,
+                            _ => BeliefView.Off,
+                        };
+                        _legend.View = _layer.Beliefs;
+                        _legend.Visible = _layer.Beliefs != BeliefView.Off;
+                        _legend.QueueRedraw();
+                        break;
                 }
 
                 break;
@@ -171,11 +196,19 @@ public partial class ReplayHost : Node2D
         }
     }
 
-    private bool TryLoad(out RasterWorld world, out Corridor? corridor, out string title, out string error)
+    private bool TryLoad(
+        out RasterWorld world,
+        out Corridor? corridor,
+        out string title,
+        out string? attribution,
+        out double voiceRange,
+        out string error)
     {
         world = null!;
         corridor = null;
         title = string.Empty;
+        attribution = null;
+        voiceRange = SquadDoctrine.Default.VoiceRangeMeters;
         var args = OS.GetCmdlineUserArgs();
         var scenarioDir = Option(args, "--scenario");
         var logFile = Option(args, "--log");
@@ -190,12 +223,15 @@ public partial class ReplayHost : Node2D
             var scenario = ScenarioDefinition.Load(scenarioDir);
             _events = EventLog.FromJsonLines(File.ReadAllText(logFile));
             world = scenario.World.World;
+            attribution = scenario.World.Attribution;
             // A log of another run on the same map (such as the combat demo) does not have this scenario's agent or squad, nor
             // its corridor.
             var ofThisScenario = scenario.Squad is { } squad
                 ? _events.OfType<SquadFormed>().Any(f => f.SquadId == squad.Id)
                 : _events.Any(e => e.AgentId == scenario.AgentId);
             corridor = ofThisScenario ? scenario.Corridor : null;
+            // A demo log such as the combat demo was not run with this scenario's squad doctrine.
+            voiceRange = ofThisScenario ? scenario.SquadDoctrine.VoiceRangeMeters : SquadDoctrine.Default.VoiceRangeMeters;
             title = $"{Path.GetFileName(logFile)} on {Path.GetFileName(Path.TrimEndingDirectorySeparator(scenarioDir))}";
             error = string.Empty;
             return true;
@@ -213,7 +249,8 @@ public partial class ReplayHost : Node2D
         for (var i = _events.Count - 1; i >= 0 && lines.Count < EventLines; i--)
         {
             var e = _events[i];
-            if (e.Time > _time + EventReplay.TimeTolerance || e is AgentMoved or WatchChanged)
+            if (e.Time > _time + EventReplay.TimeTolerance || e is AgentMoved or WatchChanged or RunStarted ||
+                (e is EnemyTracked && _layer.Beliefs != BeliefView.Off))
             {
                 continue;
             }
@@ -236,6 +273,7 @@ public partial class ReplayHost : Node2D
         Arrived => "arrived",
         Blocked b => $"blocked: {b.Reason}",
         ShotFired s => $"fires at {s.TargetId}: {(s.Hit ? "hit" : "miss")}",
+        DirectionFired d => string.Create(CultureInfo.InvariantCulture, $"direction fire at ({d.AimPoint.X:0}, {d.AimPoint.Y:0})"),
         ShotHeard h => $"hears {h.ShooterId}",
         HealthChanged h => $"health {h.Health}",
         CasualtyOccurred c => $"casualty ({c.Health})",
@@ -249,8 +287,40 @@ public partial class ReplayHost : Node2D
         SquadResumed r => $"squad {r.SquadId} moves on",
         EdgeDeployed d => $"squad {d.SquadId} deployed at the forest edge",
         ContactReported c => $"contact: {c.AttackerId}",
+        ContactLost l => $"loses sight of {l.EnemyId}",
+        FiredUpon f => string.Create(CultureInfo.InvariantCulture, $"fired upon by {f.EnemyId}, believes it within {f.Radius:0} m"),
+        ContactForgotten f => $"forgets {f.EnemyId}",
         EnemyEstimateChanged x => $"squad {x.SquadId} estimate: {x.Fighters} enemies{(x.HeavyMachineGun ? ", heavy machine gun" : string.Empty)}",
+        CannotFireReported c => $"cannot fire: tells {c.LeaderId}",
+        AdvanceEnded a => $"squad {a.SquadId} advance ended: {a.Reason}",
+        TeamMoveRequested r => $"asks to move team {r.Team}",
+        TeamMoveAnswered a => $"team {a.Team} may move: {(a.Granted ? "yes" : "no")}",
+        SquadDefenceAssigned d => string.Create(CultureInfo.InvariantCulture,
+            $"squad {d.SquadId} placed{For(d.Kind)}: {string.Join(", ", d.Slices.Select(s => s.Team))}{(d.Estimate is { } x ? $" (estimate {x.Total:0.00}, best of {1 + (d.Alternatives?.Count ?? 0)})" : string.Empty)}"),
+        SquadDefenceReady r => string.Create(CultureInfo.InvariantCulture,
+            $"squad {r.SquadId} in position{For(r.Kind)}: {r.Score.Total:0.00}, {(r.GoodEnough ? "good enough" : "not good enough")}"),
+        SquadPositionsRemembered m => $"squad {m.SquadId}: remember these {PositionWords(m.Kind)} ({m.Members.Count})",
+        SquadExchangeSkipped s => $"squad {s.SquadId} skips the {PositionWords(s.Kind)}: {s.HeldBy} holds that flank",
+        SquadDefencePrepared p => $"squad {p.SquadId} prepared: {string.Join(", ", p.Kinds.Select(PositionWords))}",
+        CommandIssued c => $"commands squad {c.SquadId}: {c.Command}",
+        CommandReceived c => $"acts on command {c.CommandId}",
+        PositionChosen p => string.Create(CultureInfo.InvariantCulture, $"chooses a position ({p.Score.Total:0.00})"),
+        PositionNotFound n => $"finds no position: {n.Reason}",
+        PositionImproved i => string.Create(CultureInfo.InvariantCulture, $"moves to a better position ({i.Before.Total:0.00} -> {i.After.Total:0.00})"),
+        PitDug d => $"{d.PitId} dug in",
         _ => e.GetType().Name,
+    };
+
+    private static string For(PositionKind kind) => kind == PositionKind.Primary ? string.Empty : $" for the {PositionWords(kind)}";
+
+    /// <summary>A kind of position a squad prepares (backlog 0013), in words: "primary positions", "left exchange positions".</summary>
+    internal static string PositionWords(PositionKind kind) => kind switch
+    {
+        PositionKind.Primary => "primary positions",
+        PositionKind.LeftExchange => "left exchange positions",
+        PositionKind.RightExchange => "right exchange positions",
+        PositionKind.Backup => "backup positions",
+        _ => kind.ToString(),
     };
 
     private void LayoutHud()
@@ -258,8 +328,24 @@ public partial class ReplayHost : Node2D
         var size = GetViewportRect().Size;
         _slider.Position = new Vector2(12, size.Y - 32);
         _slider.Size = new Vector2(size.X - 24, 24);
-        _log.Position = new Vector2(size.X - 432, 8);
-        _log.Size = new Vector2(420, 0);
+        // The log grows with the window; a line that is still too long wraps inside the box instead of running past it.
+        var logWidth = Math.Clamp(size.X * 0.45f, 420f, 900f);
+        _log.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _log.Position = new Vector2(size.X - logWidth - 12, 8);
+        _log.Size = new Vector2(logWidth, 0);
+        // Bottom right, above the timeline, leaving room for two lines of the map's attribution. Bigger in a big window.
+        var legendScale = Math.Clamp(size.Y / 600f, 1f, 2f);
+        _legend.Scale = new Vector2(legendScale, legendScale);
+        _legend.Position = new Vector2(size.X - (BeliefLegend.LegendSize.X * legendScale) - 12, size.Y - (BeliefLegend.LegendSize.Y * legendScale) - 84);
+        if (_attribution is not null)
+        {
+            // Wraps to the window width. Its bottom edge is fixed just above the timeline and it grows upwards to fit its
+            // lines; measuring the wrapped height here would read it before the label has re-wrapped to the new width.
+            _attribution.OffsetLeft = 12;
+            _attribution.OffsetRight = size.X - 12;
+            _attribution.OffsetTop = size.Y - 36;
+            _attribution.OffsetBottom = size.Y - 36;
+        }
 
         // Fit the whole map between the status text and the timeline.
         var fit = Math.Max(MinZoom, Math.Min((size.X - 40) / _focus.Size.X, (size.Y - 200) / _focus.Size.Y));

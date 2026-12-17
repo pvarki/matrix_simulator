@@ -34,7 +34,7 @@ public sealed record SquadMember(string UnitId, SquadRole Role, string Team);
 /// A squad to form from agents already on the map (<see cref="Simulation.AddSquad"/>). It needs exactly one
 /// <see cref="SquadRole.SquadLeader"/>, at most one <see cref="SquadRole.SecondInCommand"/>, and in every team at least one
 /// member and exactly one leader (the squad leader, the second-in-command or a team leader). Members are fighters on one
-/// side, each in one squad only.
+/// side, each in one squad only. The formation must be a defined <see cref="SquadFormation"/>.
 /// </summary>
 /// <param name="Id">The squad's id, unique in the simulation.</param>
 /// <param name="Teams">The team names. (The formation order of teams follows the roles: see <see cref="FormationSlots"/>.)</param>
@@ -50,8 +50,17 @@ public enum SquadFormation
     /// <summary>Jono: everyone on the leader's path, one interval apart.</summary>
     File,
 
-    /// <summary>Kiila: one squad wedge with the first member at its apex and the leader on its axis.</summary>
+    /// <summary>
+    /// Kiila: one squad wedge, the open line folded back at its middle member (the apex); the leader keeps its own place
+    /// in the folded line (see <see cref="FormationSlots"/>).
+    /// </summary>
     Wedge,
+
+    /// <summary>
+    /// Avorivi: everyone level with the leader in the line order, <see cref="SquadDoctrine.OpenLineIntervalMeters"/>
+    /// apart; the leader walks its own place in the line (backlog 0011 O1).
+    /// </summary>
+    OpenLine,
 }
 
 /// <summary>
@@ -75,8 +84,10 @@ public enum SquadFormation
 /// <param name="MinimumGapMeters">A formation compressed to fit a corridor keeps at least this lateral gap between
 /// neighbouring slots, or becomes a file.</param>
 /// <param name="LeaderSpeedFactor">The squad leader moves at this fraction of its speed, so members can keep up.</param>
-/// <param name="StragglerMeters">The leader halts while a member is farther than this from its slot.</param>
-/// <param name="RegroupMeters">The leader moves on when every member is within this of its slot.</param>
+/// <param name="StragglerMeters">The leader halts while a member lags more than this behind its slot; between
+/// <paramref name="RegroupMeters"/> and this it slows evenly (S2e).</param>
+/// <param name="RegroupMeters">A member lagging at most this behind its slot is in place: the leader moves off once
+/// <see cref="MoveOffShare"/> of the squad is, and walks at full pace while all are (S2e).</param>
 /// <param name="LocalSearchMeters">Side of the square window around a member in which it searches a way to its slot.</param>
 /// <param name="EdgeInsetMeters">At the forest edge (S2c) the open line stands this far inside the edge. Provisional.</param>
 /// <param name="EdgeDeploymentSeconds">The squad leader asks to leave the forest at the latest this long after commanding
@@ -87,6 +98,10 @@ public enum SquadFormation
 /// <param name="SuppressedDelayFactor">A suppressed member reacts, relays and takes over this many times slower (S5a2).</param>
 /// <param name="HeavilySuppressedDelayFactor">A heavily suppressed member reacts, relays and takes over this many times
 /// slower (S5a2).</param>
+/// <param name="FrontMarginDegrees">The squad's front reaches this far beyond the bearings to the outermost enemies the
+/// leader knows of, on each side (S5b). Provisional.</param>
+/// <param name="TeamShareWidening">Each team's share of the front is widened by this fraction of its width, so
+/// neighbouring sectors overlap (S5b). A first version, to be reworked.</param>
 public sealed record SquadDoctrine(
     double ExperiencedReactionSeconds = 1,
     double InexperiencedReactionSeconds = 3,
@@ -103,7 +118,9 @@ public sealed record SquadDoctrine(
     double SecondLineDepthMeters = 10,
     double SectorWidthDegrees = 90,
     double SuppressedDelayFactor = 1.5,
-    double HeavilySuppressedDelayFactor = 3)
+    double HeavilySuppressedDelayFactor = 3,
+    double FrontMarginDegrees = 10,
+    double TeamShareWidening = 0.5)
 {
     /// <summary>
     /// The accepted starting values: reaction 1 s / 3 s, relay 2 s, takeover 5 s; 10 m interval, 1 m minimum gap, leader
@@ -117,6 +134,55 @@ public sealed record SquadDoctrine(
     /// voice carries must be modelled better later (terrain, background noise, wind, loudness).
     /// </summary>
     public double VoiceRangeMeters { get; init; } = 30;
+
+    /// <summary>
+    /// The squad leader moves off (on its order, and after any halt) once at least this share of the able following
+    /// members is in place, lagging at most <see cref="RegroupMeters"/> behind its slot, and none lags more than
+    /// <see cref="StragglerMeters"/>; the others take their places on the move (backlog 0004 S2e). ⚠ Provisional.
+    /// </summary>
+    public double MoveOffShare { get; init; } = 2.0 / 3;
+
+    /// <summary>
+    /// Distance between neighbours in the open line on the move (backlog 0011 O1, Q4). File and wedge keep
+    /// <see cref="IntervalMeters"/>, and so does the forest-edge line. ⚠ Provisional: decided by the developer, not yet
+    /// confirmed by the product owner.
+    /// </summary>
+    public double OpenLineIntervalMeters { get; init; } = 8;
+
+    /// <summary>The interval a formation's slots are laid out with: <see cref="OpenLineIntervalMeters"/> for the open
+    /// line, <see cref="IntervalMeters"/> otherwise.</summary>
+    /// <param name="formation">The formation.</param>
+    public double IntervalFor(SquadFormation formation) =>
+        formation == SquadFormation.OpenLine ? OpenLineIntervalMeters : IntervalMeters;
+
+    /// <summary>
+    /// A member reports a known enemy it sees this many metres from where it last reported or learned it, and the report is
+    /// relayed on until the leader knows a position this near (backlog 0006 A2c, ET2). **[PROPOSAL]**
+    /// </summary>
+    public double TrackReportMeters { get; init; } = 10;
+
+    /// <summary>
+    /// A move out of the forest more than this many degrees from the direction of movement (the corridor centerline's
+    /// direction there) is sideways: no member's slot is put outside the forest sideways, permit or not, so the formation
+    /// narrows to the forest (backlog 0004, decided 2026-11-19). The squad's forest-edge permit itself covers crossings in
+    /// any direction. **[PROPOSAL]**
+    /// </summary>
+    public double ForwardCrossingDegrees { get; init; } = 45;
+
+    /// <summary>How members in contact find firing positions, on their own and by team (backlog 0005).</summary>
+    public FiringPositionRules FiringPositions { get; init; } = FiringPositionRules.Default;
+
+    /// <summary>How the squad advances by bounds toward an objective (backlog 0006).</summary>
+    public AdvanceRules Advance { get; init; } = AdvanceRules.Default;
+
+    /// <summary>How a defending squad prepares exchange and backup positions (backlog 0013).</summary>
+    public DefencePreparationRules DefencePreparation { get; init; } = DefencePreparationRules.Default;
+
+    /// <summary>
+    /// The machine gunner's cover fire during another team's bound and its two rates (backlog 0016, parts D0 and D1).
+    /// Null, the default, turns both off: the gunner fires as before. Turning it on for the demos is part D5.
+    /// </summary>
+    public CoverFireRules? CoverFire { get; init; }
 
     /// <summary>
     /// True if a fighter with this experience acts on the squad leader's command directly; otherwise it waits for its

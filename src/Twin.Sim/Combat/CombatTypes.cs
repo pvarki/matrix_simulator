@@ -127,9 +127,10 @@ public sealed record CombatRules(
     /// <summary>The values of a posture.</summary>
     public PostureValues For(Posture posture) => posture switch
     {
+        Posture.Standing => Standing,
         Posture.Crouching => Crouching,
         Posture.Prone => Prone,
-        _ => Standing,
+        _ => throw new ArgumentOutOfRangeException(nameof(posture), posture, null),
     };
 }
 
@@ -137,13 +138,13 @@ public sealed record CombatRules(
 /// <param name="HitProbabilityAtZero">Hit probability at zero range in the open against a standing target.</param>
 /// <param name="HitFalloffMeters">P(hit) falls as exp(−d / this).</param>
 /// <param name="MaxRangeMeters">Beyond this, P(hit) is zero and the weapon is not fired.</param>
-/// <param name="SecondsPerShot">Time between aimed shots.</param>
+/// <param name="SecondsPerShot">Average time between aimed shots; at most one shot per tick.</param>
 /// <param name="Rounds">Rounds carried.</param>
 /// <param name="SoundRangeMeters">Shots are heard this far.</param>
 /// <param name="FlashSeconds">How long the muzzle flash makes the shooter easier to see; 0 for none.</param>
 /// <param name="SuppressionPerRound">S: how much a round passing close suppresses (calibre, crack, volume).</param>
 /// <param name="RoundsPerBurst">n: rounds in one shot event; 1 for a rifle.</param>
-/// <param name="SnapSecondsPerShot">Time between snap shots.</param>
+/// <param name="SnapSecondsPerShot">Average time between snap shots; at most one shot per tick.</param>
 /// <param name="Class">What kind of weapon it is, which a listener recognises by the sound (backlog 0004 S5a2).</param>
 public sealed record WeaponProfile(
     double HitProbabilityAtZero, double HitFalloffMeters, double MaxRangeMeters, double SecondsPerShot, int Rounds,
@@ -151,7 +152,9 @@ public sealed record WeaponProfile(
     double SnapSecondsPerShot = 0.7, WeaponClass Class = WeaponClass.Rifle)
 {
     /// <summary>Backlog 0002 infantry rifle, with the backlog 0003 suppression values.</summary>
-    public static WeaponProfile Rifle { get; } = new(0.6, 150, 600, 2, 150, 1500, 2);
+    public static WeaponProfile Rifle { get; } = new(
+        HitProbabilityAtZero: 0.6, HitFalloffMeters: 150, MaxRangeMeters: 600, SecondsPerShot: 2, Rounds: 150,
+        SoundRangeMeters: 1500, FlashSeconds: 2);
 
     /// <summary>
     /// Machine gun 7.62 with backlog 0003's values (open, to be calibrated): S = 1.5, bursts of 5, 800 m, 500 rounds.

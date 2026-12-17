@@ -1,3 +1,4 @@
+using Twin.Sim.Belief;
 using Twin.Sim.Combat;
 using Twin.Sim.Events;
 using Twin.Sim.Geometry;
@@ -12,7 +13,8 @@ namespace Twin.Scenarios.Tests.Squad;
 /// crouches at once. When the leader learns of an enemy it did not know of, the whole squad halts at once, with no
 /// command delay, and every member crouches. The squad's movement order is suspended, not lost:
 /// <see cref="ResumeMovement"/> to the leader takes the squad on in formation, and members take back their posture.
-/// The wedge moves east; red stands up ahead and to the right when the leader passes x = 200.
+/// The wedge moves east; red stands up ahead and to the right when the leader passes x = 200. Red alone is a weak enemy
+/// near the route, but the squad holds fire, so its leader does not strike on its own (backlog 0006 AW18).
 /// </summary>
 public class SquadHaltTests
 {
@@ -71,16 +73,33 @@ public class SquadHaltTests
         }
     }
 
+    // Changed with backlog 0006 A2 (2026-12-02), and again with A2b: this squad holds fire, so its leader does not strike
+    // on its own (AW18) and the halted squad waits for orders. (A squad on the move whose rules let it fire strikes a weak
+    // enemy near its route: AW15, CaterpillarAdvanceRouteTests.)
     [Fact]
-    public void SP10_the_halted_squad_stays_where_it_is_until_its_leader_is_ordered_on()
+    public void SP10_a_halted_squad_holding_fire_waits_for_orders()
     {
         var (sim, _) = UntilTheLeaderKnows();
-        sim.Step();
+
+        sim.RunFor(TimeSpan.FromMinutes(2));
+
+        Assert.True(sim.Squad("r1").IsHalted);
+        Assert.Empty(SpecAdvance.Bounds(sim));
+        Assert.DoesNotContain(sim.Events.OfType<CommandIssued>(),
+            e => e.AgentId == "rj" && e.Command.StartsWith(nameof(TakeObjective), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SP10_a_halted_squad_whose_leader_is_told_to_hold_stays_where_it_is_until_ordered_on()
+    {
+        var (sim, _) = UntilTheLeaderKnows();
+        sim.Order("rj", new Stop()).Step();
         var where = SpottingLayouts.Members.ToDictionary(id => id, id => sim.Unit(id).Position.Xy);
 
         sim.RunFor(TimeSpan.FromMinutes(2));
 
         Assert.True(sim.Squad("r1").IsHalted);
+        Assert.Empty(SpecAdvance.Bounds(sim));
         foreach (var (id, position) in where)
         {
             sim.Unit(id).Should().BeAt(position);
@@ -113,6 +132,47 @@ public class SquadHaltTests
         foreach (var id in SpottingLayouts.Members)
         {
             sim.Unit(id).Should().BeIn(Posture.Standing);
+        }
+    }
+
+    [Fact]
+    public void SP10_at_resume_members_who_did_not_know_of_the_enemy_get_the_leaders_contact_as_a_report_and_the_others_keep_theirs()
+    {
+        // Backlog 0015 B2.5 (ADR 0019, "The two squad writers"). The squad at rest of SpottingLayouts.FlankAtRest: j2 spots
+        // red and reports it; vj and t1 are out of voice range and do not learn of it; k2 spots red itself.
+        var sim = SpottingLayouts.FlankAtRest().RedStandsUp().RunUntilKnows("rj", "red", OneMinute);
+        sim.RunFor(TimeSpan.FromSeconds(10));
+        Assert.True(sim.Squad("r1").IsHalted, "the layout: the squad halts when rj learns of red");
+        var before = SpottingLayouts.Members.ToDictionary(id => id, id => SpecTracking.Contact(sim, id, "red"));
+        var unaware = before.Where(b => b.Value is null).Select(b => b.Key).ToList();
+        Assert.NotEmpty(unaware);
+        var leaders = SpecTracking.Contact(sim, "rj", "red")!;
+
+        sim.Order("rj", new ResumeMovement()).Step();
+
+        var resumedAt = sim.Events.OfType<SquadResumed>().Single().Time;
+        foreach (var id in unaware)
+        {
+            var received = sim.ReceivedFrom(id, "rj");
+            Assert.True(received is not null, $"{id} should be told of red by rj at resume");
+            Assert.Equal(resumedAt, received.Time);
+            Assert.Equal(leaders.Position, received.EnemyPosition);
+            var contact = SpecTracking.Contact(sim, id, "red")!;
+            Assert.Equal(ContactSource.Reported, contact.Source);
+            Assert.Equal(leaders.Position, contact.Position);
+            Assert.Equal(resumedAt, contact.TimeSeconds);
+        }
+
+        foreach (var id in before.Keys.Where(id => id != "rj" && !unaware.Contains(id)))
+        {
+            Assert.DoesNotContain(sim.Events.OfType<SpotReceived>(), e => e.AgentId == id && e.ReporterId == "rj" && e.Time == resumedAt);
+            var own = before[id]!;
+            var contact = SpecTracking.Contact(sim, id, "red")!;
+            if (own.Source != ContactSource.Observed)
+            {
+                Assert.Equal(own.Position, contact.Position); // its own contact stays, not the leader's
+                Assert.Equal(own.Source, contact.Source);
+            }
         }
     }
 

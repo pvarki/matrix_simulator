@@ -9,7 +9,8 @@ Decided with the product owner on 2026-11-17.
 **Purpose and scope**
 - Returning fire aims to **suppress**, not to cause casualties. It may still hit, rarely; a special-forces soldier at
   close range is expected to land effective hits.
-- No fire at a position that is only heard; that needs area fire and is a later ticket (0002's rule stands).
+- No fire at a position that is only heard; that needs area fire and is a later ticket (0002's rule stands; drafted as
+  [0016](0016-direction-fire.md)).
 - `HoldFire` is unchanged: no fire without an order, even under fire, and no drill.
 - An agent that opens fire on its own under `FreeFire` uses aimed fire.
 
@@ -95,7 +96,7 @@ All values **[PROPOSAL]**.
 snap shot, 25 m in the open against a standing target: 0.6 · e^(−25/150) · 1.3 · 0.25 ≈ 0.17 per round.
 
 Sustained suppressive fire on order (for example a machine gun keeping a position down) is a later ticket, together
-with area fire.
+with area fire (drafted as [0016](0016-direction-fire.md)).
 
 ### Fire sector (LF)
 A shooter's **fire sector** is the 60° sector centred on its direction to the target: everything within **30°**
@@ -240,7 +241,8 @@ order follows 0002 and its doctrine (`ReturnFireOverridesFireAt`).
 
 The drill's values (snap shots, search distance and grid, fire-sector angle, reserve) are kept as data in
 `Doctrine.Drill`, and the reaction times and the light-suppression limit in `SuppressionRules`, so a scenario can
-calibrate them without code changes.
+calibrate them without code changes. *As built: the drill values sit in `Doctrine.Drill` and the others in
+`SuppressionRules`; both can be set through `SimulationConfig.Combat`, but scenario files cannot set them yet.*
 
 ### Event log (D)
 - `ShotFired(shooter, target, hit)` gains `mode` and `rounds`.
@@ -458,6 +460,7 @@ The [PROPOSAL] values stand until calibration.
 ## Later tickets
 - `BreakContact` (irti) and `Hook` (haka) orders, and a scripted leader who gives them.
 - Chain of command: a fallen or incapacitated leader is replaced in order of succession.
-- Ordered suppressive fire and area fire at a heard or last known position.
+- Ordered suppressive fire and area fire at a heard or last known position (drafted as
+  [0016](0016-direction-fire.md), direction fire).
 - Unit-level reactions to contact beyond each agent's own drill.
 - Calibration of the drill's timings, the reserve and the weapon values.

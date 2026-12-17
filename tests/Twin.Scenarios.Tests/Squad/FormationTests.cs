@@ -3,7 +3,6 @@ using Twin.Sim.Events;
 using Twin.Sim.Geometry;
 using Twin.Sim.Orders;
 using Twin.Sim.Squads;
-using Twin.Sim.Units;
 using Twin.Sim.World;
 using Twin.Testing;
 
@@ -86,8 +85,12 @@ public class FormationTests
             .WithTerrain(TestMap.Create(widthMeters: 300, heightMeters: 300).Build())
             .WithSquad(SpecSquad.Reference(), new Vec2(91, 31))
             .Build();
+        // S2e: the leader moves off before the squad has formed up, so wait until every member stands in its slot.
         sim.Order("rj", new MoveThroughCorridor(corridor))
-            .RunUntil(s => s.Unit("rj").Activity == UnitActivity.Moving, TenMinutes, "squad formed up");
+            .RunUntil(
+                s => Members.All(id => s.Simulation.SlotOf(id) is { } slot && s.Unit(id).Position.Xy.DistanceTo(slot) <= 1),
+                TenMinutes,
+                "squad formed up");
         var formedUp = sim.Trail("rj").Count - 1;
         sim.RunUntil(s => s.Unit("rj").Position.Xy.DistanceTo(centerline[^1]) < 60, TenMinutes, "rj 60 m from B");
         var compared = sim.Trail("rj").Count - 1;

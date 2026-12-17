@@ -19,11 +19,14 @@ The world model is 2.5D: one ground height per map position (ADR 0004).
 | Format code | `./dev format` |
 | Show TDD phase | `./dev phase` |
 | Headless demo | `./dev run -- --seconds 60` |
+| Check commits for unapproved test edits (CI runs it) | `./dev test-edits` |
 | Acceptance tests on real map data only | `./dev smoke` |
 | Run a scenario and replay its event log | `./dev replay st1 --answer Grant --every 60` |
 | Watch that replay on the map in Godot | `./dev replay st1 --godot` |
 | Watch a fire fight (built-in demo) | `./dev replay st1-combat --godot` |
 | Watch a squad run into an ambush (scenario file) | `./dev replay st1-ambush --godot` |
+| Watch a squad patrol: file, then wedge, then an ambush (built-in demo) | `./dev replay st1-patrol --godot` |
+| The same patrol ambushed from a rise 125 m off (built-in demo) | `./dev replay st1-hill --godot` |
 | Core tests in Docker, timed | `./dev docker-test` |
 | Map preprocessing toolbox (GDAL) | `./dev prep <command>` (see `prep/README.md`) |
 
@@ -33,7 +36,7 @@ The world model is 2.5D: one ground height per map position (ADR 0004).
 2. **The simulation knows nothing about Godot.** No engine, UI or rendering code in `src/Twin.Sim`.
    Game rules never go in `src/Twin.Client`. (ADR 0002, enforced by `tests/Twin.Architecture.Tests`)
 3. **The simulation is deterministic.** No `DateTime.Now`, `Stopwatch`, `System.Random`, `Guid.NewGuid`,
-   threads, `Dictionary`/`HashSet` iteration. Use `Simulation.TimeSeconds`, `Simulation.Random`,
+   threads, `Dictionary`/`HashSet` iteration. Use `Simulation.TimeSeconds`, the keyed random streams of ADR 0018 (`Simulation.RandomFor`),
    `SortedDictionary`/`List`. (ADR 0005, enforced by architecture and determinism tests)
 4. **Coordinates:** meters; X east, Y north, Z up. Conversion to Godot happens only in
    `src/Twin.Client/CoordinateMapper.cs`. (ADR 0003)
@@ -49,6 +52,8 @@ The TDD phase is set by a human with `./dev phase spec|implement`. Hooks enforce
    This is the most important step: the tests are the specification.
 3. **Implement phase** (`./dev phase implement`): make the tests pass with the simplest code in `src/`.
    Existing test files are locked; new test files (e.g. for edge cases you discover) are allowed.
+   Changing an existing test outside a `test:` commit, or `src/` inside one, needs a
+   `Test-change-approved-by: <name>` line in the commit message; CI checks it.
 4. **Refactor** with tests green. Run `./dev check`.
 5. **Pull request:** small, linked to its ticket, CI green, one human review.
 
@@ -64,13 +69,17 @@ The TDD phase is set by a human with `./dev phase spec|implement`. Hooks enforce
 - Missing vocabulary (a new assertion, terrain shape, builder option)? Add it to `tests/Twin.Testing`
   in the spec phase, with a doc comment, instead of writing ad-hoc helpers inside a test.
 
+AGENTS.md and the paths in `.claude/human-only` are human-only: agents propose edits in the PR description.
+
 ## Code conventions
 
-- C# latest, nullable on, warnings are errors (except the Godot client). File-scoped namespaces.
+- C# latest, nullable on, warnings are errors everywhere (the Godot client too). Analyzers at
+  `10.0-recommended` (ADR 0006). File-scoped namespaces.
 - Public simulation types get XML doc comments.
 - New simulation behaviour goes in an `ISimSystem` (`src/Twin.Sim/Systems`). Orders are immutable
   records in `src/Twin.Sim/Orders`, validated in `Simulation.Issue`.
-- Package versions live only in `Directory.Packages.props`. Adding or upgrading a package is its own PR.
+- Package versions live only in `Directory.Packages.props`. Adding or upgrading a package is its own PR,
+  together with the regenerated `packages.lock.json` files.
 
 ## Shared team knowledge (`matrix-docs`)
 

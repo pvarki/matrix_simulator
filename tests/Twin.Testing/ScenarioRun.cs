@@ -48,6 +48,41 @@ public sealed class ScenarioRun
     public IReadOnlyList<ShotFired> ShotsBy(string shooterId) =>
         Events.OfType<ShotFired>().Where(e => e.AgentId == shooterId).ToList();
 
+    /// <summary>Every pit on the map, dug or placed by the scenario (backlog 0014), in id order.</summary>
+    public IReadOnlyList<Pit> Pits => Simulation.Pits;
+
+    /// <summary>The pit <paramref name="unitId"/> stands in (backlog 0014), or null.</summary>
+    public Pit? PitOf(string unitId) => Simulation.PitOf(unitId);
+
+    /// <summary>
+    /// Runs for <paramref name="duration"/> (rounded up to whole ticks) and reads <paramref name="read"/> after every tick:
+    /// for checks that must hold on each tick, not only at the end.
+    /// </summary>
+    public IReadOnlyList<(double Time, T Value)> Sample<T>(TimeSpan duration, Func<ScenarioRun, T> read)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        var ticks = (int)Math.Ceiling(duration.TotalSeconds * Simulation.Config.TickRateHz);
+        var samples = new List<(double Time, T Value)>(ticks);
+        for (var i = 0; i < ticks; i++)
+        {
+            Step();
+            samples.Add((TimeSeconds, read(this)));
+        }
+
+        return samples;
+    }
+
+    /// <summary>
+    /// Runs until <paramref name="shooterId"/> fires again, within <paramref name="timeout"/> of simulated time (default one
+    /// minute), and returns that shot.
+    /// </summary>
+    public ShotFired RunUntilNextShot(string shooterId, TimeSpan? timeout = null)
+    {
+        var before = ShotsBy(shooterId).Count;
+        RunUntil(s => s.ShotsBy(shooterId).Count > before, timeout ?? TimeSpan.FromMinutes(1), shooterId + " fires");
+        return ShotsBy(shooterId)[^1];
+    }
+
     /// <summary>
     /// Where a unit was (horizontally) after the tick at simulated time <paramref name="timeSeconds"/>, from its trail.
     /// Time 0 is the position when the run was built.
@@ -120,6 +155,40 @@ public sealed class ScenarioRun
     {
         RunUntil(s => s.Events.OfType<ShotFired>().Any(e => e.TargetId == targetId && e.Hit), timeout, $"{targetId} hit");
         return Events.OfType<ShotFired>().First(e => e.TargetId == targetId && e.Hit);
+    }
+
+    /// <summary>
+    /// Runs until an event of type <typeparamref name="T"/> has been logged, checking after every tick only the events
+    /// logged since the last check (cheap in long runs), and returns the first such event. Fails with a diagnostic if
+    /// none is logged within simulated <paramref name="timeout"/>.
+    /// </summary>
+    public T RunUntilLogged<T>(TimeSpan timeout, string? description = null)
+        where T : SimEvent =>
+        RunUntilLogged<T>(_ => true, timeout, description);
+
+    /// <summary>
+    /// As <see cref="RunUntilLogged{T}(TimeSpan, string?)"/>, for the first event of type <typeparamref name="T"/> that
+    /// <paramref name="match"/> accepts: the first <c>SquadPositionsRemembered</c> of a kind, for example.
+    /// </summary>
+    public T RunUntilLogged<T>(Func<T, bool> match, TimeSpan timeout, string? description = null)
+        where T : SimEvent
+    {
+        ArgumentNullException.ThrowIfNull(match);
+        T? found = null;
+        var seen = 0;
+        RunUntil(
+            s =>
+            {
+                for (; found is null && seen < s.Events.Count; seen++)
+                {
+                    found = s.Events[seen] is T e && match(e) ? e : null;
+                }
+
+                return found is not null;
+            },
+            timeout,
+            description ?? $"{typeof(T).Name} logged");
+        return found!;
     }
 
     /// <summary>Looks up a squad (backlog 0004).</summary>

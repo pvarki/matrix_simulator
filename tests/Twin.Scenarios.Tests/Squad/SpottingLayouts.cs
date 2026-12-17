@@ -48,7 +48,10 @@ internal static class SpottingLayouts
     {
         var sim = scenario.Build().Order("red", new SetPosture(Posture.Prone));
         sim.Order("rj", new MoveTo(destination)).RunUntilSquadSettled("r1", TenMinutes);
-        return sim;
+
+        // At rest, the squad defends where it has settled (backlog 0006 AW10): its leader does not strike on its own, so
+        // the spotting and reporting are what the tests see.
+        return sim.Order("rj", new Defend(destination));
     }
 
     /// <summary>

@@ -1,0 +1,71 @@
+name: Review ping
+# Pings the requested reviewer on Discord when someone requests a PR review.
+# PRs from forks do not ping: GitHub withholds secrets from them.
+# PRs with merge conflicts do not ping, on purpose: GitHub does not run pull_request workflows
+# for them, and the author resolves conflicts before review.
+# A team review request (such as the CODEOWNERS team) does not ping: it would reach every member.
+# This relies on code review auto-assignment being off for the team, so GitHub does not expand the
+# request into one request per member.
+#
+# Setup:
+# - Secret DISCORD_WEBHOOK: the plain Discord webhook URL (no /github suffix).
+# - Secret DISCORD_USER_MAP: a JSON object from GitHub login to Discord
+#   numeric user ID, such as {"octocat": "<Discord user ID>"}. Write each ID
+#   as a quoted string: a 17-19 digit JSON number loses precision. Logins match
+#   case-insensitively. A missing, empty or unquoted ID posts the login without
+#   a ping.
+#   Discord mentions need the numeric ID: in Discord, turn on Developer Mode,
+#   then right-click the user and select "Copy User ID".
+#   The login-to-ID mapping lives only in this secret.
+on:
+  pull_request:
+    types: [review_requested]
+permissions: {}
+jobs:
+  ping:
+    # A team review request has no requested_reviewer. Bots, such as Copilot code review, are skipped.
+    if: github.event.requested_reviewer.login != '' && github.event.requested_reviewer.type == 'User'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Post to Discord
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          USER_MAP: ${{ secrets.DISCORD_USER_MAP }}
+          REVIEWER: ${{ github.event.requested_reviewer.login }}
+          REQUESTER: ${{ github.event.sender.login }}
+          REPO: ${{ github.repository }}
+          TITLE: ${{ github.event.pull_request.title }}
+          URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          if [ -z "$WEBHOOK" ]; then
+            echo "::warning::DISCORD_WEBHOOK is not set or not available to this run (for example, a fork PR), so no ping is sent"
+            exit 0
+          fi
+          if [ -z "$USER_MAP" ]; then
+            echo "::warning::DISCORD_USER_MAP is not set or not available to this run, so nobody is pinged"
+          fi
+          # Prints the first non-empty string ID for the login, or "invalid" when the map is set but not a JSON object.
+          id=$(jq -rn --arg login "$REVIEWER" --arg map "$USER_MAP" '
+            ($map | try fromjson catch null) as $m
+            | if ($m | type) != "object" then "invalid" else
+                [$m | to_entries[]
+                 | select(.key | ascii_downcase == ($login | ascii_downcase))
+                 | .value | select(type == "string" and . != "")]
+                | .[0] // ""
+              end')
+          if [ -n "$USER_MAP" ] && [ "$id" = invalid ]; then
+            echo "::warning::DISCORD_USER_MAP is not a JSON object, so nobody is pinged"
+          fi
+          if [[ "$id" =~ ^[0-9]+$ ]]; then who="<@$id>"; else id=""; who="$REVIEWER"; fi
+          jq -n --arg who "$who" --arg id "$id" --arg by "$REQUESTER" \
+            --arg repo "$REPO" --arg title "$TITLE" --arg url "$URL" '
+            # Drop brackets and backslashes: the Discord link parser ignores backslash escapes, so they
+            # are the only way a title could change where the link points.
+            ($title | gsub("[\\[\\]\\\\]"; "")) as $title
+            | {
+                content: "\($who) review requested by \($by) on \($repo): [\($title)](\($url))",
+                allowed_mentions: {users: (if $id == "" then [] else [$id] end)}
+              }' > payload.json
+          curl --fail-with-body -sS --max-time 15 --retry 3 -H 'Content-Type: application/json' \
+            --data @payload.json "$WEBHOOK"
