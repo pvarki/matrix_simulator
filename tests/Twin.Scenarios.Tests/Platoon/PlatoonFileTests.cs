@@ -42,7 +42,7 @@ public class PlatoonFileTests
 
     private static IReadOnlyList<string> Everyone => SpecPlatoon.PlacementOrder(SpecPlatoon.Reference());
 
-    private static IReadOnlyList<string> SquadMembers(int n) => SpecPlatoon.Squad(n).Members.Select(m => m.UnitId).ToList();
+    private static List<string> SquadMembers(int n) => SpecPlatoon.Squad(n).Members.Select(m => m.UnitId).ToList();
 
     /// <summary>The platoon's elements front to back, as the platoon file should hold them.</summary>
     private static IReadOnlyList<(string Name, IReadOnlyList<string> Ids)> Elements =>
