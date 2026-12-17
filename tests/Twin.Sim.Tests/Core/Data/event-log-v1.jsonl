@@ -76,3 +76,9 @@
 {"v":1,"type":"SquadCannotMoveReported","time":127,"agent":"blue2"}
 {"v":1,"type":"DirectionFired","time":128,"agent":"blue2","aimPoint":[60,80],"rounds":5}
 {"v":1,"type":"OrderRejected","time":129,"agent":"red1","order":"MoveTo","reason":"OffTheMap","text":"Destination (5000, 80) is outside the map."}
+{"v":1,"type":"TransmissionQueued","time":130,"agent":"blue2","messageId":1,"net":"p1","kind":"AdvanceReport"}
+{"v":1,"type":"TransmissionStarted","time":130.5,"agent":"blue2","messageId":1,"net":"p1","kind":"AdvanceReport"}
+{"v":1,"type":"TransmissionEnded","time":135.5,"agent":"blue2","messageId":1}
+{"v":1,"type":"TransmissionReceived","time":135.5,"agent":"pl1","messageId":1,"sender":"blue2"}
+{"v":1,"type":"TransmissionCut","time":140,"agent":"blue2","messageId":2}
+{"v":1,"type":"TransmissionRefused","time":141,"agent":"red1","kind":"Order","reason":"NoRadio","text":"'red1' carries no radio."}
