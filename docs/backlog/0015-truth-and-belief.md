@@ -224,12 +224,11 @@ Each item of sprint task 6 was looked at and then fixed, accepted (also in ADR 0
    is clear. A flash is judged on the line to the shooter's aim point, though a muzzle is at about eye height: ADR 0019,
    Q7.
 3. **A suppressed fighter goes prone in the same tick the shot arrives**, so that shot gets the full error, not the
-   open-line half. **Open, a small follow-up** (review of Jere): the order is inside one call of `FireSystem.Fire`:
-   `AddPressure` forces the target prone, and only then `UnderFire` calls `ContactAgeing.FiredUpon`, which judges the
-   open line from the prone eye. It is not one shot in effect: in `st1-firedupon` the shots at 6.5 s, 19 s and 32 s
-   get radius 51.4 m where 25.7 m is expected, and each is the last of its burst, so it is the contact that then ages.
-   The fix is to judge the open line before the pressure is applied, about 15 lines in `CombatSystems.cs` and
-   `ContactAgeing.cs`; it goes through the spec phase. Not done in this PR.
+   open-line half. **Fixed for the target's own shot** (review of Jere): `AddPressure` forced the target prone, and
+   only then `UnderFire` called `ContactAgeing.FiredUpon`, which judged the open line from the prone eye; in
+   `st1-firedupon` the last shot of each burst got radius 51.4 m where 25.7 m is expected. `FireSystem.Fire` now judges the
+   open line before the pressure (and before the hit, which also puts the target prone) and hands it down. Still open,
+   the same order: rounds passing a bystander (`PassBystanders`) and cover fire (`CoverFiring`).
 4. **A member that sees an enemy repeats the voice report as it moves**, so one that only hears lags behind it. There
    is no timer: `SquadAlerts.ReportMove` reports again when the enemy is more than `SquadDoctrine.TrackReportMeters`
    (10 m) from where the member last reported it, so the interval depends on the enemy's speed (the 7.5 s seen in the
