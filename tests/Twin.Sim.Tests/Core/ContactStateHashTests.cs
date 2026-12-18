@@ -25,6 +25,8 @@ public class ContactStateHashTests
             ["radius"] = (s => Set(s, Seen), s => Set(s, Seen with { Radius = 1 })),
             // Only the posture changes: the time is not refreshed, so nothing else in the contact moves (backlog 0015, task 6).
             ["posture"] = (s => Set(s, Seen with { Posture = Posture.Standing }), s => Set(s, Seen with { Posture = Posture.Prone })),
+            // Unknown against Standing (the first posture): a hash that wrote unknown as 0 would miss this one.
+            ["posture-standing"] = (s => Set(s, Seen), s => Set(s, Seen with { Posture = Posture.Standing })),
             ["posture-known"] = (s => Set(s, Seen), s => Set(s, Seen with { Posture = Posture.Prone })),
         };
 
