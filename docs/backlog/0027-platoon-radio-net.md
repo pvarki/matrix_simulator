@@ -126,6 +126,19 @@ Sources: *Jääkärijoukkueen ja -ryhmän käsikirja* (2018), pp. 19, 28, 51; *J
   - *Note:* this breaks the truth boundary. The relay is chosen from exact link margins that no one in the field
     knows. Radio operators do have a feel for who hears whom, so it stands for that until a belief model exists.
 
+- **Only a ridge above the ground counts.** The knife-edge loss comes from the highest point of the profile above the
+  straight line between the two antennas' ground points; flat or evenly sloping ground adds none (the exponent `n`
+  already stands for the ground near the antennas). For that point, `h` is its height above the line between the
+  antennas, as in the formula.
+- **Several jammers on one net add up** (in watts) at the listener.
+
+## Later, beyond this item (developer, 2026-12-19)
+- **Relay chains.** In larger units, signal stations work in a chain on purpose and pass messages on over more than
+  one leg. Task 2 allows one hop; a chain of relays belongs with the company net.
+- **Equipment changes.** Signal equipment changes over time and between units (sets, frequencies, power, antennas,
+  anti-jamming), and that changes the reach and jamming results. Keep the radio set a per-radio choice so new sets
+  are data, not code.
+
 ## Acceptance criteria (sketch, task 2)
 1. A listener within reach of the sender gets the message; one out of reach misses it, and the log says why
    (weak signal).
