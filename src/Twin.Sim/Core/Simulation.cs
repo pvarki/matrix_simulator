@@ -206,6 +206,12 @@ public sealed class Simulation
     {
         ArgumentNullException.ThrowIfNull(definition);
         var (leaderId, teamLeaderIds) = SquadValidator.Validate(this, definition);
+        if (definition.Members.FirstOrDefault(m => PlatoonOfUnit(m.UnitId) is not null) is { } inPlatoon)
+        {
+            throw new ArgumentException(
+                $"Agent '{inPlatoon.UnitId}' is in platoon '{PlatoonOfUnit(inPlatoon.UnitId)!.Id}''s leader group.", nameof(definition));
+        }
+
         var squad = new Squad(definition, leaderId, teamLeaderIds);
         _squads.Add(squad.Id, squad);
         foreach (var member in squad.Members)

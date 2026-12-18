@@ -1,6 +1,6 @@
 # 0025. Platoon movement
 
-**Status:** P1 in the spec phase (2026-12-17). Values are the developer's, read from the manual; the product owner
+**Status:** P1 implemented (2026-12-17), in review. Values are the developer's, read from the manual; the product owner
 has not confirmed them yet.
 
 ## Goal
@@ -66,6 +66,19 @@ figures 30–33.
 - **PW5, PL5** Wedge and line arrive the same way: the 1st squad at the destination, nobody past it.
 - **PW1–PW4** Platoon wedge: squad formations, squad leaders' places, side squads' lines, leader group close.
 - **PL1–PL4** Squads in line: squad formations, squad leaders' places, left-to-right order, leader group close.
+
+## How it is built (P1)
+- `PlatoonMovement` runs at the end of `SquadCohesionSystem` (ADR 0013 unchanged in order). A `MoveTo` to the JJ is
+  shortened so that the 1st squad's foremost member ends at the destination.
+- Each follower (squad leader or leader-group member) has a place relative to the JJ. Behind it, it walks straight to
+  it; level or ahead but off its line, it steps sideways; at its place it is paced to the JJ and waits if ahead.
+- The JJ walks at 0.6 of its speed and waits for followers lagging more than 20 m (the squad's S2e numbers).
+- Followers take the move through the order queue, so a squad leader briefs its squad as on any `MoveTo`.
+- Another order to the JJ ends the move and everyone halts. The JJ out of action: everyone halts too (a successor
+  for the JJ is a later slice). An order straight to a follower takes it out of the move.
+- A squad's successor rejoins the move once it carries the squad's order on; a squad busy with something else (a
+  drill) keeps its place and the platoon waits. Not covered by a test yet.
+- The leader group's places stay within 65 % of `LeaderGroupMeters`, leaving the rest for lag.
 
 ## Later slices
 Two squad files; changing formation on the move; rally points and the hedgehog; crossing open ground one squad at a

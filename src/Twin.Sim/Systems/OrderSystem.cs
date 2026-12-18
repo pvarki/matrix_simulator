@@ -35,6 +35,11 @@ internal sealed class OrderSystem : ISimSystem
         {
             var (unitId, order) = _pendingOrders[_applying];
             var unit = simulation.GetUnit(unitId);
+            if (!PlatoonMovement.Applies(simulation, unitId, order))
+            {
+                continue; // a platoon move withdrawn before it took effect (0025)
+            }
+
             if (order is not (SetPosture or SetSquadPosture or DirectSquadFire or SquadCeaseFire) &&
                 !(order is Rejoin && simulation.SquadOf(unitId)?.IsFollowing(unitId) == true))
             {

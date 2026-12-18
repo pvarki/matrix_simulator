@@ -36,6 +36,9 @@ public sealed class Platoon
     /// <summary>The direction of the platoon's move.</summary>
     internal Vec2 Direction { get; set; } = new(1, 0);
 
+    /// <summary>Moves given to followers that the move ended before they took effect: the order queue drops them.</summary>
+    internal List<MoveTo> Withdrawn { get; } = [];
+
     /// <summary>The followers of the current move: squad leaders and leader-group members, by unit id.</summary>
     internal SortedDictionary<string, Follower> Followers { get; } = new(StringComparer.Ordinal);
 
@@ -71,9 +74,6 @@ public sealed class Platoon
         /// <summary>True once its move has taken effect (a squad leader's goes through the order queue).</summary>
         public bool Started { get; set; }
 
-        /// <summary>True while it steps sideways onto its line, ahead of its place.</summary>
-        public bool Sidestepping { get; set; }
-
         /// <summary>True once it is done with this move.</summary>
         public bool Done { get; set; }
     }
@@ -82,11 +82,15 @@ public sealed class Platoon
     {
         hash.Add(Id);
         hash.Add((long)Formation);
-        hash.Add(LeaderOrder is null);
+        hash.Add(LeaderOrder);
         hash.Add(Direction);
+        hash.Add(Withdrawn.Count);
         hash.AddAll(Followers, f =>
         {
             hash.Add(f.Key);
+            hash.Add(f.Value.UnitId);
+            hash.Add(f.Value.Due);
+            hash.Add(f.Value.Order);
             hash.Add(f.Value.Received);
             hash.Add(f.Value.Started);
             hash.Add(f.Value.Done);
