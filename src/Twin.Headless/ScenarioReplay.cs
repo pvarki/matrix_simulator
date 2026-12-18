@@ -32,6 +32,8 @@ internal static class ScenarioReplay
         "  st3-forest a squad defends a forest block on st1, moves to a second one, and a red squad attacks it there (backlog 0009).\n" +
         "  st3-hilltop a squad defends a wooded hilltop on st1, rehearses its exchange and backup positions, digs in, then a red squad attacks\n" +
         "  (backlogs 0013 and 0014). Its --max-seconds defaults to 10800.\n" +
+        "  st3-fight the same squad, prepared, fights red waves from the front and both flanks: sectors, then a withdrawal\n" +
+        "  to the backup positions (backlog 0023). Its --max-seconds defaults to 9000.\n" +
         "  st1-cover a squad attacks a forest edge on st1 by bounds while its machine gunner covers each bound with direction fire (backlog 0016).\n" +
         "  A squad scenario (e.g. st1-ambush) runs until its leader arrives or is blocked, one side has nobody in action, or nobody\n" +
         "  has fired for 120 s after the first shot.\n" +
@@ -184,6 +186,22 @@ internal static class ScenarioReplay
                 options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{St3HilltopDemo.Name}.jsonl"),
                 () => St3HilltopDemo.Outcome(hilltop), every,
                 options.ContainsKey("--max-seconds") ? maxSeconds : St3HilltopDemo.MaxRunSeconds, St3HilltopDemo.Script(hilltop));
+        }
+
+        if (target == St3DefenceFightDemo.Name)
+        {
+            if (options.ContainsKey("--answer"))
+            {
+                Console.WriteLine("--answer does not apply to the defence fight demo: its platoon leader always grants.");
+                return 1;
+            }
+
+            var fight = St3DefenceFightDemo.Create("scenarios");
+            return RunAndReplay(
+                fight, () => St3DefenceFightDemo.IsOver(fight), St3DefenceFightDemo.Name,
+                options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{St3DefenceFightDemo.Name}.jsonl"),
+                () => St3DefenceFightDemo.Outcome(fight), every,
+                options.ContainsKey("--max-seconds") ? maxSeconds : St3DefenceFightDemo.MaxRunSeconds, St3DefenceFightDemo.Script(fight));
         }
 
         if (target == CoverFireDemo.Name)
