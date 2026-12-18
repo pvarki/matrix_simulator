@@ -34,8 +34,9 @@ work it builds on (see Sources).
 | **A leader** (platoon leader first; squad leader and higher levels later): turns a mission into orders for its subordinates and plans again when the situation changes | **A hierarchical task network (HTN) planner** | A mission is a hierarchy of tasks; doctrine is written as "to do X, do A then B, or C if ..."; an HTN method library holds that in a form the team can read and review (C# code first, Q1). |
 
 The planner **gives orders through the existing order path**: `Simulation.Issue` and `OrderValidator`, the same as a
-person or a scenario file. The simulation sees a planning leader as one more source of orders. No new kind of order
-and no back door into unit or squad state.
+person or a scenario file. The simulation sees a planning leader as one more source of orders. No new order path
+and no back door into unit or squad state. A new squad order is added like any other: an `Order` record validated in
+`OrderValidator`, with its own backlog item and scenario tests (backlog 0025).
 
 The first planner is the **platoon leader**, a level that does not exist yet, so the first step changes no existing
 behaviour. The squad leader's decisions stay the rules they are today; they count as one fixed plan, and move onto

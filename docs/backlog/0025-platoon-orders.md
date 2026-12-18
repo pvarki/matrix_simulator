@@ -18,7 +18,7 @@ know which orders exist and what each one asks of a squad.
   no sender, no id and no delay, and the event log has no event for an order given (only for one rejected).
 - `ScriptedLeader` only answers requests (PR #110 `ILeader.Reply`); it gives no orders.
 - ADR 0020: a plan is "a list of today's orders, each for one unit", given through the existing order path. A new
-  squad order is added like any other, with its own backlog item (section 1, clause added in PR #108).
+  squad order is added like any other, with its own backlog item (section 1, clause added in PR #123).
 
 ## What is missing
 1. **The step type.** What a plan step holds: the receiving squad, the order, its id.
@@ -40,17 +40,15 @@ know which orders exist and what each one asks of a squad.
    `TryIssue`.
 
 ## Decisions to make (developer, with the PO where marked)
-- **The step type.** Proposal: `PlatoonOrder(string SquadId, Order Order)`; the id is given when the order is sent,
-  not when it is planned, so a plan that is never carried out uses no ids. **[PROPOSAL]**
 - **The order id.** Who gives it (the simulation, at `Issue`), its form (a counter per run, so a replay stays the
-  same), and whether every order gets one or only orders from a leader.
+  same), and whether orders from a person also get an id in the log.
 - **Validation on arrival.** An order is validated when it arrives from the net (0027), so a squad that went out of
   action meanwhile drops it as ADR 0020 section 5 describes ("an accepted order dropped before it takes effect").
 - **The sender.** Whether `Issue` gets an optional sender, or the platoon leader gives orders through a call of its
   own that checks the receiver is one of its squads (a new rejection reason, for example `NotSubordinate`).
 
 ## Decided (developer, after Hugo's review on PR #123, 2026-12-17)
-- **A new squad order is allowed.** ADR 0020 section 1 gets a clause (PR #108): no new order path and no back door
+- **A new squad order is allowed.** ADR 0020 section 1 gets a clause (in this PR, #123): no new order path and no back door
   into unit or squad state; a new squad order is added like any other, an `Order` record validated in
   `OrderValidator`, with its own backlog item and scenario tests.
 - **Support by fire is its own backlog item** (not written yet). This item adds no new squad order.
@@ -60,12 +58,18 @@ know which orders exist and what each one asks of a squad.
   tests pin it.
 - **The first order set is today's squad orders,** plus support by fire when its item lands.
 - **The radio stays in 0027.** This item hands orders to the net and takes them off it; it builds no radio.
+- **Id, sender and delivery go on the wrapper, not on each order** (Hugo, PR #123). The step type is
+  `PlatoonOrder(string SquadId, Order Order)`: it carries the id, the sender and the trip over the net. The `Order`
+  records get no new fields, so a later squad order (support by fire) gets all three with no extra work, and its item
+  only tests what the squad does. The id is given when the order is sent, not when it is planned, so a plan that is
+  never carried out uses no ids. A plain `Issue` from a person, a scenario file or a test stays as today
+  (criterion 6).
 
 ## Agreed with Hugo (PR #120, 2026-12-17)
 - An order id is enough to tie a squad's reports to a plan step: the execution monitor keeps the table from order id
   to step number; the engine knows only step numbers.
 - The id is in the squad's `Starting` report (0024), since the monitor reads "active" from it.
-- An order the squad refuses also reaches the platoon leader, with its id and reason.
+- An order rejected when it arrives also reaches the platoon leader, with its id and reason.
 
 ## Acceptance criteria (sketch, for the spec phase)
 1. A platoon leader's order to one of its squads reaches the squad's leader when its time on the net ends (0027),
