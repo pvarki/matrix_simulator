@@ -80,8 +80,8 @@ Setup: a platoon of a platoon leader, holding a place behind, and two squads on 
 - **R6 Ammunition.** The ammunition colour follows the doctrine thresholds (80, 50, 10 % of the standard load). A squad
   whose colour drops reports it in an advance report.
 - **R7 The picture.** The platoon leader holds, per squad, the latest reported state (task and its stage, position,
-  enemy contact, own state, ammunition colour, able or not) with the time of each report, and the enemies it was told
-  of. Its decisions read this through `ILeaderView`, and nothing else.
+  enemy contact, own state, ammunition colour, able or not) with the time each part was said and the time the report
+  arrived, and the enemies it was told of. A squad that goes silent keeps its last state. Its decisions read this through `ILeaderView`, and nothing else.
 - **R8 Truth stays apart.** The platoon leader learns nothing that its squad leaders have not reported and it has not
   seen itself: an enemy only a squad sees, and has not reported yet, is not in the picture.
 - **R9 Log.** Sending and receiving a report are events (ADR 0014: new event types, no version bump; one golden line
@@ -125,9 +125,18 @@ In `Twin.Sim.Decisions`:
   - An order id is enough for the monitor: it keeps the table from order id to plan step; the engine knows only step
     numbers.
   - The `Starting` report carries the order id, since the monitor reads "active" from it.
-  - An order the squad refuses also reaches the platoon leader with its id and reason (0025).
+  - An order rejected when it arrives also reaches the platoon leader with its id and reason (0025).
   - The view → facts step is one function that both the planner and the monitor use, since start conditions can wait
     for a fact. It belongs to step 3 (0026).
+- **Agreed with Hugo (PR #121, 2026-12-19):**
+  - **Two times.** Each part's time (`PositionAt`, `StageAt`) is when the squad leader said it, so it tells how old
+    the state is. `ReportedAt` is when the report reached the platoon leader. On the net of 0027 a report can wait its
+    turn, so the two differ by a varying amount. The monitor needs both: a step's time limit runs on what the leader
+    knows (`ReportedAt`), an assumption's age on when it was true (the part's own time).
+  - **A squad that goes silent.** The view does not mark it. A message is lost only when its sender falls while on the
+    air (0027), and then no later report comes either: the picture keeps that squad's last stage. The monitor sees the
+    silence from the age of `ReportedAt` and the step's time limit. So R7's "latest reported state" is not always
+    current; how old it is, is in its times.
 - Facts the situation estimate could make of it, for example: `squad(s1)`, `stage(s1, done)`, `halted(s1)`,
   `contact(s1, combat)`, `ammo(s1, red)`, `unable(s1)`, `enemy(E1)`, `strong(E1)`.
 
