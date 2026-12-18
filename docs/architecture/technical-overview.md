@@ -1,6 +1,6 @@
 # Technical Overview
 
-As of PR #106 (`f248754`), 2026-12-17. Decisions behind most of what follows are in [`docs/adr/`](../adr/README.md).
+As of PR #118 (`446ff5c`), 2026-12-19. Decisions behind most of what follows are in [`docs/adr/`](../adr/README.md).
 
 Owner: Team 10. Maintained by hand; update it when the architecture changes significantly.
 
@@ -109,9 +109,9 @@ C4Component
     ContainerDb(eventlog, "Event log", "JSON Lines")
 
     Container_Boundary(sim, "Twin.Sim") {
-        Component(core, "Simulation (Core)", "C#", "Owns all state, Step() advances one fixed tick, Issue() validates orders, state hash, keyed random streams")
+        Component(core, "Simulation (Core)", "C#", "Owns all state, Step() advances one fixed tick, Issue() and TryIssue() validate orders, state hash, keyed random streams")
         Component(scenario, "Scenarios", "C#, System.Text.Json", "Parses scenario.json and builds a simulation")
-        Component(orders, "Orders", "C# records", "Immutable order types")
+        Component(orders, "Orders", "C# records", "Immutable order types, validation, rejection reasons")
         Component(systems, "Systems", "C#, ISimSystem", "Systems run in a fixed order each tick")
         Component(units, "Units", "C#", "Unit state and activity")
         Component(squads, "Squads", "C#", "Roles, teams, chain of command, formation slots, advance, defence, cover fire")
@@ -119,7 +119,7 @@ C4Component
         Component(command, "Command", "C#", "Doctrine as data, scripted Leader")
         Component(perception, "Perception", "C#", "The only path from truth to belief: spotting, reports, contact ageing")
         Component(belief, "Belief", "C#", "AgentBelief: each agent's contacts with source and uncertainty")
-        Component(decisions, "Decisions", "C#, IAgentView", "Chooses what an agent does from its belief; changes no state")
+        Component(decisions, "Decisions", "C#, IAgentView", "Chooses what an agent does from its belief; changes no state. Includes an HTN planner, not yet used by any system")
         Component(movement, "Movement", "C#", "A* pathfinder on the raster, movement profiles")
         Component(corridors, "Corridors", "C#", "Corridors, hard boundaries, permits")
         Component(world, "World and Terrain", "C#", "Raster world, world files, heightmap terrain, geometry")
@@ -259,5 +259,6 @@ reads and writes both with the .NET base library only.
 - The live client runs on synthetic terrain; only replay mode uses real MML data.
 - The client technology is open: web, game engine or both ([ADR 0015](../adr/0015-client-web-or-game-engine.md), Proposed).
 - The behaviour model and how contact interrupts orders wait for the product owner ([ADR 0017](../adr/0017-behaviour-model-and-interrupt-priority.md), Proposed).
+- Reflex rules for fighters and an HTN planner for leaders are proposed ([ADR 0020](../adr/0020-hybrid-decision-model.md), Proposed). The planner is in `Twin.Sim.Decisions.Planning`, but no system uses it yet.
 - Rust for proven hotspots is decided but unused ([ADR 0016](../adr/0016-simulation-language-csharp-rust-for-hotspots.md)).
 - Tooling gaps: prep has no linter and its tests do not run in CI, Twin.Client is not format-checked in CI (outside `Twin.Core.slnf`), and the reason for Linux plus Windows CI is undocumented (TODO).
