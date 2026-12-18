@@ -205,8 +205,46 @@ all`, `--agent` and `--enemy` also work alone).
 10): this task or a later one? Showing the radius growing in the Godot replay needs the growth rate in the log (ADR
 0014): out of this task.
 
+## Task 6: decisions on possible defects and small gaps (2026-12-17)
+Each item of sprint task 6 was looked at and then fixed, accepted (also in ADR 0019, "Known simplifications") or moved.
+
+1. **A drill stays in `ReturningFire` for over a minute without firing** (`st1-firedupon`, second burst). Intended: an
+   agent fires only at an enemy it has spotted and sees (`Engageable`), and a fired-upon contact is no target. The gap is
+   that it does not look for one. Turning the watch toward the believed attacker is B5, criterion 1; actively
+   looking for a view (changing place, peeking) is a later proposal, to build on B5.
+   The wait itself is the spotting time, as logged: 1.25 s × (1 + 168 m / 100 m) / 0.4 (prone) / 0.115 (forest
+   transmission) ≈ 73 s. Whether that is right for a silent, prone enemy at a forest edge 170 m away is a question of
+   the spotting values, not of the drill.
+2. **Red never spots a muzzle flash** (`st1-hill`). Checked in a run: red spots vj, t1 and kk 0 to 0.5 s after their first
+   shots; only rj is never spotted. Not the field of view (rj lies among those spotted). Most likely the low prone eye
+   and the terrain: a sight line is not symmetric. Accepted, not confirmed as a bug. Later: the direction of a flash
+   without a sight line (at night, for example).
+   Traced with sight lines in `st1-firedupon` (2026-12-17): the ground blocks the line from a prone eye (0.3 m) to a
+   crouching shooter's aim point (0.7 m), while the line from the crouching eye (1.1 m) to the prone aim point (0.2 m)
+   is clear. A flash is judged on the line to the shooter's aim point, though a muzzle is at about eye height: ADR 0019,
+   Q7.
+3. **A suppressed fighter goes prone in the same tick the shot arrives**, so that shot gets the full error, not the
+   open-line half. **Open, a small follow-up** (review of Jere): the order is inside one call of `FireSystem.Fire`:
+   `AddPressure` forces the target prone, and only then `UnderFire` calls `ContactAgeing.FiredUpon`, which judges the
+   open line from the prone eye. It is not one shot in effect: in `st1-firedupon` the shots at 6.5 s, 19 s and 32 s
+   get radius 51.4 m where 25.7 m is expected, and each is the last of its burst, so it is the contact that then ages.
+   The fix is to judge the open line before the pressure is applied, about 15 lines in `CombatSystems.cs` and
+   `ContactAgeing.cs`; it goes through the spec phase. Not done in this PR.
+4. **A member that sees an enemy repeats the voice report as it moves**, so one that only hears lags behind it. There
+   is no timer: `SquadAlerts.ReportMove` reports again when the enemy is more than `SquadDoctrine.TrackReportMeters`
+   (10 m) from where the member last reported it, so the interval depends on the enemy's speed (the 7.5 s seen in the
+   demo is 10 m at the walker's speed). Accepted. The value, 10 m, needs a source: task 7. Backlog 0015's B4 (#104)
+   reports once per sighting; this entry is to be checked again after it merges (review of Jere, question 1).
+5. **A hidden enemy that keeps firing logs an `EnemyTracked` and `ContactLost` pair per burst.** Accepted: both are true
+   and the replay rebuilds the contact from them. The log is not changed (ADR 0014); readers filter (`--events`, the
+   Godot log hides `EnemyTracked` while beliefs are shown).
+6. **`SquadAlerts.Learn` looked the spotted enemy up again for its posture.** Fixed: the caller passes it.
+7. **No hash test changed only a contact's posture.** Added: `ContactStateHashTests`, cases `posture` and
+   `posture-known`. The hash already saw it.
+8. **Already accepted in ADR 0019:** a flash-only sighting of a known contact, observation off, a posture one tick old.
+
 ## Open questions
-The questions of ADR 0019 (Q1–Q6). For this item:
+The questions of ADR 0019 (Q1–Q7). For this item:
 - **Error sizes, growth rate and forget radius** (Q1, Q2): B3 starts with **[PROPOSAL]** values, read by the spec tests
   from one place in `tests/Twin.Testing`, so calibrating them later does not change what a test checks. Starting values
   (2026-12-10, placeholders; ADR 0019 Q1 and Q2 give the details):
