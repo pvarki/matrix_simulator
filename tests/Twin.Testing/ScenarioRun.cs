@@ -138,6 +138,29 @@ public sealed class ScenarioRun
             timeout,
             $"message {messageId} off the air");
 
+    /// <summary>The logged misses of message <paramref name="messageId"/> (task 2), in the order they were logged.</summary>
+    public IReadOnlyList<TransmissionMissed> MissesOf(int messageId) =>
+        Events.OfType<TransmissionMissed>().Where(e => e.MessageId == messageId).ToList();
+
+    /// <summary>
+    /// The relays of message <paramref name="messageId"/> (task 2): each relayed message, in the order they were queued.
+    /// </summary>
+    public IReadOnlyList<TransmissionRelayed> RelaysOf(int messageId) =>
+        Events.OfType<TransmissionRelayed>().Where(e => e.RelayOfId == messageId).ToList();
+
+    /// <summary>
+    /// When <paramref name="listenerId"/> first got message <paramref name="messageId"/>, straight or through a relay of
+    /// it; fails with a diagnostic if it has not.
+    /// </summary>
+    public double ArrivalAt(string listenerId, int messageId)
+    {
+        var ids = RelaysOf(messageId).Select(r => r.MessageId).Prepend(messageId).ToHashSet();
+        return Events.OfType<TransmissionReceived>().FirstOrDefault(e => e.AgentId == listenerId && ids.Contains(e.MessageId))?.Time
+            ?? throw new ScenarioAssertionException(
+                $"Expected '{listenerId}' to have got message {messageId} by t={TimeSeconds} s, straight or relayed, " +
+                $"but it has not.{Environment.NewLine}{Describe()}");
+    }
+
     /// <summary>Runs exactly <paramref name="ticks"/> ticks.</summary>
     public ScenarioRun Step(int ticks = 1)
     {

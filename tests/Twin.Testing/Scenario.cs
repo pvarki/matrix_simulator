@@ -3,6 +3,7 @@ using Twin.Sim.Combat;
 using Twin.Sim.Command;
 using Twin.Sim.Geometry;
 using Twin.Sim.Movement;
+using Twin.Sim.Radio;
 using Twin.Sim.Squads;
 using Twin.Sim.Terrain;
 
@@ -28,7 +29,8 @@ public sealed class Scenario
     private readonly List<(string Id, Vec2 At, double SpeedMps, MovementProfile? Profile, Combatant? Combatant)> _units = [];
     private readonly List<SquadDefinition> _squads = [];
     private readonly List<(Vec2 At, double DugSeconds)> _pits = [];
-    private readonly List<(string CarrierId, string NetId)> _radios = [];
+    private readonly List<(string CarrierId, string NetId, RadioSet? Set)> _radios = [];
+    private readonly List<(string CarrierId, string NetId, Jammer Jammer)> _jammers = [];
     private ITerrain _terrain = TestTerrain.Flat(1000);
 
     // Nobody digs unless a test asks (backlog 0014): tests written before it keep their meaning.
@@ -272,10 +274,21 @@ public sealed class Scenario
     /// <summary>
     /// Gives <paramref name="carrierId"/> a radio on the net <paramref name="net"/> (backlog 0027), the platoon net
     /// <see cref="SpecRadio.PlatoonNet"/> unless said otherwise. Radios are added after every unit, in the order given.
+    /// The radio set is the simulation's default (a UHF handheld, task 2) unless <paramref name="set"/> is given.
     /// </summary>
-    public Scenario WithRadio(string carrierId, string net = SpecRadio.PlatoonNet)
+    public Scenario WithRadio(string carrierId, string net = SpecRadio.PlatoonNet, RadioSet? set = null)
     {
-        _radios.Add((carrierId, net));
+        _radios.Add((carrierId, net, set));
+        return this;
+    }
+
+    /// <summary>
+    /// Gives <paramref name="carrierId"/> a jammer on the net <paramref name="net"/> (backlog 0027 task 2), with the
+    /// values of <see cref="SpecRadio.Jammer"/> unless <paramref name="jammer"/> is given. Added after the radios.
+    /// </summary>
+    public Scenario WithJammer(string carrierId, string net = SpecRadio.PlatoonNet, Jammer? jammer = null)
+    {
+        _jammers.Add((carrierId, net, jammer ?? SpecRadio.Jammer));
         return this;
     }
 
@@ -329,9 +342,21 @@ public sealed class Scenario
             simulation.AddPit(at, dugSeconds);
         }
 
-        foreach (var (carrierId, netId) in _radios)
+        foreach (var (carrierId, netId, set) in _radios)
         {
-            simulation.AddRadio(carrierId, netId);
+            if (set is null)
+            {
+                simulation.AddRadio(carrierId, netId);
+            }
+            else
+            {
+                simulation.AddRadio(carrierId, netId, set);
+            }
+        }
+
+        foreach (var (carrierId, netId, jammer) in _jammers)
+        {
+            simulation.AddJammer(carrierId, netId, jammer);
         }
 
         return new ScenarioRun(simulation);
