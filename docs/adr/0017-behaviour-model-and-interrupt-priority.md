@@ -20,7 +20,8 @@ team should agree on it explicitly, or replace it knowingly. This ADR records th
   [ADR 0019](0019-agents-decide-on-belief.md) and [ADR 0018](0018-keyed-random-streams.md);
 - what decides behaviour in future: hand-written rules only (today), a **hybrid** (rules for the fighter's reflexes, a
   planner for the squad leader's goals that gives orders through the existing order path), or a planner for
-  everything. Still open.
+  everything. Proposed in [ADR 0020](0020-hybrid-decision-model.md): the hybrid, with an HTN planner for leaders,
+  the platoon leader first.
 
 Whatever is chosen, the priority rules in section 3 are today's behaviour, pinned by scenario tests. A new model keeps
 each of them or changes it knowingly, with its changed tests reviewed by a person (golden rule 5).
@@ -100,7 +101,8 @@ request.
 
 ## Alternatives considered
 These are the structures considered for the model this ADR records. They are not rejected for good: the choice of a
-future decision model (rules, hybrid or planner) is open and is decided separately (see Context).
+future decision model (rules, hybrid or planner) is decided separately, in [ADR 0020](0020-hybrid-decision-model.md)
+(see Context).
 
 - **A hybrid: reflex rules plus a planner for the squad leader** (for example a hierarchical task network, HTN, that
   turns a mission into squad orders and plans again when something changes). The current code already has its shape:
@@ -150,10 +152,12 @@ future decision model (rules, hybrid or planner) is open and is decided separate
 1. **An explicit arbitration layer.** Should the priority rules P1–P15 become one place in the code (a small priority
    list, a behaviour tree, or the reflex/planner split of a hybrid), so that a new rule states its place instead of
    adding a flag? Part of the decision on the future decision model (see Context); worth making before a second leader
-   level (platoon) is added.
+   level (platoon) is added. **Proposed in ADR 0020** (section 5): the reflex/planner split; the priority rules
+   stay in the systems, and a planner meets them only through the order path.
 2. **The squad leader as one component.** Gather the leader's decisions behind one interface, so the leader can be a
    rule set, a human or a script. (`ScriptedLeader` in `Command/Leader.cs` already scripts the answers of the leader
-   above the squad.)
+   above the squad.) **Proposed in ADR 0020** (section 5): one leader interface; the platoon leader is built behind it,
+   the squad leader moves behind it when a backlog item touches its decisions.
 3. **Doctrine per squad or per order.** `SquadDoctrine` is one set for the whole simulation and cannot be loaded from a
    scenario file (`ScenarioDefinition.SquadDoctrine`); nor is `Doctrine.Drill` (`ContactDrillRules`), while the rest of
    `Doctrine` is. Different units or experience levels may need their own.
@@ -177,7 +181,10 @@ future decision model (rules, hybrid or planner) is open and is decided separate
    the priority table, so the product owner should confirm it before this ADR is accepted.
 9. **Orders from a planner during a drill.** Under P2 any new order ends a fighter's drill. If a planner (hybrid) starts
    to give orders, it needs a rule: wait until the drill waits for orders, or let some orders through as today's
-   posture and squad fire commands are.
-10. **Refused orders.** `OrderValidator` rejects an invalid order by throwing `OrderRejectedException`. That is enough
-    for a person or a scenario file, but a leader that decides on its own (a planner especially) needs the refusal and
-    its reason back, so it can choose again.
+   posture and squad fire commands are. **Proposed in ADR 0020** (section 5): both; a planner waits until the drill
+   returns fire (or its short drill ends) in every unit the order reaches, with a time limit, except for the orders
+   P2 already lets through. Orders from a person keep P2.
+10. **Rejected orders.** `OrderValidator` rejects an invalid order by throwing `OrderRejectedException`. That is enough
+    for a person or a scenario file, but a leader that decides on its own (a planner especially) needs the rejection
+    and its reason back, so it can choose again. **Proposed in ADR 0020** (section 5): a call that returns the rejection with
+    a reason from a closed set, logged as an event by that call only; the throwing `Simulation.Issue` stays.

@@ -473,12 +473,40 @@ public sealed class Simulation
     /// ends the current order and leaves the unit idle where it is, with no current order. Squad orders go only to a
     /// squad's leader. Units out of action take no orders.
     /// </summary>
-    /// <exception cref="OrderRejectedException">The unit does not exist or the order is invalid.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="unitId"/> or <paramref name="order"/> is null.</exception>
+    /// <exception cref="OrderRejectedException">
+    /// The unit does not exist or the order is invalid; <see cref="OrderRejectedException.Reason"/> says why.
+    /// </exception>
     public void Issue(string unitId, Order order)
     {
+        ArgumentNullException.ThrowIfNull(unitId);
         ArgumentNullException.ThrowIfNull(order);
-        OrderValidator.Validate(this, unitId, order);
+        if (OrderValidator.Check(this, unitId, order) is { } rejection)
+        {
+            throw new OrderRejectedException(rejection);
+        }
+
         _orders.Enqueue(unitId, order);
+    }
+
+    /// <summary>
+    /// Issues an order like <see cref="Issue"/>, but returns a rejection instead of throwing (ADR 0020). On null the order
+    /// was accepted and queued exactly as by <see cref="Issue"/>. On a rejection nothing is queued, no state changes, and
+    /// <see cref="OrderRejected"/> is logged.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="unitId"/> or <paramref name="order"/> is null.</exception>
+    public OrderRejection? TryIssue(string unitId, Order order)
+    {
+        ArgumentNullException.ThrowIfNull(unitId);
+        ArgumentNullException.ThrowIfNull(order);
+        if (OrderValidator.Check(this, unitId, order) is { } rejection)
+        {
+            Log(OrderValidator.Rejected(TimeSeconds, unitId, order, rejection));
+            return rejection;
+        }
+
+        _orders.Enqueue(unitId, order);
+        return null;
     }
 
     /// <summary>Advances the simulation by exactly one tick.</summary>

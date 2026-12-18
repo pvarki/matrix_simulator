@@ -1,9 +1,9 @@
 #:property PublishAot=false
 // CI gate for test-first commits (docs/workflow.md, ADR 0008). It fails when a commit whose subject does not start
 // with "test:" modifies or deletes an existing file under tests/, or when a "test:" commit changes a file under src/,
-// unless a line of its message reads "Test-change-approved-by: <name>". New test files are allowed. A placeholder
-// name that starts with "pending" is not an approval. A merge is checked only for what was edited by hand
-// while merging: its tree is compared with the tree git builds itself (git merge-tree, git 2.38 or later).
+// unless a line of its message reads "Test-change-approved-by: <name>". New test files and edits to packages.lock.json
+// are allowed. A placeholder name that starts with "pending" is not an approval. A merge is checked only for what
+// was edited by hand while merging: its tree is compared with the tree git builds itself (git merge-tree, git 2.38+).
 //
 //   dotnet run tools/check-test-edits.cs -- [base=origin/main] [head=HEAD]     (or ./dev test-edits [base] [head])
 //
@@ -93,14 +93,15 @@ static string MergeTree(string p1, string p2) =>
     Git(["merge-tree", "--write-tree", p1, p2], maxOkExitCode: 1).Split('\n')[0].Trim();
 
 // "M\0path\0D\0path\0..." from -z --name-status: the paths under tests/ whose status is M, D or T (type change,
-// such as a file that becomes a symlink).
+// such as a file that becomes a symlink). NuGet lock files are generated, not specification, so package bumps pass.
 static List<string> EditedTests(string nameStatus)
 {
     var parts = nameStatus.Split('\0');
     var paths = new List<string>();
     for (var i = 0; i + 1 < parts.Length; i += 2)
     {
-        if (parts[i] is "M" or "D" or "T" && parts[i + 1].StartsWith("tests/", StringComparison.Ordinal))
+        if (parts[i] is "M" or "D" or "T" && parts[i + 1].StartsWith("tests/", StringComparison.Ordinal)
+            && !parts[i + 1].EndsWith("/packages.lock.json", StringComparison.Ordinal))
         {
             paths.Add($"{parts[i]} {parts[i + 1]}");
         }

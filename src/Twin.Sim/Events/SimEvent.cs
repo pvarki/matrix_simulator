@@ -1,6 +1,7 @@
 using Twin.Sim.Combat;
 using Twin.Sim.Command;
 using Twin.Sim.Geometry;
+using Twin.Sim.Orders;
 using Twin.Sim.Squads;
 using Twin.Sim.Units;
 
@@ -161,6 +162,22 @@ public sealed record ShotFired(
 /// <param name="AimPoint">The point the burst was aimed at.</param>
 /// <param name="Rounds">Rounds in the burst.</param>
 public sealed record DirectionFired(double Time, string AgentId, Vec2 AimPoint, int Rounds) : SimEvent(Time, AgentId);
+
+/// <summary>
+/// An order was rejected (ADR 0020): when given with <see cref="Simulation.TryIssue"/>, which then queues nothing and
+/// changes no state (<see cref="Simulation.Issue"/> throws instead and logs nothing), or when its unit went out of action
+/// after the order was accepted and before it took effect, given either way.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The unit the order was for: the id as given, even if no such unit exists.</param>
+/// <param name="Order">
+/// The order's type, such as <c>MoveTo</c>, not the record's culture-dependent text. Renaming an order record changes the
+/// log format (ADR 0014).
+/// </param>
+/// <param name="Reason">Why it was rejected.</param>
+/// <param name="Text">The rejection's message.</param>
+public sealed record OrderRejected(double Time, string AgentId, string Order, OrderRejectionReason Reason, string Text)
+    : SimEvent(Time, AgentId);
 
 /// <summary>
 /// An agent heard a shot. The event records where the shooter was; v0.1 agents do not yet act on it (only on what
