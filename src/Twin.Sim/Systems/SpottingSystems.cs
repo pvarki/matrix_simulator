@@ -593,7 +593,9 @@ internal static class SquadAlerts
         switch (source)
         {
             case ContactSource.Observed:
-                Perceive.Observed(unit, enemyId, position, seenPosture ?? simulation.GetUnit(enemyId).Posture, now);
+                Perceive.Observed(
+                    unit, enemyId, position,
+                    seenPosture ?? throw new ArgumentException("An observed contact needs the posture it was seen in.", nameof(seenPosture)), now);
                 break;
             case ContactSource.FiredUpon:
                 break; // the fire set the contact as it was received, and logged it (B3); the report only tells of it
