@@ -514,33 +514,90 @@ public sealed class Simulation
     }
 
     /// <summary>
-    /// Gives a unit on the map a radio on the net <paramref name="netId"/> (backlog 0027). A unit carries at most one
-    /// radio; while it is out of action, its radio neither sends nor receives.
+    /// Gives a unit on the map a radio on the net <paramref name="netId"/> (backlog 0027): the default set,
+    /// <see cref="RadioSet.UhfHandheld"/>. A unit carries at most one radio; while it is out of action, its radio
+    /// neither sends nor receives.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="carrierId"/> or <paramref name="netId"/> is null.</exception>
     /// <exception cref="ArgumentException">
     /// No unit has the id <paramref name="carrierId"/>, it already carries a radio, or <paramref name="netId"/> is empty.
     /// </exception>
-    public void AddRadio(string carrierId, string netId)
+    public void AddRadio(string carrierId, string netId) => AddRadio(carrierId, netId, RadioSet.UhfHandheld);
+
+    /// <summary>
+    /// Gives a unit on the map a radio of <paramref name="set"/> on the net <paramref name="netId"/> (backlog 0027 task
+    /// 2). A unit carries at most one radio; while it is out of action, its radio neither sends nor receives.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// No unit has the id <paramref name="carrierId"/>, it already carries a radio, <paramref name="netId"/> is empty, or
+    /// a value of <paramref name="set"/> is not finite or its frequency is not positive.
+    /// </exception>
+    public void AddRadio(string carrierId, string netId, RadioSet set)
     {
         ArgumentNullException.ThrowIfNull(carrierId);
         ArgumentNullException.ThrowIfNull(netId);
-        if (!_units.ContainsKey(carrierId))
-        {
-            throw new ArgumentException($"No unit has the id '{carrierId}' to carry a radio.", nameof(carrierId));
-        }
-
+        ArgumentNullException.ThrowIfNull(set);
+        CheckCarrier(carrierId, "a radio");
         if (Radio.NetOf(carrierId) is { } net)
         {
             throw new ArgumentException($"'{carrierId}' already carries a radio on the net '{net}'.", nameof(carrierId));
         }
 
+        CheckNet(netId);
+        double[] values = [set.FrequencyMHz, set.TransmitPowerDbm, set.AntennaGainDbi, set.AntennaHeightMeters, set.SensitivityDbm];
+        if (values.Any(v => !double.IsFinite(v)) || set.FrequencyMHz <= 0 || set.AntennaHeightMeters < 0)
+        {
+            throw new ArgumentException($"The radio set '{set.Name}' has a value out of range.", nameof(set));
+        }
+
+        Radio.Add(carrierId, netId, set);
+    }
+
+    /// <summary>
+    /// Gives a unit on the map a jammer on the net <paramref name="netId"/> (backlog 0027 task 2). It jams every
+    /// message on that net while its carrier is in action. A unit carries at most one jammer.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// No unit has the id <paramref name="carrierId"/>, it already carries a jammer, <paramref name="netId"/> is empty, or
+    /// a value of <paramref name="jammer"/> is not finite.
+    /// </exception>
+    public void AddJammer(string carrierId, string netId, Jammer jammer)
+    {
+        ArgumentNullException.ThrowIfNull(carrierId);
+        ArgumentNullException.ThrowIfNull(netId);
+        ArgumentNullException.ThrowIfNull(jammer);
+        CheckCarrier(carrierId, "a jammer");
+        if (Radio.HasJammer(carrierId))
+        {
+            throw new ArgumentException($"'{carrierId}' already carries a jammer.", nameof(carrierId));
+        }
+
+        CheckNet(netId);
+        if (!double.IsFinite(jammer.PowerDbm) || !double.IsFinite(jammer.AntennaGainDbi) ||
+            !double.IsFinite(jammer.AntennaHeightMeters) || jammer.AntennaHeightMeters < 0)
+        {
+            throw new ArgumentException("The jammer has a value out of range.", nameof(jammer));
+        }
+
+        Radio.AddJammer(carrierId, netId, jammer);
+    }
+
+    private void CheckCarrier(string carrierId, string what)
+    {
+        if (!_units.ContainsKey(carrierId))
+        {
+            throw new ArgumentException($"No unit has the id '{carrierId}' to carry {what}.", nameof(carrierId));
+        }
+    }
+
+    private static void CheckNet(string netId)
+    {
         if (netId.Length == 0)
         {
             throw new ArgumentException("A radio's net needs an id.", nameof(netId));
         }
-
-        Radio.Add(carrierId, netId);
     }
 
     /// <summary>

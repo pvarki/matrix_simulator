@@ -455,6 +455,15 @@ public static class EventLog
             case TransmissionCut cut:
                 w.WriteNumber("messageId", cut.MessageId);
                 break;
+            case TransmissionMissed missed:
+                w.WriteNumber("messageId", missed.MessageId);
+                w.WriteString("sender", missed.SenderId);
+                w.WriteString("reason", missed.Reason.ToString());
+                break;
+            case TransmissionRelayed relayed:
+                w.WriteNumber("messageId", relayed.MessageId);
+                w.WriteNumber("relayOf", relayed.RelayOfId);
+                break;
             case TransmissionRefused refused:
                 w.WriteString("kind", refused.Kind.ToString());
                 w.WriteString("reason", refused.Reason.ToString());
@@ -588,6 +597,10 @@ public static class EventLog
             Tags.TransmissionEnded => new TransmissionEnded(time, agent, j.GetProperty("messageId").GetInt32()),
             Tags.TransmissionReceived => new TransmissionReceived(time, agent, j.GetProperty("messageId").GetInt32(), Text(j, "sender")),
             Tags.TransmissionCut => new TransmissionCut(time, agent, j.GetProperty("messageId").GetInt32()),
+            Tags.TransmissionMissed => new TransmissionMissed(time, agent, j.GetProperty("messageId").GetInt32(), Text(j, "sender"),
+                Enum.Parse<MissReason>(Text(j, "reason"))),
+            Tags.TransmissionRelayed => new TransmissionRelayed(time, agent, j.GetProperty("messageId").GetInt32(),
+                j.GetProperty("relayOf").GetInt32()),
             Tags.TransmissionRefused => new TransmissionRefused(time, agent, Enum.Parse<MessageKind>(Text(j, "kind")),
                 Enum.Parse<TransmitRefusalReason>(Text(j, "reason")), Text(j, "text")),
             _ => throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"Unknown event type '{type}'.")),
@@ -660,6 +673,8 @@ public static class EventLog
         TransmissionReceived => Tags.TransmissionReceived,
         TransmissionCut => Tags.TransmissionCut,
         TransmissionRefused => Tags.TransmissionRefused,
+        TransmissionMissed => Tags.TransmissionMissed,
+        TransmissionRelayed => Tags.TransmissionRelayed,
         _ => throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e)),
     };
 
@@ -916,6 +931,8 @@ public static class EventLog
         public const string TransmissionReceived = "TransmissionReceived";
         public const string TransmissionCut = "TransmissionCut";
         public const string TransmissionRefused = "TransmissionRefused";
+        public const string TransmissionMissed = "TransmissionMissed";
+        public const string TransmissionRelayed = "TransmissionRelayed";
     }
 }
 

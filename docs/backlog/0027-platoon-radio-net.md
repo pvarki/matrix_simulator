@@ -1,6 +1,6 @@
 # 0027. The platoon's radio net
 
-**Status:** task 1 implemented on `feature/0027-radio-net` (2026-12-17), not merged; task 2 in spec on `feature/0027-radio-propagation`. The radio that carries the squads' reports up (backlog 0024, PR #121) and the platoon
+**Status:** task 1 implemented on `feature/0027-radio-net` (2026-12-17), not merged; task 2 implemented on `feature/0027-radio-propagation` (2026-12-19), not merged. The radio that carries the squads' reports up (backlog 0024, PR #121) and the platoon
 leader's orders down (0025, PR #123). Both build on this item instead of defining a radio of their own. Radio range,
 moving a radio, radio silence and runners extend it later (pm#113).
 
