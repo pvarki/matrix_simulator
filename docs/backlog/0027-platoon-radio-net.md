@@ -112,7 +112,8 @@ Sources: *Jääkärijoukkueen ja -ryhmän käsikirja* (2018), pp. 19, 28, 51; *J
   a squad leader's UHF handheld **[PROPOSAL]**: 300–512 MHz, so 406 MHz; 2 W (33 dBm); antenna 0 dBi, 1.5 m above the
   ground; sensitivity −110 dBm; path loss exponent `n = 3.5` from `d0 = 1 m` (free-space loss at `d0`). On flat ground
   it reaches about 2–3 km, so terrain decides on a small map.
-- **Knife-edge loss** from the worst ridge on the height profile between the antennas, sampled at the map's cell size:
+- **Knife-edge loss** from the worst ridge on the height profile between the antennas, sampled every 2 m **[PROPOSAL]**
+  (the v0.1 cell size; a setting in the radio rules):
   `J(v) = 6.9 + 20 log10(√((v − 0.1)² + 1) + v − 0.1)` dB for `v > −0.78`, else 0 (ITU-R P.526).
 - **A jammer** is a 50 W (47 dBm) transmitter carried by an enemy unit, jamming one net, with the same propagation
   model **[PROPOSAL]**. A listener gets a message only if the signal is at least as strong as the jamming there
@@ -126,10 +127,12 @@ Sources: *Jääkärijoukkueen ja -ryhmän käsikirja* (2018), pp. 19, 28, 51; *J
   - *Note:* this breaks the truth boundary. The relay is chosen from exact link margins that no one in the field
     knows. Radio operators do have a feel for who hears whom, so it stands for that until a belief model exists.
 
-- **Only a ridge above the ground counts.** The knife-edge loss comes from the highest point of the profile above the
-  straight line between the two antennas' ground points; flat or evenly sloping ground adds none (the exponent `n`
-  already stands for the ground near the antennas). For that point, `h` is its height above the line between the
-  antennas, as in the formula.
+- **Only a ridge above the ground counts.** Of the profile points above the straight line between the two antennas'
+  ground points, the worst ridge is the one with the largest Fresnel parameter `v` (a lower ridge near an antenna can
+  outweigh a higher one in the middle); flat or evenly sloping ground adds none (the exponent `n` already stands for
+  the ground near the antennas). For each point, `h` is its height above the line between the antennas, as in the
+  formula.
+- **A relay that falls before its relay is due drops it;** no other radio takes it over.
 - **Several jammers on one net add up** (in watts) at the listener.
 
 ## Later, beyond this item (developer, 2026-12-19)

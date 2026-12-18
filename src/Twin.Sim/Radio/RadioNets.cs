@@ -179,20 +179,20 @@ internal sealed class RadioNets
         var signal = RadioPropagation.ReceivedPowerDbm(
             simulation.Terrain, _radios[fromId].Set, PositionOf(simulation, fromId), listener, to, rules);
         var weak = signal - listener.SensitivityDbm;
-        var jammingWatts = 0.0;
+        var jammingMilliwatts = 0.0;
         foreach (var (carrier, jammer) in _jammers)
         {
             if (jammer.NetId == _radios[toId].NetId && !OutOfAction(simulation, carrier))
             {
                 var power = RadioPropagation.JammingPowerDbm(
                     simulation.Terrain, jammer.Jammer, PositionOf(simulation, carrier), listener, to, rules);
-                jammingWatts += Math.Pow(10, power / 10);
+                jammingMilliwatts += Math.Pow(10, power / 10);
             }
         }
 
-        if (jammingWatts > 0)
+        if (jammingMilliwatts > 0)
         {
-            var jammed = signal - (10 * Math.Log10(jammingWatts)) - rules.JammingMarginDb;
+            var jammed = signal - (10 * Math.Log10(jammingMilliwatts)) - rules.JammingMarginDb;
             if (jammed < weak)
             {
                 return (jammed, MissReason.Jammed);
@@ -208,7 +208,7 @@ internal sealed class RadioNets
     private void Deliver(Simulation simulation, RadioMessage message, double now)
     {
         var original = message.RelayOf ?? message;
-        var got = new List<string>();
+        var got = new SortedDictionary<string, double>(StringComparer.Ordinal); // listener -> margin of its link
         var missed = new List<string>();
         foreach (var (listener, radio) in _radios)
         {
@@ -239,7 +239,7 @@ internal sealed class RadioNets
             }
 
             list.Add(message);
-            got.Add(listener);
+            got.Add(listener, margin);
         }
 
         if (message.RelayOf is null)
@@ -251,7 +251,8 @@ internal sealed class RadioNets
     // For each radio that missed the message, in id order and not yet covered, the radio that got it with the strongest
     // weaker link (sender to relay, relay to listener) relays it; it covers every radio that missed it and that it
     // reaches.
-    private void ChooseRelays(Simulation simulation, RadioMessage message, List<string> got, List<string> missed, double now)
+    private void ChooseRelays(
+        Simulation simulation, RadioMessage message, SortedDictionary<string, double> got, List<string> missed, double now)
     {
         var covered = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var listener in missed)
@@ -263,7 +264,7 @@ internal sealed class RadioNets
 
             string? best = null;
             var bestMargin = double.NegativeInfinity;
-            foreach (var relay in got)
+            foreach (var (relay, inward) in got)
             {
                 var onward = Link(simulation, relay, listener).Margin;
                 if (onward < 0)
@@ -271,7 +272,7 @@ internal sealed class RadioNets
                     continue;
                 }
 
-                var weaker = Math.Min(Link(simulation, message.SenderId, relay).Margin, onward);
+                var weaker = Math.Min(inward, onward);
                 if (weaker > bestMargin)
                 {
                     best = relay;
@@ -293,6 +294,7 @@ internal sealed class RadioNets
         }
     }
 
+    // A relay whose carrier has fallen before its relay is due drops it; no other radio takes it over.
     private void QueueDueRelays(Simulation simulation, double now)
     {
         foreach (var relay in _pendingRelays.Where(r => now >= r.DueAt - TimeEpsilon).ToList())
