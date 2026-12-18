@@ -224,9 +224,17 @@ Each item of sprint task 6 was looked at and then fixed, accepted (also in ADR 0
    is clear. A flash is judged on the line to the shooter's aim point, though a muzzle is at about eye height: ADR 0019,
    Q7.
 3. **A suppressed fighter goes prone in the same tick the shot arrives**, so that shot gets the full error, not the
-   open-line half. Accepted: one shot; changing the tick order touches ADR 0013.
-4. **A member that sees an enemy repeats the voice report every 7.5 s**, so one that only hears lags by up to that.
-   Accepted. The value needs a source: task 7.
+   open-line half. **Open, a small follow-up** (review of Jere): the order is inside one call of `FireSystem.Fire`:
+   `AddPressure` forces the target prone, and only then `UnderFire` calls `ContactAgeing.FiredUpon`, which judges the
+   open line from the prone eye. It is not one shot in effect: in `st1-firedupon` the shots at 6.5 s, 19 s and 32 s
+   get radius 51.4 m where 25.7 m is expected, and each is the last of its burst, so it is the contact that then ages.
+   The fix is to judge the open line before the pressure is applied, about 15 lines in `CombatSystems.cs` and
+   `ContactAgeing.cs`; it goes through the spec phase. Not done in this PR.
+4. **A member that sees an enemy repeats the voice report as it moves**, so one that only hears lags behind it. There
+   is no timer: `SquadAlerts.ReportMove` reports again when the enemy is more than `SquadDoctrine.TrackReportMeters`
+   (10 m) from where the member last reported it, so the interval depends on the enemy's speed (the 7.5 s seen in the
+   demo is 10 m at the walker's speed). Accepted. The value, 10 m, needs a source: task 7. Backlog 0015's B4 (#104)
+   reports once per sighting; this entry is to be checked again after it merges (review of Jere, question 1).
 5. **A hidden enemy that keeps firing logs an `EnemyTracked` and `ContactLost` pair per burst.** Accepted: both are true
    and the replay rebuilds the contact from them. The log is not changed (ADR 0014); readers filter (`--events`, the
    Godot log hides `EnemyTracked` while beliefs are shown).

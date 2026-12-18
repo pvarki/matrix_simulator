@@ -260,7 +260,9 @@ Each step is a part of one backlog item, with spec tests first:
     believed attacker; active search is later);
   - a muzzle flash is seen only along a sight line, which is not symmetric (a prone eye sees less); the direction of
     a flash without one, at night for example, is later; where on the shooter the flash is seen is Q7;
-  - a shot that makes a fighter go prone arrives in the same tick, so it gets the full error, not the open-line half;
+  - a shot that makes a fighter go prone is judged from the prone eye (the open line is judged after the pressure
+    forces the fighter down), so it gets the full error, not the open-line half; open, a small follow-up (backlog 0015,
+    task 6, item 3);
   - a hidden enemy that keeps firing logs an `EnemyTracked` and `ContactLost` pair per burst; readers filter them,
     the log stays as it is (ADR 0014).
 - The view is the natural input for a planner if the team chooses one. The boundary does not depend on that choice.
@@ -280,7 +282,8 @@ Recorded only; the values they need are **[PROPOSAL]** values until decided.
     believed point farther off, up to about 0.51 · r under fire (review of #93, decision 2026-12-14). Only forgetting
     reads it in v1; if a decision ever needs a radius that holds the true position, use the combined extent
     `r · √(s² − 2s · cos θ + 1)`, with s the largest range factor and θ the largest bearing error.
-  - the voice report repeat time of 7.5 s (backlog 0015, task 6) has no source yet either.
+  - the distance of 10 m after which a squad member reports an enemy's move again (`SquadDoctrine.TrackReportMeters`;
+    backlog 0015, task 6) has no source yet either.
 - **Q2: growth rate and forget radius**: one general value, or one per enemy type? One option: the radius grows at the
   enemy type's top speed, so one common forget radius still forgets fast vehicles sooner than infantry. Starting values
   for B3 (2026-12-10), **[PROPOSAL]** placeholders: one growth rate for all, 1.5 m/s (walking infantry, the only enemy
