@@ -1,6 +1,6 @@
 # 0017. Behaviour model: ordered rule systems, and how contact interrupts orders
 
-- Status: Proposed (stays Proposed until the product owner confirms the principle in section 2, open point 8)
+- Status: Proposed (until the team has reviewed it). The principle in section 2 is decided (open point 8).
 - Date: 2026-12-04
 
 ## Context
@@ -59,10 +59,9 @@ As in `docs/squad-behaviour.md`, "How behaviour is layered":
 3. **Decision rules**: the code in the systems.
 4. **Doctrine values**: the numbers in the records above.
 
-The principle, recorded in `docs/squad-behaviour.md` as the product owner's (2026-12-02): **the platoon leader's
-orders stand over the squad leader's own ideas.** Layers 1–2 constrain layer 3, never the other way round. (Backlog 0006,
-"Who decided", notes that older "product owner" marks in 0004–0006 most likely record the developer's decisions; who set
-this one is to be confirmed, open point 8.)
+The principle, recorded in `docs/squad-behaviour.md` (2026-12-02): **the platoon leader's orders stand over the squad
+leader's own ideas.** Layers 1–2 constrain layer 3, never the other way round. Decided by the development team
+(2026-12-19, open point 8); the earlier mark "product owner" was never confirmed.
 
 ### 3. Interrupt and priority rules
 These are the rules the code implements now. Each is pinned by scenario tests of the backlog item named. The "Where"
@@ -176,9 +175,9 @@ future decision model (rules, hybrid or planner) is decided separately, in [ADR 
    `CeaseFire` end a drill under fire (P2), although elsewhere in the same method it treats both as orders that keep the
    current state (the reconnaissance flags, the watch). Whether that is intended is not recorded; if not, it is a
    behaviour change for a ticket, test first.
-8. **Who set the principle in section 2.** `docs/squad-behaviour.md` attributes it to the product owner; backlog 0006
-   ("Who decided") says such older marks most likely record the developer's decisions. The principle is the basis of
-   the priority table, so the product owner should confirm it before this ADR is accepted.
+8. **Who set the principle in section 2. Decided** (development team, 2026-12-19): the team sets it, and it stands as
+   written. `docs/squad-behaviour.md` attributed it to the product owner; backlog 0006 ("Who decided") says such older
+   marks most likely record the developer's decisions.
 9. **Orders from a planner during a drill.** Under P2 any new order ends a fighter's drill. If a planner (hybrid) starts
    to give orders, it needs a rule: wait until the drill waits for orders, or let some orders through as today's
    posture and squad fire commands are. **Proposed in ADR 0020** (section 5): both; a planner waits until the drill
