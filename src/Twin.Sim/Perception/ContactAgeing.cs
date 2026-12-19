@@ -16,11 +16,19 @@ internal static class ContactAgeing
     /// <paramref name="agent"/> is fired upon by <paramref name="shooter"/>. Unless it observes the shooter, it believes
     /// it at the shooter's true position turned by a bearing error and stretched by a range error, both uniform and drawn
     /// for this shot from the agent's <see cref="RandomPurpose.FiredUponError"/> stream, and smaller over an open line (it
-    /// would see the muzzle flash); the radius starts at the error size (<see cref="Combat.ObservationRules.FiredUponRadius"/>). Logs <see cref="FiredUpon"/>.
+    /// would see the muzzle flash); the guess's radius is the error size (<see cref="Combat.ObservationRules.FiredUponRadius"/>).
+    /// <para>
+    /// If the agent already holds a fired-upon contact of the shooter, the guess does not replace it but is fused with it
+    /// (backlog 0015 FC): each is weighted by <c>1/radius²</c>, the old radius first grown by its age, and the radius
+    /// becomes <see cref="Combat.ObservationRules.FusedRadius"/>. A guess with radius 0 is exact and is taken as it is. A
+    /// contact from another source, or one whose grown radius is 0, is replaced by the guess. Logs
+    /// <see cref="FiredUpon"/> with the position and radius the contact now has.
+    /// </para>
     /// </summary>
     public static void FiredUpon(Simulation simulation, Unit agent, Unit shooter)
     {
-        if (agent.Belief.ByEnemy.GetValueOrDefault(shooter.Id)?.Source == ContactSource.Observed)
+        var held = agent.Belief.ByEnemy.GetValueOrDefault(shooter.Id);
+        if (held?.Source == ContactSource.Observed)
         {
             return;
         }
@@ -45,6 +53,15 @@ internal static class ContactAgeing
 
         var radius = rules.FiredUponRadius(truth.DistanceTo(here), factor);
         var now = simulation.TimeSeconds;
+        // Fuse with what it already believes from this shooter's fire; an exact guess or an exact old belief is not fused.
+        if (radius > 0 && held is { Source: ContactSource.FiredUpon } && rules.RadiusAt(held, now) is > 0 and var before)
+        {
+            var weightBefore = 1 / (before * before);
+            var weightShot = 1 / (radius * radius);
+            believed = ((held.Position * weightBefore) + (believed * weightShot)) * (1 / (weightBefore + weightShot));
+            radius = Combat.ObservationRules.FusedRadius(before, radius);
+        }
+
         Perceive.FiredUpon(agent, shooter.Id, believed, radius, now);
         simulation.Log(new FiredUpon(now, agent.Id, shooter.Id, believed, radius));
     }
