@@ -6,6 +6,7 @@ using Twin.Sim.Combat;
 using Twin.Sim.Command;
 using Twin.Sim.Geometry;
 using Twin.Sim.Orders;
+using Twin.Sim.Radio;
 using Twin.Sim.Squads;
 using Twin.Sim.Units;
 
@@ -434,6 +435,31 @@ public static class EventLog
                 w.WriteString("pit", pit.PitId);
                 WritePoint(w, "position", pit.Position);
                 break;
+            case TransmissionQueued queued:
+                w.WriteNumber("messageId", queued.MessageId);
+                w.WriteString("net", queued.Net);
+                w.WriteString("kind", queued.Kind.ToString());
+                break;
+            case TransmissionStarted started:
+                w.WriteNumber("messageId", started.MessageId);
+                w.WriteString("net", started.Net);
+                w.WriteString("kind", started.Kind.ToString());
+                break;
+            case TransmissionEnded ended:
+                w.WriteNumber("messageId", ended.MessageId);
+                break;
+            case TransmissionReceived received:
+                w.WriteNumber("messageId", received.MessageId);
+                w.WriteString("sender", received.SenderId);
+                break;
+            case TransmissionCut cut:
+                w.WriteNumber("messageId", cut.MessageId);
+                break;
+            case TransmissionRefused refused:
+                w.WriteString("kind", refused.Kind.ToString());
+                w.WriteString("reason", refused.Reason.ToString());
+                w.WriteString("text", refused.Text);
+                break;
             default:
                 throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e));
         }
@@ -555,6 +581,15 @@ public static class EventLog
             Tags.SquadDefencePrepared => new SquadDefencePrepared(time, agent, Text(j, "squad"),
                 j.GetProperty("kinds").EnumerateArray().Select(k => Enum.Parse<PositionKind>(k.GetString() ?? string.Empty)).ToList()),
             Tags.PitDug => new PitDug(time, agent, Text(j, "pit"), Point2(j.GetProperty("position"))),
+            Tags.TransmissionQueued => new TransmissionQueued(time, agent, j.GetProperty("messageId").GetInt32(), Text(j, "net"),
+                Enum.Parse<MessageKind>(Text(j, "kind"))),
+            Tags.TransmissionStarted => new TransmissionStarted(time, agent, j.GetProperty("messageId").GetInt32(), Text(j, "net"),
+                Enum.Parse<MessageKind>(Text(j, "kind"))),
+            Tags.TransmissionEnded => new TransmissionEnded(time, agent, j.GetProperty("messageId").GetInt32()),
+            Tags.TransmissionReceived => new TransmissionReceived(time, agent, j.GetProperty("messageId").GetInt32(), Text(j, "sender")),
+            Tags.TransmissionCut => new TransmissionCut(time, agent, j.GetProperty("messageId").GetInt32()),
+            Tags.TransmissionRefused => new TransmissionRefused(time, agent, Enum.Parse<MessageKind>(Text(j, "kind")),
+                Enum.Parse<TransmitRefusalReason>(Text(j, "reason")), Text(j, "text")),
             _ => throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"Unknown event type '{type}'.")),
         };
     }
@@ -619,6 +654,12 @@ public static class EventLog
         SquadExchangeSkipped => Tags.SquadExchangeSkipped,
         SquadDefencePrepared => Tags.SquadDefencePrepared,
         PitDug => Tags.PitDug,
+        TransmissionQueued => Tags.TransmissionQueued,
+        TransmissionStarted => Tags.TransmissionStarted,
+        TransmissionEnded => Tags.TransmissionEnded,
+        TransmissionReceived => Tags.TransmissionReceived,
+        TransmissionCut => Tags.TransmissionCut,
+        TransmissionRefused => Tags.TransmissionRefused,
         _ => throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e)),
     };
 
@@ -869,6 +910,12 @@ public static class EventLog
         public const string SquadExchangeSkipped = "SquadExchangeSkipped";
         public const string SquadDefencePrepared = "SquadDefencePrepared";
         public const string PitDug = "PitDug";
+        public const string TransmissionQueued = "TransmissionQueued";
+        public const string TransmissionStarted = "TransmissionStarted";
+        public const string TransmissionEnded = "TransmissionEnded";
+        public const string TransmissionReceived = "TransmissionReceived";
+        public const string TransmissionCut = "TransmissionCut";
+        public const string TransmissionRefused = "TransmissionRefused";
     }
 }
 

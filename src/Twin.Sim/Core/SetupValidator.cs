@@ -41,6 +41,12 @@ internal static class SetupValidator
         NotNegative(nameof(config.Permission.Threshold), config.Permission.Threshold);
         NotNegative(nameof(config.Permission.TimeoutSeconds), config.Permission.TimeoutSeconds);
 
+        var radio = config.Radio ?? throw new ArgumentNullException(nameof(config), "The radio rules are missing.");
+        Positive(nameof(radio.AdvanceReportSeconds), radio.AdvanceReportSeconds);
+        Positive(nameof(radio.OrderSeconds), radio.OrderSeconds);
+        Positive(nameof(radio.SituationReportSeconds), radio.SituationReportSeconds);
+        NotNegative(nameof(radio.CollisionWaitSeconds), radio.CollisionWaitSeconds);
+
         var digging = config.Digging ?? throw new ArgumentNullException(nameof(config), "The digging rules are missing.");
         if (!double.IsFinite(digging.MaxProtection) || digging.MaxProtection < 0 || digging.MaxProtection > 1)
         {
