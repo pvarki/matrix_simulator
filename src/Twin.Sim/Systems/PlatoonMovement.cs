@@ -411,9 +411,9 @@ internal static class PlatoonMovement
     /// <item><b>Wedge:</b> the 1st squad in a squad wedge, its leader <see cref="PlatoonDoctrine.WedgeLeadMeters"/> ahead;
     /// the others in file, their leaders level with the platoon leader, alternately left and right, each further pair
     /// another <see cref="PlatoonDoctrine.SideSquadMeters"/> out.</item>
-    /// <item><b>Line:</b> every squad in file, its leader level with the platoon leader: the 1st
-    /// <see cref="PlatoonDoctrine.LineInnerMeters"/> left, the 2nd <see cref="PlatoonDoctrine.LineOuterMeters"/> further
-    /// left, the 3rd <see cref="PlatoonDoctrine.LineInnerMeters"/> right, further ones alternately outward.</item>
+    /// <item><b>Line (joukkueavorivi):</b> every squad in open line, <see cref="PlatoonDoctrine.LineLeadMeters"/> ahead of
+    /// the platoon leader, side by side left to right in squad order with <see cref="PlatoonDoctrine.LineGapMeters"/>
+    /// between neighbouring squads' end men; the whole line centred on the platoon leader's route.</item>
     /// </list>
     /// In wedge and line the leader group, deputies included, stands round the platoon leader: two by two, 3 m behind
     /// each other, 2 m to either side. Either way the leader group is drawn closer if a place would lie farther than
@@ -428,12 +428,23 @@ internal static class PlatoonMovement
         var group = platoon.LeaderGroup.Where(m => m.Role != PlatoonRole.PlatoonLeader).ToList();
 
         SquadFormation FormationOf(int index) =>
-            platoon.Formation == PlatoonFormation.Wedge && index == 0 ? SquadFormation.Wedge : SquadFormation.File;
+            platoon.Formation switch
+            {
+                PlatoonFormation.Wedge => index == 0 ? SquadFormation.Wedge : SquadFormation.File,
+                PlatoonFormation.Line => SquadFormation.OpenLine,
+                PlatoonFormation.File => SquadFormation.File,
+                _ => throw new InvalidOperationException($"Unknown platoon formation {platoon.Formation}."),
+            };
+
+        IReadOnlyList<FormationSlot> SlotsOf(int index)
+        {
+            var formation = FormationOf(index);
+            return FormationSlots.For(formation, squads[index].Definition, squadDoctrine.IntervalFor(formation));
+        }
 
         (double Front, double Rear) Extent(int index)
         {
-            var formation = FormationOf(index);
-            var slots = FormationSlots.For(formation, squads[index].Definition, squadDoctrine.IntervalFor(formation));
+            var slots = SlotsOf(index);
             return (slots.Max(s => s.Along), slots.Min(s => s.Along));
         }
 
@@ -487,29 +498,34 @@ internal static class PlatoonMovement
             AddMember(group[k], cluster[k] * scale);
         }
 
-        for (var i = 0; i < squads.Count; i++)
+        if (platoon.Formation == PlatoonFormation.Wedge)
         {
-            Vec2 offset;
-            if (platoon.Formation == PlatoonFormation.Wedge)
+            for (var i = 0; i < squads.Count; i++)
             {
                 var rank = ((i - 1) / 2) + 1;
-                offset = i == 0 ? new Vec2(doctrine.WedgeLeadMeters, 0)
-                    : new Vec2(0, (i % 2 == 1 ? 1 : -1) * doctrine.SideSquadMeters * rank);
+                AddSquad(i, i == 0 ? new Vec2(doctrine.WedgeLeadMeters, 0)
+                    : new Vec2(0, (i % 2 == 1 ? 1 : -1) * doctrine.SideSquadMeters * rank));
             }
-            else
+        }
+        else
+        {
+            // Left to right in squad order: each squad leader's place across, then the whole line centred on the route.
+            var leaders = new List<double>();
+            var edge = 0.0;
+            for (var i = 0; i < squads.Count; i++)
             {
-                var (leftSide, rank) = i switch
-                {
-                    0 => (true, 0),
-                    1 => (true, 1),
-                    2 => (false, 0),
-                    _ when i % 2 == 1 => (true, (i + 1) / 2),
-                    _ => (false, (i - 2) / 2),
-                };
-                offset = new Vec2(0, (leftSide ? 1 : -1) * (doctrine.LineInnerMeters + (rank * doctrine.LineOuterMeters)));
+                var slots = SlotsOf(i);
+                var (left, right) = (Math.Max(0, slots.Max(s => s.Across)), Math.Min(0, slots.Min(s => s.Across)));
+                var leader = (i == 0 ? edge : edge - doctrine.LineGapMeters) - left;
+                leaders.Add(leader);
+                edge = leader + right;
             }
 
-            AddSquad(i, offset);
+            var shift = -edge / 2;
+            for (var i = 0; i < squads.Count; i++)
+            {
+                AddSquad(i, new Vec2(doctrine.LineLeadMeters, leaders[i] + shift));
+            }
         }
 
         if (squads.Count > 0)

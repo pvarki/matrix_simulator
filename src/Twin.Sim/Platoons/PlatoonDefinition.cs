@@ -31,7 +31,10 @@ public enum PlatoonFormation
     /// </summary>
     Wedge,
 
-    /// <summary>Ryhmärivi: the squads side by side in squad file, left to right 2, 1, the leader group, 3.</summary>
+    /// <summary>
+    /// Joukkueavorivi: every squad in squad open line, side by side so the platoon is one line, left to right 1, 2, 3;
+    /// the leader group follows behind the line's middle.
+    /// </summary>
     Line,
 }
 
@@ -61,16 +64,16 @@ public sealed record PlatoonDefinition(
 /// <param name="DeputyGapMeters">Platoon file: the deputy walks this far behind the last squad.</param>
 /// <param name="WedgeLeadMeters">Platoon wedge: the 1st squad's leader walks this far ahead of the platoon leader.</param>
 /// <param name="SideSquadMeters">Platoon wedge: the other squads walk this far to the side of the route.</param>
-/// <param name="LineInnerMeters">Squads in line: the 1st and 3rd squads walk this far to the side of the route.</param>
-/// <param name="LineOuterMeters">Squads in line: between neighbouring squads on the same side.</param>
+/// <param name="LineGapMeters">Joukkueavorivi: between the end men of neighbouring squads' open lines.</param>
+/// <param name="LineLeadMeters">Joukkueavorivi: the line walks this far ahead of the platoon leader.</param>
 /// <param name="LeaderGroupMeters">The leader group keeps within this distance of the platoon leader.</param>
 public sealed record PlatoonDoctrine(
     double SquadGapMeters = 20,
     double DeputyGapMeters = 20,
     double WedgeLeadMeters = 50,
     double SideSquadMeters = 50,
-    double LineInnerMeters = 25,
-    double LineOuterMeters = 50,
+    double LineGapMeters = 8,
+    double LineLeadMeters = 10,
     double LeaderGroupMeters = 10)
 {
     /// <summary>The accepted starting values.</summary>

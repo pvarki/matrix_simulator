@@ -34,7 +34,7 @@ internal static class ScenarioReplay
         "  (backlogs 0013 and 0014). Its --max-seconds defaults to 10800.\n" +
         "  st1-cover a squad attacks a forest edge on st1 by bounds while its machine gunner covers each bound with direction fire (backlog 0016).\n" +
         "  st1-platoon a platoon of 32 walks 300 m east on st1 in platoon file (backlog 0025); st1-platoon-wedge and\n" +
-        "  st1-platoon-line the same in platoon wedge and with the squads in line.\n" +
+        "  st1-platoon-line the same in platoon wedge and in joukkueavorivi (squads in open line side by side).\n" +
         "  A squad scenario (e.g. st1-ambush) runs until its leader arrives or is blocked, one side has nobody in action, or nobody\n" +
         "  has fired for 120 s after the first shot.\n" +
         "  Exit code 2: the run was not over (agent idle or blocked, fight decided) when --max-seconds ran out.";

@@ -25,7 +25,7 @@ internal static class PlatoonDemo
     /// <summary>The demo in platoon wedge.</summary>
     public const string WedgeName = "st1-platoon-wedge";
 
-    /// <summary>The demo with the squads in line.</summary>
+    /// <summary>The demo in joukkueavorivi: the squads in open line side by side.</summary>
     public const string LineName = "st1-platoon-line";
 
     private const string PlatoonId = "p1";
