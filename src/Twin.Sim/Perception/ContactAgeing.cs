@@ -17,8 +17,10 @@ internal static class ContactAgeing
     /// it at the shooter's true position turned by a bearing error and stretched by a range error, both uniform and drawn
     /// for this shot from the agent's <see cref="RandomPurpose.FiredUponError"/> stream, and smaller over an open line (it
     /// would see the muzzle flash); the radius starts at the error size (<see cref="Combat.ObservationRules.FiredUponRadius"/>). Logs <see cref="FiredUpon"/>.
+    /// The open line is judged now, from the agent's posture now, unless the caller judged it earlier with
+    /// <paramref name="openLine"/> (a shot that forces the agent prone judges it before the pressure does).
     /// </summary>
-    public static void FiredUpon(Simulation simulation, Unit agent, Unit shooter)
+    public static void FiredUpon(Simulation simulation, Unit agent, Unit shooter, bool? openLine = null)
     {
         if (agent.Belief.ByEnemy.GetValueOrDefault(shooter.Id)?.Source == ContactSource.Observed)
         {
@@ -30,7 +32,7 @@ internal static class ContactAgeing
         var truth = shooter.Position.Xy;
         var believed = truth;
         // Over an open line the flash and dust give a better guess than sound alone (decision 2026-12-10).
-        var factor = CombatQueries.Sight(simulation, agent, shooter).IsVisible(simulation.Config.Combat, muzzleFlash: true)
+        var factor = (openLine ?? OpenLine(simulation, agent, shooter))
             ? rules.OpenLineErrorFactor
             : 1;
         if (rules.FiredUponBearingErrorDegrees > 0 || rules.FiredUponRangeErrorFraction > 0)
@@ -48,6 +50,10 @@ internal static class ContactAgeing
         Perceive.FiredUpon(agent, shooter.Id, believed, radius, now);
         simulation.Log(new FiredUpon(now, agent.Id, shooter.Id, believed, radius));
     }
+
+    /// <summary>Whether <paramref name="agent"/>, in its posture now, has an open line to <paramref name="shooter"/>: it would see the muzzle flash.</summary>
+    public static bool OpenLine(Simulation simulation, Unit agent, Unit shooter) =>
+        CombatQueries.Sight(simulation, agent, shooter).IsVisible(simulation.Config.Combat, muzzleFlash: true);
 
     /// <summary>
     /// Every fired-upon contact has grown since the last shot (<see cref="Combat.ObservationRules.RadiusAt"/>); one grown past

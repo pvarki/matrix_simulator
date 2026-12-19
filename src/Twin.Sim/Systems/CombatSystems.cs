@@ -320,6 +320,7 @@ internal sealed class FireSystem : ISimSystem
             drill.SnapShotsFired++;
         }
 
+        var openLine = ContactAgeing.OpenLine(simulation, target, shooter); // before the pressure can put the target prone
         var sight = CombatQueries.Sight(simulation, shooter, target);
         var observation = sight.IsVisible(rules) ? ObservationQuality.Seen : ObservationQuality.MuzzleFlash;
         var distance = shooter.EyePosition.DistanceTo(target.AimPoint);
@@ -341,7 +342,7 @@ internal sealed class FireSystem : ISimSystem
         if (target.Health != Health.OutOfAction)
         {
             CombatQueries.AddPressure(simulation, target, targetPressure);
-            UnderFire(simulation, target, shooter, now);
+            UnderFire(simulation, target, shooter, now, openLine);
         }
 
         CombatQueries.UpdateActivity(target);
@@ -441,10 +442,11 @@ internal sealed class FireSystem : ISimSystem
     /// The agent is under fire: it places the shooter as the fire tells it (backlog 0015 B3), and the shooter becomes an
     /// attacker (the duty to return fire). Fire from an attacker not yet
     /// answered by a drill or an order may start the drill; so a leader's order given under fire stands.
+    /// <paramref name="openLine"/> is the open line to the shooter judged before this shot's pressure, if the caller did (see <see cref="ContactAgeing.FiredUpon"/>).
     /// </summary>
-    internal static void UnderFire(Simulation simulation, Unit agent, Unit shooter, double now)
+    internal static void UnderFire(Simulation simulation, Unit agent, Unit shooter, double now, bool? openLine = null)
     {
-        ContactAgeing.FiredUpon(simulation, agent, shooter);
+        ContactAgeing.FiredUpon(simulation, agent, shooter, openLine);
         agent.UnderFireAt = now;
         if (!agent.Attackers.Contains(shooter.Id))
         {
