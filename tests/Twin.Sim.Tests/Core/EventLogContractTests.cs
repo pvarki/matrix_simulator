@@ -56,6 +56,7 @@ namespace Twin.Sim.Tests.Core;
 /// denied (74). Its part A4 appends: blue2 reports that team a cannot bound (75), and reports to its platoon leader that
 /// the squad cannot move (76).
 /// Backlog 0016 appends: blue2 fires a direction burst of five rounds at red1's known position, (60, 80) (77).
+/// ADR 0020 step 1 appends: an order to move red1 off the map, to (5000, 80), is rejected (78).
 /// </para>
 /// </summary>
 public class EventLogContractTests

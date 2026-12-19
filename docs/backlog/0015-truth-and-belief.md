@@ -1,9 +1,9 @@
 # 0015. Truth and belief: keyed random streams, and agents that decide on what they believe
 
-**Status:** R1 and B1 implemented (PRs #76 and #77, merged 2026-12-12). B2 has reviewed spec tests and an
-implementation in review (PR #91). B3 has reviewed spec tests (2026-12-10) and an implementation in review (PR #93).
-B4 and B5 not implemented; drafted 2026-12-08. In B3 only fired-upon contacts age; last-seen and reported contacts keep
-their exact position until a later part. An enemy known only from fire received is not news to the squad (no halt, no
+**Status:** R1 and B1 implemented (PRs #76 and #77, merged 2026-12-12). B2 and B3 implemented (PRs #91, #93 and #102,
+merged 2026-12-15). B4 has an implementation in review (PR #104). The replay tools are implemented (PR #106, merged
+2026-12-17). B5 not implemented; drafted 2026-12-08. In B3 only fired-upon contacts age; last-seen and reported
+contacts keep their exact position until a later part. An enemy known only from fire received is not news to the squad (no halt, no
 squad alert) until the drill reports it, as before B3 (SP10). A contact carries the posture seen only while the enemy is
 observed; decisions take an unknown posture at its worst (ADR 0019). The decisions are made in
 [ADR 0018](../adr/0018-keyed-random-streams.md) and [ADR 0019](../adr/0019-agents-decide-on-belief.md); this item
@@ -178,6 +178,71 @@ Seen in the first runs (2026-12-12), for review, not yet decided:
 - Every member that sees the enemy repeats a voice report about every 7.5 s; a member that only hears reports lags
   behind the enemy by up to that.
 
+## Task 4: B3 in replays (2026-12-17)
+Each demo was run once at commit `5877169` (seed 1) with `./dev replay <demo> --summary`, then read with `--events`
+and the log file. Not watched in Godot. One seed per demo: these are observations, not statistics.
+
+| Demo | Last event | Shots (hits) | Out of action | To cover | To a firing position | Agents that never fired |
+|---|---|---|---|---|---|---|
+| `st1-ambush` | 524.0 s | 1043 (5) | blue 0/9, red 1/3 | 8 | 3 | 2 of 12 |
+| `st1-patrol` | 336.0 s | 87 (18) | blue 9/9, red 0/3 | 4 | 0 | 7 of 12 |
+| `st1-hill` | 263.0 s | 45 (7) | blue 0/9, red 3/3 | 3 | 0 | 5 of 12 |
+| `st1-combat` | 201.5 s | 101 (6) | blue 3/3, red 0/3 | 2 | 3 | 1 of 6 |
+| `st1-firedupon` | 263.5 s | 18 (0) | none | 0 | 0 | 1 of 3 (holds fire) |
+| `st1-contacts` | 211.0 s | 0 | none | 0 | 0 | no fight |
+
+Against the runs of 2026-12-14 (the sprint task list, not in this repository): `st1-hill` is unchanged. `st1-ambush`
+then ended at 798.5 s with 1058 shots, 4 out of action, 8 moves to a firing position and 12 to cover. `st1-patrol`
+ended at 328.5 s with 65 shots, no move to a firing position and 6 to cover. Several changes merged in between; which
+one moved the numbers was not traced.
+
+**Believed position against the truth.**
+- Observed, last-seen and reported contacts are close: a mean of at most 12.5 m off (the walker in `st1-contacts`),
+  under 10 m in the fights.
+- Fired-upon contacts are mostly 20 to 80 m off (`st1-ambush`, `st1-hill`, `st1-combat`, `st1-firedupon`) and under
+  8 m in `st1-patrol`, where the ambush is 3 to 60 m away.
+- The truth lies inside the radius in most samples, not all: the lowest shares are 54 % (`st1-hill`, red-1 of rj) and
+  70 % (`st1-firedupon`, red-1 of b-drill). This fits the radius being a size, not a bound (ADR 0019 Q1).
+- In the squad demos a fired-upon contact is often short-lived: the shooter is spotted soon after, so many such
+  contacts have 1 to 4 samples. The belief error matters most for a fighter that never gets a view.
+
+**What looked right.**
+- Every place a squad member chose on coming level had cover (`PositionChosen`, `noCover` false in all 16). Whether
+  the drill's own cover lies against the believed position cannot be read from the summary (item 3).
+- `st1-hill`: blue spots the ambush and fires first; red is out of action in 31 s.
+- `st1-firedupon`: the believed position jumps per shot and is forgotten at 164.5 s, as B3 says.
+
+**What did not look right.**
+1. **A fighter in `ReturningFire` with no target in sight stays passive.** `st1-firedupon`: b-drill, 74.5 s without a
+   shot, until it spots the shooter. `st1-combat`: red-2 holds a fired-upon contact of blue-2 for 163 s, about 40 m
+   off, and fires nothing after 65.5 s. Known ("Watching belief" above): B5 criterion 1 turns the watch; looking for a
+   view is later.
+2. **In a squad the drill seldom gets to return fire from its own position.** Something ends the
+   drill first: in `st1-ambush` 10 of 13 drills end before `ReturningFire`, in `st1-patrol` 8 of 11, and the other
+   three in the tick they reach it. A new squad command ends it, and so does a coming-level or bound order the member
+   already holds: that order ends the drill as soon as the member reports contact (`FiringPositionSystem`, backlog 0006
+   CL3 and BF1; 7 of the 10 in `st1-ambush`). The squad's own position choice takes over. Tuning the drill's
+   firing-position search would change little in these demos.
+3. **The log does not say why a drill skipped a stage.** "No cover needed" and "no cover found" look the same, and so
+   do "already at a firing position" and "none found". The first question of this task (how often the drill finds
+   nothing) cannot be answered from a replay. It needs a log field (ADR 0014).
+4. **`st1-ambush` is a long exchange with few hits**: 5 hits in 1043 shots at about 200 m. Six of the eight
+   rifles that fire stop at 120 of 150 rounds and both machine guns at 400 of 500: what may be fired without an order
+   (backlog 0003 DR15), blue too. The last shot is at 404 s and the run ends on 120 s of silence. Not a B3 effect.
+5. **`st1-patrol`: the squad is lost in 46 s and 7 of 9 never fire.** All nine observe the enemy within 3 s. They are
+   suppressed at 3 to 60 m and stay so (k2 for 44 s at 52 m, without firing). Likely right for a close ambush,
+   and not a B3 effect, but worth a look by someone who knows the drill.
+6. **No demo fires at one drilling fighter from two places.** In `st1-firedupon` each blue fighter is fired at from
+   one place only, so "does the drill react to a moved shooter" has no demo yet.
+
+**Reading the summary.** Time in `None` goes on after an agent is out of action, to the end of the run. A drill that an
+order or a casualty ends shows as a change to `None`.
+
+**Tuning (criterion 2): not started.** Proposal: do not build the scored search yet. Items 1 and 2 explain the passive
+fighters seen here better than a strict firing-position rule does, and item 3 means a tuned search could not be judged
+from replays. First: the log field of item 3 and a two-shooter demo (item 6); then decide with the PO how much risk a
+fighter takes.
+
 ## Replay tools (sprint task 5)
 **Goal.** Checking behaviour from a replay is quick and repeatable, so tuning (task 4) and later belief work are not
 judged by eye alone. Today a person watches the map and counts by hand. The tool reads the event log as it is; it adds
@@ -236,8 +301,46 @@ all`, `--agent` and `--enemy` also work alone).
 10): this task or a later one? Showing the radius growing in the Godot replay needs the growth rate in the log (ADR
 0014): out of this task.
 
+## Task 6: decisions on possible defects and small gaps (2026-12-17)
+Each item of sprint task 6 was looked at and then fixed, accepted (also in ADR 0019, "Known simplifications") or moved.
+
+1. **A drill stays in `ReturningFire` for over a minute without firing** (`st1-firedupon`, second burst). Intended: an
+   agent fires only at an enemy it has spotted and sees (`Engageable`), and a fired-upon contact is no target. The gap is
+   that it does not look for one. Turning the watch toward the believed attacker is B5, criterion 1; actively
+   looking for a view (changing place, peeking) is a later proposal, to build on B5.
+   The wait itself is the spotting time, as logged: 1.25 s × (1 + 168 m / 100 m) / 0.4 (prone) / 0.115 (forest
+   transmission) ≈ 73 s. Whether that is right for a silent, prone enemy at a forest edge 170 m away is a question of
+   the spotting values, not of the drill.
+2. **Red never spots a muzzle flash** (`st1-hill`). Checked in a run: red spots vj, t1 and kk 0 to 0.5 s after their first
+   shots; only rj is never spotted. Not the field of view (rj lies among those spotted). Most likely the low prone eye
+   and the terrain: a sight line is not symmetric. Accepted, not confirmed as a bug. Later: the direction of a flash
+   without a sight line (at night, for example).
+   Traced with sight lines in `st1-firedupon` (2026-12-17): the ground blocks the line from a prone eye (0.3 m) to a
+   crouching shooter's aim point (0.7 m), while the line from the crouching eye (1.1 m) to the prone aim point (0.2 m)
+   is clear. A flash is judged on the line to the shooter's aim point, though a muzzle is at about eye height: ADR 0019,
+   Q7.
+3. **A suppressed fighter goes prone in the same tick the shot arrives**, so that shot gets the full error, not the
+   open-line half. **Open, a small follow-up** (review of Jere): the order is inside one call of `FireSystem.Fire`:
+   `AddPressure` forces the target prone, and only then `UnderFire` calls `ContactAgeing.FiredUpon`, which judges the
+   open line from the prone eye. It is not one shot in effect: in `st1-firedupon` the shots at 6.5 s, 19 s and 32 s
+   get radius 51.4 m where 25.7 m is expected, and each is the last of its burst, so it is the contact that then ages.
+   The fix is to judge the open line before the pressure is applied, about 15 lines in `CombatSystems.cs` and
+   `ContactAgeing.cs`; it goes through the spec phase. Not done in this PR.
+4. **A member that sees an enemy repeats the voice report as it moves**, so one that only hears lags behind it. There
+   is no timer: `SquadAlerts.ReportMove` reports again when the enemy is more than `SquadDoctrine.TrackReportMeters`
+   (10 m) from where the member last reported it, so the interval depends on the enemy's speed (the 7.5 s seen in the
+   demo is 10 m at the walker's speed). Accepted. The value, 10 m, needs a source: task 7. Backlog 0015's B4 (#104)
+   reports once per sighting; this entry is to be checked again after it merges (review of Jere, question 1).
+5. **A hidden enemy that keeps firing logs an `EnemyTracked` and `ContactLost` pair per burst.** Accepted: both are true
+   and the replay rebuilds the contact from them. The log is not changed (ADR 0014); readers filter (`--events`, the
+   Godot log hides `EnemyTracked` while beliefs are shown).
+6. **`SquadAlerts.Learn` looked the spotted enemy up again for its posture.** Fixed: the caller passes it.
+7. **No hash test changed only a contact's posture.** Added: `ContactStateHashTests`, cases `posture` and
+   `posture-known`. The hash already saw it.
+8. **Already accepted in ADR 0019:** a flash-only sighting of a known contact, observation off, a posture one tick old.
+
 ## Open questions
-The questions of ADR 0019 (Q1–Q6). For this item:
+The questions of ADR 0019 (Q1–Q7). For this item:
 - **Error sizes, growth rate and forget radius** (Q1, Q2): B3 starts with **[PROPOSAL]** values, read by the spec tests
   from one place in `tests/Twin.Testing`, so calibrating them later does not change what a test checks. Starting values
   (2026-12-10, placeholders; ADR 0019 Q1 and Q2 give the details):

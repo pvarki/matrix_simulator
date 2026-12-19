@@ -255,7 +255,16 @@ Each step is a part of one backlog item, with spec tests first:
   - the agent's own position is exact (read as `OwnPosition`, so navigation error can be added in one place);
   - friendly positions are exact;
   - the issued map is the true terrain;
-  - a heard shot creates no contact.
+  - a heard shot creates no contact;
+  - an agent in the drill with no enemy in sight holds fire and does not look for one (B5 turns its watch toward the
+    believed attacker; active search is later);
+  - a muzzle flash is seen only along a sight line, which is not symmetric (a prone eye sees less); the direction of
+    a flash without one, at night for example, is later; where on the shooter the flash is seen is Q7;
+  - a shot that makes a fighter go prone is judged from the prone eye (the open line is judged after the pressure
+    forces the fighter down), so it gets the full error, not the open-line half; open, a small follow-up (backlog 0015,
+    task 6, item 3);
+  - a hidden enemy that keeps firing logs an `EnemyTracked` and `ContactLost` pair per burst; readers filter them,
+    the log stays as it is (ADR 0014).
 - The view is the natural input for a planner if the team chooses one. The boundary does not depend on that choice.
 
 ## Open questions
@@ -275,7 +284,10 @@ Recorded only; the values they need are **[PROPOSAL]** values until decided.
     fire, 0.2 · r for a report. It gives the size of the error, not a bound on it: both errors together can put the
     believed point farther off, up to about 0.51 · r under fire (review of #93, decision 2026-12-14). Forgetting
     reads it, and so does the fusion of repeated fire above, as the weight; no decision reads it in v1. If a decision
-    ever needs a radius that holds the true position, use the combined extent `r · √(s² − 2s · cos θ + 1)`, with s the largest range factor and θ the largest bearing error.
+    ever needs a radius that holds the true position, use the combined extent `r · √(s² − 2s · cos θ + 1)`, with s the
+    largest range factor and θ the largest bearing error.
+  - the distance of 10 m after which a squad member reports an enemy's move again (`SquadDoctrine.TrackReportMeters`;
+    backlog 0015, task 6) has no source yet either.
 - **Q2: growth rate and forget radius**: one general value, or one per enemy type? One option: the radius grows at the
   enemy type's top speed, so one common forget radius still forgets fast vehicles sooner than infantry. Starting values
   for B3 (2026-12-10), **[PROPOSAL]** placeholders: one growth rate for all, 1.5 m/s (walking infantry, the only enemy
@@ -297,5 +309,10 @@ Recorded only; the values they need are **[PROPOSAL]** values until decided.
   in one place: (a) random error on the issued map, drawn once per run and smooth over space; (b) an issued map that is
   older or coarser than the truth; (c) learning while moving: when the engine refuses a move (an unmapped cliff), the
   agent adds it to its map and plans again. (b) needs (c).
+- **Q7: where a muzzle flash is seen**: at the shooter's aim point, as today, or at its eye height? A muzzle is at
+  about eye height, and a line that is clear from the shooter's eye to its target is also clear from the target's eye
+  back. So at eye height a shooter that sees its target and fires shows its flash to it, forest allowing; today a prone
+  target can miss it (backlog 0015, task 6, item 2). It changes who spots whom in a fire fight, so it needs spec tests
+  and the PO's view first.
 - Refused orders with a reason, and orders from a planner during a drill, are ADR 0017's open points 10 and 9. They are
   not needed in v1, but are needed before a planner can plan again.

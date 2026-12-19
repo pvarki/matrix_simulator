@@ -1,6 +1,6 @@
 namespace Twin.Sim.Command;
 
-/// <summary>The scripted leader's answer to a permission request.</summary>
+/// <summary>A leader's answer to a request (<see cref="ILeader"/>).</summary>
 public enum LeaderAnswer
 {
     /// <summary>Permission granted.</summary>
@@ -13,11 +13,14 @@ public enum LeaderAnswer
     NoAnswer,
 }
 
-/// <summary>A leader who answers every permission request the same way after a fixed delay (spec v0.1).</summary>
+/// <summary>
+/// A leader who answers every request the same way after a fixed delay (spec v0.1), except a request to bound into the
+/// enemy's sight, which may have an answer of its own (<see cref="ExposedBound"/>).
+/// </summary>
 /// <param name="Answer">The answer.</param>
 /// <param name="DelaySeconds">Simulated seconds from the request to the answer.</param>
 /// <param name="PermitRadiusMeters">A granted permit is valid within this distance of the requested point.</param>
-public sealed record ScriptedLeader(LeaderAnswer Answer, double DelaySeconds, double PermitRadiusMeters)
+public sealed record ScriptedLeader(LeaderAnswer Answer, double DelaySeconds, double PermitRadiusMeters) : ILeader
 {
     /// <summary>
     /// How the leader answers a squad leader's request to bound into the enemy's sight, having no concealed bound (backlog
@@ -27,6 +30,20 @@ public sealed record ScriptedLeader(LeaderAnswer Answer, double DelaySeconds, do
 
     /// <summary>The answer to a request to bound into the enemy's sight (EW5), and its delay.</summary>
     public ScriptedAnswer ExposedBoundAnswer => ExposedBound ?? new ScriptedAnswer(Answer, DelaySeconds);
+
+    /// <inheritdoc />
+    /// <remarks>A request to bound into the enemy's sight gets <see cref="ExposedBoundAnswer"/>; every other request gets <see cref="Answer"/> after <see cref="DelaySeconds"/>.</remarks>
+    public LeaderReply Reply(LeaderRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.Kind == LeaderRequestKind.BoundIntoSight)
+        {
+            var exposed = ExposedBoundAnswer;
+            return new LeaderReply(exposed.Answer, exposed.DelaySeconds, PermitRadiusMeters);
+        }
+
+        return new LeaderReply(Answer, DelaySeconds, PermitRadiusMeters);
+    }
 }
 
 /// <summary>A scripted leader's answer to one kind of request, after a fixed delay.</summary>
