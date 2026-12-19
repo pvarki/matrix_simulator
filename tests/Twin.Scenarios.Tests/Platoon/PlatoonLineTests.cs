@@ -6,13 +6,13 @@ using Twin.Testing;
 namespace Twin.Scenarios.Tests.Platoon;
 
 /// <summary>
-/// Squads in line (ryhmärivi) on the move (backlog 0025 P1: PL1–PL4). Offsets are <c>(along, across)</c> from the
-/// platoon leader (JJ), along its route and across it (positive to the left). The JJ walks the route. Every squad moves
-/// in squad file, side by side, left to right: the 2nd squad, the 1st squad, the JJ's group, the 3rd squad. The squad
-/// leaders are level with the JJ: the 1st at (0, +25), the 2nd 50 m further left at (0, +75), the 3rd at (0, −25). The
-/// forward observer, the messengers and the deputy stay within 10 m of the JJ. Read from figure 33, with squads 2 and 3
-/// placed as in the ISKU drill (2 left, 3 right); decided by the developer on 2026-12-17, provisional until the product
-/// owner confirms.
+/// Joukkueavorivi on the move (backlog 0025 P1: PL1–PL4). Offsets are <c>(along, across)</c> from the platoon leader
+/// (JJ), along its route and across it (positive to the left). The JJ walks the route. Every squad moves in squad open
+/// line (avorivi), side by side, so the whole platoon is one line: left to right the 1st, 2nd and 3rd squad, the end men
+/// of neighbouring squads 8 m apart. The line walks 10 m ahead of the JJ, the 2nd squad's middle on the JJ's route; the
+/// JJ's group (forward observer, messengers, deputy) follows within 10 m of the JJ, behind the line. Decided by the
+/// developer on 2026-12-19 after the squads-in-file version (three files side by side) was rejected; provisional until
+/// the product owner confirms.
 /// </summary>
 public class PlatoonLineTests
 {
@@ -47,56 +47,76 @@ public class PlatoonLineTests
 
     private static IEnumerable<string> JjsGroup => LeaderGroupButJj.Prepend(SpecPlatoon.Leader);
 
+    private static readonly int[] AllSquads = [1, 2, 3];
+
+    private static IEnumerable<string> EverySquadMember => AllSquads.SelectMany(MembersOf);
+
+    private static double Along(ScenarioRun sim, IEnumerable<string> ids) => ids.Average(id => FromJj(sim, id).Along);
+
+    private static double Middle(ScenarioRun sim, int squad) => MembersOf(squad).Average(id => FromJj(sim, id).Across);
+
     [Fact]
-    public void PL1_in_line_every_squad_moves_in_squad_file()
+    public void PL1_in_joukkueavorivi_every_squad_moves_in_squad_open_line()
     {
         var sim = FormedUp();
 
         Assert.Equal(Twin.Sim.Platoons.PlatoonFormation.Line, sim.Platoon(SpecPlatoon.PlatoonId).Formation);
         foreach (var squad in new[] { "r1", "r2", "r3" })
         {
-            Assert.Equal(SquadFormation.File, sim.Squad(squad).Formation);
+            Assert.Equal(SquadFormation.OpenLine, sim.Squad(squad).Formation);
             sim.ShouldAllBeInSlots(squad, Tolerance);
         }
     }
 
-    [Theory]
-    [InlineData(1, SpecPlatoon.LineInnerMeters)]
-    [InlineData(2, SpecPlatoon.LineInnerMeters + SpecPlatoon.LineOuterMeters)]
-    [InlineData(3, -SpecPlatoon.LineInnerMeters)]
-    public void PL2_once_formed_up_the_squad_leaders_stand_at_their_offsets_level_with_the_jj(int squad, double across)
+    [Fact]
+    public void PL2_once_formed_up_the_whole_platoon_walks_level_in_one_line_ahead_of_the_jj()
     {
         var sim = FormedUp();
 
-        var leader = SpecPlatoon.SquadLeaderOf(squad);
-        var (actualAlong, actualAcross) = FromJj(sim, leader);
-        Assert.True(
-            Math.Abs(actualAlong) <= Tolerance && Math.Abs(actualAcross - across) <= Tolerance,
-            $"{leader} is at ({actualAlong:0.#}, {actualAcross:0.#}) from jj, expected (0, {across}) ± {Tolerance} m");
+        foreach (var id in EverySquadMember)
+        {
+            var (along, _) = FromJj(sim, id);
+            Assert.True(Math.Abs(along - SpecPlatoon.LineLeadMeters) <= Tolerance,
+                $"{id} is {along:0.#} m ahead of jj, expected {SpecPlatoon.LineLeadMeters} ± {Tolerance} m (one line)");
+        }
     }
 
     [Fact]
-    public void PL3_left_to_right_the_order_is_the_2nd_squad_the_1st_squad_the_jjs_group_the_3rd_squad()
+    public void PL2_the_middle_of_the_2nd_squad_is_on_the_jjs_route()
     {
         var sim = FormedUp();
 
-        // Every member of each element is further left than every member of the next one.
-        (string Name, IEnumerable<string> Members)[] leftToRight =
-        [
-            ("the 2nd squad", MembersOf(2)),
-            ("the 1st squad", MembersOf(1)),
-            ("the jj's group", JjsGroup),
-            ("the 3rd squad", MembersOf(3)),
-        ];
-        for (var i = 0; i + 1 < leftToRight.Length; i++)
+        var middle = Middle(sim, 2);
+        Assert.True(Math.Abs(middle) <= Tolerance,
+            $"the 2nd squad's middle is {middle:0.#} m across from jj, expected 0 ± {Tolerance} m");
+    }
+
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(2, 3)]
+    public void PL3_left_to_right_the_squads_are_1_2_3_with_8_m_between_their_end_men(int left, int right)
+    {
+        var sim = FormedUp();
+
+        var rightEndOfLeft = MembersOf(left).Min(id => FromJj(sim, id).Across);
+        var leftEndOfRight = MembersOf(right).Max(id => FromJj(sim, id).Across);
+        var gap = rightEndOfLeft - leftEndOfRight;
+        Assert.True(Math.Abs(gap - SpecPlatoon.LineGapMeters) <= Tolerance,
+            $"between squad {left} and squad {right} (to its right) the end men are {gap:0.#} m apart, expected " +
+            $"{SpecPlatoon.LineGapMeters} ± {Tolerance} m");
+    }
+
+    [Fact]
+    public void PL3_the_jjs_group_walks_behind_the_line()
+    {
+        var sim = FormedUp();
+
+        var line = Along(sim, EverySquadMember);
+        foreach (var id in JjsGroup)
         {
-            var (left, leftMembers) = leftToRight[i];
-            var (right, rightMembers) = leftToRight[i + 1];
-            var leftmostOfRight = rightMembers.MaxBy(id => FromJj(sim, id).Across)!;
-            var rightmostOfLeft = leftMembers.MinBy(id => FromJj(sim, id).Across)!;
-            Assert.True(FromJj(sim, rightmostOfLeft).Across > FromJj(sim, leftmostOfRight).Across,
-                $"{rightmostOfLeft} of {left} ({FromJj(sim, rightmostOfLeft).Across:0.#} m across) is not left of " +
-                $"{leftmostOfRight} of {right} ({FromJj(sim, leftmostOfRight).Across:0.#} m across)");
+            var (along, _) = FromJj(sim, id);
+            Assert.True(along < line - Tolerance,
+                $"{id} is {along:0.#} m along from jj, expected behind the line at {line:0.#} m");
         }
     }
 

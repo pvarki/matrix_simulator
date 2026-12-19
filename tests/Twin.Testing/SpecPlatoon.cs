@@ -76,12 +76,13 @@ public static class SpecPlatoon
     /// leaders level with the platoon leader.</summary>
     public const double SideSquadMeters = 50;
 
-    /// <summary>Squads in line: the 1st and 3rd squads walk this far to the left and right of the platoon leader's
-    /// route.</summary>
-    public const double LineInnerMeters = 25;
+    /// <summary>Joukkueavorivi: between the end men of neighbouring squads' open lines (one open-line interval, decided
+    /// by the developer on 2026-12-19).</summary>
+    public const double LineGapMeters = SpecSquad.OpenLineIntervalMeters;
 
-    /// <summary>Squads in line: the 2nd squad walks this far to the left of the 1st.</summary>
-    public const double LineOuterMeters = 50;
+    /// <summary>Joukkueavorivi: the platoon's line walks this far ahead of the platoon leader, whose group follows behind
+    /// the middle of the 2nd squad (a developer's choice, 2026-12-19).</summary>
+    public const double LineLeadMeters = 10;
 
     /// <summary>The forward observer and the messengers keep within this distance of the platoon leader at all times;
     /// in wedge and line the deputy does too.</summary>
@@ -100,8 +101,8 @@ public static class SpecPlatoon
         DeputyGapMeters: DeputyGapMeters,
         WedgeLeadMeters: WedgeLeadMeters,
         SideSquadMeters: SideSquadMeters,
-        LineInnerMeters: LineInnerMeters,
-        LineOuterMeters: LineOuterMeters,
+        LineGapMeters: LineGapMeters,
+        LineLeadMeters: LineLeadMeters,
         LeaderGroupMeters: LeaderGroupMeters);
 
     /// <summary>The <paramref name="n"/>-th squad (1–3): <see cref="SpecSquad.Reference"/> with id <c>r{n}</c> and every

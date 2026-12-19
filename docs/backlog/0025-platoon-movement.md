@@ -37,9 +37,10 @@ figures 30–33.
   squad 2 20 m behind the leader group; squad 3 20 m behind squad 2; the VJ 20 m behind squad 3. Each squad in file.
 - **Platoon wedge (fig. 32):** squad 1 in a squad wedge, its leader 50 m ahead of the JJ on the route; squads 2 and 3
   in file 50 m to the left and right, their leaders level with the JJ. The VJ stays with the JJ's group.
-- **Squads in line (fig. 33):** every squad in file, left to right 2, 1, the JJ's group, 3. Squads 1 and 3 are 25 m
-  from the JJ, squad 2 50 m left of squad 1; every squad leader level with the JJ. The VJ stays with the JJ's group.
-  (Figures 32 and 33 put squads 2 and 3 on opposite sides; we follow ISKU in the text: 2 left, 3 right.)
+- **Joukkueavorivi (2026-12-19):** every squad in open line, side by side so the platoon is one line: left to right
+  squads 1, 2, 3, 8 m (one open-line interval) between neighbouring squads' end men. The line walks 10 m ahead of the
+  JJ, the middle of squad 2 on the JJ's route; the JJ's group, the VJ with it, follows behind. Replaces the first
+  version (three squad files side by side, read from fig. 33), which the developer rejected on seeing it.
 - **Leader group:** the TJ and the messengers stay within 10 m of the JJ at all times.
 - **The order** to the JJ reaches each squad leader after its own reaction time. No radio or runner delay yet.
 - **Requests** (boundaries, exposed bounds) still go to the scripted leader. The JJ decides nothing yet.
@@ -65,7 +66,8 @@ figures 30–33.
 - **PF1–PF5** Platoon file: order of elements, 20 m gaps, everyone on the route, leader group close, arrival.
 - **PW5, PL5** Wedge and line arrive the same way: the 1st squad at the destination, nobody past it.
 - **PW1–PW4** Platoon wedge: squad formations, squad leaders' places, side squads' lines, leader group close.
-- **PL1–PL4** Squads in line: squad formations, squad leaders' places, left-to-right order, leader group close.
+- **PL1–PL4** Joukkueavorivi: squads in open line, one line ahead of the JJ, order 1–2–3 with 8 m gaps, the JJ's group
+  behind the line and close to the JJ.
 
 ## How it is built (P1)
 - `PlatoonMovement` runs at the end of `SquadCohesionSystem` (ADR 0013 unchanged in order). A `MoveTo` to the JJ is
