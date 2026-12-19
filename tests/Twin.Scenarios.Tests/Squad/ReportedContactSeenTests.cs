@@ -9,12 +9,30 @@ namespace Twin.Scenarios.Tests.Squad;
 
 /// <summary>
 /// Backlog 0015 B4, found in the review of PR #104: a member that heard of an enemy, with the report error, and then
-/// sees it. It does not report the difference as a move, and it does not hold the reported position as an exact
-/// sighting.
+/// sees it. It reports its own sighting once (Hugo, 2026-12-19), does not report the difference as a move after that,
+/// and it does not hold the reported position as an exact sighting.
 /// </summary>
 public class ReportedContactSeenTests
 {
     private static readonly TimeSpan OneMinute = TimeSpan.FromMinutes(1);
+
+    [Fact]
+    public void B4_a_member_that_heard_of_an_enemy_reports_its_own_sighting_once_when_it_sees_it()
+    {
+        // t1, kk and k2 spot red behind the file and report it. The other six hear of it first, turn to look and see red
+        // themselves (SpottingLayouts.BehindTheFile): each of them then says where it sees red, once, as the three
+        // spotters did. Without this an enemy that moved unseen after the report and came into view was never reported.
+        var sim = SpottingLayouts.BehindTheFile();
+        sim.RedStandsUp().RunUntilKnows("rj", "red", OneMinute);
+        sim.RunFor(OneMinute);
+        Assert.All(SpottingLayouts.Members, m => Assert.Equal(ContactSource.Observed, SpecTracking.Contact(sim, m, "red")?.Source));
+
+        Assert.All(SpottingLayouts.Members, m =>
+        {
+            var own = sim.OwnWordsOf(m, "red");
+            Assert.True(own.Count == 1, $"{m} sees red and should have said its own sighting once, but it said {own.Count}");
+        });
+    }
 
     [Fact]
     public void B4_a_member_that_heard_of_an_enemy_and_then_sees_it_reports_no_move_for_a_three_metre_step()
