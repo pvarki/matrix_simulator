@@ -186,22 +186,20 @@ General:
 - **An enemy during the backup step** stays as it is for now (see below).
 
 ## Not covered yet
-- **Members in the contact drill.** A member fired on drops its position and waits for orders. Today the withdrawal
-  and sector commands skip it, and the leader does not send them again, so in a real fire fight members under fire
-  stay forward. The fix is planned: the commands answer the drill, as a bound's command does. Its tests come first.
-- **Members detached by a direct order** still act on the withdrawal and sector commands. A fix is planned with the one
-  above.
 - **An enemy seen during the backup step.** The preparation stops with the squad in or near its backup positions, but
   the leader counts every team as on the front: it logs them there and may later send them 100–200 m forward without a
   switch penalty.
-- The forest-edge permit on the way to the backup spots in a withdrawal. Today a withdrawal takes none (the
-  preparation's permit ends when it is done). A backup spot behind a forest edge may then be out of reach.
 - Hurrying on an ordered withdrawal with no enemy known. Criterion 18 is tested in contact only.
 - A second withdrawal from the backup positions, where there is nowhere further back.
 - Enemies out of action not counting, in a scenario. The unit tests leave that to the caller.
 
-## Spec after the implementation review (2026-12-19, to confirm in the test review)
-Tests for three of the gaps above. They fail today; the fixes come after the review.
+## Spec after the implementation review (2026-12-19)
+Tests for three gaps the review and the st3-fight demo found. Reviewed and implemented:
+- The withdrawal and sector commands end the member's contact drill, as a bound's command does (0006).
+- A member detached by a direct order does not follow them.
+- A squad that has withdrawn keeps the forest-edge permit on its way to the backup spots and while it holds them.
+
+The tests:
 - **Members in the contact drill** (`SquadDefenceUnderFireTests`, `SquadDefenceSectorsUnderFireTests`). Nine shooters
   in front fire blanks until every member is in the drill. Then a platoon leader's `Withdraw`, the leader's own
   Outnumbered decision, or three reds on the right flank. Every member concerned must reach its backup or right
