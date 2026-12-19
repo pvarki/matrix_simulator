@@ -94,9 +94,22 @@ internal static class DefenceWithdrawal
         Withdraw(simulation, squad, leader, defence, WithdrawalReason.Ordered, check);
     }
 
-    /// <summary>A member acts on the command to withdraw: it goes to the backup spot it remembers and holds it there.</summary>
-    public static void TakeBackup(Simulation simulation, Unit unit, SquadWithdrawToBackup command) =>
+    /// <summary>
+    /// A member acts on the command to withdraw: it goes to the backup spot it remembers and holds it there. The command
+    /// answers the fire, as a bound does (0006): it ends the member's contact drill, the leader's own included. A member a
+    /// direct order has detached from the squad does not follow it.
+    /// </summary>
+    public static void TakeBackup(Simulation simulation, Squad squad, Unit unit, SquadWithdrawToBackup command)
+    {
+        if (!squad.IsFollowing(unit.Id) || !unit.Remembered.ContainsKey(PositionKind.Backup))
+        {
+            return;
+        }
+
+        ContactDrillSystem.End(simulation, unit);
+        ContactDrillSystem.Answer(unit);
         RememberedPositionMoves.Take(simulation, unit, PositionKind.Backup, command.Hurry);
+    }
 
     /// <summary>
     /// The squad withdraws: the preparation ends for good (no more positions remembered, no placement for exchange

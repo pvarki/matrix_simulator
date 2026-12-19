@@ -130,14 +130,16 @@ internal static class DefencePreparation
     /// The crossing permits the squad's defence gives a following member for the positions the squad gives it: its
     /// search for a spot, its calm improvement and its way to a spot (backlog 0013, decided 2026-12-07). The forest edge
     /// while its squad places itself for its backup positions or walks back from them, as on an objective order (0006
-    /// AB3). None in the other steps, none once the squad is prepared or the preparation stopped, and none for a member
-    /// detached from its squad. Only the squad's own paths ask for them (<see cref="DefenceState.FromSquad"/>): an order of
+    /// AB3); and once the squad has withdrawn to its backup positions (backlog 0023), on its way there and while it defends
+    /// them. None in the other steps, none once the squad is prepared or the preparation stopped and it has not withdrawn,
+    /// and none for a member detached from its squad. Only the squad's own paths ask for them (<see cref="DefenceState.FromSquad"/>): an order of
     /// the operator's, the leader's own <see cref="DefendPosition"/> among them, takes none. The squad's permits from an
     /// advance to the area are not among them.
     /// </summary>
     internal static IReadOnlyList<CrossingPermit> Permits(Simulation simulation, Unit agent) =>
-        simulation.SquadOf(agent.Id) is { Defence: { } defence } squad && squad.IsFollowing(agent.Id) && Preparing(simulation, defence) &&
-        (defence.Kind == PositionKind.Backup || (defence.Stage == PreparationStage.Returning && defence.Remembered is [.., PositionKind.Backup]))
+        simulation.SquadOf(agent.Id) is { Defence: { } defence } squad && squad.IsFollowing(agent.Id) &&
+        (defence.Fight.Withdrawn || (Preparing(simulation, defence) &&
+            (defence.Kind == PositionKind.Backup || (defence.Stage == PreparationStage.Returning && defence.Remembered is [.., PositionKind.Backup]))))
             ? ForestEdge
             : [];
 

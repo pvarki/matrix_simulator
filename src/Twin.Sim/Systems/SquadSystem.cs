@@ -295,7 +295,7 @@ internal sealed class SquadSystem : ISimSystem
                 DefenceFighting.TakeSector(simulation, squad, unit, sectors); // to its spot for its team's sector (backlog 0023)
                 break;
             case SquadWithdrawToBackup withdraw:
-                DefenceWithdrawal.TakeBackup(simulation, unit, withdraw); // to its backup spot (backlog 0023)
+                DefenceWithdrawal.TakeBackup(simulation, squad, unit, withdraw); // to its backup spot (backlog 0023)
                 break;
             case SquadFireDistribution distribution:
                 unit.FireArea = distribution.Areas.GetValueOrDefault(unit.Id); // its fire area (S5b)

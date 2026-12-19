@@ -87,11 +87,12 @@ internal static class DefenceFighting
 
     /// <summary>
     /// A member acts on the command to take the sectors: it goes to the spot it remembers for its team's sector, unless it
-    /// stands there or is on its way there already. A member in the contact drill stays in the drill.
+    /// stands there or is on its way there already. The command answers the fire, as a bound does (0006): it ends the
+    /// member's contact drill. A member a direct order has detached from the squad does not follow it.
     /// </summary>
     public static void TakeSector(Simulation simulation, Squad squad, Unit unit, SquadTakeSectors command)
     {
-        if (squad.Defence is not { Fight.Withdrawn: false } || unit.Drill is not null ||
+        if (squad.Defence is not { Fight.Withdrawn: false } || !squad.IsFollowing(unit.Id) ||
             command.Teams.FirstOrDefault(t => t.Team == squad.Member(unit.Id).Team) is not { } sector)
         {
             return;
@@ -104,6 +105,8 @@ internal static class DefenceFighting
             return;
         }
 
+        ContactDrillSystem.End(simulation, unit);
+        ContactDrillSystem.Answer(unit);
         RememberedPositionMoves.Take(simulation, unit, kind, command.Hurry);
     }
 
