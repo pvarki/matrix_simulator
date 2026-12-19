@@ -31,6 +31,10 @@ public sealed record RetreatLimit(double DistanceMeters, double Ratio);
 /// <param name="CloseRangeMeters">The closeness factor falls linearly to 1 at this distance. **[PROPOSAL]**</param>
 /// <param name="RememberedPositionFactor">A defender holding a remembered position scores this times its points.
 /// **[PROPOSAL]**</param>
+/// <param name="AmmunitionCountsBelow">Below this share of its rounds the squad's defence points shrink: they are
+/// multiplied by <see cref="DefenceFightPoints.AmmunitionFactor"/> (decided 2026-12-19).</param>
+/// <param name="AmmunitionWithdrawAt">At or below this share of its rounds a squad that knows of an enemy withdraws, at any
+/// distance (decided 2026-12-19).</param>
 /// <remarks>Equality compares <paramref name="RetreatLimits"/> item by item.</remarks>
 public sealed record DefenceFightRules(
     bool Enabled,
@@ -45,7 +49,9 @@ public sealed record DefenceFightRules(
     double HeightFactorMax,
     double CloseFactorAtZero,
     double CloseRangeMeters,
-    double RememberedPositionFactor)
+    double RememberedPositionFactor,
+    double AmmunitionCountsBelow = 0.5,
+    double AmmunitionWithdrawAt = 0.2)
 {
     /// <summary>The starting values of backlog 0023, switched on.</summary>
     public static DefenceFightRules Default { get; } = new(
@@ -61,7 +67,9 @@ public sealed record DefenceFightRules(
         HeightFactorMax: 2.0,
         CloseFactorAtZero: 2.0,
         CloseRangeMeters: 300,
-        RememberedPositionFactor: 1.5);
+        RememberedPositionFactor: 1.5,
+        AmmunitionCountsBelow: 0.5,
+        AmmunitionWithdrawAt: 0.2);
 
     /// <summary>Compares every value, <see cref="RetreatLimits"/> item by item.</summary>
     /// <param name="other">The rules to compare with.</param>
@@ -80,7 +88,9 @@ public sealed record DefenceFightRules(
         HeightFactorMax.Equals(other.HeightFactorMax) &&
         CloseFactorAtZero.Equals(other.CloseFactorAtZero) &&
         CloseRangeMeters.Equals(other.CloseRangeMeters) &&
-        RememberedPositionFactor.Equals(other.RememberedPositionFactor);
+        RememberedPositionFactor.Equals(other.RememberedPositionFactor) &&
+        AmmunitionCountsBelow.Equals(other.AmmunitionCountsBelow) &&
+        AmmunitionWithdrawAt.Equals(other.AmmunitionWithdrawAt);
 
     /// <inheritdoc/>
     public override int GetHashCode()
@@ -103,6 +113,8 @@ public sealed record DefenceFightRules(
         hash.Add(CloseFactorAtZero);
         hash.Add(CloseRangeMeters);
         hash.Add(RememberedPositionFactor);
+        hash.Add(AmmunitionCountsBelow);
+        hash.Add(AmmunitionWithdrawAt);
         return hash.ToHashCode();
     }
 }
@@ -228,6 +240,33 @@ public static class DefenceFightPoints
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The factor on a squad's defence points for its ammunition: 1 from <see cref="DefenceFightRules.AmmunitionCountsBelow"/>
+    /// up, falling linearly to 0 at <see cref="DefenceFightRules.AmmunitionWithdrawAt"/>, and 0 below it.
+    /// </summary>
+    /// <param name="rules">The rules.</param>
+    /// <param name="ammunition">The squad's share of its rounds left, 0 to 1.</param>
+    /// <returns>The factor, 0 to 1.</returns>
+    public static double AmmunitionFactor(DefenceFightRules rules, double ammunition)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        var span = rules.AmmunitionCountsBelow - rules.AmmunitionWithdrawAt;
+        return span <= 0
+            ? (ammunition > rules.AmmunitionWithdrawAt ? 1 : 0)
+            : Math.Clamp((ammunition - rules.AmmunitionWithdrawAt) / span, 0, 1);
+    }
+
+    /// <summary>True if a squad with this share of its rounds left is out of ammunition: at or below
+    /// <see cref="DefenceFightRules.AmmunitionWithdrawAt"/>.</summary>
+    /// <param name="rules">The rules.</param>
+    /// <param name="ammunition">The squad's share of its rounds left, 0 to 1.</param>
+    /// <returns>True if the squad withdraws from any enemy it knows of.</returns>
+    public static bool OutOfAmmunition(DefenceFightRules rules, double ammunition)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        return ammunition <= rules.AmmunitionWithdrawAt + 1e-12;
     }
 
     private static double Terrain(DefenceFightRules rules, bool inForest) => inForest ? rules.ForestFactor : rules.OpenFactor;

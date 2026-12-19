@@ -97,6 +97,11 @@ internal static class SetupValidator
             throw Invalid(nameof(weapon.Rounds), weapon.Rounds, "must not be negative");
         }
 
+        if (combatant.RoundsCarried is { } carried && (carried < 0 || carried > weapon.Rounds))
+        {
+            throw Invalid(nameof(combatant.RoundsCarried), carried, "must be between 0 and the weapon's rounds");
+        }
+
         NotNegative(nameof(weapon.SoundRangeMeters), weapon.SoundRangeMeters);
         NotNegative(nameof(weapon.FlashSeconds), weapon.FlashSeconds);
         NotNegative(nameof(weapon.SuppressionPerRound), weapon.SuppressionPerRound);

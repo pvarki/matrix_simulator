@@ -266,6 +266,9 @@ public enum WithdrawalReason
 
     /// <summary>The enemies' attack points passed the retreat limit (<see cref="DefenceFightPoints.Withdraws"/>).</summary>
     Outnumbered,
+
+    /// <summary>The squad is out of ammunition and knows of an enemy (<see cref="DefenceFightPoints.OutOfAmmunition"/>).</summary>
+    LowAmmunition,
 }
 
 /// <summary>
@@ -281,6 +284,8 @@ public enum WithdrawalReason
 /// <param name="DistanceMeters">The distance whose sum decided; for an ordered withdrawal, that of the nearest enemy in
 /// action, 0 with none.</param>
 /// <param name="Limit">The retreat limit at that distance; 0 for an ordered withdrawal with no enemy.</param>
+/// <param name="Ammunition">The squad's share of its rounds left: the rounds its members in action have left over the
+/// rounds their weapons carry full.</param>
 public sealed record SquadWithdrawalDecided(
     double Time,
     string AgentId,
@@ -289,7 +294,8 @@ public sealed record SquadWithdrawalDecided(
     double AttackPoints,
     double DefencePoints,
     double DistanceMeters,
-    double Limit)
+    double Limit,
+    double Ammunition = 1)
     : SimEvent(Time, AgentId);
 
 /// <summary>

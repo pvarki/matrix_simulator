@@ -192,5 +192,8 @@ public enum WeaponClass
 /// <param name="Weapon">Its weapon.</param>
 /// <param name="UnitId">Its fire team or squad, for the later casualty-care system; null if none.</param>
 /// <param name="Experience">Its experience (backlog 0003); a regular soldier by default.</param>
+/// <param name="RoundsCarried">The rounds it starts with, from none to its weapon's <see cref="WeaponProfile.Rounds"/>; null
+/// for the full load (backlog 0023: a squad short of ammunition).</param>
 public sealed record Combatant(
-    Side Side, RulesOfEngagement Rules, WeaponProfile Weapon, string? UnitId = null, Experience Experience = Experience.Regular);
+    Side Side, RulesOfEngagement Rules, WeaponProfile Weapon, string? UnitId = null, Experience Experience = Experience.Regular,
+    int? RoundsCarried = null);

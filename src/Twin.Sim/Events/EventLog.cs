@@ -444,6 +444,10 @@ public static class EventLog
                 w.WriteNumber("defencePoints", Finite(withdrawal.DefencePoints, "defencePoints"));
                 w.WriteNumber("distance", Finite(withdrawal.DistanceMeters, "distance"));
                 w.WriteNumber("limit", Finite(withdrawal.Limit, "limit"));
+                if (withdrawal.Ammunition < 1)
+                {
+                    w.WriteNumber("ammunition", Finite(withdrawal.Ammunition, "ammunition")); // a full squad writes none: logs of v1 stay byte-identical
+                }
                 break;
             case PitDug pit:
                 w.WriteString("pit", pit.PitId);
@@ -572,7 +576,8 @@ public static class EventLog
                     .Select(t => new TeamSector(Text(t, "team"), Enum.Parse<DefenceSector>(Text(t, "sector")))).ToList()),
             Tags.SquadWithdrawalDecided => new SquadWithdrawalDecided(time, agent, Text(j, "squad"),
                 Enum.Parse<WithdrawalReason>(Text(j, "reason")), j.GetProperty("attackPoints").GetDouble(),
-                j.GetProperty("defencePoints").GetDouble(), j.GetProperty("distance").GetDouble(), j.GetProperty("limit").GetDouble()),
+                j.GetProperty("defencePoints").GetDouble(), j.GetProperty("distance").GetDouble(), j.GetProperty("limit").GetDouble(),
+                j.TryGetProperty("ammunition", out var ammunition) ? ammunition.GetDouble() : 1),
             Tags.PitDug => new PitDug(time, agent, Text(j, "pit"), Point2(j.GetProperty("position"))),
             _ => throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"Unknown event type '{type}'.")),
         };

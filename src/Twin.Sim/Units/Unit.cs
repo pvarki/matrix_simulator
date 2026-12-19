@@ -65,7 +65,7 @@ public sealed class Unit
     {
         Combatant = combatant;
         CombatRules = rules;
-        RoundsLeft = combatant.Weapon.Rounds;
+        RoundsLeft = combatant.RoundsCarried ?? combatant.Weapon.Rounds;
     }
 
     internal Unit(string id, Vec3 position, double maxSpeedMps)

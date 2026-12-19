@@ -10,7 +10,9 @@ namespace Twin.Sim.Systems;
 /// A prepared squad withdraws to its backup positions (backlog 0023, criteria 12–17). The leader withdraws on its own when
 /// the attack points of the enemies it knows of within some distance pass the squad's defence points times that
 /// distance's retreat limit (<see cref="DefenceFightPoints.Withdraws"/>): never beyond the last limit's distance, and never
-/// on a <see cref="DefendArea"/> with <see cref="DefendArea.NoRetreat"/>. A platoon leader's <see cref="Withdraw"/> is
+/// on a <see cref="DefendArea"/> with <see cref="DefendArea.NoRetreat"/>. The squad's ammunition counts: below half its
+/// rounds it shrinks the defence points (<see cref="DefenceFightPoints.AmmunitionFactor"/>), and at or below a fifth the
+/// leader withdraws from any enemy it knows of, however far (<see cref="WithdrawalReason.LowAmmunition"/>). A platoon leader's <see cref="Withdraw"/> is
 /// always obeyed. Either way the leader logs <see cref="SquadWithdrawalDecided"/> and commands the squad back
 /// (<see cref="SquadWithdrawToBackup"/>), in a hurry in contact; the squad then defends from its backup positions and
 /// prepares no new ones. Runs as part of <see cref="SquadSystem"/>, after <see cref="SquadDefending"/> and before
@@ -54,10 +56,18 @@ internal static class DefenceWithdrawal
             return;
         }
 
-        var attack = enemies.Select(e => new EnemyPoints(e.DistanceMeters, e.AttackPoints)).ToList();
-        if (DefenceFightPoints.Withdraws(rules, attack, DefencePoints(simulation, rules, defenders, enemies)) is { } check)
+        var ammunition = Ammunition(defenders);
+        var defencePoints = DefencePoints(simulation, rules, defenders, enemies, ammunition);
+        if (DefenceFightPoints.OutOfAmmunition(rules, ammunition))
         {
-            Withdraw(simulation, squad, leader, defence, WithdrawalReason.Outnumbered, check);
+            Withdraw(simulation, squad, leader, defence, WithdrawalReason.LowAmmunition, AtNearest(rules, enemies, defencePoints), ammunition);
+            return;
+        }
+
+        var attack = enemies.Select(e => new EnemyPoints(e.DistanceMeters, e.AttackPoints)).ToList();
+        if (DefenceFightPoints.Withdraws(rules, attack, defencePoints) is { } check)
+        {
+            Withdraw(simulation, squad, leader, defence, WithdrawalReason.Outnumbered, check, ammunition);
         }
     }
 
@@ -76,22 +86,37 @@ internal static class DefenceWithdrawal
         var rules = simulation.Config.SquadDoctrine.DefenceFight;
         var defenders = DefenceFighting.InAction(simulation, squad);
         var enemies = DefenceFighting.KnownEnemies(simulation, leader, defence.Order, defenders);
-        var defencePoints = DefencePoints(simulation, rules, defenders, enemies);
-        WithdrawalCheck check;
+        var ammunition = Ammunition(defenders);
+        var defencePoints = DefencePoints(simulation, rules, defenders, enemies, ammunition);
+        Withdraw(simulation, squad, leader, defence, WithdrawalReason.Ordered, AtNearest(rules, enemies, defencePoints), ammunition);
+    }
+
+    /// <summary>
+    /// The points as they stand when the leader withdraws for a reason other than the points: the attack points of the
+    /// enemies as near as the nearest it knows of, and the retreat limit there (0 where there is none, as with no enemy).
+    /// </summary>
+    private static WithdrawalCheck AtNearest(DefenceFightRules rules, List<DefenceFighting.KnownEnemy> enemies, double defencePoints)
+    {
         if (enemies.Count == 0)
         {
-            check = new WithdrawalCheck(0, defencePoints, 0, 0);
-        }
-        else
-        {
-            var nearest = enemies.Min(e => e.DistanceMeters);
-            var limit = DefenceFightPoints.RetreatLimit(rules, nearest);
-            check = new WithdrawalCheck(
-                enemies.Where(e => e.DistanceMeters <= nearest).Sum(e => e.AttackPoints), defencePoints, nearest,
-                double.IsFinite(limit) ? limit : 0);
+            return new WithdrawalCheck(0, defencePoints, 0, 0);
         }
 
-        Withdraw(simulation, squad, leader, defence, WithdrawalReason.Ordered, check);
+        var nearest = enemies.Min(e => e.DistanceMeters);
+        var limit = DefenceFightPoints.RetreatLimit(rules, nearest);
+        return new WithdrawalCheck(
+            enemies.Where(e => e.DistanceMeters <= nearest).Sum(e => e.AttackPoints), defencePoints, nearest,
+            double.IsFinite(limit) ? limit : 0);
+    }
+
+    /// <summary>
+    /// The squad's share of its rounds left: the rounds its defenders in action have left over the rounds their weapons
+    /// carry full. 1 if they carry none.
+    /// </summary>
+    private static double Ammunition(List<Unit> defenders)
+    {
+        var full = defenders.Sum(u => u.Combatant?.Weapon.Rounds ?? 0);
+        return full > 0 ? (double)defenders.Sum(u => u.Combatant is null ? 0 : u.RoundsLeft) / full : 1;
     }
 
     /// <summary>
@@ -118,7 +143,8 @@ internal static class DefenceWithdrawal
     /// are called off, the leader logs its decision and commands the squad back to its backup positions.
     /// </summary>
     private static void Withdraw(
-        Simulation simulation, Squad squad, Unit leader, SquadDefence defence, WithdrawalReason reason, WithdrawalCheck check)
+        Simulation simulation, Squad squad, Unit leader, SquadDefence defence, WithdrawalReason reason, WithdrawalCheck check,
+        double ammunition)
     {
         defence.Fight.Withdrawn = true;
         if (defence.Stage != PreparationStage.Stopped)
@@ -130,16 +156,18 @@ internal static class DefenceWithdrawal
         defence.Acted.Clear();
         squad.Deliveries.RemoveAll(d => d.Command is SquadDefenceAssignment or SquadRememberPositions or SquadReturnToPositions or SquadTakeSectors);
         simulation.Log(new SquadWithdrawalDecided(
-            simulation.TimeSeconds, leader.Id, squad.Id, reason, check.AttackPoints, check.DefencePoints, check.DistanceMeters, check.Limit));
+            simulation.TimeSeconds, leader.Id, squad.Id, reason, check.AttackPoints, check.DefencePoints, check.DistanceMeters, check.Limit,
+            ammunition));
         SquadSystem.Command(simulation, squad, leader, new SquadWithdrawToBackup(RememberedPositionMoves.InContact(simulation, squad)));
     }
 
     /// <summary>
     /// The squad's defence points: each defender in action by its ground, its height above the enemies the leader knows of
-    /// (on average), and whether it holds one of its remembered positions.
+    /// (on average), and whether it holds one of its remembered positions; all times the squad's
+    /// <see cref="DefenceFightPoints.AmmunitionFactor"/>.
     /// </summary>
     private static double DefencePoints(
-        Simulation simulation, DefenceFightRules rules, List<Unit> defenders, List<DefenceFighting.KnownEnemy> enemies)
+        Simulation simulation, DefenceFightRules rules, List<Unit> defenders, List<DefenceFighting.KnownEnemy> enemies, double ammunition)
     {
         var heights = enemies.Select(e => DefenceFighting.Ground(simulation, e.At)).OfType<double>().ToList();
         double? enemiesHeight = heights.Count > 0 ? heights.Average() : null;
@@ -148,7 +176,7 @@ internal static class DefenceWithdrawal
             var at = u.Position.Xy;
             var above = DefenceFighting.Ground(simulation, at) is { } ground && enemiesHeight is { } mean ? ground - mean : 0;
             return DefenceFightPoints.DefencePoints(rules, DefenceFighting.InForest(simulation, at), above, HoldsRemembered(u));
-        });
+        }) * DefenceFightPoints.AmmunitionFactor(rules, ammunition);
     }
 
     /// <summary>True if the defender holds one of its remembered positions: it stands in it, its position taken.</summary>
