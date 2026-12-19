@@ -278,7 +278,7 @@ Recorded only; the values they need are **[PROPOSAL]** values until decided.
     through forest (decision 2026-12-10);
   - repeated fire from the same shooter: each new guess is fused with the fired-upon contact already held, weighted
     by `1/radius²`, the old radius grown by its age; the fused radius is `1/√(1/r_before² + 1/r_shot²)` (backlog 0015,
-    sprint task 2a, decision 2026-12-17);
+    sprint task 2a; the developer's decision of 2026-12-17, not yet confirmed by the product owner);
   - report: bearing within ±10°, range within ±20 % of the range from the reporter to its believed position;
   - the starting radius is the larger error extent, `max(r · sin(bearing error), range error · r)`: 0.4 · r under
     fire, 0.2 · r for a report. It gives the size of the error, not a bound on it: both errors together can put the
@@ -298,6 +298,11 @@ Recorded only; the values they need are **[PROPOSAL]** values until decided.
   2026-12-10). Later the growth rate should depend on the enemy
   type (infantry or a tank, for example) and on the situation (faster when the enemy breaks away from the fight, for
   example); only the rate changes, not the decision code or the tests.
+  Fusion (Q1) has a side effect here: it makes a fired-upon contact's radius smaller, so the contact reaches the forget
+  radius later, and a sharp belief that has become wrong (the shooter ceased fire and moved) lives longer. In
+  `st1-firedupon` b-hold's belief of red-1 ends at a radius of 22 m instead of 51 m and is kept about 19.5 s longer,
+  while red has walked 60 m away. Open for the product owner, together with beliefs that age while the enemy moves
+  (backlog 0015, sprint task 1) and part 2b.
 - **Q3: heard shots**: should a heard shot create a contact, with a larger error than a shot received, and when?
 - **Q4: fire at an unseen believed position**: when it is built, and how: who decides it, how large the target area is,
   how rounds and hits are resolved against the truth, its ammunition cost, and whether the contact's radius must be

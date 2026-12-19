@@ -132,12 +132,14 @@ fire were 20–80 m off (task 4's measurements). Repeated fire from the same sho
 **Decision (2026-12-17).** A new guess is fused with the fired-upon contact the fighter already holds of that shooter,
 each weighted by `1/radius²`; the fused radius is `1/√(1/r_before² + 1/r_shot²)`. `r_before` is the old radius grown
 by its age (`ObservationRules.RadiusAt`), so old knowledge weighs less. No shot counter and no new state in a
-contact. A shooter that moved needs no reset rule: after a pause the grown radius lets the new shot decide.
+contact. A shooter that moved needs no reset rule: after a pause the grown radius lets the new shot decide. This is
+the developer's decision, not yet confirmed by the product owner.
 
 ### Part 2a: criteria
 - **FC1.** After several shots from the same shooter, the mean error of the believed position is smaller than after
   one shot (over the 10 seeds of the belief tests).
-- **FC2.** Each shot after the first shrinks the radius to `1/√(1/r_before² + 1/r_shot²)`, where `r_before` is the grown radius.
+- **FC2.** Each shot after the first shrinks the radius to `1/√(1/r_before² + 1/r_shot²)`, where `r_before` is the
+  grown radius.
 - **FC3.** After a pause the new shot decides the belief almost alone: a shooter that moved is found without a reset
   rule.
 - **FC4.** A shot over an open line (half the error) weighs more than one from cover.
