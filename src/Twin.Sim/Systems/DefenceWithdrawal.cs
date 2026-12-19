@@ -101,6 +101,7 @@ internal static class DefenceWithdrawal
     /// </summary>
     public static void TakeBackup(Simulation simulation, Squad squad, Unit unit, SquadWithdrawToBackup command)
     {
+        // With no backup spot to go to, the member keeps its drill: ending it would leave the member with no order.
         if (!squad.IsFollowing(unit.Id) || !unit.Remembered.ContainsKey(PositionKind.Backup))
         {
             return;

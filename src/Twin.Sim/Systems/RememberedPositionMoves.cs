@@ -34,7 +34,8 @@ internal static class RememberedPositionMoves
     /// Sends the fighter to the spot of <paramref name="kind"/> it remembers, to hold it, crouching, observing the sector it
     /// remembers. It does not look for a better spot there: the spot stays the one it remembers. In a hurry it crouches
     /// and moves at <see cref="HurryFactor"/>; otherwise it walks upright if it knows of no enemy. A fighter in the contact
-    /// drill stays in the drill, and one that remembers no such spot stays where it is.
+    /// drill stays in the drill (callers whose command answers the fire end the drill first), and one that remembers no
+    /// such spot stays where it is.
     /// </summary>
     internal static void Take(Simulation simulation, Unit unit, PositionKind kind, bool hurry)
     {

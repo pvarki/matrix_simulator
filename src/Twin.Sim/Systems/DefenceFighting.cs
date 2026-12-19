@@ -98,6 +98,7 @@ internal static class DefenceFighting
             return;
         }
 
+        // A member in the contact drill has lost its DefendPosition (the drill drops it), so it never counts as on its way.
         var kind = KindOf(sector.Sector);
         if (!unit.Remembered.TryGetValue(kind, out var remembered) ||
             (unit is { CurrentOrder: DefendPosition, Defence: { } defence } && defence.Route[^1].DistanceTo(remembered.Spot) <= Tolerance.Epsilon))

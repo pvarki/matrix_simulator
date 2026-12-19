@@ -186,6 +186,8 @@ General:
 - **An enemy during the backup step** stays as it is for now (see below).
 
 ## Not covered yet
+- **A detached member that rejoins after a withdrawal** only stands down: nothing sends it to its backup spot, so it
+  stays forward with the squad gone. The same goes for a sector command it missed. Bounds treat detached members alike.
 - **An enemy seen during the backup step.** The preparation stops with the squad in or near its backup positions, but
   the leader counts every team as on the front: it logs them there and may later send them 100–200 m forward without a
   switch penalty.
