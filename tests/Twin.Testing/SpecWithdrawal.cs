@@ -66,6 +66,21 @@ public static class SpecWithdrawal
         AwayFromRemembered(sim, members, kind, toleranceMeters).Count == 0;
 
     /// <summary>
+    /// Runs <paramref name="sim"/> until every member in action among <paramref name="members"/> stands in its remembered
+    /// spot of <paramref name="kind"/>, or <paramref name="within"/> has passed, whichever comes first. It never fails by a
+    /// timeout: a test then judges where the members stand (with <see cref="AwayFromRemembered"/>), so a squad that stays
+    /// put fails with the members away from their spots and where they stand.
+    /// </summary>
+    public static ScenarioRun RunToRemembered(ScenarioRun sim, IReadOnlyCollection<string> members, PositionKind kind, TimeSpan within)
+    {
+        ArgumentNullException.ThrowIfNull(sim);
+        var deadline = sim.TimeSeconds + within.TotalSeconds;
+        return sim.RunUntil(
+            s => AllInActionAtRemembered(s, members, kind) || s.TimeSeconds >= deadline,
+            within + TimeSpan.FromSeconds(1), $"every member in action in its {kind} spot, or {within.TotalSeconds:0} s");
+    }
+
+    /// <summary>
     /// An upper bound on the straight way from a primary spot to a backup spot of a squad defending a circle of
     /// <paramref name="areaRadiusMeters"/> (backlog 0013): a primary spot lies within the radius and 0008's free margin
     /// of the centre, the primary line as far ahead or behind; a backup spot lies up to

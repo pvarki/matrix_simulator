@@ -200,6 +200,22 @@ General:
 - A second withdrawal from the backup positions, where there is nowhere further back.
 - Enemies out of action not counting, in a scenario. The unit tests leave that to the caller.
 
+## Spec after the implementation review (2026-12-19, to confirm in the test review)
+Tests for three of the gaps above. They fail today; the fixes come after the review.
+- **Members in the contact drill** (`SquadDefenceUnderFireTests`, `SquadDefenceSectorsUnderFireTests`). Nine shooters
+  in front fire blanks until every member is in the drill. Then a platoon leader's `Withdraw`, the leader's own
+  Outnumbered decision, or three reds on the right flank. Every member concerned must reach its backup or right
+  exchange spot. The shooters cease fire once the leader has decided, so ongoing suppression is not what is tested.
+- **Where the reds stand.** The shooters stand about 270 m ahead, 17° left. The right group stands 250 m out, 60° right.
+  The shooters must not see a friend within 30° of their aim (0003), or they hold fire.
+- **A detached member** (same classes). A `Stop` order detaches `k1`. Neither the withdrawal nor a sector move may move
+  it. A guard test checks that the other members still withdraw.
+- **The forest-edge permit on a withdrawal** (`SquadDefenceWithdrawalPermitTests`). 0013's forest, with both flanks
+  held: primary spots in the forest, backup spots in the open south of its edge. On `Withdraw` and on an Outnumbered
+  decision (30 reds walking into the forest), every member must reach its backup spot.
+- The runs end when the members reach their spots or a time limit passes. So a squad that stays put fails on where
+  its members stand, not on a timeout.
+
 ## Open questions
 - Points: are the starting weights right? We tune them against a replay before D5's acceptance test.
 - Moving teams: does a team on an exchange flank go back to the front when that flank's enemies are out of action?
