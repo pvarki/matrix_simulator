@@ -75,3 +75,4 @@
 {"v":1,"type":"BoundImpossible","time":126,"agent":"blue2","team":"a"}
 {"v":1,"type":"SquadCannotMoveReported","time":127,"agent":"blue2"}
 {"v":1,"type":"DirectionFired","time":128,"agent":"blue2","aimPoint":[60,80],"rounds":5}
+{"v":1,"type":"CommandIssued","time":129,"agent":"blue1","platoon":"p1","commandId":99,"command":"Move"}

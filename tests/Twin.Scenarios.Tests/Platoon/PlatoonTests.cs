@@ -200,6 +200,17 @@ public class PlatoonTests
     }
 
     [Fact]
+    public void PM2a_the_platoon_leaders_command_is_logged_with_the_platoons_id_and_no_squad()
+    {
+        var sim = ReferencePlatoon();
+
+        var command = sim.Command(SpecPlatoon.Leader, new MoveTo(East));
+
+        Assert.Equal(SpecPlatoon.PlatoonId, command.PlatoonId);
+        Assert.Null(command.SquadId);
+    }
+
+    [Fact]
     public void PM2b_an_order_to_a_squad_leader_directly_moves_only_that_squad()
     {
         var sim = ReferencePlatoon();

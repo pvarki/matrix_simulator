@@ -207,7 +207,8 @@ public class EventLogContractTests
         var text =
             "{\"v\":1,\"type\":\"ShotFired\",\"time\":1,\"agent\":\"red1\",\"target\":\"blue1\",\"hit\":true}\n" +
             "{\"v\":1,\"type\":\"SuppressionStarted\",\"time\":1,\"agent\":\"blue1\"}\n" +
-            "{\"v\":1,\"type\":\"SquadFormed\",\"time\":0,\"agent\":\"blue1\",\"squad\":\"s1\",\"teams\":[\"a\"],\"teamLeaders\":[\"blue1\"]}\n";
+            "{\"v\":1,\"type\":\"SquadFormed\",\"time\":0,\"agent\":\"blue1\",\"squad\":\"s1\",\"teams\":[\"a\"],\"teamLeaders\":[\"blue1\"]}\n" +
+            "{\"v\":1,\"type\":\"CommandIssued\",\"time\":1,\"agent\":\"blue1\",\"squad\":\"s1\",\"commandId\":1,\"command\":\"Move\"}\n";
 
         var events = EventLog.FromJsonLines(text);
 
@@ -216,6 +217,9 @@ public class EventLogContractTests
         Assert.Equal(1, shot.Rounds);
         Assert.False(Assert.IsType<SuppressionStarted>(events[1]).Heavy);
         Assert.Equal(SquadFormation.File, Assert.IsType<SquadFormed>(events[2]).Formation);
+        var issued = Assert.IsType<CommandIssued>(events[3]);
+        Assert.Equal("s1", issued.SquadId);
+        Assert.Null(issued.PlatoonId);
     }
 
     [Fact]
