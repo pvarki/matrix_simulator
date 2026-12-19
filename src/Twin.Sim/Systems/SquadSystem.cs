@@ -430,7 +430,7 @@ internal sealed class SquadSystem : ISimSystem
     private static void RepeatOrder(Simulation simulation, Squad squad)
     {
         if (squad.OrderRequestedAt is not { } askedAt || squad.LeaderId is not { } leaderId || squad.MovementOrder is not { } order ||
-            simulation.Config.Leader is not { Answer: not LeaderAnswer.NoAnswer } platoonLeader ||
+            simulation.PlatoonLeader?.Reply(new LeaderRequest(LeaderRequestKind.RepeatOrder, leaderId)) is not { Answer: not LeaderAnswer.NoAnswer } platoonLeader ||
             simulation.TimeSeconds < askedAt + platoonLeader.DelaySeconds - CombatQueries.TimeEpsilon)
         {
             return;
