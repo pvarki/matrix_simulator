@@ -283,6 +283,7 @@ public partial class ReplayHost : Node2D
         SquadPositionsRemembered m => $"squad {m.SquadId}: remember these {PositionWords(m.Kind)} ({m.Members.Count})",
         SquadExchangeSkipped s => $"squad {s.SquadId} skips the {PositionWords(s.Kind)}: {s.HeldBy} holds that flank",
         SquadDefencePrepared p => $"squad {p.SquadId} prepared: {string.Join(", ", p.Kinds.Select(PositionWords))}",
+        CommandIssued { PlatoonId: { } platoon } c => $"commands platoon {platoon}: {c.Command}",
         CommandIssued c => $"commands squad {c.SquadId}: {c.Command}",
         CommandReceived c => $"acts on command {c.CommandId}",
         PositionChosen p => string.Create(CultureInfo.InvariantCulture, $"chooses a position ({p.Score.Total:0.00})"),

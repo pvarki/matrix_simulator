@@ -60,7 +60,7 @@ internal static class PlatoonMovement
         platoon.Direction = direction;
 
         var commandId = simulation.NextCommandId();
-        simulation.Log(new CommandIssued(now, leader.Id, platoon.Id, commandId, order.ToString()));
+        simulation.Log(new CommandIssued(now, leader.Id, null, commandId, order.ToString(), platoon.Id));
         var reaction = simulation.Config.SquadDoctrine;
         foreach (var place in layout.Places)
         {

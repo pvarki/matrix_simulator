@@ -222,7 +222,16 @@ public static class EventLog
                 w.WriteBoolean("heavyMachineGun", estimate.HeavyMachineGun);
                 break;
             case CommandIssued issued:
-                w.WriteString("squad", issued.SquadId);
+                if (issued.SquadId is not null)
+                {
+                    w.WriteString("squad", issued.SquadId);
+                }
+
+                if (issued.PlatoonId is not null)
+                {
+                    w.WriteString("platoon", issued.PlatoonId);
+                }
+
                 w.WriteNumber("commandId", issued.CommandId);
                 w.WriteString("command", issued.Command);
                 break;
@@ -488,7 +497,8 @@ public static class EventLog
             Tags.OrderRepeated => new OrderRepeated(time, agent, Text(j, "squad")),
             Tags.EdgeDeployed => new EdgeDeployed(time, agent, Text(j, "squad")),
             Tags.FormationChanged => new FormationChanged(time, agent, Text(j, "squad"), Enum.Parse<SquadFormation>(Text(j, "formation"))),
-            Tags.CommandIssued => new CommandIssued(time, agent, Text(j, "squad"), j.GetProperty("commandId").GetInt32(), Text(j, "command")),
+            Tags.CommandIssued => new CommandIssued(time, agent, j.TryGetProperty("squad", out var squad) ? squad.GetString() : null,
+                j.GetProperty("commandId").GetInt32(), Text(j, "command"), j.TryGetProperty("platoon", out var platoon) ? platoon.GetString() : null),
             Tags.CommandReceived => new CommandReceived(time, agent, j.GetProperty("commandId").GetInt32()),
             Tags.LeaderChanged => new LeaderChanged(time, agent, Text(j, "squad")),
             Tags.TeamLeaderChanged => new TeamLeaderChanged(time, agent, Text(j, "squad"), Text(j, "team")),

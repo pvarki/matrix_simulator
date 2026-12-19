@@ -174,9 +174,9 @@ public partial class ReplayLayer : Node2D
                 case SquadDefencePrepared done:
                     prepared.Add(done.SquadId);
                     break;
-                case CommandIssued { Command: ReturnToPositionsCommand } back when primaries.TryGetValue(back.SquadId, out var primary):
+                case CommandIssued { Command: ReturnToPositionsCommand, SquadId: { } backSquad } when primaries.TryGetValue(backSquad, out var primary):
                     // The squad goes back to its primary positions after a rehearsal (backlog 0013): show that placement again.
-                    defences[back.SquadId] = primary;
+                    defences[backSquad] = primary;
                     break;
                 case PitDug dug:
                     pits.Add(dug.Position);

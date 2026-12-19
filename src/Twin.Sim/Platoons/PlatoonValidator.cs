@@ -18,6 +18,11 @@ internal static class PlatoonValidator
             throw Invalid(definition, "a platoon with this id already exists.");
         }
 
+        if (simulation.HasSquad(definition.Id))
+        {
+            throw Invalid(definition, "a squad has this id; the event log tells them apart only by the field.");
+        }
+
         if (!Enum.IsDefined(definition.Formation))
         {
             throw Invalid(definition, $"unknown formation {definition.Formation}.");

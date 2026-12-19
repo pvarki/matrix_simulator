@@ -256,13 +256,18 @@ public sealed record SquadFormed(
 /// <param name="Formation">The new formation.</param>
 public sealed record FormationChanged(double Time, string AgentId, string SquadId, SquadFormation Formation) : SimEvent(Time, AgentId);
 
-/// <summary>A squad's leader commanded its squad (backlog 0004). Members act on it later, each logging <see cref="CommandReceived"/>.</summary>
+/// <summary>
+/// A squad's leader commanded its squad (backlog 0004), or a platoon leader its platoon (backlog 0025). Those it reaches
+/// act on it later, each logging <see cref="CommandReceived"/>.
+/// </summary>
 /// <param name="Time">Simulated time.</param>
 /// <param name="AgentId">The leader.</param>
-/// <param name="SquadId">The squad.</param>
+/// <param name="SquadId">The squad; null for a platoon's command.</param>
 /// <param name="CommandId">Identifies the command in <see cref="CommandReceived"/>; unique in the run.</param>
 /// <param name="Command">The command, in words.</param>
-public sealed record CommandIssued(double Time, string AgentId, string SquadId, int CommandId, string Command) : SimEvent(Time, AgentId);
+/// <param name="PlatoonId">The platoon, for a platoon leader's command; otherwise null. Older logs lack it.</param>
+public sealed record CommandIssued(double Time, string AgentId, string? SquadId, int CommandId, string Command, string? PlatoonId = null)
+    : SimEvent(Time, AgentId);
 
 /// <summary>A squad member acted on a command: it reached the member and the member's reaction time passed.</summary>
 /// <param name="Time">Simulated time.</param>
