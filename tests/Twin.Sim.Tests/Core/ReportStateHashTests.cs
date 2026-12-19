@@ -6,7 +6,8 @@ namespace Twin.Sim.Tests.Core;
 
 /// <summary>
 /// The state hash (docs/adr/0005) sees the state of backlog 0015 B4 (report error): when the news a unit heard was first
-/// said, what a unit said of an enemy and where it believed the enemy then, and a pending report's radius and news time.
+/// said, what a unit said of an enemy and where it believed the enemy then, a pending report's radius and news time, and the kind of a
+/// report, a sighting or a guess from fire, both on its way and as a unit heard it (review of PR #104, 2026-12-19).
 /// Kept apart from <see cref="ContactStateHashTests"/>, as its pattern.
 /// </summary>
 public class ReportStateHashTests
@@ -31,6 +32,12 @@ public class ReportStateHashTests
                 s => s.Unit("j1").SaidAt["red"] = (Believed, Said + new Vec2(1, 0))),
             ["SpotReport.Radius"] = (s => Pending(s, Report), s => Pending(s, Report with { Radius = 19 })),
             ["SpotReport.NewsAt"] = (s => Pending(s, Report), s => Pending(s, Report with { NewsAt = 4 })),
+            ["SpotReport.Kind"] = (s => Pending(s, Report), s => Pending(s, Report with { Kind = Belief.ReportKind.Guess })),
+            // Added as a sighting, the first kind: a hash that wrote only the kind's number would miss it.
+            ["Unit.HeardKind added"] = (_ => { }, s => s.Unit("j1").HeardKind["red"] = Belief.ReportKind.Sighting),
+            ["Unit.HeardKind kind"] = (
+                s => s.Unit("j1").HeardKind["red"] = Belief.ReportKind.Sighting,
+                s => s.Unit("j1").HeardKind["red"] = Belief.ReportKind.Guess),
         };
 
     /// <summary>Names of the mutation cases, for the theory.</summary>
