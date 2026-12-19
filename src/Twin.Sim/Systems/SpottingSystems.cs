@@ -296,7 +296,7 @@ internal sealed class SpottingSystem : ISimSystem
         observer.Spotted.Add(target.Id);
         var position = target.Position.Xy;
         simulation.Log(new EnemySpotted(simulation.TimeSeconds, observer.Id, target.Id, position));
-        SquadAlerts.Learn(simulation, observer, target.Id, position, ContactSource.Observed);
+        SquadAlerts.Learn(simulation, observer, target.Id, position, ContactSource.Observed, seenPosture: target.Posture);
     }
 
     /// <summary>The smallest angle between <paramref name="toTarget"/> and the centre of any of the unit's sectors.</summary>
@@ -561,7 +561,7 @@ internal sealed class SpotReportSystem : ISimSystem
                     Radius = report.Radius,
                     Actual = actual,
                 });
-                SquadAlerts.Learn(simulation, hearer, report.EnemyId, report.EnemyPosition, ContactSource.Reported, report.Radius);
+                SquadAlerts.Learn(simulation, hearer, report.EnemyId, report.EnemyPosition, ContactSource.Reported, radius: report.Radius);
                 hearer.HeardNewsAt[report.EnemyId] = report.NewsAt;
             }
             else if (known.Position.DistanceTo(report.EnemyPosition) > 1e-6 && IsNews(report, SquadAlerts.NewsTime(hearer, known), known.Source))
@@ -663,7 +663,9 @@ internal static class SquadAlerts
     /// (<paramref name="source"/> is <see cref="ContactSource.Observed"/>), and halts the squad if it leads it; a leader
     /// whose squad holds after an advance ends the hold (backlog 0006, AB4).
     /// </summary>
-    public static void Learn(Simulation simulation, Unit unit, string enemyId, Vec2 position, ContactSource source, double radius = 0)
+    public static void Learn(
+        Simulation simulation, Unit unit, string enemyId, Vec2 position, ContactSource source, Posture? seenPosture = null,
+        double radius = 0)
     {
         // Not ||: Noticed must always run, as it marks the enemy as taken in.
         var heard = unit.Belief.ByEnemy.GetValueOrDefault(enemyId)?.Source == ContactSource.Reported;
@@ -673,7 +675,9 @@ internal static class SquadAlerts
         switch (source)
         {
             case ContactSource.Observed:
-                Perceive.Observed(unit, enemyId, position, simulation.GetUnit(enemyId).Posture, now);
+                Perceive.Observed(
+                    unit, enemyId, position,
+                    seenPosture ?? throw new ArgumentException("An observed contact needs the posture it was seen in.", nameof(seenPosture)), now);
                 break;
             case ContactSource.FiredUpon:
                 break; // the fire set the contact as it was received, and logged it (B3); the report only tells of it
