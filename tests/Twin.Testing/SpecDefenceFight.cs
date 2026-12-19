@@ -42,6 +42,18 @@ public static class SpecDefenceFight
     public const double RememberedPositionFactor = 1.5;
 
     /// <summary>
+    /// Below this share of the squad's rounds, its ammunition counts in the retreat check: its defence points are multiplied
+    /// by a factor falling linearly from 1 here to 0 at <see cref="AmmunitionWithdrawAt"/> (0023, decided 2026-12-19).
+    /// </summary>
+    public const double AmmunitionCountsBelow = 0.5;
+
+    /// <summary>
+    /// At or below this share of its rounds, a squad that knows of an enemy withdraws, however far the enemy is (0023,
+    /// decided 2026-12-19). "At or below": the contact drill stops firing without an order at this same share (0006).
+    /// </summary>
+    public const double AmmunitionWithdrawAt = 0.2;
+
+    /// <summary>
     /// The retreat limit's points, decided 2026-12-17: attack to defence points at a distance. Linear between them, the
     /// first value below the first distance, and no limit (never withdraw) beyond the last.
     /// </summary>
@@ -67,7 +79,9 @@ public static class SpecDefenceFight
         HeightFactorMax: HeightFactorMax,
         CloseFactorAtZero: CloseFactorAtZero,
         CloseRangeMeters: CloseRangeMeters,
-        RememberedPositionFactor: RememberedPositionFactor);
+        RememberedPositionFactor: RememberedPositionFactor,
+        AmmunitionCountsBelow: AmmunitionCountsBelow,
+        AmmunitionWithdrawAt: AmmunitionWithdrawAt);
 
     /// <summary>
     /// <see cref="SpecDefence.PreparingDoctrine"/> with the fight of backlog 0023 switched on. The reference doctrine keeps

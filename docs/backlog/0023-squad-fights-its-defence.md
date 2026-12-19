@@ -216,6 +216,25 @@ The tests:
 - The runs end when the members reach their spots or a time limit passes. So a squad that stays put fails on where
   its members stand, not on a timeout.
 
+## Ammunition (2026-12-19, developer)
+The squad's ammunition is the share of its rounds left: what its members in action have left over what their weapons
+carry full.
+- **Below half** it weakens the squad in the retreat check: the defence points are multiplied by a factor that falls
+  linearly from 1 at half to 0 at a fifth.
+- **At or below a fifth** the leader withdraws as soon as it knows of an enemy, at any distance. The reason it logs is
+  `LowAmmunition`. With no enemy known it stays. "At or below": the contact drill stops firing without an order at a
+  fifth of the rounds (0006), so a squad that has fired down sits exactly there.
+- **"No retreat" still holds.** Only a platoon leader's `Withdraw` moves such a squad.
+- **What gets logged.** `SquadWithdrawalDecided` logs the squad's ammunition. A squad with full ammunition writes none,
+  so v1 logs stay byte-identical.
+- **Setup.** A fighter can start with fewer rounds than a full load (`Combatant.RoundsCarried`).
+
+Tests: `DefenceAmmunitionTests` (the factor, the threshold, the setup) and `SquadAmmunitionWithdrawalTests`:
+- A squad at a tenth of its rounds stays with no enemy known. Once it sees an enemy 350 m away it withdraws for
+  `LowAmmunition`, and with "no retreat" it does not.
+- A squad at three tenths does not withdraw from enemies beyond 300 m. Eight reds walking in make it withdraw, though
+  they never make a squad with full ammunition withdraw. Its defence points are a third of the full squad's.
+
 ## Open questions
 - Points: are the starting weights right? We tune them against a replay before D5's acceptance test.
 - Moving teams: does a team on an exchange flank go back to the front when that flank's enemies are out of action?

@@ -107,12 +107,13 @@ public sealed class Scenario
     /// <summary>
     /// Adds a fighter: spec v0.1 infantry with the <see cref="SpecShooting.Rifle"/> (or <paramref name="weapon"/>),
     /// standing, on <paramref name="side"/> under <paramref name="rules"/>, a <see cref="Experience.Regular"/> soldier
-    /// unless <paramref name="experience"/> says otherwise (backlog 0003).
+    /// unless <paramref name="experience"/> says otherwise (backlog 0003). It carries <paramref name="rounds"/> rounds, or
+    /// its weapon's full load if null (backlog 0023: a squad short of ammunition).
     /// </summary>
     public Scenario WithFighter(
         string id, Vec2 at, Side side, RulesOfEngagement rules, WeaponProfile? weapon = null, string? unitId = null,
-        Experience experience = Experience.Regular) =>
-        WithUnit(id, at, SpecV01.Infantry, new Combatant(side, rules, weapon ?? SpecShooting.Rifle, unitId, experience));
+        Experience experience = Experience.Regular, int? rounds = null) =>
+        WithUnit(id, at, SpecV01.Infantry, new Combatant(side, rules, weapon ?? SpecShooting.Rifle, unitId, experience, RoundsCarried: rounds));
 
     /// <summary>
     /// Adds a fire team of five in a wedge (kiila) with its point at <paramref name="apex"/>, heading
@@ -186,17 +187,20 @@ public sealed class Scenario
     /// apart, eastward from <paramref name="at"/> in member order. They hold fire unless <paramref name="rules"/> says
     /// otherwise, so a test's shooting stays under its own control. Every member carries <paramref name="weapon"/>
     /// (default <see cref="SpecShooting.Rifle"/>) unless <paramref name="weapons"/> gives it another (backlog 0004 S5b: a
-    /// machine gun for the machine gunner, weapons that never hit).
+    /// machine gun for the machine gunner, weapons that never hit). Each carries <paramref name="ammunition"/> of its
+    /// weapon's full load, rounded down (backlog 0023); the full load by default.
     /// </summary>
     public Scenario WithSquad(
         SquadSpec squad, Vec2 at, Side side = Side.Blue, RulesOfEngagement rules = RulesOfEngagement.HoldFire,
-        WeaponProfile? weapon = null, Func<SquadMemberSpec, WeaponProfile>? weapons = null)
+        WeaponProfile? weapon = null, Func<SquadMemberSpec, WeaponProfile>? weapons = null, double ammunition = 1)
     {
         ArgumentNullException.ThrowIfNull(squad);
         for (var i = 0; i < squad.Members.Count; i++)
         {
             var member = squad.Members[i];
-            WithFighter(member.UnitId, at + new Vec2(i * SquadSpacingMeters, 0), side, rules, weapons?.Invoke(member) ?? weapon, experience: member.Experience);
+            var carried = weapons?.Invoke(member) ?? weapon ?? SpecShooting.Rifle;
+            int? rounds = ammunition < 1 ? (int)Math.Floor((carried.Rounds * ammunition) + 1e-9) : null;
+            WithFighter(member.UnitId, at + new Vec2(i * SquadSpacingMeters, 0), side, rules, carried, experience: member.Experience, rounds: rounds);
         }
 
         _squads.Add(squad.Definition);
