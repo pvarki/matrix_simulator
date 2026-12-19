@@ -10,10 +10,12 @@ namespace Twin.Scenarios.Tests.Squad;
 /// <summary>
 /// Report error (backlog 0015 B4, ADR 0019; Hugo, 2026-12-14). An error is drawn only where something seen is put into
 /// words for the first time: a member that observes an enemy and reports it draws the report error once from its
-/// <c>ReportError</c> stream, around where it believes the enemy. Everything else is passed on word for word: relays,
-/// repeats and the drill's contact report add no error. A report is never more precise than the speaker's own belief:
-/// the hearers get the report error size, or the speaker's own radius for a report it did not see itself. Values:
-/// <see cref="SpecBelief"/>. Layouts: <see cref="SpottingLayouts"/>, observation on.
+/// <c>ReportError</c> stream, around where it believes the enemy. Everything else is passed on word for word: relays
+/// by a member that has only heard, repeats and the drill's contact report add no error. A member that sees the enemy
+/// says its own sighting, also when it is its turn to relay (Hugo, 2026-12-19). A report is never more precise than the
+/// speaker's own belief: the hearers get the report's radius, the farthest the error can reach, or the speaker's own
+/// radius for a report it did not see itself. Values: <see cref="SpecBelief"/>. Layouts: <see cref="SpottingLayouts"/>,
+/// observation on.
 /// </summary>
 public class ReportErrorTests
 {
@@ -91,48 +93,66 @@ public class ReportErrorTests
         });
     }
 
-    [Fact]
-    public void B4_3_a_relay_passes_the_report_on_word_for_word_with_at_least_the_relays_own_radius()
+    /// <summary>
+    /// <see cref="SpottingLayouts.BesideTheFileTail"/> run until rj knows of red (SP9): every report of red, with what its
+    /// speaker believed of red in the tick it spoke. t1 reports red; vj, which sees red itself, and j1, which does not,
+    /// pass the news on to rj.
+    /// </summary>
+    private static (ScenarioRun Sim, List<(SpotReported Report, KnownEnemySnapshot Own)> Spoken) ReportsUntilTheLeaderKnows()
     {
-        // t1 reports red; vj relays it, then j1, and rj hears j1 (SpottingLayouts.BesideTheFileTail; SP9). A relay may see
-        // red itself (vj does here) and still passes the report on word for word. Its hearers' radius is never smaller
-        // than the report's first radius or the relay's own (Hugo, 2026-12-14: a report is never more precise than the
-        // speaker's belief).
         var sim = SpottingLayouts.BesideTheFileTail();
-        sim.RedStandsUp().RunUntil(s => s.ReportsOf("red").Count > 0, OneMinute, "a report of red");
-        var relays = new List<(SpotReported Relay, KnownEnemySnapshot Own)>();
-        sim.RunUntil(s =>
+        var spoken = new List<(SpotReported Report, KnownEnemySnapshot Own)>();
+        sim.RedStandsUp().RunUntil(s =>
         {
-            foreach (var relay in s.ReportsOf("red").Skip(1 + relays.Count).Where(r => r.Time == s.TimeSeconds))
+            foreach (var report in s.ReportsOf("red").Skip(spoken.Count))
             {
-                relays.Add((relay, SpecTracking.Contact(s, relay.AgentId, "red")!));
+                spoken.Add((report, SpecTracking.Contact(s, report.AgentId, "red")!));
             }
 
             return s.Simulation.KnowsOf("rj", "red");
         }, OneMinute, "rj learns of red");
+        return (sim, spoken);
+    }
 
-        var reports = sim.ReportsOf("red");
-        Assert.Equal(["t1", "vj", "j1"], reports.Select(r => r.AgentId).ToArray());
-        Assert.All(reports, r => Assert.Equal(reports[0].EnemyPosition, r.EnemyPosition)); // no new error on a relay
-        Assert.Equal(2, relays.Count);
-        var firstHeard = Heard(sim, reports[0]);
-        Assert.NotEmpty(firstHeard);
-        var firstRadius = firstHeard[0].Radius!.Value;
-        foreach (var (relay, own) in relays)
+    [Fact]
+    public void B4_3_a_relay_that_has_only_heard_passes_the_report_on_word_for_word_with_the_radius_it_heard()
+    {
+        // A member that knows red only from a report says what it heard, and its hearers get the radius it heard: no new
+        // error, and never more precise than the speaker's belief (Hugo, 2026-12-14). j1 is such a relay here.
+        var (sim, spoken) = ReportsUntilTheLeaderKnows();
+
+        var relays = spoken.Where(r => r.Own.Source == ContactSource.Reported).ToList();
+        Assert.Contains(relays, r => r.Report.AgentId == "j1");
+        Assert.All(relays, relay =>
         {
-            var heard = Heard(sim, relay);
-            Assert.NotEmpty(heard);
+            Assert.Equal(relay.Own.Position, relay.Report.EnemyPosition);
+            Assert.Contains(spoken, earlier => earlier.Report.Time < relay.Report.Time && earlier.Report.EnemyPosition == relay.Report.EnemyPosition);
+            var heard = Heard(sim, relay.Report);
             Assert.All(heard, received =>
             {
-                Assert.Equal(reports[0].EnemyPosition, received.EnemyPosition);
-                Assert.True(received.Radius!.Value >= firstRadius - 1e-6,
-                    $"{relay.AgentId}'s relay radius {received.Radius:0.##} is smaller than the first report's {firstRadius:0.##}");
-                Assert.True(received.Radius!.Value >= SpecBelief.RadiusAt(own, relay.Time) - 1e-6,
-                    $"{relay.AgentId}'s relay radius {received.Radius:0.##} is smaller than its own contact's");
+                Assert.Equal(relay.Report.EnemyPosition, received.EnemyPosition);
+                Assert.Equal(relay.Own.Radius!.Value, received.Radius!.Value, 6);
             });
-        }
+        });
+        var last = sim.Events.OfType<SpotReceived>().Last(e => e.AgentId == "rj" && e.EnemyId == "red");
+        Assert.Equal(last.EnemyPosition, SpecTracking.Contact(sim, "rj", "red")!.Position);
+    }
 
-        Assert.Equal(reports[0].EnemyPosition, SpecTracking.Contact(sim, "rj", "red")!.Position);
+    [Fact]
+    public void B4_3_a_member_that_sees_the_enemy_says_its_own_sighting_also_when_it_relays()
+    {
+        // vj hears t1's report, sees red itself and is the next to speak toward rj. It does not pass on t1's words: it says
+        // where it sees red, with its own draw of the report error (Hugo, 2026-12-19).
+        var (sim, spoken) = ReportsUntilTheLeaderKnows();
+
+        var seeing = spoken.Where(r => r.Own.Source == ContactSource.Observed).ToList();
+        Assert.Contains(seeing, r => r.Report.AgentId == "vj");
+        Assert.All(seeing, said =>
+        {
+            var first = sim.ReportsOf("red").First(r => r.EnemyPosition == said.Report.EnemyPosition);
+            Assert.True(first.AgentId == said.Report.AgentId,
+                $"{said.Report.AgentId} sees red, but at t={said.Report.Time:0.#} it said {first.AgentId}'s words, {said.Report.EnemyPosition}");
+        });
     }
 
     [Fact]
@@ -315,26 +335,23 @@ public class ReportErrorTests
     }
 
     [Fact]
-    public void B4_4_a_reported_contact_starts_at_the_report_error_size_grows_and_is_not_forgotten()
+    public void B4_4_a_reported_contact_starts_at_the_reports_radius_and_is_not_forgotten()
     {
         // Red goes prone again behind the mound right after j2's report, so the squad mates who only heard of it keep a
-        // reported contact. It grows well past the forget radius and is still there.
+        // reported contact. Its radius does not grow for now (Hugo, 2026-12-19; B4_5 checks that on what the leader passes
+        // on), and long after a fired-upon contact would have been forgotten it is still there.
         var sim = SpottingLayouts.FlankAtRest().RedStandsUp();
         var (report, speaker, believed) = FirstReport(sim);
         sim.Order("red", new SetPosture(Posture.Prone));
         var radius = SpecBelief.ReportRadius(believed.DistanceTo(speaker));
         var pastForgetting = report.Time + (2 * SpecBelief.ForgetRadiusMeters / SpecBelief.RadiusGrowthMetersPerSecond);
 
-        sim.RunUntil(s => s.TimeSeconds >= pastForgetting, TimeSpan.FromMinutes(10), "the radius well past the forget radius");
+        sim.RunUntil(s => s.TimeSeconds >= pastForgetting, TimeSpan.FromMinutes(10), "long past the time a fired-upon contact is forgotten");
 
         var reported = sim.Simulation.Snapshot().KnownEnemies
             .Where(k => k.EnemyId == "red" && k.Source == ContactSource.Reported && k.TimeSeconds == report.Time).ToList();
         Assert.True(reported.Count > 0, "the layout: some squad mates know red only from j2's report");
-        Assert.All(reported, contact =>
-        {
-            Assert.Equal(radius, contact.Radius!.Value, 6);
-            Assert.True(SpecBelief.RadiusAt(contact, sim.TimeSeconds) > SpecBelief.ForgetRadiusMeters);
-        });
+        Assert.All(reported, contact => Assert.Equal(radius, contact.Radius!.Value, 6));
         Assert.DoesNotContain(sim.Events.OfType<ContactForgotten>(), e => reported.Any(r => r.AgentId == e.AgentId));
     }
 
