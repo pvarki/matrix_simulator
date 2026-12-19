@@ -256,7 +256,9 @@ Each step is a backlog item with spec tests first:
 - **Q9: choices that are equally good.** Today methods are not compared: they are tried in written order and the first
   that gives a complete plan wins. Bindings with the same score go by id (section 3). Both are fixed, but neither is
   a military reason. To study when the attack methods show a real tie: is there a reasoned way to choose, or is the
-  case rare enough to allow a draw from the leader's stream (ADR 0018)?
+  case rare enough to allow a draw from the leader's stream (ADR 0018)? One reasoned way to study: plan with more than
+  one method and compare the complete plans by a score (Alternatives, "cost-based planning"); the engine does not do
+  this today.
 
 ## Sources
 - Champandard, Verweij, Straatman (2009), *Killzone 2 Multiplayer Bots*: reflexes plus HTN at squad and individual
