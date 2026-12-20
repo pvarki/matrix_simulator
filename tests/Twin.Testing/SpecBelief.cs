@@ -71,6 +71,18 @@ public static class SpecBelief
         return contact.Radius!.Value + (RadiusGrowthMetersPerSecond * (timeSeconds - contact.TimeSeconds!.Value));
     }
 
+    /// <summary>
+    /// The radius of a fired-upon contact after a new shot from the same shooter is fused into it (backlog 0015 FC2): the
+    /// old belief and the new guess are each weighted by <c>1/radius²</c>, so the fused radius is
+    /// <c>1/√(1/before² + 1/shot²)</c>, smaller than both. <paramref name="beforeMeters"/> is the old radius grown to the
+    /// time of the shot (<see cref="RadiusAt"/>), <paramref name="shotMeters"/> the radius the shot alone would give
+    /// (<see cref="FiredUponRadius"/>). A radius of 0 is exact and wins: if either is 0 the result is 0.
+    /// </summary>
+    public static double FusedRadius(double beforeMeters, double shotMeters) =>
+        beforeMeters <= 0 || shotMeters <= 0
+            ? 0
+            : 1 / Math.Sqrt((1 / (beforeMeters * beforeMeters)) + (1 / (shotMeters * shotMeters)));
+
     /// <summary>The angle in degrees between the bearings from <paramref name="from"/> to <paramref name="a"/> and to <paramref name="b"/>.</summary>
     public static double BearingErrorDegrees(Vec2 from, Vec2 a, Vec2 b) =>
         Math.Acos(Math.Clamp((a - from).Normalized().Dot((b - from).Normalized()), -1, 1)) * 180 / Math.PI;

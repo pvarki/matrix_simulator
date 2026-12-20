@@ -75,5 +75,6 @@
 {"v":1,"type":"BoundImpossible","time":126,"agent":"blue2","team":"a"}
 {"v":1,"type":"SquadCannotMoveReported","time":127,"agent":"blue2"}
 {"v":1,"type":"DirectionFired","time":128,"agent":"blue2","aimPoint":[60,80],"rounds":5}
+{"v":1,"type":"OrderRejected","time":129,"agent":"red1","order":"MoveTo","reason":"OffTheMap","text":"Destination (5000, 80) is outside the map."}
 {"v":1,"type":"SquadSectorsAssigned","time":129,"agent":"blue2","squad":"s1","teams":[{"team":"a","sector":"Right"},{"team":"b","sector":"Front"}]}
 {"v":1,"type":"SquadWithdrawalDecided","time":130,"agent":"blue2","squad":"s1","reason":"Outnumbered","attackPoints":7.5,"defencePoints":3,"distance":80,"limit":2.4}
