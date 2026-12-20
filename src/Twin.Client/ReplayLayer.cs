@@ -1,3 +1,4 @@
+using System.Globalization;
 using Godot;
 using Twin.Sim.Combat;
 using Twin.Sim.Command;
@@ -99,11 +100,25 @@ public partial class ReplayLayer : Node2D
         var positions = Snapshot.Agents.ToDictionary(a => a.Id, a => a.Position.Xy, StringComparer.Ordinal);
         var sides = Snapshot.Agents.ToDictionary(a => a.Id, a => a.Side, StringComparer.Ordinal);
         DrawSectors(sides);
+        // Each fighter's share of rounds left: the rounds it was placed with, less those it fired so far.
+        var carried = new Dictionary<string, int>(StringComparer.Ordinal);
+        var fired = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var e in _events)
         {
             if (e.Time > time)
             {
                 break;
+            }
+
+            if (e is AgentPlaced { Rounds: { } placedWith })
+            {
+                carried[e.AgentId] = placedWith;
+            }
+
+            var rounds = e switch { ShotFired s => s.Rounds, DirectionFired d => d.Rounds, _ => 0 };
+            if (rounds > 0)
+            {
+                fired[e.AgentId] = fired.GetValueOrDefault(e.AgentId) + rounds;
             }
 
             switch (e)
@@ -239,6 +254,13 @@ public partial class ReplayLayer : Node2D
         foreach (var agent in Snapshot.Agents)
         {
             DrawAgent(agent, watches.GetValueOrDefault(agent.Id), font);
+            if (agent.Health != Health.OutOfAction && carried.TryGetValue(agent.Id, out var placedRounds) && placedRounds > 0)
+            {
+                var left = Math.Max(0, placedRounds - fired.GetValueOrDefault(agent.Id)) * 100.0 / placedRounds;
+                var color = left < 20 ? new Color(0.8f, 0f, 0f) : left < 50 ? new Color(0.75f, 0.45f, 0f) : new Color(0f, 0.45f, 0f);
+                DrawString(font, _mapper.ToScreen(agent.Position.Xy) + new Vector2(9, 16),
+                    string.Create(CultureInfo.InvariantCulture, $"{left:0}%"), fontSize: 11, modulate: color);
+            }
         }
 
         DrawSquadLeaders(font);

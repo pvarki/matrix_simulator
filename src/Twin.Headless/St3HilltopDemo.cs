@@ -49,18 +49,18 @@ internal static class St3HilltopDemo
     private const string RedLeader = "r-rj";
 
     /// <summary>The wooded hilltop east of the K2 field: a circle of 60 m around its top, in local metres.</summary>
-    private static readonly DefenceArea Hilltop = DefenceArea.Circle(new Vec2(690, 540), 60);
+    internal static readonly DefenceArea Hilltop = DefenceArea.Circle(new Vec2(690, 540), 60);
 
     /// <summary>The threat comes from the west, across the field.</summary>
-    private static readonly Vec2 West = new(-1, 0);
+    internal static readonly Vec2 West = new(-1, 0);
 
-    private const double ThreatWidthDegrees = 90;
+    internal const double ThreatWidthDegrees = 90;
 
     /// <summary>The blue squad starts in a row, north to south, in the forest at the hill's south-eastern foot.</summary>
-    private static readonly Vec2 BlueStart = new(730, 480);
+    internal static readonly Vec2 BlueStart = new(730, 480);
 
     /// <summary>The red squad appears in a row, north to south, in the forest strip south of the field, about 240 m west-south-west of the top.</summary>
-    private static readonly Vec2 RedStart = new(470, 485);
+    internal static readonly Vec2 RedStart = new(470, 485);
 
     /// <summary>Distance between neighbours in the rows the squads start in.</summary>
     private const double StartSpacingMeters = 4;
@@ -91,7 +91,7 @@ internal static class St3HilltopDemo
     private const double NoFightSeconds = 1200;
 
     // The FDF's traditional squad: a command, a point and a support team of three, experience mixed (backlog 0004).
-    private static readonly (string Id, SquadRole Role, string Team, Experience Experience, bool MachineGun)[] Members =
+    internal static readonly (string Id, SquadRole Role, string Team, Experience Experience, bool MachineGun)[] Members =
     [
         ("rj", SquadRole.SquadLeader, "command", Experience.Regular, false),
         ("j1", SquadRole.Rifleman, "command", Experience.Conscript, false),
@@ -126,7 +126,7 @@ internal static class St3HilltopDemo
         return simulation;
     }
 
-    private static void AddSquad(Simulation simulation, string squadId, Side side, string prefix, Vec2 start)
+    internal static void AddSquad(Simulation simulation, string squadId, Side side, string prefix, Vec2 start)
     {
         for (var i = 0; i < Members.Length; i++)
         {
@@ -210,7 +210,7 @@ internal static class St3HilltopDemo
     }
 
     /// <summary>True while a soldier walks or crawls somewhere: on a move, or on the way to a firing position.</summary>
-    private static bool OnTheMove(Unit unit) => unit.Activity is UnitActivity.Moving or UnitActivity.MovingToFiringPosition;
+    internal static bool OnTheMove(Unit unit) => unit.Activity is UnitActivity.Moving or UnitActivity.MovingToFiringPosition;
 
     /// <summary>
     /// What happened, in words: each placement and what the squad remembered, when the last of its primary pits was dug
@@ -324,7 +324,7 @@ internal static class St3HilltopDemo
         }
     }
 
-    private static string Words(PositionKind kind) => kind switch
+    internal static string Words(PositionKind kind) => kind switch
     {
         PositionKind.Primary => "the primary positions",
         PositionKind.LeftExchange => "the left exchange positions",
