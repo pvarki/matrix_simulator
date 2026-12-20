@@ -283,7 +283,7 @@ Pure tests in `tests/Twin.Sim.Tests/Combat/`, scenario tests in `tests/Twin.Scen
 | LF2 | `LF2_a_living_friend_on_the_line_beyond_the_target_also_blocks_fire` | friend on the line behind the enemy → no shot (0024; was 10° off) |
 | LF3 | `LF3_a_friend_far_to_the_side_or_behind_the_shooter_does_not_block` | friends 35° off and 10 m behind → shots |
 | LF3 | `LF3_a_friend_beyond_the_weapons_range_does_not` | friend on the line at 620 m → shots |
-| LF4 | `LF4_the_shooter_fires_once_the_friend_is_two_meters_off_the_line` | friend walks off the line → first shot by one tick after it is 2 m off (0024; was 30°) |
+| LF4 | `LF4_the_shooter_fires_once_the_friend_is_one_meter_off_the_line` | friend crawls off the line, `FireAt` → first shot by one tick after it is more than 1 m off, before 2 m (0024 follow-up; was 2 m, before that 30°) |
 
 ### SU: suppression (`SuppressionModelTests.cs` pure, `SuppressionTests.cs` scenario)
 | ID | Test | Setup → expected |
@@ -342,7 +342,7 @@ Pure tests in `tests/Twin.Sim.Tests/Combat/`, scenario tests in `tests/Twin.Scen
 | DR18 | `DR18_when_the_drill_ends_the_agent_takes_back_the_posture_it_wanted` | `Stop` after contact → standing again |
 | — | `KnownAttackerTests.An_attacker_whose_fire_met_only_a_fire_at_order_starts_the_drill_once_the_order_is_done` | the `FireAt` order's target falls → the attacker's next round starts the drill |
 | — | `KnownAttackerTests.A_fallen_team_mate_on_the_line_of_fire_does_not_stop_a_fire_at_order` | team-mate out of action on the line → the `FireAt` order fires (0024; was: no fire) |
-| DR15 | `DR15_return_fire_at_a_close_attacker_spends_the_last_rounds` | 10 rounds, attacker 20 m off → all 10 fired (0024; was: 8, 20 % kept) |
+| DR15 | `DR15_return_fire_at_a_close_attacker_spends_the_last_rounds` | 10 rounds, attacker 20 m off (within 25 m: no ammunition factor) → all 10 fired (0024; was: 8, 20 % kept) |
 
 ### D: determinism and log (`CombatDeterminismTests.cs`)
 | ID | Test | Setup → expected |

@@ -234,7 +234,7 @@ Two sides, shooting with line of sight, posture, suppression, hits, and rules fo
 | FM2 **[v3]** | Orders and free-fire engagements use aimed fire; snap shots come every 0.7 s. | Covered | `M3_…`, `M4_…` |
 | FM3 **[v3]** | A machine-gun burst is one shot event of five rounds, and hits if any round would. | Covered | both `M5_…` tests |
 | LF1 **[v3]** | No one fires past a living friend on the line of fire, whatever the rule or order; 2 m or more to the side it does not matter (0024; was 30°). | Covered | `LF1_…`, `LF2_…` (a friend behind the target also blocks) |
-| LF3–LF4 **[v3]** | A friend far to the side, behind the shooter or beyond weapon range does not block. The shooter fires once the friend is 2 m off the line. | Covered | `LF3_…` (2 tests), `LF4_…` |
+| LF3–LF4 **[v3]** | A friend far to the side, behind the shooter or beyond weapon range does not block. The shooter fires once the friend is more than 1 m off the line (0024 follow-up). | Covered | `LF3_…` (2 tests), `LF4_…` |
 | LF5 **[v3]** | A fallen team-mate does not block (0024; was: still blocks). | Covered | `A_fallen_team_mate_on_the_line_of_fire_does_not_stop_a_fire_at_order`, `TargetScoringTests.A_dead_team_mate_…` |
 
 ### Suppression as fire pressure **[v3]**
@@ -279,7 +279,7 @@ position, then wait for the leader's orders.
 | DR10 **[v3]** | At the rear of a wedge it moves forward to fire past its team-mates. | Covered | `DR10_…` |
 | DR11–DR12 **[v3]** | It reports contact and waits for orders instead of resuming its corridor. A new order ends the wait. | Covered | `DR11_…`, `DR12_…` |
 | DR13–DR14 **[v3]** | A hold-fire agent does not run the drill. An agent with a fire-at order keeps its ordered target. | Covered | `DR13_…`, `DR14_…` |
-| DR15 **[v3]** | No fixed reserve: return fire at a close attacker spends the last rounds (0024; was: keeps a reserve). | Covered | `DR15_…` |
+| DR15 **[v3]** | No fixed reserve: return fire at an attacker within 25 m spends the last rounds (0024; was: keeps a reserve). | Covered | `DR15_…` |
 | DR16–DR17 **[v3]** | A leader's new order stands under continuing fire. Fire from a new attacker restarts the drill. | Covered | `DR16_…`, `DR17_…` |
 | DR18 **[v3]** | When the drill ends, the agent takes back the posture it wanted. | Covered | `DR18_…` |
 | DR19 **[v3]** | After a fire-at order ends, the attacker's next round starts the drill. | Covered | `An_attacker_whose_fire_met_only_a_fire_at_order_…` |

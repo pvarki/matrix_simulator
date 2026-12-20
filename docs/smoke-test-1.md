@@ -148,7 +148,8 @@ lower the posture, ringed orange when pinned, red when wounded and yellow when s
 action; a squad leader has a second ring and its squad's id and formation (or `halted`) next to it. Each agent's watch direction is a short line, its observation sectors translucent wedges, and a small mark above
 it shows that it watches the air. A fresh sighting (`EnemySpotted`) is a dashed line to the enemy for 4 s, a spot report a
 ring of the 30 m voice range, and where each side believes an enemy is a hollow diamond with the enemy's id. For this the
-log records each fighter's side in `AgentPlaced` and its watch in `WatchChanged` (direction, sectors, air watch, logged
+log records each fighter's side and rounds in `AgentPlaced` (the replay shows the share of rounds each has left
+under its name) and its watch in `WatchChanged` (direction, sectors, air watch, logged
 when they change); replay rebuilds both.
 
 `./dev replay st1-combat` (add `--godot` to watch it) runs a built-in fire fight written in code before scenario

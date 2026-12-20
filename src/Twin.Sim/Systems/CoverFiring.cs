@@ -153,16 +153,12 @@ internal static class CoverFiring
         }
 
         var (from, to) = shifted ? (restOf.From!.Value, restOf.To!.Value) : (zoneFrom, zoneTo);
-        if (InStrip(simulation, shooter, from, to, rules) is { } target)
+        // Bursts counts only bursts actually fired, so aimed and direction bursts keep alternating (CF11).
+        var target = InStrip(simulation, shooter, from, to, rules);
+        if (target is not null && task.Aimed + 1 <= (rules.AimedShare * (task.Bursts + 1)) + Tolerance.Epsilon)
         {
-            var aimed = task.Aimed + 1 <= (rules.AimedShare * (task.Bursts + 1)) + Tolerance.Epsilon;
-            task.Bursts++;
-            if (aimed)
-            {
-                task.Aimed++;
-                FireSystem.Fire(simulation, shooter, combatant, target, FireSystem.ModeFor(simulation, shooter, target, FireMode.Aimed), now);
-                return;
-            }
+            Aim(simulation, shooter, combatant, task, target, now);
+            return;
         }
 
         var points = shifted ? restOf.AimPoints : task.AimPoints;
@@ -171,12 +167,17 @@ internal static class CoverFiring
         for (var k = 0; k < points.Count; k++)
         {
             var i = (next + k) % points.Count;
-            if (lines[i] != Line.Clear)
+            if (lines[i] != Line.Clear || !WorthABurst(simulation, shooter, combatant, world, points[i]))
             {
-                continue; // an aim point it cannot fire at is skipped (CF5)
+                continue; // an aim point it cannot fire at, or not worth its rounds, is skipped (CF5, backlog 0024 D2)
             }
 
             Direction(simulation, shooter, combatant, points[i], world, rules, now);
+            if (target is not null)
+            {
+                task.Bursts++;
+            }
+
             if (shifted)
             {
                 task.RestNext = (i + 1) % points.Count;
@@ -188,6 +189,19 @@ internal static class CoverFiring
 
             return;
         }
+
+        if (target is not null)
+        {
+            Aim(simulation, shooter, combatant, task, target, now); // no aim point worth a burst: the enemy in sight is (backlog 0024 D2)
+        }
+    }
+
+    /// <summary>An aimed burst at <paramref name="target"/>, counted for the aimed share (CF11).</summary>
+    private static void Aim(Simulation simulation, Unit shooter, Combatant combatant, CoverTask task, Unit target, double now)
+    {
+        task.Bursts++;
+        task.Aimed++;
+        FireSystem.Fire(simulation, shooter, combatant, target, FireSystem.ModeFor(simulation, shooter, target, FireMode.Aimed), now);
     }
 
     /// <summary>
@@ -281,15 +295,45 @@ internal static class CoverFiring
 
     /// <summary>
     /// The enemy for an aimed burst (CF11): one the shooter can fire at, within the margin of the strip from
-    /// <paramref name="from"/> to <paramref name="to"/>; of several, the one nearest <paramref name="from"/>.
+    /// <paramref name="from"/> to <paramref name="to"/>, whose score (<see cref="FireSystem.Score"/>) reaches the return-fire
+    /// bar (backlog 0024 D2); of several, the one nearest <paramref name="from"/>.
     /// </summary>
-    private static Unit? InStrip(Simulation simulation, Unit shooter, Vec2 from, Vec2 to, CoverFireRules rules) =>
-        simulation.Units
+    private static Unit? InStrip(Simulation simulation, Unit shooter, Vec2 from, Vec2 to, CoverFireRules rules)
+    {
+        var bar = simulation.Config.Combat.Doctrine.Targeting.ReturnFireThreshold - Tolerance.Epsilon;
+        var here = shooter.Position.Xy;
+        return simulation.Units
             .Where(u => Segments.DistanceToSegment(u.Position.Xy, from, to) <= rules.ZoneMarginMeters + Tolerance.Epsilon &&
-                FireSystem.Engageable(simulation, shooter, u))
+                FireSystem.CanEngage(simulation, shooter, u) &&
+                FireSystem.Score(simulation, shooter, shooter.Combatant!, u, shooter.FireArea?.Covers(u.Position.Xy - here) ?? false) >= bar)
             .OrderBy(u => u.Position.Xy.DistanceTo(from))
             .ThenBy(u => u.Id, StringComparer.Ordinal)
             .FirstOrDefault();
+    }
+
+    /// <summary>
+    /// True if a direction burst at <paramref name="aim"/> is worth its rounds (backlog 0024 D2): its score reaches the
+    /// return-fire bar. It is scored as a shot at a crouching fighter standing at the aim point, out in the open: hit chance
+    /// (<see cref="HitModel.RelativeProbability"/>) × closeness × ammunition × friendly factor × sector bonus.
+    /// </summary>
+    private static bool WorthABurst(Simulation simulation, Unit shooter, Combatant combatant, IWorldQuery world, Vec2 aim)
+    {
+        var targeting = simulation.Config.Combat.Doctrine.Targeting;
+        var friendly = CombatQueries.FriendlyFactor(simulation, shooter, aim);
+        if (friendly <= 0)
+        {
+            return false;
+        }
+
+        var distance = shooter.EyePosition.DistanceTo(AimAt(simulation, world, aim));
+        var hit = HitModel.RelativeProbability(
+            combatant.Weapon, simulation.Config.Combat, distance, Posture.Crouching, shooter.IsSuppressed,
+            shooter.Health == Health.Wounded, combatant.Experience, FireMode.Aimed, targetPitProtection: 0);
+        var closeness = targeting.ClosenessMeters / Math.Max(distance, targeting.MinDistanceMeters);
+        var ammunition = targeting.Ammunition(distance, shooter.RoundsLeft, combatant.Weapon.Rounds);
+        var area = shooter.FireArea?.Covers(aim - shooter.Position.Xy) ?? false ? targeting.FireAreaBonus : 1;
+        return hit * closeness * ammunition * friendly * area >= targeting.ReturnFireThreshold - Tolerance.Epsilon;
+    }
 
     /// <summary>
     /// A direction burst at <paramref name="aim"/> (CF6, CF7, CF9): it spends rounds and is heard like any burst; it may hit
@@ -302,7 +346,7 @@ internal static class CoverFiring
     {
         var rules = simulation.Config.Combat;
         var weapon = combatant.Weapon;
-        var rounds = FireSystem.Spend(simulation, shooter, combatant, FireMode.Snap, now);
+        var rounds = FireSystem.Spend(simulation, shooter, combatant, FireMode.Snap, now, shooter.Position.Xy.DistanceTo(aim));
         simulation.Log(new DirectionFired(now, shooter.Id, aim, rounds));
         FireSystem.Heard(simulation, shooter, combatant, weapon, now);
 

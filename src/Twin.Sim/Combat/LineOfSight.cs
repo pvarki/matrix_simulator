@@ -96,6 +96,35 @@ public static class HitModel
             * rules.Suppression.For(mode).HitFactor;
     }
 
+    /// <summary>
+    /// <see cref="Probability"/> of a shot in clear air relative to a point-blank shot of the weapon: without P0 and T, so a
+    /// weapon that never hits still has a chance here (backlog 0024: how a fighter weighs a target when it scores it).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="targetPitProtection"/> is not a share from 0 to 1.</exception>
+    public static double RelativeProbability(
+        WeaponProfile weapon, CombatRules rules, double distance, Posture targetPosture, bool shooterSuppressed,
+        bool shooterWounded, Experience shooterExperience, FireMode mode, double targetPitProtection)
+    {
+        ArgumentNullException.ThrowIfNull(weapon);
+        ArgumentNullException.ThrowIfNull(rules);
+        if (targetPitProtection is not (>= 0 and <= 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(targetPitProtection), targetPitProtection, "A pit's protection must be a share from 0 to 1.");
+        }
+
+        if (distance > weapon.MaxRangeMeters)
+        {
+            return 0;
+        }
+
+        return Math.Exp(-distance / weapon.HitFalloffMeters)
+            * Math.Min(rules.For(targetPosture).SizeFactor, 1 - targetPitProtection)
+            * (shooterSuppressed ? rules.SuppressedHitFactor : 1)
+            * (shooterWounded ? rules.WoundedHitFactor : 1)
+            * rules.Suppression.For(shooterExperience).Accuracy
+            * rules.Suppression.For(mode).HitFactor;
+    }
+
     /// <summary>P(a burst of <paramref name="rounds"/> hits) = 1 − (1 − p)^n: it hits when any of its rounds would.</summary>
     public static double BurstProbability(double perRound, int rounds) => 1 - Math.Pow(1 - perRound, rounds);
 

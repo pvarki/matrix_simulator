@@ -1,0 +1,97 @@
+namespace Twin.Sim.Command;
+
+/// <summary>
+/// How a fighter scores the enemies it may fire at (backlog 0024, decided 2026-12-17 with the follow-up of the same day),
+/// kept in <see cref="Doctrine"/>: score = hit chance × closeness × ammunition × friendly factor × sector bonus. Free and
+/// fire-area fire fire at the best one if its score reaches <see cref="Threshold"/>; return fire at the fighter's own
+/// attackers (the drill's snap shots included) and machine-gun cover fire (aimed and direction bursts) against the much
+/// lower <see cref="ReturnFireThreshold"/>, and an attacker that clears it comes before any other enemy.
+/// <list type="bullet">
+/// <item>Hit chance: the chance of an aimed shot as the soldier judges it: range, the target's posture and pit, its own
+/// state and experience, relative to a point-blank shot of its weapon. Not counted: the weapon's chance at zero range
+/// (so a weapon a test makes never hit still scores like any other), the forest on the sight line (the target is seen,
+/// or the shot is not considered) and the fire mode (snap fire at a target seen only by its flash).</item>
+/// <item>Closeness: <see cref="ClosenessMeters"/> / max(distance, <see cref="MinDistanceMeters"/>).</item>
+/// <item>Ammunition (<see cref="Ammunition"/>): (rounds left / rounds carried)^<see cref="AmmunitionExponent"/>, and 1 for
+/// an enemy within <see cref="CloseRangeMeters"/>: that one is shot down to the last round. It replaces the fixed
+/// reserve.</item>
+/// <item>Friendly factor (<see cref="Friendly"/>): only living own fighters in front of the shooter, within its weapon's
+/// range, count; the one nearest the line of fire. Less than <see cref="FriendlyBlockMeters"/> to the side it is 0 (no
+/// shot), rising linearly to 1 at <see cref="ClearSidewaysMeters"/> or more. An enemy closer than
+/// <see cref="CloseEnemyMeters"/> is shot regardless. A <c>FireAt</c> order is not scored: it fires whenever the factor is
+/// above 0.</item>
+/// <item>Sector bonus: <see cref="FireAreaBonus"/> inside the fighter's fire area, 1 outside it.</item>
+/// </list>
+/// </summary>
+/// <param name="ClosenessMeters">The distance at which closeness is 1.</param>
+/// <param name="MinDistanceMeters">Closer enemies count as this close: closeness is at most ClosenessMeters / this.</param>
+/// <param name="AmmunitionExponent">The ammunition factor is the share of rounds left to this power (3: a cube).</param>
+/// <param name="CloseRangeMeters">An enemy this close or closer ignores the ammunition factor (it counts as 1).</param>
+/// <param name="FriendlyBlockMeters">An own fighter less than this far to the side of the line of fire blocks the shot.</param>
+/// <param name="ClearSidewaysMeters">An own fighter this far or farther to the side of the line of fire does not matter.</param>
+/// <param name="CloseEnemyMeters">An enemy closer than this is shot whatever own fighters stand on the line.</param>
+/// <param name="FireAreaBonus">Multiplies the score of an enemy inside the fighter's fire area.</param>
+/// <param name="Threshold">The lowest score free and fire-area fire fire at.</param>
+/// <param name="ReturnFireShare">
+/// The bar of return fire and cover fire as a share of <see cref="Threshold"/> (<see cref="ReturnFireThreshold"/>).
+/// </param>
+public sealed record TargetScoringRules(
+    double ClosenessMeters, double MinDistanceMeters, double AmmunitionExponent, double CloseRangeMeters,
+    double FriendlyBlockMeters, double ClearSidewaysMeters, double CloseEnemyMeters, double FireAreaBonus, double Threshold,
+    double ReturnFireShare)
+{
+    /// <summary>
+    /// The decisions of 2026-12-17 and their follow-up: 50 m, 5 m, a cube, 25 m, 1 m, 2 m, 10 m, a bonus of 3; a threshold
+    /// of 0.008 and a return-fire bar a tenth of it. For a rifle (150 rounds, standing target) the tests put the threshold
+    /// above 0.0028 (300 m with half its rounds: no shot) and below 0.011 (two lines of fire 375 m apart, all rounds left,
+    /// engage each other), and the return-fire bar above 0.00002 (an attacker 300 m off, a tenth of the rounds left: no
+    /// answer) and below 0.0036 (an attacker 500 m off, all rounds left: answered). With all its rounds a rifleman then
+    /// fires at a standing enemy out to about 400 m (530 m in its fire area); with half of them out to about 200 m.
+    /// </summary>
+    public static TargetScoringRules Default { get; } = new(
+        ClosenessMeters: 50, MinDistanceMeters: 5, AmmunitionExponent: 3, CloseRangeMeters: 25, FriendlyBlockMeters: 1,
+        ClearSidewaysMeters: 2, CloseEnemyMeters: 10, FireAreaBonus: 3, Threshold: 0.008, ReturnFireShare: 0.1);
+
+    /// <summary>
+    /// How long after a fighter first sees an enemy it fires at its weapon's full rate (follow-up of 2026-12-20): 10 s.
+    /// After that it fires at <see cref="SlowFireShare"/> of the rate, except at an enemy within
+    /// <see cref="CloseRangeMeters"/>.
+    /// </summary>
+    public double OpeningFireSeconds { get; init; } = 10;
+
+    /// <summary>The share of its weapon's rate a fighter fires at after the opening fire: a fifth.</summary>
+    public double SlowFireShare { get; init; } = 0.2;
+
+    /// <summary>A fighter that has seen no enemy for this long gets a new opening fire at its next sighting: 5 minutes.</summary>
+    public double NewContactAfterSeconds { get; init; } = 300;
+
+    /// <summary>
+    /// The factor on a fighter's time between shots: 1 within <see cref="OpeningFireSeconds"/> of its contact starting
+    /// (<paramref name="contactStartedAt"/>) or at an enemy within <see cref="CloseRangeMeters"/>
+    /// (<paramref name="targetMeters"/>), otherwise 1 / <see cref="SlowFireShare"/>.
+    /// </summary>
+    public double FireIntervalFactor(double now, double contactStartedAt, double targetMeters) =>
+        now - contactStartedAt <= OpeningFireSeconds + 1e-9 || targetMeters <= CloseRangeMeters || SlowFireShare <= 0
+            ? 1
+            : 1 / SlowFireShare;
+
+    /// <summary>The lowest score return fire at an attacker and machine-gun cover fire fire at.</summary>
+    public double ReturnFireThreshold => Threshold * ReturnFireShare;
+
+    /// <summary>
+    /// The ammunition factor of a shot at an enemy <paramref name="distance"/> meters away with <paramref name="roundsLeft"/>
+    /// of <paramref name="roundsCarried"/> rounds: 1 within <see cref="CloseRangeMeters"/>, otherwise the share of rounds
+    /// left to the power <see cref="AmmunitionExponent"/>.
+    /// </summary>
+    public double Ammunition(double distance, int roundsLeft, int roundsCarried) =>
+        distance <= CloseRangeMeters || roundsCarried <= 0 ? 1 : Math.Pow((double)roundsLeft / roundsCarried, AmmunitionExponent);
+
+    /// <summary>
+    /// The friendly factor of one own fighter <paramref name="sideways"/> meters to the side of the line of fire: 0 below
+    /// <see cref="FriendlyBlockMeters"/>, rising linearly to 1 at <see cref="ClearSidewaysMeters"/>.
+    /// </summary>
+    public double Friendly(double sideways) =>
+        sideways < FriendlyBlockMeters ? 0
+        : sideways >= ClearSidewaysMeters ? 1
+        : (sideways - FriendlyBlockMeters) / (ClearSidewaysMeters - FriendlyBlockMeters);
+}

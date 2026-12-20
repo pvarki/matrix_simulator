@@ -104,6 +104,11 @@ public static class EventLog
                     w.WriteString("side", side.ToString());
                 }
 
+                if (placed.Rounds is { } rounds)
+                {
+                    w.WriteNumber("rounds", rounds);
+                }
+
                 break;
             case WatchChanged watch:
                 WritePoint(w, "direction", watch.Direction);
@@ -451,7 +456,8 @@ public static class EventLog
                 j.GetProperty("tickRateHz").GetInt32(),
                 Text(j, "terrain"), Text(j, "scenario"), Text(j, "variant"), Text(j, "engineVersion"), Text(j, "commit")),
             Tags.AgentPlaced => new AgentPlaced(time, agent, Point3(j.GetProperty("position")),
-                j.TryGetProperty("side", out var side) ? Enum.Parse<Side>(side.GetString() ?? string.Empty) : null),
+                j.TryGetProperty("side", out var side) ? Enum.Parse<Side>(side.GetString() ?? string.Empty) : null,
+                j.TryGetProperty("rounds", out var rounds) ? rounds.GetInt32() : null),
             Tags.WatchChanged => new WatchChanged(time, agent, Point2(j.GetProperty("direction")),
                 j.GetProperty("sectors").EnumerateArray()
                     .Select(s => new ObservationSector(new Vec2(s[0].GetDouble(), s[1].GetDouble()), s[2].GetDouble())).ToList(),

@@ -173,7 +173,7 @@ Notes for the developers:
 | `CoverFireSideStepTests` (2): no step aside across a cliff; with a cliff on one side, to the other | CF5b |
 | `CoverFireEffectTests` (5): a burst may hit an enemy in sight and puts one near it under fire, forest weakens it; none out of range; none after a cease fire | CF1, CF5, CF6 |
 | `No_direction_fire_at_a_zone_the_terrain_hides_from_the_machine_gunner` | CF5 |
-| `Cover_fire_keeps_no_fixed_reserve` | CF7 (0024: was `Cover_fire_keeps_the_reserve`) |
+| `Cover_fire_at_a_far_zone_stops_before_the_last_rounds` | CF7 (0024: was `Cover_fire_keeps_the_reserve`, then `Cover_fire_keeps_no_fixed_reserve`) |
 | `Direction_fire_is_heard_like_any_burst` | CF7 |
 | `A_squad_holding_fire_gives_no_cover_fire` | CF2 |
 | `CoverFireRateTests` (4 tests) | CF8: 5 s while holding, 2 s in a bound, ordered fire and riflemen unchanged |

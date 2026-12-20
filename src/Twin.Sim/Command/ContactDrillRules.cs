@@ -8,8 +8,14 @@ namespace Twin.Sim.Command;
 /// <param name="SnapShots">Snap shots fired while taking cover.</param>
 /// <param name="CoverSearchMeters">Cover and firing positions are looked for within this distance.</param>
 /// <param name="SearchGridMeters">Spacing of the points looked at (the raster cells).</param>
-/// <param name="FireSectorHalfAngleDegrees">No shot is fired with an own fighter within this angle of the muzzle direction.</param>
-/// <param name="ReserveFraction">Fire without an order stops when this share of the rounds is left.</param>
+/// <param name="FireSectorHalfAngleDegrees">
+/// The searches for cover, firing positions and a cover-fire place keep clear of an own fighter within this angle of the
+/// direction to the enemy. Shots no longer use it (backlog 0024: <see cref="TargetScoringRules"/>).
+/// </param>
+/// <param name="ReserveFraction">
+/// Not used since backlog 0024 (2026-12-17): the ammunition factor of <see cref="TargetScoringRules"/> replaced the fixed
+/// reserve. Kept so existing configurations still build.
+/// </param>
 public sealed record ContactDrillRules(
     int SnapShots, double CoverSearchMeters, double SearchGridMeters, double FireSectorHalfAngleDegrees, double ReserveFraction)
 {

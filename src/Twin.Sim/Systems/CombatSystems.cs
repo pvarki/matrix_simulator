@@ -88,15 +88,17 @@ internal sealed class CombatStatusSystem : ISimSystem
 /// <summary>
 /// Firing (backlogs 0002 and 0003). Each combatant that can shoot picks a target: the target of its <see cref="FireAt"/>
 /// order; in the drill under fire, the nearest visible attacker (snap shots first, then aimed); otherwise, under its
-/// rules of engagement, the nearest visible agent that shot at it, or (free fire) the nearest visible enemy. Only an enemy
-/// the shooter has spotted itself is a target (backlog 0004 S5a1; while spotting is on, an ordered target too). A squad
-/// member under return fire in contact fires as under free fire; one with a fire area from its leader fires only at
-/// enemies in it (a machine gunner also, with snap fire, at known enemies there it has not spotted), and none after a squad
-/// cease fire, its own attackers excepted (backlog 0004 S5b). It never
-/// fires with an own fighter in its fire sector, nor while heavily suppressed, and fire without an order keeps a reserve
-/// of rounds. Every shot is heard within the weapon's sound range, shows a muzzle flash, and adds fire pressure to its
-/// target and to anyone its rounds pass close by; a round passing within the under-fire distance starts the drill of an
-/// agent that may return fire. A shot may hit, less often when the target stands still in a pit (backlog 0014: the pit's
+/// rules of engagement, the nearest visible agent that shot at it, or (free fire) a visible enemy. Without an order it
+/// scores each other enemy it may fire at and picks the best, if that reaches the threshold (backlog 0024,
+/// <see cref="Command.TargetScoringRules"/>): a close enemy before a far one, its fire area first but not only, fewer
+/// long shots as its rounds run low; its attackers come before other enemies. Only an enemy the shooter has spotted itself is a target (backlog 0004 S5a1; while spotting
+/// is on, an ordered target too). A squad member under return fire in contact fires as under free fire; one with a fire
+/// area from its leader prefers enemies in it (a machine gunner also, with snap fire, at known enemies there it has not
+/// spotted), and fires at none after a squad cease fire, its own attackers excepted (backlog 0004 S5b). It never fires
+/// with a living own fighter on its line of fire (<see cref="CombatQueries.FriendlyFactor(Simulation, Unit, Unit)"/>), nor while heavily
+/// suppressed, and keeps no fixed reserve of rounds. Every shot is heard within the weapon's sound range, shows a muzzle
+/// flash, and adds fire pressure to its target and to anyone its rounds pass close by; a round passing within the
+/// under-fire distance starts the drill of an agent that may return fire. A shot may hit, less often when the target stands still in a pit (backlog 0014: the pit's
 /// protection, <see cref="CombatQueries.HitProbability"/>): the first hit pins the target, a second puts it out of action.
 /// Each shot sets the shooter's <see cref="Unit.LastShotAt"/>, so it does not dig for a while (<see cref="DiggingSystem"/>).
 /// Units act in id order and every shot draws one number, so a run is deterministic. Shots keep the weapon's rate on average at any
@@ -127,6 +129,7 @@ internal sealed class FireSystem : ISimSystem
                 CombatQueries.EndOrder(shooter); // the target is out of action: the order is done
             }
 
+            TrackContact(simulation, shooter, now);
             if (shooter.Combatant is not { } combatant || shooter.Health is Health.OutOfAction or Health.Pinned ||
                 shooter.IsHeavilySuppressed || shooter.PostureChangeUntil is not null || shooter.RoundsLeft <= 0 ||
                 now < shooter.NextShotTime - CombatQueries.TimeEpsilon)
@@ -148,12 +151,48 @@ internal sealed class FireSystem : ISimSystem
         }
     }
 
+    /// <summary>
+    /// Keeps the fighter's contact clock (backlog 0024, 2026-12-20): while it sees an enemy, the time it last did; a sighting
+    /// after <see cref="Command.TargetScoringRules.NewContactAfterSeconds"/> without one starts a new contact.
+    /// </summary>
+    private static void TrackContact(Simulation simulation, Unit unit, double now)
+    {
+        if (unit.Combatant is not { } combatant || unit.Health == Health.OutOfAction || !SeesAnEnemy(simulation, unit, combatant))
+        {
+            return;
+        }
+
+        if (now - unit.LastSawEnemyAt > simulation.Config.Combat.Doctrine.Targeting.NewContactAfterSeconds)
+        {
+            unit.ContactStartedAt = now;
+        }
+
+        unit.LastSawEnemyAt = now;
+    }
+
+    private static bool SeesAnEnemy(Simulation simulation, Unit unit, Combatant combatant)
+    {
+        if (!simulation.Config.Combat.Observation.IsOff)
+        {
+            return unit.Spotted.Count > 0;
+        }
+
+        foreach (var other in simulation.Units)
+        {
+            if (other.Combatant is { } enemy && enemy.Side != combatant.Side && other.Health != Health.OutOfAction &&
+                CombatQueries.Sees(simulation, unit, other))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>What a shooter fires at: a unit in a fire mode, or, with no target, its cover fire (backlog 0016).</summary>
     private readonly record struct Choice(Unit? Target, FireMode Mode)
     {
         public static Choice Cover => new(null, FireMode.Snap);
-
-        public static Choice? At(Unit? target, FireMode mode) => target is null ? null : new Choice(target, mode);
     }
 
     private static Choice? ChooseTarget(Simulation simulation, Unit shooter, Combatant combatant)
@@ -168,14 +207,14 @@ internal sealed class FireSystem : ISimSystem
 
             // Doctrine: the duty to return fire may beat an order whose target cannot be engaged now.
             return CombatQueries.RulesOf(simulation, shooter) != RulesOfEngagement.HoldFire && simulation.Config.Combat.Doctrine.ReturnFireOverridesFireAt
-                ? WithMode(simulation, shooter, Nearest(simulation, shooter, CombatQueries.Attackers(simulation, shooter)), FireMode.Aimed)
+                ? Attacker(simulation, shooter, CombatQueries.Attackers(simulation, shooter), FireMode.Aimed)
                 : null;
         }
 
         // A squad reconnoitring gives itself away to nobody, but fired on it always returns fire, at the least to break
         // contact, whatever its rules of engagement (backlog 0006 A2d, RC2, Q12).
         var quiet = simulation.SquadOf(shooter.Id) is { Quiet: true };
-        if ((CombatQueries.RulesOf(simulation, shooter) == RulesOfEngagement.HoldFire && !quiet) || InReserve(simulation, shooter, combatant))
+        if (CombatQueries.RulesOf(simulation, shooter) == RulesOfEngagement.HoldFire && !quiet)
         {
             return null;
         }
@@ -185,10 +224,10 @@ internal sealed class FireSystem : ISimSystem
             return ChooseInDrill(simulation, shooter, combatant, drill);
         }
 
-        var attacker = Nearest(simulation, shooter, CombatQueries.Attackers(simulation, shooter));
+        var attacker = Attacker(simulation, shooter, CombatQueries.Attackers(simulation, shooter), FireMode.Aimed);
         if (attacker is not null)
         {
-            return WithMode(simulation, shooter, attacker, FireMode.Aimed); // the duty to return fire, in any fire area
+            return attacker; // the duty to return fire, in any fire area
         }
 
         return quiet ? null : Free(simulation, shooter, combatant);
@@ -204,9 +243,10 @@ internal sealed class FireSystem : ISimSystem
         : FreeTarget(simulation, shooter, combatant);
 
     /// <summary>
-    /// What a fighter fires at besides its attackers (backlog 0004 S5b): nothing after a squad cease fire; in its fire area,
-    /// the nearest spotted enemy there (a machine gun also a known enemy there it has not spotted, with snap fire); without
-    /// one, under free fire or in contact, the nearest spotted enemy.
+    /// What a fighter fires at besides its attackers (backlog 0004 S5b, 0024): nothing after a squad cease fire; with a fire
+    /// area, under free fire or in contact, the spotted enemy of the best score (<see cref="Score"/>), one in the fire area
+    /// scoring <see cref="Command.TargetScoringRules.FireAreaBonus"/> times as much; a machine gunner also scores the known
+    /// enemies in its fire area it has not spotted, with snap fire.
     /// </summary>
     private static Choice? FreeTarget(Simulation simulation, Unit shooter, Combatant combatant)
     {
@@ -215,27 +255,40 @@ internal sealed class FireSystem : ISimSystem
             return null;
         }
 
-        if (shooter.FireArea is { } area)
+        var area = shooter.FireArea;
+        var spotted = area is not null || CombatQueries.RulesOf(simulation, shooter) == RulesOfEngagement.FreeFire ||
+            InContact(simulation, shooter);
+        var gunner = area is not null && IsMachineGunner(simulation, shooter);
+        if (!spotted && !gunner)
         {
-            var here = shooter.Position.Xy;
-            var spotted = Nearest(simulation, shooter, simulation.Units.Where(u => area.Covers(u.Position.Xy - here)));
-            if (spotted is not null)
-            {
-                return WithMode(simulation, shooter, spotted, FireMode.Aimed);
-            }
-
-            return IsMachineGunner(simulation, shooter)
-                ? simulation.Units
-                    .Where(u => shooter.Belief.ByEnemy.GetValueOrDefault(u.Id) is { } known && area.Covers(known.Position - here) && Suppressible(simulation, shooter, u))
-                    .OrderBy(u => shooter.EyePosition.DistanceTo(u.AimPoint)).ThenBy(u => u.Id, StringComparer.Ordinal)
-                    .Select(u => Choice.At(u, FireMode.Snap))
-                    .FirstOrDefault()
-                : null;
+            return null;
         }
 
-        return CombatQueries.RulesOf(simulation, shooter) == RulesOfEngagement.FreeFire || InContact(simulation, shooter)
-            ? WithMode(simulation, shooter, Nearest(simulation, shooter, simulation.Units), FireMode.Aimed)
-            : null;
+        var here = shooter.Position.Xy;
+        Unit? best = null;
+        var bestSnap = false;
+        var bestScore = 0.0;
+        foreach (var u in simulation.Units)
+        {
+            // A spotted enemy, or for a machine gunner a known one in its fire area it has not spotted (snap fire).
+            var aimed = spotted && CanEngage(simulation, shooter, u);
+            var snap = !aimed && gunner && shooter.Belief.ByEnemy.GetValueOrDefault(u.Id) is { } known &&
+                area!.Covers(known.Position - here) && InRangeEnemy(shooter, u);
+            if ((aimed || snap) &&
+                Score(simulation, shooter, combatant, u, snap || (area?.Covers(u.Position.Xy - here) ?? false)) is { } value &&
+                Better(value, u, bestScore, best))
+            {
+                (best, bestSnap, bestScore) = (u, snap, value);
+            }
+        }
+
+        if (best is null || bestScore < simulation.Config.Combat.Doctrine.Targeting.Threshold - Tolerance.Epsilon)
+        {
+            return null;
+        }
+
+        // The fire mode only for the target chosen: a target seen only by its flash gets snap shots.
+        return new Choice(best, bestSnap ? FireMode.Snap : ModeFor(simulation, shooter, best, FireMode.Aimed));
     }
 
     /// <summary>
@@ -249,12 +302,19 @@ internal sealed class FireSystem : ISimSystem
     internal static bool IsMachineGunner(Simulation simulation, Unit unit) =>
         simulation.SquadOf(unit.Id) is { } squad && squad.Member(unit.Id).Role == Squads.SquadRole.MachineGunner;
 
-    /// <summary>A known enemy the machine gun can put suppressive fire on: in action, in range, in sight, its sector clear.</summary>
+    /// <summary>
+    /// A known enemy the machine gun can put suppressive fire on: in action, in range, in sight, no living own fighter on
+    /// the line of fire (a friendly factor above 0, backlog 0024).
+    /// </summary>
     internal static bool Suppressible(Simulation simulation, Unit shooter, Unit target) =>
-        target.Combatant is { } other && other.Side != shooter.Combatant!.Side && target.Health != Health.OutOfAction &&
-        shooter.EyePosition.DistanceTo(target.AimPoint) <= shooter.Combatant.Weapon.MaxRangeMeters &&
-        CombatQueries.SectorClear(simulation, shooter, shooter.Position.Xy, target.Position.Xy) &&
+        InRangeEnemy(shooter, target) &&
+        CombatQueries.FriendlyFactor(simulation, shooter, target) > 0 &&
         CombatQueries.Sees(simulation, shooter, target);
+
+    /// <summary>An enemy of the shooter in action and within its weapon's range.</summary>
+    private static bool InRangeEnemy(Unit shooter, Unit target) =>
+        target.Combatant is { } other && other.Side != shooter.Combatant!.Side && target.Health != Health.OutOfAction &&
+        shooter.EyePosition.DistanceTo(target.AimPoint) <= shooter.Combatant.Weapon.MaxRangeMeters;
 
     private static Choice? ChooseInDrill(Simulation simulation, Unit shooter, Combatant combatant, ContactDrill drill)
     {
@@ -269,52 +329,92 @@ internal sealed class FireSystem : ISimSystem
                     return null;
                 }
 
-                return WithMode(simulation, shooter, Nearest(simulation, shooter, attackers), FireMode.Snap);
+                return Attacker(simulation, shooter, attackers, FireMode.Snap);
             case ContactDrillStage.ReturningFire:
-                var attacker = Nearest(simulation, shooter, attackers);
-                return attacker is not null ? WithMode(simulation, shooter, attacker, FireMode.Aimed) : Free(simulation, shooter, combatant);
+                return Attacker(simulation, shooter, attackers, FireMode.Aimed) ?? Free(simulation, shooter, combatant);
             default:
                 return null; // moving to cover or to a firing position: no fire on the way
         }
     }
 
-    private static Choice? WithMode(Simulation simulation, Unit shooter, Unit? target, FireMode mode) =>
-        target is null ? null : new Choice(target, ModeFor(simulation, shooter, target, mode));
-
     /// <summary>A target seen only by its muzzle flash gets snap shots, never aimed ones.</summary>
     internal static FireMode ModeFor(Simulation simulation, Unit shooter, Unit target, FireMode wanted) =>
         CombatQueries.Observation(simulation, shooter, target) == ObservationQuality.MuzzleFlash ? FireMode.Snap : wanted;
 
-    /// <summary>Fire without an order stops when the reserve is all that is left.</summary>
-    private static bool InReserve(Simulation simulation, Unit shooter, Combatant combatant) =>
-        shooter.RoundsLeft <= Reserve(simulation, combatant);
+    /// <summary>
+    /// The attacker the shooter answers (the duty to return fire, backlog 0003, scored since 0024 D2): of the attackers it
+    /// may fire at (<see cref="CanEngage"/>), the one of the best <see cref="Score"/> if that reaches the return-fire bar
+    /// (<see cref="Command.TargetScoringRules.ReturnFireThreshold"/>), in <paramref name="wanted"/> fire mode (snap if seen
+    /// only by its flash). Null if none does: the last rounds are kept for close enemies.
+    /// </summary>
+    private static Choice? Attacker(Simulation simulation, Unit shooter, IEnumerable<Unit> attackers, FireMode wanted)
+    {
+        var combatant = shooter.Combatant!;
+        var here = shooter.Position.Xy;
+        Unit? best = null;
+        var bestScore = 0.0;
+        foreach (var u in attackers)
+        {
+            if (CanEngage(simulation, shooter, u) &&
+                Score(simulation, shooter, combatant, u, shooter.FireArea?.Covers(u.Position.Xy - here) ?? false) is { } value &&
+                Better(value, u, bestScore, best))
+            {
+                (best, bestScore) = (u, value);
+            }
+        }
 
-    /// <summary>Rounds kept in reserve: the doctrine's share of the rounds carried, rounded up.</summary>
-    private static int Reserve(Simulation simulation, Combatant combatant) =>
-        (int)Math.Ceiling((simulation.Config.Combat.Doctrine.Drill.ReserveFraction * combatant.Weapon.Rounds) - Tolerance.Epsilon);
+        return best is null || bestScore < simulation.Config.Combat.Doctrine.Targeting.ReturnFireThreshold - Tolerance.Epsilon
+            ? null
+            : new Choice(best, ModeFor(simulation, shooter, best, wanted));
+    }
 
-    private static Unit? Nearest(Simulation simulation, Unit shooter, IEnumerable<Unit> candidates) =>
-        candidates
-            .Where(u => Engageable(simulation, shooter, u))
-            .OrderBy(u => shooter.EyePosition.DistanceTo(u.AimPoint))
-            .ThenBy(u => u.Id, StringComparer.Ordinal)
-            .FirstOrDefault();
+    /// <summary>A higher score wins; of equal scores, the lower id (ordinal), so the choice never depends on list order.</summary>
+    private static bool Better(double score, Unit unit, double bestScore, Unit? best) =>
+        best is null || score > bestScore || (score == bestScore && string.CompareOrdinal(unit.Id, best.Id) < 0);
 
-    /// <summary>An enemy the shooter may fire at: in action, spotted by it, in range, its fire sector clear, in sight.</summary>
-    internal static bool Engageable(Simulation simulation, Unit shooter, Unit target) =>
+    /// <summary>
+    /// The score of a shot at <paramref name="target"/> without an order (backlog 0024, <see cref="Command.TargetScoringRules"/>):
+    /// hit chance × closeness × ammunition × friendly factor × sector bonus. Null if a living own fighter blocks the line
+    /// of fire or the shooter does not see the target. The friendly factor comes first: it is far cheaper than a sight line.
+    /// </summary>
+    internal static double? Score(Simulation simulation, Unit shooter, Combatant combatant, Unit target, bool inFireArea)
+    {
+        var rules = simulation.Config.Combat.Doctrine.Targeting;
+        var friendly = CombatQueries.FriendlyFactor(simulation, shooter, target);
+        if (friendly <= 0 || !CombatQueries.Sees(simulation, shooter, target))
+        {
+            return null;
+        }
+
+        var distance = shooter.EyePosition.DistanceTo(target.AimPoint);
+        var hit = CombatQueries.JudgedHitChance(simulation, shooter, combatant, target);
+        var closeness = rules.ClosenessMeters / Math.Max(distance, rules.MinDistanceMeters);
+        var ammunition = rules.Ammunition(distance, shooter.RoundsLeft, combatant.Weapon.Rounds);
+        return hit * closeness * ammunition * friendly * (inFireArea ? rules.FireAreaBonus : 1);
+    }
+
+    /// <summary>An enemy the shooter may fire at, its line of fire aside: in action, spotted by it, in range.</summary>
+    internal static bool CanEngage(Simulation simulation, Unit shooter, Unit target) =>
         target != shooter && target.Combatant is { } other && other.Side != shooter.Combatant!.Side &&
         target.Health != Health.OutOfAction &&
         CombatQueries.HasSpotted(simulation, shooter, target) &&
-        shooter.EyePosition.DistanceTo(target.AimPoint) <= shooter.Combatant.Weapon.MaxRangeMeters &&
-        CombatQueries.SectorClear(simulation, shooter, shooter.Position.Xy, target.Position.Xy) &&
-        CombatQueries.Sees(simulation, shooter, target); // the sector first: it is far cheaper than a sight line
+        shooter.EyePosition.DistanceTo(target.AimPoint) <= shooter.Combatant.Weapon.MaxRangeMeters;
+
+    /// <summary>
+    /// An enemy the shooter may fire at on a <see cref="FireAt"/> order (not scored): in action, spotted by it, in range, no
+    /// living own fighter blocking its line of fire (a friendly factor above 0, backlog 0024 D3), in sight.
+    /// </summary>
+    internal static bool Engageable(Simulation simulation, Unit shooter, Unit target) =>
+        CanEngage(simulation, shooter, target) &&
+        CombatQueries.FriendlyFactor(simulation, shooter, target) > 0 &&
+        CombatQueries.Sees(simulation, shooter, target); // the line of fire first: it is far cheaper than a sight line
 
     /// <summary>Fires a shot or burst at <paramref name="target"/>: rounds, schedule, flash, the hit draw, heard, and the pressure.</summary>
     internal static void Fire(Simulation simulation, Unit shooter, Combatant combatant, Unit target, FireMode mode, double now)
     {
         var rules = simulation.Config.Combat;
         var weapon = combatant.Weapon;
-        var rounds = Spend(simulation, shooter, combatant, mode, now);
+        var rounds = Spend(simulation, shooter, combatant, mode, now, shooter.Position.Xy.DistanceTo(target.Position.Xy));
         if (shooter.Drill is { } drill && shooter.DrillStage == ContactDrillStage.SnapShots)
         {
             drill.SnapShotsFired++;
@@ -348,20 +448,20 @@ internal sealed class FireSystem : ISimSystem
     }
 
     /// <summary>
-    /// The rounds of a shot or burst: taken from the shooter's rounds (fire without an order never dips into the reserve,
-    /// not even with the end of a burst), its next shot scheduled and its muzzle flash shown. Returns how many.
+    /// The rounds of a shot or burst: taken from the shooter's rounds, down to the last one (no fixed reserve since backlog
+    /// 0024), its next shot scheduled and its muzzle flash shown. Past the opening fire of its contact the next shot waits
+    /// longer, unless the target is <paramref name="targetMeters"/> within close range (2026-12-20). Returns how many.
     /// </summary>
-    internal static int Spend(Simulation simulation, Unit shooter, Combatant combatant, FireMode mode, double now)
+    internal static int Spend(Simulation simulation, Unit shooter, Combatant combatant, FireMode mode, double now, double targetMeters)
     {
         var weapon = combatant.Weapon;
-        // Fire without an order never dips into the reserve, not even with the end of a burst.
-        var available = shooter.CurrentOrder is FireAt ? shooter.RoundsLeft : shooter.RoundsLeft - Reserve(simulation, combatant);
-        var rounds = Math.Min(weapon.RoundsPerBurst, available);
+        var rounds = Math.Min(weapon.RoundsPerBurst, shooter.RoundsLeft);
         shooter.RoundsLeft -= rounds;
         var scheduledFrom = now - shooter.NextShotTime < simulation.Config.TickSeconds - CombatQueries.TimeEpsilon
             ? shooter.NextShotTime // on schedule: the next shot counts from when this one was due
             : now; // the first shot, or fire resumed after a pause: no catch-up
-        shooter.NextShotTime = scheduledFrom + Interval(simulation, shooter, weapon, mode);
+        var slowing = simulation.Config.Combat.Doctrine.Targeting.FireIntervalFactor(now, shooter.ContactStartedAt, targetMeters);
+        shooter.NextShotTime = scheduledFrom + (Interval(simulation, shooter, weapon, mode) * slowing);
         shooter.FlashUntil = now + weapon.FlashSeconds;
         shooter.LastShotAt = now; // a soldier that fired is still fighting: it does not dig for a while (backlog 0014)
         return rounds;
@@ -518,6 +618,75 @@ internal static class CombatQueries
             target.Posture, shooter.IsSuppressed, shooter.Health == Health.Wounded, combatant.Experience, mode,
             target.Velocity == Vec3.Zero && simulation.PitAt(target.Position.Xy) is { } pit ? pit.Protection : 0);
 
+    /// <summary>
+    /// The hit chance a fighter judges a shot at <paramref name="target"/> to have when it scores targets (backlog 0024):
+    /// <see cref="HitProbability"/> of an aimed shot relative to a point-blank shot of its weapon, that is without the
+    /// weapon's chance at zero range. The fire mode it will fire in (snap at a target seen only by its flash) does not
+    /// count: it weighs the target, not the shot.
+    /// </summary>
+    public static double JudgedHitChance(Simulation simulation, Unit shooter, Combatant combatant, Unit target) =>
+        HitModel.RelativeProbability(
+            combatant.Weapon, simulation.Config.Combat, shooter.EyePosition.DistanceTo(target.AimPoint), target.Posture, shooter.IsSuppressed, shooter.Health == Health.Wounded, combatant.Experience, FireMode.Aimed,
+            target.Velocity == Vec3.Zero && simulation.PitAt(target.Position.Xy) is { } pit ? pit.Protection : 0);
+
+    /// <summary>
+    /// How much living own fighters let <paramref name="shooter"/> fire at <paramref name="target"/> (backlog 0024, D3):
+    /// <see cref="FriendlyFactor(Simulation, Unit, Vec2)"/> towards the target's position.
+    /// </summary>
+    public static double FriendlyFactor(Simulation simulation, Unit shooter, Unit target) =>
+        FriendlyFactor(simulation, shooter, target.Position.Xy);
+
+    /// <summary>
+    /// How much living own fighters let <paramref name="shooter"/> fire towards <paramref name="target"/> (backlog 0024,
+    /// D3): of the living fighters of its side in front of it within its weapon's range, the one nearest the line of fire
+    /// counts (<see cref="Command.TargetScoringRules.Friendly"/>): 0 less than
+    /// <see cref="Command.TargetScoringRules.FriendlyBlockMeters"/> to the side, rising linearly to 1 at
+    /// <see cref="Command.TargetScoringRules.ClearSidewaysMeters"/> or more. 1 with none, and for a target closer than
+    /// <see cref="Command.TargetScoringRules.CloseEnemyMeters"/>. Fallen fighters never count.
+    /// </summary>
+    public static double FriendlyFactor(Simulation simulation, Unit shooter, Vec2 target)
+    {
+        var rules = simulation.Config.Combat.Doctrine.Targeting;
+        var from = shooter.Position.Xy;
+        var aim = target - from;
+        var distance = aim.Length;
+        if (distance < rules.CloseEnemyMeters || shooter.Combatant is not { } combatant)
+        {
+            return 1;
+        }
+
+        var direction = aim * (1 / distance);
+        var factor = 1.0;
+        foreach (var other in simulation.Units)
+        {
+            if (other == shooter || other.Combatant?.Side != combatant.Side || other.Health == Health.OutOfAction)
+            {
+                continue;
+            }
+
+            var toOther = other.Position.Xy - from;
+            var along = direction.Dot(toOther);
+            if (along <= 0 || along > combatant.Weapon.MaxRangeMeters)
+            {
+                continue; // beside or behind the shooter, or beyond the rounds' reach
+            }
+
+            var sideways = Math.Abs((direction.X * toOther.Y) - (direction.Y * toOther.X));
+            if (sideways >= rules.ClearSidewaysMeters)
+            {
+                continue;
+            }
+
+            factor = Math.Min(factor, rules.Friendly(sideways));
+            if (factor <= 0)
+            {
+                return 0;
+            }
+        }
+
+        return factor;
+    }
+
     /// <summary>The sight line from the observer's eye to the target's aim point (reused while neither end moves).</summary>
     public static SightLine Sight(Simulation simulation, Unit observer, Unit target) =>
         simulation.Terrain is IWorldQuery world
@@ -553,7 +722,9 @@ internal static class CombatQueries
     /// <summary>
     /// True if no other agent of the shooter's side is in its fire sector from <paramref name="from"/> towards
     /// <paramref name="target"/>: within the doctrine's half angle of that direction, in front of it, within the weapon's
-    /// range (backlog 0003). Exactly at the half angle counts as outside.
+    /// range (backlog 0003). Exactly at the half angle counts as outside. Since backlog 0024 only the searches for cover,
+    /// firing positions and a cover-fire place, and cover fire's check of its aim points, use it; shots at an enemy use
+    /// <see cref="FriendlyFactor(Simulation, Unit, Unit)"/>.
     /// </summary>
     public static bool SectorClear(Simulation simulation, Unit shooter, Vec2 from, Vec2 target)
     {

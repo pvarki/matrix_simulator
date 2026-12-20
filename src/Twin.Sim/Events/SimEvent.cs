@@ -37,7 +37,9 @@ public sealed record RunStarted(
 /// <param name="AgentId">The agent.</param>
 /// <param name="Position">Where it stands, on the ground.</param>
 /// <param name="Side">A fighter's side; null for an agent that is not a fighter.</param>
-public sealed record AgentPlaced(double Time, string AgentId, Vec3 Position, Side? Side = null) : SimEvent(Time, AgentId);
+/// <param name="Rounds">The rounds a fighter has when placed, so a replay can show the share left; null for an agent that
+/// is not a fighter, and in a log written before it existed.</param>
+public sealed record AgentPlaced(double Time, string AgentId, Vec3 Position, Side? Side = null, int? Rounds = null) : SimEvent(Time, AgentId);
 
 /// <summary>
 /// An agent's watch changed during a step (backlog 0004): the direction it watches (<see cref="Units.Unit.WatchDirection"/>),

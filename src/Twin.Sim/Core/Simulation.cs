@@ -526,7 +526,7 @@ public sealed class Simulation
         _units.Add(unit.Id, unit);
         _logged[unit.Id] = new AgentSnapshot(unit.Id, unit.Position, unit.Activity);
         _loggedWatch[unit.Id] = new WatchSnapshot(unit.Id, Unit.InitialWatchDirection, [], false); // as replay starts it
-        Log(new AgentPlaced(TimeSeconds, unit.Id, unit.Position, unit.Combatant?.Side));
+        Log(new AgentPlaced(TimeSeconds, unit.Id, unit.Position, unit.Combatant?.Side, unit.Combatant is null ? null : unit.RoundsLeft));
         return unit;
     }
 

@@ -535,13 +535,14 @@ internal sealed class FiringPositionSystem : ISimSystem
     }
 
     /// <summary>
-    /// True if the member could fire at the enemy where it stands: in range, in sight, its fire sector clear (as
-    /// <see cref="FireSystem"/>, but whether it has spotted the enemy yet does not matter: one in sight soon is); a machine
-    /// gunner also if it could put suppressive fire on it.
+    /// True if the member could fire at the enemy where it stands: in range, in sight, no living own fighter on the line of
+    /// fire (as <see cref="FireSystem"/> since backlog 0024: <see cref="CombatQueries.FriendlyFactor(Simulation, Unit, Unit)"/> above 0; but whether
+    /// it has spotted the enemy yet does not matter: one in sight soon is); a machine gunner also if it could put
+    /// suppressive fire on it. The search for a firing position keeps the 30° sector (<see cref="FiringPositionSearch"/>).
     /// </summary>
     private static bool CanFireAt(Simulation simulation, Unit unit, Unit enemy) =>
         (enemy.Health != Health.OutOfAction && unit.EyePosition.DistanceTo(enemy.AimPoint) <= unit.Combatant!.Weapon.MaxRangeMeters &&
-            CombatQueries.SectorClear(simulation, unit, unit.Position.Xy, enemy.Position.Xy) && CombatQueries.Sees(simulation, unit, enemy)) ||
+            CombatQueries.FriendlyFactor(simulation, unit, enemy) > 0 && CombatQueries.Sees(simulation, unit, enemy)) ||
         (FireSystem.IsMachineGunner(simulation, unit) && FireSystem.Suppressible(simulation, unit, enemy));
 
     /// <summary>
