@@ -98,6 +98,18 @@ public sealed record ObservationRules(
             errorFactor * FiredUponRangeErrorFraction * rangeMeters);
 
     /// <summary>
+    /// The radius of a fired-upon contact after a new shot from the same shooter is fused into it (backlog 0015 FC2):
+    /// the old belief and the new guess are each weighted by <c>1/radius²</c>, so the result is
+    /// <c>1/√(1/before² + 1/shot²)</c>, smaller than both. <paramref name="beforeMeters"/> is the old radius grown to the
+    /// time of the shot (<see cref="RadiusAt"/>), <paramref name="shotMeters"/> the radius the shot alone gives
+    /// (<see cref="FiredUponRadius"/>). A radius of 0 is exact and wins: if either is 0 the result is 0.
+    /// </summary>
+    public static double FusedRadius(double beforeMeters, double shotMeters) =>
+        beforeMeters <= 0 || shotMeters <= 0
+            ? 0
+            : 1 / Math.Sqrt((1 / (beforeMeters * beforeMeters)) + (1 / (shotMeters * shotMeters)));
+
+    /// <summary>
     /// True if <paramref name="contact"/> is forgotten at <paramref name="timeSeconds"/>: a fired-upon contact whose
     /// radius has grown past <see cref="ForgetRadiusMeters"/>, at least <see cref="FiredUponMemorySeconds"/> after it was set.
     /// </summary>

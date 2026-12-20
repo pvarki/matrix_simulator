@@ -17,7 +17,7 @@ namespace Twin.Client;
 public partial class ReplayHost : Node2D
 {
     private const string Help =
-        "space: play/pause   left/right: -/+1 s (shift: 10 s)   up/down: speed   home/end: start/end   wheel: zoom   drag: pan";
+        "space: play/pause   left/right: -/+1 s (shift: 10 s)   up/down: speed   home/end: start/end   b: show beliefs   wheel: zoom   drag: pan";
 
     private const int EventLines = 14;
     private const float MinZoom = 0.05f;
@@ -32,6 +32,7 @@ public partial class ReplayHost : Node2D
     private Label _log = null!;
     private Label? _attribution;
     private HSlider _slider = null!;
+    private BeliefLegend _legend = null!;
     private double _time;
     private double _end;
     private double _speed = 10;
@@ -78,6 +79,8 @@ public partial class ReplayHost : Node2D
             }
         };
         hud.AddChild(_slider);
+        _legend = new BeliefLegend { Size = BeliefLegend.LegendSize, MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
+        hud.AddChild(_legend);
         if (attribution is not null)
         {
             // The map data's licence requires this text wherever the map is shown.
@@ -166,6 +169,18 @@ public partial class ReplayHost : Node2D
                     case Key.End:
                         _time = _end;
                         break;
+                    case Key.B:
+                        _layer.Beliefs = _layer.Beliefs switch
+                        {
+                            BeliefView.Off => BeliefView.WithTruth,
+                            BeliefView.WithTruth => BeliefView.BeliefsOnly,
+                            BeliefView.BeliefsOnly => BeliefView.Off,
+                            _ => BeliefView.Off,
+                        };
+                        _legend.View = _layer.Beliefs;
+                        _legend.Visible = _layer.Beliefs != BeliefView.Off;
+                        _legend.QueueRedraw();
+                        break;
                 }
 
                 break;
@@ -234,7 +249,8 @@ public partial class ReplayHost : Node2D
         for (var i = _events.Count - 1; i >= 0 && lines.Count < EventLines; i--)
         {
             var e = _events[i];
-            if (e.Time > _time + EventReplay.TimeTolerance || e is AgentMoved or WatchChanged or RunStarted)
+            if (e.Time > _time + EventReplay.TimeTolerance || e is AgentMoved or WatchChanged or RunStarted ||
+                (e is EnemyTracked && _layer.Beliefs != BeliefView.Off))
             {
                 continue;
             }
@@ -258,6 +274,7 @@ public partial class ReplayHost : Node2D
         Blocked b => $"blocked: {b.Reason}",
         ShotFired s => $"fires at {s.TargetId}: {(s.Hit ? "hit" : "miss")}",
         DirectionFired d => string.Create(CultureInfo.InvariantCulture, $"direction fire at ({d.AimPoint.X:0}, {d.AimPoint.Y:0})"),
+        OrderRejected r => $"order rejected ({r.Reason}): {r.Text}",
         ShotHeard h => $"hears {h.ShooterId}",
         HealthChanged h => $"health {h.Health}",
         CasualtyOccurred c => $"casualty ({c.Health})",
@@ -271,6 +288,9 @@ public partial class ReplayHost : Node2D
         SquadResumed r => $"squad {r.SquadId} moves on",
         EdgeDeployed d => $"squad {d.SquadId} deployed at the forest edge",
         ContactReported c => $"contact: {c.AttackerId}",
+        ContactLost l => $"loses sight of {l.EnemyId}",
+        FiredUpon f => string.Create(CultureInfo.InvariantCulture, $"fired upon by {f.EnemyId}, believes it within {f.Radius:0} m"),
+        ContactForgotten f => $"forgets {f.EnemyId}",
         EnemyEstimateChanged x => $"squad {x.SquadId} estimate: {x.Fighters} enemies{(x.HeavyMachineGun ? ", heavy machine gun" : string.Empty)}",
         CannotFireReported c => $"cannot fire: tells {c.LeaderId}",
         AdvanceEnded a => $"squad {a.SquadId} advance ended: {a.Reason}",
@@ -309,8 +329,15 @@ public partial class ReplayHost : Node2D
         var size = GetViewportRect().Size;
         _slider.Position = new Vector2(12, size.Y - 32);
         _slider.Size = new Vector2(size.X - 24, 24);
-        _log.Position = new Vector2(size.X - 432, 8);
-        _log.Size = new Vector2(420, 0);
+        // The log grows with the window; a line that is still too long wraps inside the box instead of running past it.
+        var logWidth = Math.Clamp(size.X * 0.45f, 420f, 900f);
+        _log.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _log.Position = new Vector2(size.X - logWidth - 12, 8);
+        _log.Size = new Vector2(logWidth, 0);
+        // Bottom right, above the timeline, leaving room for two lines of the map's attribution. Bigger in a big window.
+        var legendScale = Math.Clamp(size.Y / 600f, 1f, 2f);
+        _legend.Scale = new Vector2(legendScale, legendScale);
+        _legend.Position = new Vector2(size.X - (BeliefLegend.LegendSize.X * legendScale) - 12, size.Y - (BeliefLegend.LegendSize.Y * legendScale) - 84);
         if (_attribution is not null)
         {
             // Wraps to the window width. Its bottom edge is fixed just above the timeline and it grows upwards to fit its

@@ -93,6 +93,12 @@
           "xunit.extensibility.core": "[2.9.3]"
         }
       },
+      "twin.headless": {
+        "type": "Project",
+        "dependencies": {
+          "Twin.Sim": "[1.0.0, )"
+        }
+      },
       "twin.sim": {
         "type": "Project"
       },

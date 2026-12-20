@@ -236,7 +236,7 @@ Tests: `DefenceAmmunitionTests` (the factor, the threshold, the setup) and `Squa
   they never make a squad with full ammunition withdraw. Its defence points are a third of the full squad's.
 - `SquadAmmunitionCountTests`, from the implementation review. A full machine gun keeps a squad of empty rifles
   above a fifth. A member out of action does not count. Exactly a fifth already withdraws. The golden log has a
-  `LowAmmunition` line (80).
+  `LowAmmunition` line (81).
 
 ## Open questions
 - Points: are the starting weights right? We tune them against a replay before D5's acceptance test.

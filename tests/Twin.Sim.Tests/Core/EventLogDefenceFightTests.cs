@@ -6,8 +6,8 @@ namespace Twin.Sim.Tests.Core;
 /// <summary>
 /// The two events backlog 0023 appends to the v1 log (ADR 0014; 0023 criterion 20): <see cref="SquadSectorsAssigned"/>,
 /// the sector a defending squad leader gives each team, and <see cref="SquadWithdrawalDecided"/>, its decision to withdraw
-/// to the backup positions with the points behind it. Both round-trip, and the golden log has one line of each (lines 78
-/// and 79: blue2 puts team a on the right flank and team b in front, then withdraws, outnumbered: 7.5 attack points within
+/// to the backup positions with the points behind it. Both round-trip, and the golden log has one line of each (lines 79
+/// and 80: blue2 puts team a on the right flank and team b in front, then withdraws, outnumbered: 7.5 attack points within
 /// 80 m against 3 defence points, where the limit is 2.4).
 /// <para>
 /// The log's form (spec decision): the squad is <c>"squad"</c>, as in the other squad events. <see cref="SquadSectorsAssigned"/>
@@ -93,7 +93,7 @@ public class EventLogDefenceFightTests
     }
 
     /// <summary>
-    /// 0023 criterion 20: the golden v1 log's first withdrawal decision (line 79), outnumbered, reads back. (Line 80, out of
+    /// 0023 criterion 20: the golden v1 log's first withdrawal decision (line 80), outnumbered, reads back. (Line 81, out of
     /// ammunition, is <c>EventLogAmmunitionTests</c>'.)
     /// </summary>
     [Fact]

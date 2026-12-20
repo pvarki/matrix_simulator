@@ -56,10 +56,11 @@ namespace Twin.Sim.Tests.Core;
 /// denied (74). Its part A4 appends: blue2 reports that team a cannot bound (75), and reports to its platoon leader that
 /// the squad cannot move (76).
 /// Backlog 0016 appends: blue2 fires a direction burst of five rounds at red1's known position, (60, 80) (77).
-/// Backlog 0023 appends: blue2 puts its squad's team a on the right sector and team b on the front (78), then decides to
-/// withdraw, outnumbered: 7.5 attack points against 3 defence points, past the limit of 2.4 at 80 m (79). Its ammunition
+/// ADR 0020 step 1 appends: an order to move red1 off the map, to (5000, 80), is rejected (78).
+/// Backlog 0023 appends: blue2 puts its squad's team a on the right sector and team b on the front (79), then decides to
+/// withdraw, outnumbered: 7.5 attack points against 3 defence points, past the limit of 2.4 at 80 m (80). Its ammunition
 /// appends: blue2 decides to withdraw again, out of ammunition with a tenth of its rounds left, the nearest enemy 350 m
-/// off where there is no limit (80; the share is optional and written only below 1: line 79 has none).
+/// off where there is no limit (81; the share is optional and written only below 1: line 80 has none).
 /// </para>
 /// </summary>
 public class EventLogContractTests
