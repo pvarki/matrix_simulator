@@ -109,15 +109,9 @@ internal static class DefenceWithdrawal
             double.IsFinite(limit) ? limit : 0);
     }
 
-    /// <summary>
-    /// The squad's share of its rounds left: the rounds its defenders in action have left over the rounds their weapons
-    /// carry full. 1 if they carry none.
-    /// </summary>
-    private static double Ammunition(List<Unit> defenders)
-    {
-        var full = defenders.Sum(u => u.Combatant?.Weapon.Rounds ?? 0);
-        return full > 0 ? (double)defenders.Sum(u => u.Combatant is null ? 0 : u.RoundsLeft) / full : 1;
-    }
+    /// <summary>The squad's share of its rounds left, over its defenders in action (<see cref="DefenceFightPoints.SquadAmmunition"/>).</summary>
+    private static double Ammunition(List<Unit> defenders) =>
+        DefenceFightPoints.SquadAmmunition(defenders.Where(u => u.Combatant is not null).Select(u => (u.RoundsLeft, u.Combatant!.Weapon.Rounds)));
 
     /// <summary>
     /// A member acts on the command to withdraw: it goes to the backup spot it remembers and holds it there. The command

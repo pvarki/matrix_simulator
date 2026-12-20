@@ -34,7 +34,8 @@ public sealed record RetreatLimit(double DistanceMeters, double Ratio);
 /// <param name="AmmunitionCountsBelow">Below this share of its rounds the squad's defence points shrink: they are
 /// multiplied by <see cref="DefenceFightPoints.AmmunitionFactor"/> (decided 2026-12-19).</param>
 /// <param name="AmmunitionWithdrawAt">At or below this share of its rounds a squad that knows of an enemy withdraws, at any
-/// distance (decided 2026-12-19).</param>
+/// distance (decided 2026-12-19). Keep it at or above <see cref="Command.ContactDrillRules.ReserveFraction"/>: a squad that
+/// fires down to its reserve on its own stops there, and must still count as out of ammunition.</param>
 /// <remarks>Equality compares <paramref name="RetreatLimits"/> item by item.</remarks>
 public sealed record DefenceFightRules(
     bool Enabled,
@@ -243,6 +244,25 @@ public static class DefenceFightPoints
     }
 
     /// <summary>
+    /// A squad's share of its rounds left: the rounds its members have left over the rounds their weapons carry full, all
+    /// added up (a full machine gun outweighs an empty rifle). 1 if they carry none.
+    /// </summary>
+    /// <param name="members">Each member's rounds left and its weapon's full load.</param>
+    /// <returns>The share, 0 to 1.</returns>
+    public static double SquadAmmunition(IEnumerable<(int RoundsLeft, int FullLoad)> members)
+    {
+        ArgumentNullException.ThrowIfNull(members);
+        long left = 0, full = 0;
+        foreach (var (roundsLeft, fullLoad) in members)
+        {
+            left += roundsLeft;
+            full += fullLoad;
+        }
+
+        return full > 0 ? (double)left / full : 1;
+    }
+
+    /// <summary>
     /// The factor on a squad's defence points for its ammunition: 1 from <see cref="DefenceFightRules.AmmunitionCountsBelow"/>
     /// up, falling linearly to 0 at <see cref="DefenceFightRules.AmmunitionWithdrawAt"/>, and 0 below it.
     /// </summary>
@@ -266,7 +286,7 @@ public static class DefenceFightPoints
     public static bool OutOfAmmunition(DefenceFightRules rules, double ammunition)
     {
         ArgumentNullException.ThrowIfNull(rules);
-        return ammunition <= rules.AmmunitionWithdrawAt + 1e-12;
+        return ammunition <= rules.AmmunitionWithdrawAt + Tolerance.Epsilon;
     }
 
     private static double Terrain(DefenceFightRules rules, bool inForest) => inForest ? rules.ForestFactor : rules.OpenFactor;

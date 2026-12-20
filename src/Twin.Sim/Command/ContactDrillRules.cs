@@ -9,7 +9,8 @@ namespace Twin.Sim.Command;
 /// <param name="CoverSearchMeters">Cover and firing positions are looked for within this distance.</param>
 /// <param name="SearchGridMeters">Spacing of the points looked at (the raster cells).</param>
 /// <param name="FireSectorHalfAngleDegrees">No shot is fired with an own fighter within this angle of the muzzle direction.</param>
-/// <param name="ReserveFraction">Fire without an order stops when this share of the rounds is left.</param>
+/// <param name="ReserveFraction">Fire without an order stops when this share of the rounds is left. A defending squad
+/// withdraws at <see cref="Squads.DefenceFightRules.AmmunitionWithdrawAt"/>; keep that at or above this.</param>
 public sealed record ContactDrillRules(
     int SnapShots, double CoverSearchMeters, double SearchGridMeters, double FireSectorHalfAngleDegrees, double ReserveFraction)
 {

@@ -252,7 +252,7 @@ internal static class St3DefenceFightDemo
                     break;
                 case SquadWithdrawalDecided { SquadId: BlueSquad } w:
                     steps.Add(string.Create(CultureInfo.InvariantCulture,
-                        $"t={w.Time:0} s withdraws ({w.Reason}: {w.AttackPoints:0.0} attack against {w.DefencePoints:0.0} defence within {w.DistanceMeters:0} m, limit {w.Limit:0.00})"));
+                        $"t={w.Time:0} s withdraws ({w.Reason}: {w.AttackPoints:0.0} attack against {w.DefencePoints:0.0} defence within {w.DistanceMeters:0} m, limit {w.Limit:0.00}, ammunition {w.Ammunition:P0})"));
                     break;
             }
         }
