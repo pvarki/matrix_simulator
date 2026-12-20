@@ -92,11 +92,14 @@ public class EventLogDefenceFightTests
         Assert.Equal(Teams, assigned.Teams);
     }
 
-    /// <summary>0023 criterion 20: the golden v1 log has one withdrawal decision (line 79), and it reads back.</summary>
+    /// <summary>
+    /// 0023 criterion 20: the golden v1 log's first withdrawal decision (line 79), outnumbered, reads back. (Line 80, out of
+    /// ammunition, is <c>EventLogAmmunitionTests</c>'.)
+    /// </summary>
     [Fact]
-    public void The_golden_v1_log_holds_one_withdrawal_decision_which_reads_back()
+    public void The_golden_v1_log_holds_the_outnumbered_withdrawal_decision_which_reads_back()
     {
-        var decided = Assert.Single(EventLog.FromJsonLines(GoldenV1).OfType<SquadWithdrawalDecided>());
+        var decided = EventLog.FromJsonLines(GoldenV1).OfType<SquadWithdrawalDecided>().First();
 
         Assert.Equal(new SquadWithdrawalDecided(130, "blue2", "s1", WithdrawalReason.Outnumbered, 7.5, 3, 80, 2.4), decided);
     }

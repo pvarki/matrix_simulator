@@ -42,6 +42,16 @@ public class EventLogAmmunitionTests
         Assert.Equal(Short, Assert.Single(EventLog.FromJsonLines(ShortLine)));
     }
 
+    /// <summary>0023 ammunition: the golden v1 log's last line (80) is the withdrawal out of ammunition, and it reads back.</summary>
+    [Fact]
+    public void The_golden_v1_log_holds_the_withdrawal_out_of_ammunition_which_reads_back()
+    {
+        var golden = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Core", "Data", "event-log-v1.jsonl"));
+
+        Assert.EndsWith(ShortLine, golden, StringComparison.Ordinal);
+        Assert.Equal(Short, EventLog.FromJsonLines(golden)[^1]);
+    }
+
     /// <summary>0023 ammunition: a line without the share, as older logs have, reads as full ammunition.</summary>
     [Fact]
     public void A_withdrawal_line_without_the_share_reads_as_full_ammunition()

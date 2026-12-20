@@ -57,7 +57,9 @@ namespace Twin.Sim.Tests.Core;
 /// the squad cannot move (76).
 /// Backlog 0016 appends: blue2 fires a direction burst of five rounds at red1's known position, (60, 80) (77).
 /// Backlog 0023 appends: blue2 puts its squad's team a on the right sector and team b on the front (78), then decides to
-/// withdraw, outnumbered: 7.5 attack points against 3 defence points, past the limit of 2.4 at 80 m (79).
+/// withdraw, outnumbered: 7.5 attack points against 3 defence points, past the limit of 2.4 at 80 m (79). Its ammunition
+/// appends: blue2 decides to withdraw again, out of ammunition with a tenth of its rounds left, the nearest enemy 350 m
+/// off where there is no limit (80; the share is optional and written only below 1: line 79 has none).
 /// </para>
 /// </summary>
 public class EventLogContractTests
@@ -209,7 +211,9 @@ public class EventLogContractTests
         var text =
             "{\"v\":1,\"type\":\"ShotFired\",\"time\":1,\"agent\":\"red1\",\"target\":\"blue1\",\"hit\":true}\n" +
             "{\"v\":1,\"type\":\"SuppressionStarted\",\"time\":1,\"agent\":\"blue1\"}\n" +
-            "{\"v\":1,\"type\":\"SquadFormed\",\"time\":0,\"agent\":\"blue1\",\"squad\":\"s1\",\"teams\":[\"a\"],\"teamLeaders\":[\"blue1\"]}\n";
+            "{\"v\":1,\"type\":\"SquadFormed\",\"time\":0,\"agent\":\"blue1\",\"squad\":\"s1\",\"teams\":[\"a\"],\"teamLeaders\":[\"blue1\"]}\n" +
+            "{\"v\":1,\"type\":\"SquadWithdrawalDecided\",\"time\":130,\"agent\":\"blue2\",\"squad\":\"s1\",\"reason\":\"Outnumbered\"," +
+            "\"attackPoints\":7.5,\"defencePoints\":3,\"distance\":80,\"limit\":2.4}\n";
 
         var events = EventLog.FromJsonLines(text);
 
@@ -218,6 +222,7 @@ public class EventLogContractTests
         Assert.Equal(1, shot.Rounds);
         Assert.False(Assert.IsType<SuppressionStarted>(events[1]).Heavy);
         Assert.Equal(SquadFormation.File, Assert.IsType<SquadFormed>(events[2]).Formation);
+        Assert.Equal(1.0, Assert.IsType<SquadWithdrawalDecided>(events[3]).Ammunition);
     }
 
     [Fact]

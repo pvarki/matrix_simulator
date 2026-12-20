@@ -188,19 +188,21 @@ public sealed class Scenario
     /// otherwise, so a test's shooting stays under its own control. Every member carries <paramref name="weapon"/>
     /// (default <see cref="SpecShooting.Rifle"/>) unless <paramref name="weapons"/> gives it another (backlog 0004 S5b: a
     /// machine gun for the machine gunner, weapons that never hit). Each carries <paramref name="ammunition"/> of its
-    /// weapon's full load, rounded down (backlog 0023); the full load by default.
+    /// weapon's full load, rounded down (backlog 0023); the full load by default. <paramref name="rounds"/>, where it gives
+    /// a member a number, sets that member's rounds instead (backlog 0023: a full machine gun among empty rifles).
     /// </summary>
     public Scenario WithSquad(
         SquadSpec squad, Vec2 at, Side side = Side.Blue, RulesOfEngagement rules = RulesOfEngagement.HoldFire,
-        WeaponProfile? weapon = null, Func<SquadMemberSpec, WeaponProfile>? weapons = null, double ammunition = 1)
+        WeaponProfile? weapon = null, Func<SquadMemberSpec, WeaponProfile>? weapons = null, double ammunition = 1,
+        Func<SquadMemberSpec, int?>? rounds = null)
     {
         ArgumentNullException.ThrowIfNull(squad);
         for (var i = 0; i < squad.Members.Count; i++)
         {
             var member = squad.Members[i];
             var carried = weapons?.Invoke(member) ?? weapon ?? SpecShooting.Rifle;
-            int? rounds = ammunition < 1 ? (int)Math.Floor((carried.Rounds * ammunition) + 1e-9) : null;
-            WithFighter(member.UnitId, at + new Vec2(i * SquadSpacingMeters, 0), side, rules, carried, experience: member.Experience, rounds: rounds);
+            var memberRounds = rounds?.Invoke(member) ?? (ammunition < 1 ? (int)Math.Floor((carried.Rounds * ammunition) + 1e-9) : null);
+            WithFighter(member.UnitId, at + new Vec2(i * SquadSpacingMeters, 0), side, rules, carried, experience: member.Experience, rounds: memberRounds);
         }
 
         _squads.Add(squad.Definition);

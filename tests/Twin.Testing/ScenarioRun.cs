@@ -99,6 +99,17 @@ public sealed class ScenarioRun
         return trail[index];
     }
 
+    /// <summary>
+    /// Adds a fighter that arrives during the run (backlog 0023): spec v0.1 infantry with <paramref name="weapon"/> (default
+    /// <see cref="SpecShooting.Rifle"/>), standing at <paramref name="at"/>, on <paramref name="side"/> under
+    /// <paramref name="rules"/>. As <see cref="Scenario.WithFighter"/>, but placed now.
+    /// </summary>
+    public ScenarioRun AddFighter(string id, Vec2 at, Side side, RulesOfEngagement rules, WeaponProfile? weapon = null)
+    {
+        Simulation.AddUnit(id, at, SpecV01.Infantry, new Combatant(side, rules, weapon ?? SpecShooting.Rifle));
+        return this;
+    }
+
     /// <summary>Issues an order; it takes effect on the next tick.</summary>
     public ScenarioRun Order(string unitId, Order order)
     {

@@ -54,6 +54,26 @@ public class DefenceAmmunitionTests
     public void A_squad_is_out_of_ammunition_at_or_below_a_fifth_of_its_rounds(double ammunition, bool expected) =>
         Assert.Equal(expected, DefenceFightPoints.OutOfAmmunition(Rules, ammunition));
 
+    /// <summary>
+    /// 0023 ammunition: a full machine gun (500 rounds) and eight empty rifles (150 each) make 500 / 1700 of the squad's
+    /// rounds, not the average of the shares (1/9). <c>SquadAmmunitionCountTests</c> checks the same in a squad.
+    /// </summary>
+    [Fact]
+    public void The_squads_ammunition_adds_up_rounds_not_shares()
+    {
+        (int, int)[] members = [(500, 500), .. Enumerable.Repeat((0, 150), 8)];
+
+        Assert.Equal(500.0 / 1700, DefenceFightPoints.SquadAmmunition(members), 1e-12);
+    }
+
+    /// <summary>0023 ammunition: a squad whose members carry no rounds at all counts as full: nothing to run out of.</summary>
+    [Fact]
+    public void A_squad_that_carries_no_rounds_counts_as_full()
+    {
+        Assert.Equal(1.0, DefenceFightPoints.SquadAmmunition([]));
+        Assert.Equal(1.0, DefenceFightPoints.SquadAmmunition([(0, 0)]));
+    }
+
     /// <summary>0023 ammunition (setup): a fighter can start with fewer rounds than its weapon carries full.</summary>
     [Fact]
     public void A_fighter_starts_with_the_rounds_it_carries()
