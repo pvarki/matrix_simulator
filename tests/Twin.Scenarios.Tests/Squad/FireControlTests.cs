@@ -254,11 +254,18 @@ public class FireControlTests
     public void A_member_whose_sector_holds_no_enemy_in_action_turns_its_fire_to_one_outside_it()
     {
         // The point team's rifles hit: red-right goes out of action, and red-left lies outside their sector. Until backlog
-        // 0024 (2026-12-17) the point team then stopped firing.
+        // 0024 (2026-12-17) the point team then stopped firing. Red-right may fall while the members are still taking up
+        // their fire areas (Distributed's 20 s), and the point team's rifles then put red-left out of action within seconds,
+        // so the count starts when both have happened, not after the settling (follow-up of 2026-12-17).
         var sim = Squad(weapons: m => PointTeam.Contains(m.UnitId) ? SpecShooting.Rifle : NeverHits(m));
-        Distributed(sim);
-        sim.RunUntil(s => s.Unit("red-right").Health == Health.OutOfAction, TimeSpan.FromMinutes(5), "red-right out of action");
+        sim.RunUntil(s => s.Simulation.KnowsOf("rj", "red-left") && s.Simulation.KnowsOf("rj", "red-right"), TwoMinutes, "rj knows of both");
+        sim.RunUntil(s => FireCommands(s).Count > 0 && FireCommands(s)[^1].Time >= LearnedBoth(s), TwoMinutes, "fire distributed");
+        sim.RunUntil(s => s.Unit("red-right").Health == Health.OutOfAction && PointTeam.All(id => s.Unit(id).FireArea is not null),
+            TimeSpan.FromMinutes(5), "red-right out of action and the point team in its fire areas");
         var from = sim.TimeSeconds;
+        Assert.NotEqual(Health.OutOfAction, sim.Unit("red-left").Health); // precondition: there is still an enemy to turn to
+        Assert.All(PointTeam, id => Assert.False(sim.Unit(id).FireArea!.Covers(RedLeft - sim.Unit(id).Position.Xy),
+            $"precondition: red-left lies outside {id}'s fire area"));
 
         sim.RunFor(TimeSpan.FromSeconds(30));
 

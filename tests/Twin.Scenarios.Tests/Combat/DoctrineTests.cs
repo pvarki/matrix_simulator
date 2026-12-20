@@ -101,7 +101,11 @@ public class DoctrineTests
     [Fact]
     public void With_immediate_answers_the_answer_is_logged_on_time_but_the_agent_still_waits_until_it_is_free()
     {
-        var sim = AskingWhileSuppressed(Doctrine.Default with { PermissionAnswers = PermissionAnswerTiming.Immediately });
+        var sim = AskingWhileSuppressed(Doctrine.Default with
+        {
+            PermissionAnswers = PermissionAnswerTiming.Immediately,
+            Targeting = SpecShooting.Rules.Doctrine.Targeting, // the suppressor keeps its full rate (backlog 0024, 2026-12-20)
+        });
 
         var request = sim.Events.OfType<PermissionRequested>().First();
         var answer = Assert.Single(sim.Events.OfType<PermissionAnswered>());

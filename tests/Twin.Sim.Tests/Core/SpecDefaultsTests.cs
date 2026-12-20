@@ -16,7 +16,7 @@ public class SpecDefaultsTests
 {
     [Fact]
     public void CombatRules_defaults_equal_backlog_spec() =>
-        Assert.Equal(SpecSpotting.Rules, CombatRules.Default);
+        Assert.Equal(SpecSpotting.Rules with { Doctrine = SlowingDoctrine }, CombatRules.Default);
 
     [Fact]
     public void SuppressionRules_defaults_equal_backlog_spec() =>
@@ -28,7 +28,13 @@ public class SpecDefaultsTests
 
     [Fact]
     public void Doctrine_defaults_equal_backlog_spec() =>
-        Assert.Equal(SpecShooting.Rules.Doctrine, Doctrine.Default);
+        Assert.Equal(SlowingDoctrine, Doctrine.Default);
+
+    /// <summary>
+    /// The simulation slows fire after the opening seconds of contact (backlog 0024, decided 2026-12-20); the spec rules
+    /// keep the full rate, so they are compared with the slowing switched on.
+    /// </summary>
+    private static Doctrine SlowingDoctrine => SpecShooting.Rules.Doctrine with { Targeting = SpecShooting.SlowingTargeting };
 
     [Fact]
     public void ContactDrillRules_defaults_equal_backlog_spec() =>

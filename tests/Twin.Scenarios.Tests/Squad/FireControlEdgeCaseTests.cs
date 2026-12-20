@@ -112,7 +112,8 @@ public class FireControlEdgeCaseTests
     {
         // red-right puts the point team out of action; the front still spans red-left and red-right. With two teams left,
         // the command team's share (the right half, widened) takes in red-right, which in three shares lies only in the
-        // point team's.
+        // point team's. The share is the team's: seen from its leader rj. A member at the team's flank, close to red-right,
+        // may see it just outside the share (backlog 0024: the squad now closes in farther).
         var sim = Squad(redAttacker: false, redRightHits: true).Order("red-right", new Watch(new Vec2(0, -1)));
         foreach (var id in PointTeam)
         {
@@ -124,12 +125,13 @@ public class FireControlEdgeCaseTests
         sim.Command("rj", new DirectSquadFire());
         sim.RunFor(TimeSpan.FromSeconds(30)); // the slowest member acts after 3 s, or 3 × that suppressed
 
+        var leader = sim.Unit("rj").Position.Xy;
         Assert.All(CommandTeam, id =>
         {
             var unit = sim.Unit(id);
             Assert.NotEqual(Health.OutOfAction, unit.Health);
             Assert.NotNull(unit.FireArea);
-            Assert.True(unit.FireArea.Covers(RedRight - unit.Position.Xy), $"{id}'s fire area takes in red-right");
+            Assert.True(unit.FireArea.Covers(RedRight - leader), $"{id}'s fire area takes in red-right, seen from rj");
         });
     }
 

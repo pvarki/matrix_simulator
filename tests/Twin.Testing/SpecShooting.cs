@@ -20,6 +20,16 @@ public static class SpecShooting
     public static PostureValues Prone { get; } = new(EyeHeight: 0.3, AimHeight: 0.2, SpeedFactor: 0.1, SizeFactor: 0.4);
 
     /// <summary>
+    /// The targeting rules of backlog 0024 with fire slowing after contact (decided 2026-12-20), the simulation's default:
+    /// full rate for 10 s after a soldier first sees an enemy, then a fifth of it; a new contact after 5 minutes without
+    /// one. <see cref="Rules"/> keeps the full rate (a share of 1), so tests of the weapon's rate are not slowed; tests of
+    /// the slowing and <c>SpecDefaultsTests</c> use these, as <see cref="SpecDefence.PreparingDoctrine"/> does for the
+    /// defence.
+    /// </summary>
+    public static TargetScoringRules SlowingTargeting { get; } =
+        TargetScoringRules.Default with { OpeningFireSeconds = 10, SlowFireShare = 0.2, NewContactAfterSeconds = 300 };
+
+    /// <summary>
     /// Line of sight, hit and posture rules of backlog 0002, with the suppression rules and the drill of backlog 0003
     /// (<see cref="SpecSuppression"/>). The 0002 rule "a shot suppresses for 10 s" is gone.
     /// <para>
@@ -47,6 +57,9 @@ public static class SpecShooting
         Doctrine = new Doctrine(ReturnFireOverridesFireAt: true, PermissionAnswers: PermissionAnswerTiming.WhenFree)
         {
             Drill = SpecSuppression.Drill,
+
+            // These tests pin the weapon's rate: fire does not slow after the opening seconds of contact.
+            Targeting = SlowingTargeting with { SlowFireShare = 1 },
         },
         Observation = ObservationRules.Off,
     };

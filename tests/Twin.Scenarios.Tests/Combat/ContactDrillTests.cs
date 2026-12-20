@@ -417,8 +417,9 @@ public class ContactDrillTests
     [Fact]
     public void DR15_return_fire_at_a_close_attacker_spends_the_last_rounds()
     {
-        // Backlog 0024 (2026-12-17): no fixed reserve any more. Rounds left lower the score of every target, but an attacker
-        // 20 m off still scores high enough with the last round. Until 0024 the drill kept 20 % in reserve (2 of 10).
+        // Backlog 0024 (2026-12-17): no fixed reserve any more. Rounds left lower the score of every target, but an enemy
+        // within 25 m, as this attacker 20 m off, is shot down to the last round (follow-up of 2026-12-17: the ammunition
+        // factor does not count there). Until 0024 the drill kept 20 % in reserve (2 of 10).
         // Red fires one round that never hits, to start the drill.
         var sim = Scenario.ForCombat()
             .WithTerrain(TestMap.Create(widthMeters: 100, heightMeters: 540).Build())

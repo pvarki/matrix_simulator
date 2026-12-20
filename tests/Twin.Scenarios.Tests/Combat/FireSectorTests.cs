@@ -7,10 +7,11 @@ namespace Twin.Scenarios.Tests.Combat;
 
 /// <summary>
 /// Never fire past one's own (backlog 0003 LF, re-specified by backlog 0024 on 2026-12-17). Only living own fighters in
-/// front of the shooter count, by how far they stand to the side of the line of fire: on it they stop the shot, 2 m or
-/// more to the side they do not matter at all. This holds whatever the reason for the shot: an order, a rule of
-/// engagement or the drill. (Between 0 and 2 m a team-mate lowers a target's score in free fire; these tests stay off that
-/// slope.) Until 0024 the rule was a 30° sector either side of the muzzle, so a friend well to the side blocked fire too.
+/// front of the shooter count, by how far they stand to the side of the line of fire: less than 1 m to the side they stop
+/// the shot, 2 m or more to the side they do not matter at all (decided 2026-12-17, follow-up the same day). This holds
+/// whatever the reason for the shot: an order, a rule of engagement or the drill. (From 1 m to 2 m a team-mate lowers a
+/// target's score; an order fires past it. <see cref="TargetScoringFollowUpTests"/> covers that band.) Until 0024 the
+/// rule was a 30° sector either side of the muzzle, so a friend well to the side blocked fire too.
 /// Blue at (21, 101) and red 100 m east; blue-2 is the team-mate.
 /// </summary>
 public class FireSectorTests
@@ -112,23 +113,29 @@ public class FireSectorTests
     }
 
     [Fact]
-    public void LF4_the_shooter_fires_once_the_friend_is_two_meters_off_the_line()
+    public void LF4_the_shooter_fires_once_the_friend_is_one_meter_off_the_line()
     {
-        // Blue-2 stands on the line 40 m out and walks north, off the line.
+        // Blue-2 lies on the line 40 m out and crawls north, off the line: slowly, so it is between 1 m and 2 m off the line
+        // for several ticks. A FireAt order fires as soon as the friend no longer blocks the shot: more than 1 m to the side
+        // (follow-up of 2026-12-17; until then 2 m).
         var sim = BlueEngagesRed(friend: Blue + new Vec2(40, 0), fireAtOrder: true)
+            .Order("blue-2", new SetPosture(Posture.Prone))
+            .RunFor(TimeSpan.FromSeconds(1.5))
             .Order("blue-2", new MoveTo(Blue + new Vec2(40, 90)));
 
         sim.RunUntil(s => s.ShotsBy("blue").Any(), TimeSpan.FromMinutes(2), "blue fires");
 
-        // The first tick after which blue-2 is 2 m or more off the line. Blue fires on that tick or the next at the latest,
-        // and never while blue-2 is still on the line.
+        // The first tick after which blue-2 is more than 1 m off the line. Blue fires on that tick or the next at the
+        // latest, and never while blue-2 is still within 1 m of the line.
         var first = sim.ShotsBy("blue")[0];
         var cleared = Enumerable.Range(0, sim.Trail("blue-2").Count)
             .Select(i => (double?)(i * SpecV01.DtSeconds))
-            .FirstOrDefault(t => Sideways(sim.PositionAt("blue-2", t!.Value)) >= 2);
-        Assert.True(cleared is not null, "blue-2 never got 2 m off the line");
-        Assert.True(Sideways(sim.PositionAt("blue-2", first.Time)) > 0, $"blue fired at t={first.Time} with blue-2 still on the line");
+            .FirstOrDefault(t => Sideways(sim.PositionAt("blue-2", t!.Value)) > 1);
+        Assert.True(cleared is not null, "blue-2 never got 1 m off the line");
+        Assert.True(Sideways(sim.PositionAt("blue-2", first.Time)) > 1,
+            $"blue fired at t={first.Time} with blue-2 {Sideways(sim.PositionAt("blue-2", first.Time)):0.##} m off the line");
+        Assert.True(Sideways(sim.PositionAt("blue-2", first.Time)) < 2, "blue waited until blue-2 was 2 m off the line");
         Assert.True(first.Time <= cleared.Value + SpecV01.DtSeconds,
-            $"blue first fired at t={first.Time}, though blue-2 was 2 m off the line at t={cleared.Value}");
+            $"blue first fired at t={first.Time}, though blue-2 was more than 1 m off the line at t={cleared.Value}");
     }
 }
