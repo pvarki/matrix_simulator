@@ -35,12 +35,13 @@ public class SpecDefaultsTests
         Assert.Equal(SpecSuppression.Drill, ContactDrillRules.Default);
 
     /// <summary>
-    /// The simulation's squad doctrine prepares a defence (backlog 0013, decided 2026-12-07: automatic); the reference
-    /// doctrine the tests use leaves that out, so it is compared with the preparation switched on.
+    /// The simulation's squad doctrine prepares a defence (backlog 0013, decided 2026-12-07: automatic) and fights from it
+    /// (backlog 0023, decided 2026-12-17: automatic); the reference doctrine the tests use leaves both out, so it is
+    /// compared with both switched on.
     /// </summary>
     [Fact]
     public void SquadDoctrine_defaults_equal_backlog_spec() =>
-        Assert.Equal(SpecDefence.PreparingDoctrine, SquadDoctrine.Default);
+        Assert.Equal(SpecDefenceFight.FightingDoctrine, SquadDoctrine.Default);
 
     [Fact]
     public void DefencePreparationRules_defaults_equal_backlog_spec() =>
@@ -49,6 +50,18 @@ public class SpecDefaultsTests
     [Fact]
     public void The_reference_squad_doctrine_does_not_prepare_a_defence() =>
         Assert.False(SpecSquad.Doctrine.DefencePreparation.Enabled);
+
+    /// <summary>
+    /// The rules of backlog 0023 equal the ticket's values. The retreat limits are a list, so the rules compare it item by
+    /// item, not by reference.
+    /// </summary>
+    [Fact]
+    public void DefenceFightRules_defaults_equal_backlog_spec() =>
+        Assert.Equal(SpecDefenceFight.Rules, DefenceFightRules.Default);
+
+    [Fact]
+    public void The_reference_squad_doctrine_does_not_fight_a_defence() =>
+        Assert.False(SpecSquad.Doctrine.DefenceFight.Enabled);
 
     [Fact]
     public void DiggingRules_defaults_equal_backlog_spec() =>

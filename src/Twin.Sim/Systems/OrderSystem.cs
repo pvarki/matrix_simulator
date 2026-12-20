@@ -166,6 +166,11 @@ internal sealed class OrderSystem : ISimSystem
                     break;
                 case TakeObjective or Defend or Attack or BreakContact or DefendArea:
                     break; // the unit lost command of its squad after the order was issued
+                case Withdraw when simulation.SquadOf(unitId) is { } squad && squad.LeaderId == unitId:
+                    DefenceWithdrawal.Ordered(simulation, squad, unit); // backlog 0023; the leader's move is the command's
+                    break;
+                case Withdraw:
+                    break; // the unit lost command of its squad after the order was issued
                 case Reconnoitre recon when simulation.SquadOf(unitId) is { } squad && squad.LeaderId == unitId:
                     // The squad moves to the point as on MoveTo, and briefs it as one; only the contact policy differs (A2d).
                     CombatQueries.EndOrder(unit);

@@ -51,6 +51,9 @@ internal sealed class SquadDefence(DefendArea order)
     /// </summary>
     public double? PrimaryLine { get; set; }
 
+    /// <summary>What the leader decided in the fight of the defence (backlog 0023).</summary>
+    public DefenceFightState Fight { get; } = new();
+
     /// <summary>The slices, from left to right as seen facing the threat; null until the leader has placed the squad.</summary>
     public IReadOnlyList<DefenceSlice>? Slices { get; set; }
 
@@ -137,6 +140,7 @@ internal sealed class SquadDefence(DefendArea order)
         }
 
         hash.Add(PrimaryLine);
+        Fight.AddTo(hash);
     }
 }
 

@@ -43,6 +43,8 @@ internal sealed class SquadSystem : ISimSystem
             FillLeader(simulation, squad);
             RepeatOrder(simulation, squad);
             SquadDefending.Update(simulation, squad); // a squad that has come to the area it defends is placed (backlog 0009)
+            DefenceWithdrawal.Update(simulation, squad); // the leader withdraws when outnumbered (backlog 0023)
+            DefenceFighting.Update(simulation, squad); // the leader puts its teams on the sectors the enemy comes from (backlog 0023)
             FiredOn(simulation, squad);
             if (squad.FireCommandDue is { } due && simulation.TimeSeconds >= due - CombatQueries.TimeEpsilon && squad.LeaderId is { } leaderId)
             {
@@ -288,6 +290,12 @@ internal sealed class SquadSystem : ISimSystem
                 break;
             case SquadReturnToPositions back:
                 DefencePreparation.GoBack(simulation, squad, unit, back); // back to a position it remembers (backlog 0013)
+                break;
+            case SquadTakeSectors sectors:
+                DefenceFighting.TakeSector(simulation, squad, unit, sectors); // to its spot for its team's sector (backlog 0023)
+                break;
+            case SquadWithdrawToBackup withdraw:
+                DefenceWithdrawal.TakeBackup(simulation, squad, unit, withdraw); // to its backup spot (backlog 0023)
                 break;
             case SquadFireDistribution distribution:
                 unit.FireArea = distribution.Areas.GetValueOrDefault(unit.Id); // its fire area (S5b)

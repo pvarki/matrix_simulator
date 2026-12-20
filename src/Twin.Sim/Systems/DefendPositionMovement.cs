@@ -13,7 +13,9 @@ namespace Twin.Sim.Systems;
 /// the route to it, then makes the fighter crouch. <see cref="ObservationSystem"/> gives it the threat sector. The order
 /// stays the unit's current order while it holds the position, so 0005's search does not move it. The contact drill (0003)
 /// wins: it drops the order, so a fighter under fire ends the walk or the hold and is not sent back to it afterwards
-/// (the ticket's proposal to keep the order for after the contact is not built). A new order ends the hold too.
+/// (the ticket's proposal to keep the order for after the contact is not built). A new order ends the hold too. A fighter
+/// its squad leader sends in a hurry (<see cref="DefenceState.Hurried"/>, backlog 0023) moves at
+/// <see cref="RememberedPositionMoves.HurryFactor"/> in place of its walking speed.
 /// </summary>
 internal static class DefendPositionMovement
 {
@@ -46,7 +48,7 @@ internal static class DefendPositionMovement
             choice.SpotsLooked, choice.SightLines));
     }
 
-    /// <summary>Walks the fighter along its route for one tick; on arrival it goes idle and crouches.</summary>
+    /// <summary>Walks (or hurries) the fighter along its route for one tick; on arrival it goes idle and crouches.</summary>
     public static void Update(Simulation simulation, Unit unit, double dt)
     {
         if (unit.Defence is { Occupied: true } held)
@@ -68,10 +70,11 @@ internal static class DefendPositionMovement
         var previous = unit.Position;
         var position = previous.Xy;
         var remaining = dt;
+        var factor = defence.Hurried ? RememberedPositionMoves.HurryFactor(simulation, unit) : unit.SpeedFactor;
         while (remaining > 0 && defence.Next < defence.Route.Count)
         {
             var target = defence.Route[defence.Next];
-            var speed = profile.SegmentSpeed(world, position, target) * unit.SpeedFactor;
+            var speed = profile.SegmentSpeed(world, position, target) * factor;
             var needed = position.DistanceTo(target) / speed;
             if (needed <= remaining)
             {
@@ -91,6 +94,7 @@ internal static class DefendPositionMovement
         {
             unit.Velocity = Vec3.Zero;
             CombatQueries.SetActivity(unit, UnitActivity.Idle);
+            defence.Hurried = false;
             defence.Occupied = true;
             CombatQueries.WantPosture(unit, Posture.Crouching); // the firing posture of 0003
             return;

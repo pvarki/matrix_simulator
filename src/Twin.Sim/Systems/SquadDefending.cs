@@ -176,7 +176,7 @@ internal static class SquadDefending
         }
 
         squad.Defence = null;
-        squad.Deliveries.RemoveAll(d => d.Command is SquadDefenceAssignment or SquadRememberPositions or SquadReturnToPositions);
+        squad.Deliveries.RemoveAll(d => d.Command is SquadDefenceAssignment or SquadRememberPositions or SquadReturnToPositions or SquadTakeSectors or SquadWithdrawToBackup);
         foreach (var member in squad.Members)
         {
             var unit = simulation.GetUnit(member.UnitId);

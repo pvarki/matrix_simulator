@@ -44,10 +44,16 @@ internal static class OrderValidator
             return Reject(OrderRejectionReason.NotAFighter, $"Unit '{unitId}' is not a fighter.");
         }
 
-        if (order is SetSquadPosture or SetSquadFormation or ResumeMovement or DirectSquadFire or SquadCeaseFire or TakeObjective or Defend or Attack or Reconnoitre or BreakContact or DefendArea &&
+        if (order is SetSquadPosture or SetSquadFormation or ResumeMovement or DirectSquadFire or SquadCeaseFire or TakeObjective or Defend or Attack or Reconnoitre or BreakContact or DefendArea or Withdraw &&
             simulation.SquadOf(unitId)?.LeaderId != unitId)
         {
             return Reject(OrderRejectionReason.NotASquadLeader, $"Unit '{unitId}' does not lead a squad.");
+        }
+
+        // A withdrawal goes to the backup positions the squad remembered in its preparation (backlog 0023, criterion 16).
+        if (order is Withdraw && simulation.SquadOf(unitId) is { } withdrawing && !Systems.DefenceWithdrawal.CanWithdraw(simulation, withdrawing))
+        {
+            throw new OrderRejectedException($"Squad '{withdrawing.Id}' defends no area with backup positions to withdraw to.");
         }
 
         if (order is BreakContact { Intent: var intent } && !Enum.IsDefined(intent))

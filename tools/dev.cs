@@ -34,7 +34,8 @@
 //                     ./dev replay st3-squad a squad of nine takes a defensive position, then turns it on a new order, backlog 0009;
 //                     ./dev replay st3-forest a squad defends a forest block, moves to a second, and a red squad attacks it there;
 //                     ./dev replay st3-hilltop a squad defends a wooded hilltop, rehearses its exchange and backup positions,
-//                     digs in, then red attacks)
+//                     digs in, then red attacks;
+//                     ./dev replay st3-fight the same squad, prepared, fights red waves from the front and both flanks)
 //   ./dev smoke       run only the acceptance tests on real map data (Smoke test I), with test output
 //   ./dev test-edits [base] [head]  fail if a commit that is not "test: ..." edits existing tests without a
 //                     Test-change-approved-by: line (the CI check; tools/check-test-edits.cs). base defaults to

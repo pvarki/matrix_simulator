@@ -41,6 +41,13 @@ internal sealed class DefenceState(ObservationSector threat, List<Vec2> route, d
     /// </summary>
     public bool FromSquad { get; init; }
 
+    /// <summary>
+    /// True while the fighter hurries in contact to a spot it remembers (backlog 0023): it moves at
+    /// <see cref="Squads.DefenceFightRules.HurrySpeedFactor"/> times its upright walking speed, whatever its posture.
+    /// Cleared on arrival and on a new route.
+    /// </summary>
+    public bool Hurried { get; set; }
+
     /// <summary>Sets the fighter off along a new route to a better position.</summary>
     public void MoveTo(List<Vec2> route)
     {
@@ -48,6 +55,7 @@ internal sealed class DefenceState(ObservationSector threat, List<Vec2> route, d
         Next = 1;
         Occupied = false;
         FailedLooks = 0;
+        Hurried = false;
     }
 
     /// <summary>Adds every field to the state hash.</summary>
@@ -63,5 +71,6 @@ internal sealed class DefenceState(ObservationSector threat, List<Vec2> route, d
         hash.Add(Settled);
         hash.Add(FailedLooks);
         hash.Add(FromSquad);
+        hash.Add(Hurried);
     }
 }

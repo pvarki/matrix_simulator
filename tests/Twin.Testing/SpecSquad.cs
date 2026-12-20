@@ -170,6 +170,7 @@ public static class SpecSquad
         ForwardCrossingDegrees = ForwardCrossingDegrees,
         OpenLineIntervalMeters = OpenLineIntervalMeters,
         DefencePreparation = SpecDefence.Preparation with { Enabled = false },
+        DefenceFight = SpecDefenceFight.Rules with { Enabled = false },
     };
 
     /// <summary>The wedge's step back and out between neighbours on an arm: the interval at 45° (7.07 m).</summary>
