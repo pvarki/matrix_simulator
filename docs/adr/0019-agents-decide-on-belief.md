@@ -130,7 +130,7 @@ its position, as the position follows only a clear view (backlog 0006, ET1).
 **The two squad writers.** Both go through perception, so perception stays the only writer:
 - **Briefing at resume.** The leader's copy to its members when a halt ends is a report: for each enemy a member does
   not already know, as today, it gets a `Reported` contact, as from a spot report. A member's own contacts stay. Every
-  member gets the same position. The leader draws the report error only for an enemy it observes itself; an enemy it
+  member gets the same position. The leader draws the report error only for an enemy it sees or has seen itself; an enemy it
   knows from a report or from fire is passed on as it is (backlog 0015 B4, Hugo, 2026-12-14).
 - **Dropping a contact.** Breaking contact is a decision. It returns the enemies to forget, and perception removes those
   contacts. The leader's memory of the broken contact (`Squad.LastBrokenContact`) is squad state, not belief, and stays
@@ -315,7 +315,7 @@ Recorded only; the values they need are **[PROPOSAL]** values until decided.
   enemy type's top speed, so one common forget radius still forgets fast vehicles sooner than infantry. Starting values
   for B3 (2026-12-10), **[PROPOSAL]** placeholders: one growth rate for all, 1.5 m/s (walking infantry, the only enemy
   type today), and a forget radius of 250 m. With these a fired-upon contact from near is forgotten after about
-  2.8 min, and one from farther away sooner: one from beyond about 490 m starts past the forget radius (0.51 × range) and
+  2.8 min, and one from farther away sooner: one from beyond about 495 m starts past the forget radius (0.51 × range) and
   would be forgotten at once. So a fired-upon contact is remembered at least 60 s after the last shot, **[PROPOSAL]**:
   fire is never ignored, however far it comes from, and a sniper who keeps firing stays a contact (decision
   2026-12-10). Later the growth rate should depend on the enemy
@@ -323,7 +323,8 @@ Recorded only; the values they need are **[PROPOSAL]** values until decided.
   example); only the rate changes, not the decision code or the tests.
   Fusion (Q1) has a side effect here: it makes a fired-upon contact's radius smaller, so the contact reaches the forget
   radius later, and a sharp belief that has become wrong (the shooter ceased fire and moved) lives longer. In
-  `st1-firedupon` b-hold's belief of red-1 ends at a radius of 22 m instead of 51 m and is kept about 19.5 s longer,
+  `st1-firedupon` b-hold's belief of red-1 ends at a radius of 22 m instead of 51 m and is kept about 19.5 s longer (measured 2026-12-17, before the starting
+  radius became an upper bound),
   while red has walked 60 m away. Open for the product owner, together with beliefs that age while the enemy moves
   (backlog 0015, sprint task 1) and part 2b.
 - **Q3: heard shots**: should a heard shot create a contact, with a larger error than a shot received, and when?

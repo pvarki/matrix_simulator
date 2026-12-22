@@ -302,7 +302,8 @@ public sealed class Unit
     /// <summary>
     /// For each enemy the unit has heard a report of, when the newest news it heard was first said: the time of the first
     /// speaker's belief, not when this unit heard it (backlog 0015 B4). A later report is news to the unit only if its
-    /// news is newer than this, so a report heard late, through relays, does not make newer news look old. It is kept
+    /// news is newer than this, so a report heard late, through relays, does not make newer news look old; between a
+    /// sighting and a guess from fire the kind decides instead (B4.13, B4.15). It is kept
     /// whatever the unit's contact comes from now (a report, its own sighting, fire): a unit that already believes the
     /// enemy at the reported position has heard the report too. Cleared when the unit forgets the enemy.
     /// </summary>
@@ -330,7 +331,10 @@ public sealed class Unit
     /// </summary>
     internal SortedDictionary<string, (Vec2 Around, Vec2 Said)> SaidAt { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>Enemies the unit has reported or relayed: a member reports a new enemy once.</summary>
+    /// <summary>
+    /// Enemies the unit has reported or relayed: a member reports an enemy it spots once. Its own sighting of an enemy it
+    /// knew only second-hand is reported besides (backlog 0015 B4.12).
+    /// </summary>
     internal SortedSet<string> Reported { get; } = new(StringComparer.Ordinal);
 
     /// <summary>The last known position of the enemy the unit learned of last; it watches there until it moves on.</summary>

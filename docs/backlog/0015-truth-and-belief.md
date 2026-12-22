@@ -5,18 +5,18 @@ merged 2026-12-15). The replay tools are implemented (PR #106, merged 2026-12-17
 (PR #104, branch `feature/0015-b4-report-error`, 2026-12-14; one draw per sighting, B4.11, added 2026-12-15): `main`
 was merged into its branch on 2026-12-17 (Jere took the PR over) and again on 2026-12-19, and the first review's four
 problems (relay loops, corrections reported as moves) were fixed on 2026-12-17. The second review (Hugo, 2026-12-19)
-changed rules, marked below: a sighting beats a guess from fire, an enemy known only second-hand is reported once
-when it is seen, a relay that sees the enemy says its own sighting, and a radius is an upper bound. His answers of
-2026-12-22 added item 15 and settled items 7 and 12 to 14. B4 changed SP7, SP8 and SP10 (reviewed spec), and AW13 and BC5 now measure from what the leader believes, checked against the report error,
-instead of the enemy's true position (Arttu, 2026-12-14). B5 not implemented; drafted 2026-12-08. Fired-upon contacts
-age and are forgotten (B3); reported contacts carry the report's radius, which does not grow for now, and are not
-forgotten (B4); last-seen contacts keep their exact position until a later part. An enemy known only from fire received is not news to the squad (no halt, no
-squad alert) until the drill reports it, as before B3 (SP10). A contact carries the posture seen only while the enemy is
-observed; decisions take an unknown posture at its worst (ADR 0019). The decisions are made in
-[ADR 0018](../adr/0018-keyed-random-streams.md) and [ADR 0019](../adr/0019-agents-decide-on-belief.md); this item
-splits their work into parts. Each part
-starts with spec tests that a person reviews before implementation. Everything marked **[PROPOSAL]** is a starting
-value to confirm. Run metadata in the event log is a separate item, not part of this one.
+changed rules, marked below: a sighting beats a guess from fire, an enemy known only second-hand is reported once when
+it is seen, a relay that sees the enemy says its own sighting, and a radius is an upper bound. His answers of
+2026-12-22 added item 15 and settled items 7 and 12 to 14. B4 changed SP7, SP8 and SP10 (reviewed spec), and AW13 and
+BC5 now measure from what the leader believes, checked against the report error, instead of the enemy's true position
+(Arttu, 2026-12-14). B5 not implemented; drafted 2026-12-08. Fired-upon contacts age and are forgotten (B3); reported
+contacts carry the report's radius, which does not grow for now, and are not forgotten (B4); last-seen contacts keep
+their exact position until a later part. An enemy known only from fire received is not news to the squad (no halt, no
+squad alert) until the drill reports it, as before B3 (SP10). A contact carries the posture seen only while the enemy
+is observed; decisions take an unknown posture at its worst (ADR 0019). The decisions are made in [ADR
+0018](../adr/0018-keyed-random-streams.md) and [ADR 0019](../adr/0019-agents-decide-on-belief.md); this item splits
+their work into parts. Each part starts with spec tests that a person reviews before implementation. Everything marked
+**[PROPOSAL]** is a starting value to confirm. Run metadata in the event log is a separate item, not part of this one.
 
 ## Story
 As a trainer using the twin, I want agents to act on what they have perceived, not on the true positions of enemies,
@@ -124,7 +124,8 @@ sighting beats a guess (Hugo, 2026-12-19; items 13 and 14).
 2. Every squad mate who hears the report gets the same position and radius.
 3. A repeat, and any report of a fired-upon or reported contact, add no error: they pass on the speaker's belief as it
    is, with the radius it has. A relaying member that sees or has seen the enemy says its own sighting instead, with
-   its own draw (item 11) and its own news time (Hugo, 2026-12-19). The drill's contact report about an enemy the
+   its own draw (item 11) and its own news time (Hugo, 2026-12-19; for a last-seen contact the newer of that and the
+   news it has heard since of the same place). The drill's contact report about an enemy the
    member sees or has seen is a first-hand report (item 1). A repeat of a report draws nothing new; the hearers'
    position changes only when the speaker's belief changes.
 4. A heard report's radius is the speaker's own: for a first-hand report the farthest the report error can put the
@@ -182,6 +183,15 @@ Open (Hugo, 2026-12-22):
 - A fused fired-upon radius (part 2a) is an estimate, not an upper bound, and fusion stays as it is. Items 14 and 15
   compare against a single shot's radius, which is a bound; a reported guess carries the speaker's contact radius,
   which may be a fused one.
+
+Known, for the same later part (found in the review before the merge, 2026-12-22; not changed here):
+- A first-hand report's radius is taken at the speaker's range when it speaks, while reused words (item 11) may have
+  been drawn from farther away; then it is not strictly a bound.
+- A first-hand report of an enemy the speaker has only last seen carries the larger of the item 4 radius and 1.5 m/s
+  times the time since it lost sight (`RadiusAt`), although the last-seen contact itself keeps radius 0. So an old
+  last-seen sighting is passed on with a large radius, and items 14 and 15 then seldom replace it.
+- A member that reported an enemy, forgot it and sees it again does not report it: `Unit.Reported` is not cleared
+  when a contact is forgotten (older than B4).
 
 Open, not decided in B4 (2026-12-17, detailed 2026-12-19): cover fire (backlog 0016) is specified and tested with
 exact reports only. Its tests, the second CL4 test (coming level, backlog 0006 A2g) and the second RC2b test run with
@@ -285,7 +295,8 @@ one moved the numbers was not traced.
 - Fired-upon contacts are mostly 20 to 80 m off (`st1-ambush`, `st1-hill`, `st1-combat`, `st1-firedupon`) and under
   8 m in `st1-patrol`, where the ambush is 3 to 60 m away.
 - The truth lies inside the radius in most samples, not all: the lowest shares are 54 % (`st1-hill`, red-1 of rj) and
-  70 % (`st1-firedupon`, red-1 of b-drill). This fits the radius being a size, not a bound (ADR 0019 Q1).
+  70 % (`st1-firedupon`, red-1 of b-drill). This fitted the radius of that time, a size and not a bound; since 2026-12-19 a
+  single shot's radius is an upper bound, and only a fused radius can leave the truth outside (ADR 0019 Q1).
 - In the squad demos a fired-upon contact is often short-lived: the shooter is spotted soon after, so many such
   contacts have 1 to 4 samples. The belief error matters most for a fighter that never gets a view.
 
@@ -406,7 +417,8 @@ Each item of sprint task 6 was looked at and then fixed, accepted (also in ADR 0
    open-line half. **Open, a small follow-up** (review of Jere): the order is inside one call of `FireSystem.Fire`:
    `AddPressure` forces the target prone, and only then `UnderFire` calls `ContactAgeing.FiredUpon`, which judges the
    open line from the prone eye. It is not one shot in effect: in `st1-firedupon` the shots at 6.5 s, 19 s and 32 s
-   get radius 51.4 m where 25.7 m is expected, and each is the last of its burst, so it is the contact that then ages.
+   got radius 51.4 m where 25.7 m was expected (measured 2026-12-17; with the upper bound of 2026-12-19 it is 64.9 m
+   against 31.6 m), and each is the last of its burst, so it is the contact that then ages.
    The fix is to judge the open line before the pressure is applied, about 15 lines in `CombatSystems.cs` and
    `ContactAgeing.cs`; it goes through the spec phase. Not done in this PR.
 4. **A member that sees an enemy repeats the voice report as it moves**, so one that only hears lags behind it. There

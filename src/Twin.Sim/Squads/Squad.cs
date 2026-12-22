@@ -460,9 +460,11 @@ public sealed class Squad
     /// <summary>
     /// <paramref name="ReporterId"/> speaks a report of <paramref name="EnemyId"/> at <paramref name="Due"/>: its own
     /// spotting or contact, said from where it believes the enemy when it speaks (backlog 0015 B4), or a relay toward the
-    /// leader (<paramref name="IsRelay"/>), which repeats word for word what was said: <paramref name="EnemyPosition"/>,
-    /// <paramref name="Radius"/> uncertain, with news from <paramref name="NewsAt"/> (when the speaker's belief was set).
-    /// <paramref name="Kind"/> says what the report rests on, a sighting or a guess from fire (B4.13); a relay keeps it.
+    /// leader (<paramref name="IsRelay"/>). A relay that has only heard repeats word for word what was said:
+    /// <paramref name="EnemyPosition"/>, <paramref name="Radius"/> uncertain, with news from <paramref name="NewsAt"/>
+    /// (when the speaker's belief was set), and keeps <paramref name="Kind"/>; a relay that sees or has seen the enemy
+    /// says its own sighting instead (B4.3). <paramref name="Kind"/> says what the report rests on, a sighting or a guess
+    /// from fire (B4.13).
     /// </summary>
     internal sealed record SpotReport(
         string ReporterId, string EnemyId, Vec2 EnemyPosition, double Due, bool IsRelay, WeaponClass? Class = null,

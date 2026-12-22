@@ -409,7 +409,8 @@ internal sealed class SpottingSystem : ISimSystem
 /// <summary>
 /// Spot reports (backlog 0004 S5a1). A spotter's report falls due its command reaction time after the spotting. A report
 /// is spoken (<see cref="ReportMethod.Voice"/>): every squad mate within <see cref="SquadDoctrine.VoiceRangeMeters"/> who
-/// did not know of the enemy learns of it. While the leader does not know of it, the member nearest the leader of those
+/// did not know of the enemy learns of it, and one that knows it takes the report if it is news to it (B4). While the
+/// leader has not heard the report or newer news and does not see the enemy, the member nearest the leader of those
 /// who have the report or a sighting of their own (the speaker itself, if nobody heard; never the leader) speaks
 /// <see cref="SquadDoctrine.RelaySeconds"/> later, again and again, so a broken chain is tried again: one that sees or has
 /// seen the enemy says its own sighting, one that has only heard passes the report on word for word (backlog 0015 B4). A

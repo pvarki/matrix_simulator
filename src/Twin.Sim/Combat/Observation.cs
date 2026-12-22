@@ -154,7 +154,8 @@ public sealed record ObservationRules(
     /// <summary>
     /// The radius of <paramref name="contact"/> at <paramref name="timeSeconds"/>: its radius when last refreshed, grown at
     /// <see cref="RadiusGrowthMetersPerSecond"/> since. An observed contact does not age, and a reported contact's
-    /// radius does not grow for now: its growth comes with forgetting (backlog 0015 B4.4; Hugo, 2026-12-19).
+    /// radius does not grow for now: its growth comes with forgetting (backlog 0015 B4.4; Hugo, 2026-12-19). A last-seen
+    /// contact's radius is 0 in the belief, but this grows it by its age; only a first-hand report of it reads that.
     /// </summary>
     public double RadiusAt(Belief.Contact contact, double timeSeconds)
     {
