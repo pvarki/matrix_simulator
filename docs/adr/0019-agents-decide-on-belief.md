@@ -260,9 +260,9 @@ Each step is a part of one backlog item, with spec tests first:
     believed attacker; active search is later);
   - a muzzle flash is seen only along a sight line, which is not symmetric (a prone eye sees less); the direction of
     a flash without one, at night for example, is later; where on the shooter the flash is seen is Q7;
-  - a shot that makes a fighter go prone is judged from the prone eye (the open line is judged after the pressure
-    forces the fighter down), so it gets the full error, not the open-line half; open, a small follow-up (backlog 0015,
-    task 6, item 3);
+  - the open line is judged where the fighter stands when the shot arrives, before the shot's pressure or hit puts it
+    prone (backlog 0015, task 6, item 3); rounds passing a bystander and cover fire still judge it after the
+    pressure, so those get the full error;
   - a hidden enemy that keeps firing logs an `EnemyTracked` and `ContactLost` pair per burst; readers filter them,
     the log stays as it is (ADR 0014).
 - The view is the natural input for a planner if the team chooses one. The boundary does not depend on that choice.
