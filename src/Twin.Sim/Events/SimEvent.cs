@@ -331,7 +331,8 @@ public sealed record ContactLost(double Time, string AgentId, string EnemyId) : 
 
 /// <summary>
 /// An agent was fired upon by an enemy it does not observe (backlog 0015 B3): its contact of that enemy is set where it
-/// believes the shooter. The first shot gives the shooter's true position plus an error drawn for that shot, with the
+/// believes the shooter. Not logged when the fire leaves a sighting in place (B4.14): the event means the contact was
+/// set. The first shot gives the shooter's true position plus an error drawn for that shot, with the
 /// starting radius; each later shot's guess is fused with the fired-upon contact already held, so
 /// <paramref name="Believed"/> and the radius are the fused values (backlog 0015, sprint task 2a).
 /// </summary>

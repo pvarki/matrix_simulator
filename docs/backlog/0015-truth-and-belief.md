@@ -156,7 +156,7 @@ sighting beats a guess (Hugo, 2026-12-19; items 13 and 14).
     spotting. After that it reports only a move of more than `TrackReportMeters` from there (ET2). The same holds
     for a member that saw the enemy earlier, then took a newer report or a guess from fire, and sees it again. Without
     this an enemy that moved unseen after the report and came into view was never reported. A member whose own report
-    and turn to relay fall due in the same step says its sighting once.
+    and turn to relay fall due in the same step says its sighting once, as its own report, which names the weapon.
 13. A report carries its kind, a sighting or a guess from fire; a relay keeps it, and a hearer remembers the kind of
     what it heard (Hugo, 2026-12-19). A reported sighting is news to a hearer whose contact is a guess from fire (its
     own, or one it heard), whatever the news times, also when both name the same position, as they do with exact
@@ -170,7 +170,8 @@ sighting beats a guess (Hugo, 2026-12-19; items 13 and 14).
 15. A reported guess is treated as fire received (Hugo, 2026-12-22): it replaces a hearer's position that comes from
     a sighting only when that position is outside the guess's radius, plus the heard sighting's own radius. The news
     times do not decide it. A hearer that keeps its sighting has heard the guess, so a relay to a leader that keeps
-    its sighting ends.
+    its sighting ends, and such a member can be picked to pass the news on: it then says the sighting it holds. A
+    member whose heard contact fire has replaced with its own guess has not heard a report it was out of range of.
 
 Decided in the second review (2026-12-19; it was open on 2026-12-17): fire received against an older sighting, items
 13 and 14; and on 2026-12-22 a reported guess against a sighting, item 15.

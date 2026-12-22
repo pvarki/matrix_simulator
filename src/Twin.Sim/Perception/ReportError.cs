@@ -15,7 +15,7 @@ internal static class ReportError
     /// What <paramref name="speaker"/> says of the enemy of <paramref name="contact"/>, its own contact, now. If it sees or
     /// has seen the enemy (<see cref="ContactSource.Observed"/>, <see cref="ContactSource.LastSeen"/>), the position is
     /// where it believes the enemy, turned by a bearing error and stretched by a range error, both uniform and drawn once
-    /// from its <see cref="RandomPurpose.ReportError"/> stream; the radius is at least the error size
+    /// from its <see cref="RandomPurpose.ReportError"/> stream; the radius is at least the largest error
     /// (<see cref="Combat.ObservationRules.ReportRadius"/>). The draw is once per sighting (B4.11): while the speaker's
     /// belief is within <see cref="Squads.SquadDoctrine.TrackReportMeters"/> of where it believed the enemy when it last
     /// drew, it says the position it said then (<see cref="Unit.SaidAt"/>). Otherwise, it passes on its belief as it is,

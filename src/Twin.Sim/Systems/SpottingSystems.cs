@@ -430,7 +430,9 @@ internal sealed class SpotReportSystem : ISimSystem
         {
             SquadAlerts.HaltForKnownEnemies(simulation, squad);
             bool IsDue(Squad.SpotReport r) => now >= r.Due - CombatQueries.TimeEpsilon;
-            var due = squad.PendingReports.Where(IsDue).ToList();
+            // A member's own report is said before a relay due in the same step: if both are its own sighting it says
+            // the own report, which names the weapon, and the relay turn is spent (B4.12).
+            var due = squad.PendingReports.Where(IsDue).OrderBy(r => r.IsRelay).ToList();
             squad.PendingReports.RemoveAll(IsDue);
             // Who said its own sighting of which enemy in this step, as its own report or on its turn to relay.
             var saidOwn = new List<(string SpeakerId, string EnemyId, bool AsRelay)>();
@@ -709,14 +711,16 @@ internal sealed class SpotReportSystem : ISimSystem
     /// <summary>
     /// True if <paramref name="unit"/> can pass <paramref name="report"/> on (backlog 0015 B4.7): it sees the enemy, or last
     /// saw it no earlier than the report's news, and then says its own sighting; or it has heard this report or newer
-    /// news. A member that has not heard the report and has no sighting of its own cannot, however new its own guess from
-    /// fire is.
+    /// news; or the report is a guess and it keeps a sighting the fire can have come from (B4.15), which it then says. A
+    /// member that has not heard the report and has no sighting of its own cannot, however new its own guess from fire
+    /// is, and whatever it heard before fire replaced that with the guess.
     /// </summary>
     private static bool CanPassOn(Unit unit, Squad.SpotReport report) =>
         unit.Belief.ByEnemy.GetValueOrDefault(report.EnemyId) is { } known &&
         (known.Source == ContactSource.Observed ||
          known.Source == ContactSource.LastSeen && known.TimeSeconds >= report.NewsAt - Tolerance.Epsilon ||
-         !BeatsGuess(report, unit, known) &&
+         IsGuessAgainstSighting(report, unit, known) && CanLieAt(report, known) ||
+         known.Source != ContactSource.FiredUpon && !BeatsGuess(report, unit, known) &&
          unit.HeardNewsAt.TryGetValue(report.EnemyId, out var heardAt) && heardAt >= report.NewsAt - Tolerance.Epsilon);
 
     /// <summary>
