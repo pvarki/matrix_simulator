@@ -21,6 +21,8 @@ public class BeliefSpecDefaultsTests
         Assert.Equal(SpecBelief.ForgetRadiusMeters, rules.ForgetRadiusMeters);
         Assert.Equal(SpecBelief.FiredUponMemorySeconds, rules.FiredUponMemorySeconds);
         Assert.Equal(SpecBelief.OpenLineErrorFactor, rules.OpenLineErrorFactor);
+        Assert.Equal(SpecBelief.ReportBearingErrorDegrees, rules.ReportBearingErrorDegrees);
+        Assert.Equal(SpecBelief.ReportRangeErrorFraction, rules.ReportRangeErrorFraction);
     }
 
     [Fact]
@@ -30,6 +32,8 @@ public class BeliefSpecDefaultsTests
 
         Assert.Equal(0, rules.FiredUponBearingErrorDegrees);
         Assert.Equal(0, rules.FiredUponRangeErrorFraction);
+        Assert.Equal(0, rules.ReportBearingErrorDegrees);
+        Assert.Equal(0, rules.ReportRangeErrorFraction);
         Assert.Equal(0, rules.RadiusGrowthMetersPerSecond);
         Assert.Equal(double.PositiveInfinity, rules.ForgetRadiusMeters);
     }

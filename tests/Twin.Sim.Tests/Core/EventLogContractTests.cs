@@ -57,6 +57,8 @@ namespace Twin.Sim.Tests.Core;
 /// the squad cannot move (76).
 /// Backlog 0016 appends: blue2 fires a direction burst of five rounds at red1's known position, (60, 80) (77).
 /// ADR 0020 step 1 appends: an order to move red1 off the map, to (5000, 80), is rejected (78).
+/// Backlog 0015 B4 appends: blue1 hears blue2 report red1 where blue2 believes it, (58, 83), 18 m uncertain, while red1
+/// is at (60, 80) (79; `radius` and `actual` are optional: line 21 has neither).
 /// </para>
 /// </summary>
 public class EventLogContractTests
@@ -174,6 +176,27 @@ public class EventLogContractTests
         Assert.Equal(new Vec2(60, 80), report.AttackerPosition);
         Assert.Equal(new Vec2(58, 83), report.Believed);
         Assert.Null(Assert.IsType<ContactReported>(log.First(e => e is ContactReported)).Believed); // line 30
+    }
+
+    [Fact]
+    public void The_golden_v1_log_replays_a_report_with_its_radius_and_keeps_the_truth_beside_it()
+    {
+        // Backlog 0015 B4.9: line 79 sets blue1's contact of red1 where blue2 reported it, with the report's radius, from
+        // its time; `actual` is where red1 truly was. Line 21, written before B4, has no radius (0) and no actual.
+        var log = EventLog.FromJsonLines(GoldenV1);
+
+        Assert.Equal(
+            [
+                new KnownEnemySnapshot("blue1", "red1", new Vec2(58, 83)) { Source = ContactSource.Reported, TimeSeconds = 130, Radius = 18 },
+                new KnownEnemySnapshot("blue2", "red1", new Vec2(58, 83)) { Source = ContactSource.FiredUpon, TimeSeconds = 119, Radius = 12 },
+            ],
+            EventReplay.SnapshotAt(log, 130).KnownEnemies);
+        var report = Assert.IsType<SpotReceived>(log.Single(e => e is SpotReceived { Time: 130 }));
+        Assert.Equal(18, report.Radius);
+        Assert.Equal(new Vec2(60, 80), report.Actual);
+        var older = Assert.IsType<SpotReceived>(log.First(e => e is SpotReceived)); // line 21
+        Assert.Null(older.Radius);
+        Assert.Null(older.Actual);
     }
 
     [Fact]

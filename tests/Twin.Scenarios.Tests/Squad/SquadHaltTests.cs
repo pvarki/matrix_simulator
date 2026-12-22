@@ -138,30 +138,43 @@ public class SquadHaltTests
     [Fact]
     public void SP10_at_resume_members_who_did_not_know_of_the_enemy_get_the_leaders_contact_as_a_report_and_the_others_keep_theirs()
     {
-        // Backlog 0015 B2.5 (ADR 0019, "The two squad writers"). The squad at rest of SpottingLayouts.FlankAtRest: j2 spots
-        // red and reports it; vj and t1 are out of voice range and do not learn of it; k2 spots red itself.
-        var sim = SpottingLayouts.FlankAtRest().RedStandsUp().RunUntilKnows("rj", "red", OneMinute);
+        // Backlog 0015 B2.5 (ADR 0019, "The two squad writers"). The squad at rest of SpottingLayouts.FlankAtRest, with a
+        // voice range of 20 m: j2 spots red and reports it. A member that hears of red and then sees it says its own
+        // sighting (backlog 0015 B4.12), so word of red travels up the left arm one member at a time, and ten seconds
+        // after rj learned of it t1, at the arm's end, has not heard of it yet.
+        var sim = SpottingLayouts.FlankAtRest(voiceRangeMeters: 20).RedStandsUp().RunUntilKnows("rj", "red", OneMinute);
         sim.RunFor(TimeSpan.FromSeconds(10));
         Assert.True(sim.Squad("r1").IsHalted, "the layout: the squad halts when rj learns of red");
         var before = SpottingLayouts.Members.ToDictionary(id => id, id => SpecTracking.Contact(sim, id, "red"));
         var unaware = before.Where(b => b.Value is null).Select(b => b.Key).ToList();
         Assert.NotEmpty(unaware);
         var leaders = SpecTracking.Contact(sim, "rj", "red")!;
+        Assert.True(leaders.Source == ContactSource.Observed, "the layout: rj sees red when the halt ends");
+        var rj = sim.Unit("rj").Position.Xy;
+        var range = leaders.Position.DistanceTo(rj);
 
         sim.Order("rj", new ResumeMovement()).Step();
 
+        // Backlog 0015 B4.5: rj sees red, so its briefing draws the report error once; every unaware member gets the same
+        // position, within the error of where rj sees red.
         var resumedAt = sim.Events.OfType<SquadResumed>().Single().Time;
+        var told = new List<Vec2>();
         foreach (var id in unaware)
         {
             var received = sim.ReceivedFrom(id, "rj");
             Assert.True(received is not null, $"{id} should be told of red by rj at resume");
             Assert.Equal(resumedAt, received.Time);
-            Assert.Equal(leaders.Position, received.EnemyPosition);
+            told.Add(received.EnemyPosition);
             var contact = SpecTracking.Contact(sim, id, "red")!;
             Assert.Equal(ContactSource.Reported, contact.Source);
-            Assert.Equal(leaders.Position, contact.Position);
+            Assert.Equal(received.EnemyPosition, contact.Position);
             Assert.Equal(resumedAt, contact.TimeSeconds);
         }
+
+        Assert.All(told, p => Assert.Equal(told[0], p));
+        Assert.InRange(SpecBelief.BearingErrorDegrees(rj, told[0], leaders.Position), 0, SpecBelief.ReportBearingErrorDegrees + 1e-6);
+        Assert.InRange(told[0].DistanceTo(rj), range * (1 - SpecBelief.ReportRangeErrorFraction) - 1e-6,
+            range * (1 + SpecBelief.ReportRangeErrorFraction) + 1e-6);
 
         foreach (var id in before.Keys.Where(id => id != "rj" && !unaware.Contains(id)))
         {

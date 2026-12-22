@@ -1,4 +1,5 @@
 using Twin.Sim.Events;
+using Twin.Sim.Geometry;
 
 namespace Twin.Testing;
 
@@ -85,6 +86,28 @@ public static class SpottingAssertions
     {
         ArgumentNullException.ThrowIfNull(sim);
         return sim.Events.OfType<SpotReported>().Where(e => e.EnemyId == enemyId).ToList();
+    }
+
+    /// <summary>
+    /// The positions of <paramref name="enemyId"/> that <paramref name="agentId"/> was the first in the run to say: its own
+    /// words, each a first-hand report with its own draw of the report error (backlog 0015 B4). A relay or a repeat says a
+    /// position said before, so it adds nothing here.
+    /// </summary>
+    public static IReadOnlyList<Vec2> OwnWordsOf(this ScenarioRun sim, string agentId, string enemyId)
+    {
+        ArgumentNullException.ThrowIfNull(sim);
+        var own = new List<Vec2>();
+        var said = new List<Vec2>();
+        foreach (var report in sim.ReportsOf(enemyId).Where(r => !said.Contains(r.EnemyPosition)))
+        {
+            said.Add(report.EnemyPosition);
+            if (report.AgentId == agentId)
+            {
+                own.Add(report.EnemyPosition);
+            }
+        }
+
+        return own;
     }
 
     /// <summary>The <see cref="SpotReceived"/> of <paramref name="agentId"/> from <paramref name="reporterId"/>, or null.</summary>

@@ -68,7 +68,7 @@ A contact is what an agent believes about one enemy. `AgentBelief` replaces `Uni
 | `Position` | the believed position, local meters |
 | `TimeSeconds` | when the belief was last refreshed |
 | `Source` | `Observed`, `LastSeen`, `FiredUpon` or `Reported` |
-| `Radius` | how uncertain the position is, in meters; grows while the contact ages |
+| `Radius` | how uncertain the position is, in meters: the farthest the error can have put it; a fired-upon contact's grows while it ages |
 
 How each source sets the position:
 - **Observed:** the agent has spotted the enemy and sees it now. The position is the true position, moved whenever the
@@ -79,8 +79,25 @@ How each source sets the position:
 - **FiredUpon:** the agent is shot at by an enemy it does not observe. The position is the shooter's true position plus
   a random error, drawn as a bearing error and a range error from the agent.
 - **Reported:** a report from another agent: today a squad mate in voice range, later also reports up the chain of
-  command. The position is the reporter's believed position plus a random report error, so errors add up along the
-  chain.
+  command. A first-hand report (from an agent whose contact is observed or last seen) carries a random report error
+  around the reporter's believed position, drawn once per sighting: the speaker says the same again, in a repeat, a drill
+  report or the briefing, until it reports a move, or its belief of the enemy moves more than
+  `SquadDoctrine.TrackReportMeters` from where it drew, or it forgets the enemy; each of these gives a new draw.
+  Everything else (a fired-upon or reported contact) is passed on word for word, so errors do not add up or change
+  along the chain, and a report is never more precise than the speaker's own belief (decided 2026-12-14 and
+  2026-12-15, backlog 0015 B4; this replaces "errors add up along the chain"). A member that relays a report and
+  sees or has seen the enemy itself says its own sighting instead, with its own draw. A member that knows an enemy
+  only from a report or from fire and then sees it reports its own sighting once (decided 2026-12-19, B4.12).
+
+**A sighting beats a guess from fire** (decided 2026-12-19, backlog 0015 B4.13 and B4.14). A report carries its kind,
+a sighting or a guess from fire; a relay keeps it and a hearer remembers it. A reported sighting is news to an agent
+whose contact is a guess, whatever the news times, and a leader that has only a guess has not heard a sighting, so its
+relay goes on. Fire received does not replace a position that comes from a sighting while the shot can have come from
+there: the agent's own last-seen contact within the guess's radius of the guess, or a sighting it heard within the
+guess's radius plus its own. A reported guess is treated the same way as fire received, not by the news times (B4.15,
+2026-12-22). Before this a guess, set anew at every shot, always counted as the newest news. Open: an old sighting
+against a fresh guess; the sighting wins for now, and later a last-seen radius grows with time and the smaller radius
+wins, with forgetting.
 
 A heard shot (`ShotHeard`) creates no contact in v1, as today.
 
@@ -88,27 +105,33 @@ A heard shot (`ShotHeard`) creates no contact in v1, as today.
 so a believed position stays put until new information arrives. Each kind of error has its own stream
 ([ADR 0018](0018-keyed-random-streams.md)), so a draw of one kind never shifts the draws of another:
 - fired-upon error: the agent that is shot at draws from `RandomFor(agentId, RandomPurpose.FiredUponError)`;
-- report error: the reporter draws once, when it sends the report, from `RandomFor(reporterId,
-  RandomPurpose.ReportError)`. Every squad mate who hears the report gets the same position, as from one radio message;
+- report error: the reporter draws once, when it first sends a first-hand report, from `RandomFor(reporterId,
+  RandomPurpose.ReportError)`. Every squad mate who hears the report gets the same position, as from one radio message.
+  Repeats, and relays by a member that has only heard, reuse the position: no new draw until the reporter's belief
+  changes;
 - later sources, such as detection, get a purpose of their own.
 
 The stream gives only the random number; a parameter sets its scale. The error sizes are new values in the existing
 `ObservationRules` (`src/Twin.Sim/Combat/Observation.cs`), one set per source, each marked **[PROPOSAL]** with its unit
 and source, like the record's other values. Error is on by default.
 
-**Ageing and forgetting.** The radius starts at the size of the error of the event that set it (0 for an observed
-contact) and grows while no new information arrives, at a rate from `ObservationRules`. When it passes the forget
-radius, also from `ObservationRules`, the contact is forgotten. A new observation, shot or report resets it. Growth
+**Ageing and forgetting.** The radius starts at the farthest the error of the event that set it can reach (0 for an
+observed contact; Q1). A fired-upon contact's radius grows while no new information arrives, at a rate from
+`ObservationRules`, and when it passes the forget radius, also from `ObservationRules`, the contact is forgotten. A
+reported contact keeps its starting radius for now and is not forgotten: its growth belongs with forgetting and
+"position unknown", later (decided 2026-12-19). A new observation, shot or report resets it. Growth
 needs no random draw. A forgotten enemy is no longer spotted either: seeing it again is spotting it anew. An enemy seen
 again, if only by its muzzle flash, while its contact is a guess from fire is observed where it is, as when it is first
-spotted (review of #93). A last-seen or reported contact seen again only by a flash keeps its position, as the
-position follows only a clear view (backlog 0006, ET1); once reports carry an error (B4) this may need the same rule.
+spotted (review of #93). So is an enemy whose contact is a reported one: a reported position carries the report error
+and is no position to keep (backlog 0015 B4.12, review of #104). In both cases the agent reports its own sighting
+once. A last-seen contact seen again only by a flash keeps
+its position, as the position follows only a clear view (backlog 0006, ET1).
 
 **The two squad writers.** Both go through perception, so perception stays the only writer:
 - **Briefing at resume.** The leader's copy to its members when a halt ends is a report: for each enemy a member does
-  not already know, as today, it gets a `Reported` contact, as from a spot report. A member's own contacts stay. The
-  leader draws the report error once per briefed enemy from its `ReportError` stream, and every member gets the same
-  position.
+  not already know, as today, it gets a `Reported` contact, as from a spot report. A member's own contacts stay. Every
+  member gets the same position. The leader draws the report error only for an enemy it sees or has seen itself; an enemy it
+  knows from a report or from fire is passed on as it is (backlog 0015 B4, Hugo, 2026-12-14).
 - **Dropping a contact.** Breaking contact is a decision. It returns the enemies to forget, and perception removes those
   contacts. The leader's memory of the broken contact (`Squad.LastBrokenContact`) is squad state, not belief, and stays
   where it is.
@@ -206,8 +229,8 @@ rules P1–P15 of ADR 0017 keep their meaning; only their inputs change from tru
 ### Event log
 Existing position fields keep their meaning ([ADR 0014](0014-event-log-compatibility.md)).
 `ContactReported.AttackerPosition` stays the true position and gains an optional `believed`.
-`SpotReceived.EnemyPosition` is already the reported position, the belief; it gains an optional `actual`, the enemy's
-true position at that moment. `KnownEnemySnapshot` keeps its position (it is already the known position) and gains
+`SpotReceived.EnemyPosition` is already the reported position, the belief; it gains an optional `radius`, the heard
+contact's radius, and an optional `actual`, the enemy's true position at that moment (backlog 0015 B4). `KnownEnemySnapshot` keeps its position (it is already the known position) and gains
 optional `source`, `time` and `radius` fields. A new `ContactLost` event marks an observed contact becoming last
 seen (out of sight, or either side out of action); seeing the enemy again logs `EnemyTracked`, so the replay rebuilds
 observed and last-seen contacts (fired-upon and dropped contacts follow in B3). None of this bumps the version
@@ -280,19 +303,19 @@ Recorded only; the values they need are **[PROPOSAL]** values until decided.
     by `1/radius²`, the old radius grown by its age; the fused radius is `1/√(1/r_before² + 1/r_shot²)` (backlog 0015,
     sprint task 2a; the developer's decision of 2026-12-17, not yet confirmed by the product owner);
   - report: bearing within ±10°, range within ±20 % of the range from the reporter to its believed position;
-  - the starting radius is the larger error extent, `max(r · sin(bearing error), range error · r)`: 0.4 · r under
-    fire, 0.2 · r for a report. It gives the size of the error, not a bound on it: both errors together can put the
-    believed point farther off, up to about 0.51 · r under fire (review of #93, decision 2026-12-14). Forgetting
-    reads it, and so does the fusion of repeated fire above, as the weight; no decision reads it in v1. If a decision
-    ever needs a radius that holds the true position, use the combined extent `r · √(s² − 2s · cos θ + 1)`, with s the
-    largest range factor and θ the largest bearing error.
+  - the starting radius is an upper bound (decided 2026-12-19; it replaces "a size, not a bound" of 2026-12-14): the
+    farthest both errors together can put the believed point from the true one, `r · √(s² − 2s · cos θ + 1)`, with s
+    the largest range factor and θ the largest bearing error. That is about 0.51 · r under fire (0.25 · r over an
+    open line) and 0.28 · r for a report. Forgetting reads it, the rule that fire does not replace a sighting reads
+    it, and the fusion of repeated fire above reads it as the weight. A fused radius is smaller than both and is no
+    bound: whether fusion should keep one is open, with its confirmation by the product owner.
   - the distance of 10 m after which a squad member reports an enemy's move again (`SquadDoctrine.TrackReportMeters`;
     backlog 0015, task 6) has no source yet either.
 - **Q2: growth rate and forget radius**: one general value, or one per enemy type? One option: the radius grows at the
   enemy type's top speed, so one common forget radius still forgets fast vehicles sooner than infantry. Starting values
   for B3 (2026-12-10), **[PROPOSAL]** placeholders: one growth rate for all, 1.5 m/s (walking infantry, the only enemy
   type today), and a forget radius of 250 m. With these a fired-upon contact from near is forgotten after about
-  2.8 min, and one from farther away sooner: one from beyond about 625 m starts past the forget radius (0.4 × range) and
+  2.8 min, and one from farther away sooner: one from beyond about 495 m starts past the forget radius (0.51 × range) and
   would be forgotten at once. So a fired-upon contact is remembered at least 60 s after the last shot, **[PROPOSAL]**:
   fire is never ignored, however far it comes from, and a sniper who keeps firing stays a contact (decision
   2026-12-10). Later the growth rate should depend on the enemy
@@ -300,7 +323,8 @@ Recorded only; the values they need are **[PROPOSAL]** values until decided.
   example); only the rate changes, not the decision code or the tests.
   Fusion (Q1) has a side effect here: it makes a fired-upon contact's radius smaller, so the contact reaches the forget
   radius later, and a sharp belief that has become wrong (the shooter ceased fire and moved) lives longer. In
-  `st1-firedupon` b-hold's belief of red-1 ends at a radius of 22 m instead of 51 m and is kept about 19.5 s longer,
+  `st1-firedupon` b-hold's belief of red-1 ends at a radius of 22 m instead of 51 m and is kept about 19.5 s longer (measured 2026-12-17, before the starting
+  radius became an upper bound),
   while red has walked 60 m away. Open for the product owner, together with beliefs that age while the enemy moves
   (backlog 0015, sprint task 1) and part 2b.
 - **Q3: heard shots**: should a heard shot create a contact, with a larger error than a shot received, and when?

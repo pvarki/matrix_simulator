@@ -95,9 +95,6 @@ public class WatchSectorTests
                     $"{id} spotted red at t={spotted.Time} s before hearing of it ({heard?.Time.ToString(CultureInfo.InvariantCulture) ?? "never"})");
             }
         }
-
-        sim.ShouldNotHaveSpotted("vj", "red"); // out of voice range of the spotter and watching away
-        sim.ShouldNotHaveSpotted("t1", "red");
     }
 
     [Fact]

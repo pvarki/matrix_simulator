@@ -331,7 +331,8 @@ public sealed record ContactLost(double Time, string AgentId, string EnemyId) : 
 
 /// <summary>
 /// An agent was fired upon by an enemy it does not observe (backlog 0015 B3): its contact of that enemy is set where it
-/// believes the shooter. The first shot gives the shooter's true position plus an error drawn for that shot, with the
+/// believes the shooter. Not logged when the fire leaves a sighting in place (B4.14): the event means the contact was
+/// set. The first shot gives the shooter's true position plus an error drawn for that shot, with the
 /// starting radius; each later shot's guess is fused with the fired-upon contact already held, so
 /// <paramref name="Believed"/> and the radius are the fused values (backlog 0015, sprint task 2a).
 /// </summary>
@@ -363,14 +364,24 @@ public sealed record ContactForgotten(double Time, string AgentId, string EnemyI
 public sealed record SpotReported(double Time, string AgentId, string EnemyId, Vec2 EnemyPosition, ReportMethod Method)
     : SimEvent(Time, AgentId);
 
-/// <summary>A squad member learned of an enemy from a squad mate's report, or from its leader when the squad moved on.</summary>
+/// <summary>
+/// A squad member learned of an enemy from a squad mate's report, or from its leader when the squad moved on. Its contact
+/// is set at the reported position, with the report's radius (backlog 0015 B4).
+/// </summary>
 /// <param name="Time">Simulated time.</param>
 /// <param name="AgentId">The member who learned of it.</param>
 /// <param name="ReporterId">Who told it.</param>
 /// <param name="EnemyId">The enemy.</param>
 /// <param name="EnemyPosition">Where the enemy was reported.</param>
 public sealed record SpotReceived(double Time, string AgentId, string ReporterId, string EnemyId, Vec2 EnemyPosition)
-    : SimEvent(Time, AgentId);
+    : SimEvent(Time, AgentId)
+{
+    /// <summary>How uncertain the reported position is, in meters (backlog 0015 B4); null in logs written before (0).</summary>
+    public double? Radius { get; init; }
+
+    /// <summary>Where the enemy truly was, for analysis (backlog 0015 B4); null in logs written before.</summary>
+    public Vec2? Actual { get; init; }
+}
 
 /// <summary>A squad halted because its leader learned of an enemy (backlog 0004 S5a1).</summary>
 /// <param name="Time">Simulated time.</param>

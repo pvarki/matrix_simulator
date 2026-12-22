@@ -1167,6 +1167,8 @@ need a line of sight) come in a later ticket (product owner); the report's metho
 If the RJ did not hear it, the report is passed toward the RJ: of the members who know of the enemy, the one nearest
 the RJ repeats it after `t_relay` (2 s), again and again until the RJ knows, so a broken chain is tried again (review
 decision, 2026-11-18). A member reports an enemy it spotted once, and never one it already knew of; relays repeat it.
+(Changed by backlog 0015 B4: a member that knew an enemy only second-hand reports its own sighting once when it sees it,
+and a relay that sees the enemy says its own sighting.)
 
 ⚠ **Voice range is a placeholder** (product owner, 2026-11-18): one fixed range is not enough and must be modelled
 better in a later ticket. How far a shout carries depends at least on the terrain and vegetation between (forest,

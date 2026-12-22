@@ -76,7 +76,8 @@ public class CoverFireTests
 
         var scenario = Scenario.ForSquadSpotting()
             .WithSquadDoctrine(SpecCoverFire.Doctrine)
-            .WithCombatRules(narrowSector ? SpecCoverFire.NarrowFireSector(SpecSpotting.Rules) : SpecSpotting.Rules)
+            // Exact reports: cover fire is specified for them so far (backlog 0015 B4, open question).
+            .WithCombatRules(narrowSector ? SpecCoverFire.NarrowFireSector(SpecBelief.ExactReports) : SpecBelief.ExactReports)
             .WithTerrain(map.Build())
             .WithSquad(SpecSquad.Reference(), Leader, rules: squadRules, weapons: weapons ?? NeverHits);
         foreach (var (id, at) in reds)

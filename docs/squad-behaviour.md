@@ -69,9 +69,17 @@ fire hard and breaks contact. Rules of engagement should be given in natural lan
 - A fighter spots an enemy in its field of view after a spotting time that grows with distance, posture, forest and angle.
   A muzzle flash spots its shooter at once.
 - A spotter reports a new enemy by voice after its reaction time; mates within voice range learn of it; the report is
-  relayed until the RJ knows.
+  relayed until the RJ has this report or newer news, or sees the enemy itself. The spotter's report carries a report
+  error (a few degrees and a share of the range). A mate that has only heard the report passes it on word for word; one
+  that sees or has seen the enemy says its own sighting instead. A mate who sees the enemy ignores the report: seeing
+  beats hearing (backlog 0015 B4).
+- A report is a sighting or a guess from fire, and a sighting beats a guess: a member that only guesses where its
+  attacker is takes a mate's sighting however new its guess is, and neither fire received nor a mate's guess replaces
+  a sighting while the shot can have come from there (backlog 0015 B4).
 - A fighter follows an enemy it has spotted while it sees it (ET1); a move of more than 10 m is reported and relayed
-  like a spotting (ET2). Neither is a new contact (ET3).
+  like a spotting (ET2). Neither is a new contact (ET3). A mate that knew an enemy only from a report or from fire and
+  then sees it reports its own sighting once, and after that only a move of more than 10 m from there (backlog 0015
+  B4).
 - When the RJ learns (seeing it or hearing it reported) that a known enemy has moved outside the squad's front, it
   distributes fire again its reaction time later, so the members turn to it (ET5). A move within the front changes
   nothing; a leader holding fire gives no fire distribution.

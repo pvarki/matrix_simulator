@@ -52,10 +52,11 @@ public class FiredUponConvergenceTests
     }
 
     /// <summary>
-    /// The pause: red ceases fire, walks to <paramref name="to"/>, watches blue until it sees it again, and fires. Returns
-    /// blue's contact of red as it was just before that shot, and the shot.
+    /// The pause: red ceases fire, walks to <paramref name="to"/>, watches blue until it sees it again, waits there for
+    /// <paramref name="wait"/> if given, and fires. Returns blue's contact of red as it was just before that shot, and
+    /// the shot.
     /// </summary>
-    private static (KnownEnemySnapshot Before, ShotFired Shot) FiresAgainFrom(ScenarioRun sim, Vec2 to)
+    private static (KnownEnemySnapshot Before, ShotFired Shot) FiresAgainFrom(ScenarioRun sim, Vec2 to, TimeSpan? wait = null)
     {
         sim.Order("red", new CeaseFire());
         sim.Step();
@@ -63,6 +64,11 @@ public class FiredUponConvergenceTests
         sim.RunUntil(s => s.Unit("red").Position.Xy.DistanceTo(to) < 0.1, TimeSpan.FromMinutes(2), "red walks on");
         sim.Order("red", new Watch(Blue - to));
         sim.RunUntil(s => SpecTracking.Contact(s, "red", "blue")?.Source == ContactSource.Observed, OneMinute, "red sees blue");
+        if (wait is { } longer)
+        {
+            sim.RunFor(longer);
+        }
+
         sim.Order("red", new FireAt("blue"));
         var before = SpecTracking.Contact(sim, "blue", "red");
         Assert.True(before?.Source == ContactSource.FiredUpon, "the layout: the pause is short enough for blue to remember red");
@@ -148,7 +154,9 @@ public class FiredUponConvergenceTests
             sim.RunUntilNextShot("red");
         }
 
-        var (before, shot) = FiresAgainFrom(sim, B);
+        // The single shot's radius is an upper bound (backlog 0015 B3.5), larger than before, so red waits ten seconds
+        // more for the old radius to grow well past it.
+        var (before, shot) = FiresAgainFrom(sim, B, TimeSpan.FromSeconds(10));
 
         var alone = SpecBelief.FiredUponRadius(B.DistanceTo(Blue));
         var grown = SpecBelief.RadiusAt(before, shot.Time);

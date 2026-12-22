@@ -156,8 +156,9 @@ public sealed record SquadDoctrine(
         formation == SquadFormation.OpenLine ? OpenLineIntervalMeters : IntervalMeters;
 
     /// <summary>
-    /// A member reports a known enemy it sees this many metres from where it last reported or learned it, and the report is
-    /// relayed on until the leader knows a position this near (backlog 0006 A2c, ET2). **[PROPOSAL]**
+    /// A member reports a known enemy it sees this many metres from where it last reported or learned it (backlog 0006
+    /// A2c, ET2); a first-hand speaker also repeats its words while its belief stays this near where it drew them (backlog
+    /// 0015 B4.11). **[PROPOSAL]**
     /// </summary>
     public double TrackReportMeters { get; init; } = 10;
 
