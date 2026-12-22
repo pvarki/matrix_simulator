@@ -11,7 +11,8 @@ namespace Twin.Scenarios.Tests.Combat;
 /// A contact carries the posture the agent believes the enemy in (backlog 0015 B3, review decisions 2026-12-12): the
 /// posture it sees while it observes the enemy, even if the enemy does not move; none (unknown, null) once the enemy is
 /// out of sight, as it may have changed it unseen, and none for fire received from an enemy it does not see. So a
-/// contact has a posture only while observed. A report carries none either (B4 decides; see <c>SpotReportTests</c>).
+/// contact has a posture only while observed. Fire from where the agent last saw the enemy leaves the contact last
+/// seen, still with no posture (backlog 0015 B4.14). A report carries none either (B4 decides; see <c>SpotReportTests</c>).
 /// The replay rebuilds it from the log, with no new fields: from the enemy's <see cref="PostureChanged"/> while observed.
 /// <para>
 /// Open flat ground 120 m × 120 m. Blue stands at (20, 20) holding fire; red stands at (80, 80), about 85 m north-east,

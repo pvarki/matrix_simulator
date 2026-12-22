@@ -8,9 +8,11 @@ namespace Twin.Scenarios.Tests.Squad;
 /// <summary>
 /// The spot report (backlog 0004 S5a1: SP8, SP9). A member that spots an enemy stops and crouches at once and reports
 /// it after its command reaction delay (1 s experienced, 3 s inexperienced). The report is spoken: squad mates within
-/// 30 m learn of the enemy and its position at once. If the leader did not hear it, of the members who know of the enemy
-/// the one nearest the leader repeats it after the relay delay (2 s), again and again until the leader knows (review
-/// decision, 2026-11-18). A member reports an enemy it spotted once; a relay repeats it.
+/// 30 m learn of the enemy and its position at once. If the leader did not hear it, the member nearest the leader of
+/// those who heard it or see the enemy speaks after the relay delay (2 s), again and again until the leader has the news
+/// (review decision, 2026-11-18): one that has only heard repeats the report, one that sees the enemy says its own
+/// sighting (backlog 0015 B4). A member reports an enemy it spotted once, and one that heard of an enemy and then sees
+/// it reports its own sighting once.
 /// </summary>
 public class SpotReportTests
 {
@@ -173,8 +175,9 @@ public class SpotReportTests
     [Fact]
     public void SP9_the_report_is_passed_on_toward_the_leader_by_the_hearer_nearest_to_it()
     {
-        // t1 (x 340) is heard by kk (352) and vj (364); vj, the nearer to rj (400), repeats it 2 s later and is heard by
-        // j2 (376) and j1 (388); j1 repeats it 2 s after that, and rj hears it (SpottingLayouts.BesideTheFileTail).
+        // t1 (x 340) is heard by kk (352) and vj (364); vj, the nearer to rj (400), speaks 2 s later (it sees red, so it
+        // says its own sighting) and is heard by j2 (376) and j1 (388); j1 repeats that 2 s after, and rj hears it
+        // (SpottingLayouts.BesideTheFileTail).
         var sim = SpottingLayouts.BesideTheFileTail();
         sim.RedStandsUp().RunUntilKnows("rj", "red", OneMinute);
 

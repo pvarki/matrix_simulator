@@ -154,7 +154,7 @@ public class FiredUponConvergenceTests
             sim.RunUntilNextShot("red");
         }
 
-        // The single shot's radius is an upper bound (backlog 0015 B4.4), larger than before, so red waits ten seconds
+        // The single shot's radius is an upper bound (backlog 0015 B3.5), larger than before, so red waits ten seconds
         // more for the old radius to grow well past it.
         var (before, shot) = FiresAgainFrom(sim, B, TimeSpan.FromSeconds(10));
 

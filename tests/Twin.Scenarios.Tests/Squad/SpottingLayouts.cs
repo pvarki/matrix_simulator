@@ -93,7 +93,7 @@ internal static class SpottingLayouts
     /// vj 364, j2 376, j1 388, rj 400, k2 412. Red lies at (327, 61), 120 m south of the file's tail: in the focus of t1
     /// (watching right), elsewhere in the field of view of vj (right) and kk (rear), slower. A building block near red
     /// hides it from k2 and j1, which would otherwise spot and report it themselves before the relays below reach rj:
-    /// t1's report is heard by kk and vj; vj, the nearer to rj, repeats it to j2 and j1; j1 repeats it to rj.
+    /// t1's report is heard by kk and vj; vj, the nearer to rj and seeing red itself, says its own sighting to j2 and j1; j1 repeats that to rj.
     /// </summary>
     /// <remarks>With <paramref name="seed"/> (backlog 0015 B4, report error over several seeds), else the default seed.</remarks>
     public static ScenarioRun BesideTheFileTail(ulong? seed = null) =>
