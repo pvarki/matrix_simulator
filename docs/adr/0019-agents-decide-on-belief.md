@@ -68,7 +68,7 @@ A contact is what an agent believes about one enemy. `AgentBelief` replaces `Uni
 | `Position` | the believed position, local meters |
 | `TimeSeconds` | when the belief was last refreshed |
 | `Source` | `Observed`, `LastSeen`, `FiredUpon` or `Reported` |
-| `Radius` | how uncertain the position is, in meters; grows while the contact ages |
+| `Radius` | how uncertain the position is, in meters: the farthest the error can have put it; a fired-upon contact's grows while it ages |
 
 How each source sets the position:
 - **Observed:** the agent has spotted the enemy and sees it now. The position is the true position, moved whenever the
@@ -85,7 +85,19 @@ How each source sets the position:
   `SquadDoctrine.TrackReportMeters` from where it drew, or it forgets the enemy; each of these gives a new draw.
   Everything else (a fired-upon or reported contact) is passed on word for word, so errors do not add up or change
   along the chain, and a report is never more precise than the speaker's own belief (decided 2026-12-14 and
-  2026-12-15, backlog 0015 B4; this replaces "errors add up along the chain").
+  2026-12-15, backlog 0015 B4; this replaces "errors add up along the chain"). A member that relays a report and
+  sees or has seen the enemy itself says its own sighting instead, with its own draw. A member that knows an enemy
+  only from a report or from fire and then sees it reports its own sighting once (decided 2026-12-19, B4.12).
+
+**A sighting beats a guess from fire** (decided 2026-12-19, backlog 0015 B4.13 and B4.14). A report carries its kind,
+a sighting or a guess from fire; a relay keeps it and a hearer remembers it. A reported sighting is news to an agent
+whose contact is a guess, whatever the news times, and a leader that has only a guess has not heard a sighting, so its
+relay goes on. Fire received does not replace a position that comes from a sighting while the shot can have come from
+there: the agent's own last-seen contact within the guess's radius of the guess, or a sighting it heard within the
+guess's radius plus its own. A reported guess is treated the same way as fire received, not by the news times (B4.15,
+2026-12-22). Before this a guess, set anew at every shot, always counted as the newest news. Open: an old sighting
+against a fresh guess; the sighting wins for now, and later a last-seen radius grows with time and the smaller radius
+wins, with forgetting.
 
 A heard shot (`ShotHeard`) creates no contact in v1, as today.
 
@@ -95,20 +107,24 @@ so a believed position stays put until new information arrives. Each kind of err
 - fired-upon error: the agent that is shot at draws from `RandomFor(agentId, RandomPurpose.FiredUponError)`;
 - report error: the reporter draws once, when it first sends a first-hand report, from `RandomFor(reporterId,
   RandomPurpose.ReportError)`. Every squad mate who hears the report gets the same position, as from one radio message.
-  Relays and repeats reuse the position: no new draw until the reporter's belief changes;
+  Repeats, and relays by a member that has only heard, reuse the position: no new draw until the reporter's belief
+  changes;
 - later sources, such as detection, get a purpose of their own.
 
 The stream gives only the random number; a parameter sets its scale. The error sizes are new values in the existing
 `ObservationRules` (`src/Twin.Sim/Combat/Observation.cs`), one set per source, each marked **[PROPOSAL]** with its unit
 and source, like the record's other values. Error is on by default.
 
-**Ageing and forgetting.** The radius starts at the size of the error of the event that set it (0 for an observed
-contact) and grows while no new information arrives, at a rate from `ObservationRules`. When it passes the forget
-radius, also from `ObservationRules`, the contact is forgotten. A new observation, shot or report resets it. Growth
+**Ageing and forgetting.** The radius starts at the farthest the error of the event that set it can reach (0 for an
+observed contact; Q1). A fired-upon contact's radius grows while no new information arrives, at a rate from
+`ObservationRules`, and when it passes the forget radius, also from `ObservationRules`, the contact is forgotten. A
+reported contact keeps its starting radius for now and is not forgotten: its growth belongs with forgetting and
+"position unknown", later (decided 2026-12-19). A new observation, shot or report resets it. Growth
 needs no random draw. A forgotten enemy is no longer spotted either: seeing it again is spotting it anew. An enemy seen
 again, if only by its muzzle flash, while its contact is a guess from fire is observed where it is, as when it is first
 spotted (review of #93). So is an enemy whose contact is a reported one: a reported position carries the report error
-and is no position to keep (backlog 0015 B4.12, review of #104). A last-seen contact seen again only by a flash keeps
+and is no position to keep (backlog 0015 B4.12, review of #104). In both cases the agent reports its own sighting
+once. A last-seen contact seen again only by a flash keeps
 its position, as the position follows only a clear view (backlog 0006, ET1).
 
 **The two squad writers.** Both go through perception, so perception stays the only writer:
@@ -287,19 +303,19 @@ Recorded only; the values they need are **[PROPOSAL]** values until decided.
     by `1/radius²`, the old radius grown by its age; the fused radius is `1/√(1/r_before² + 1/r_shot²)` (backlog 0015,
     sprint task 2a; the developer's decision of 2026-12-17, not yet confirmed by the product owner);
   - report: bearing within ±10°, range within ±20 % of the range from the reporter to its believed position;
-  - the starting radius is the larger error extent, `max(r · sin(bearing error), range error · r)`: 0.4 · r under
-    fire, 0.2 · r for a report. It gives the size of the error, not a bound on it: both errors together can put the
-    believed point farther off, up to about 0.51 · r under fire (review of #93, decision 2026-12-14). Forgetting
-    reads it, and so does the fusion of repeated fire above, as the weight; no decision reads it in v1. If a decision
-    ever needs a radius that holds the true position, use the combined extent `r · √(s² − 2s · cos θ + 1)`, with s the
-    largest range factor and θ the largest bearing error.
+  - the starting radius is an upper bound (decided 2026-12-19; it replaces "a size, not a bound" of 2026-12-14): the
+    farthest both errors together can put the believed point from the true one, `r · √(s² − 2s · cos θ + 1)`, with s
+    the largest range factor and θ the largest bearing error. That is about 0.51 · r under fire (0.25 · r over an
+    open line) and 0.28 · r for a report. Forgetting reads it, the rule that fire does not replace a sighting reads
+    it, and the fusion of repeated fire above reads it as the weight. A fused radius is smaller than both and is no
+    bound: whether fusion should keep one is open, with its confirmation by the product owner.
   - the distance of 10 m after which a squad member reports an enemy's move again (`SquadDoctrine.TrackReportMeters`;
     backlog 0015, task 6) has no source yet either.
 - **Q2: growth rate and forget radius**: one general value, or one per enemy type? One option: the radius grows at the
   enemy type's top speed, so one common forget radius still forgets fast vehicles sooner than infantry. Starting values
   for B3 (2026-12-10), **[PROPOSAL]** placeholders: one growth rate for all, 1.5 m/s (walking infantry, the only enemy
   type today), and a forget radius of 250 m. With these a fired-upon contact from near is forgotten after about
-  2.8 min, and one from farther away sooner: one from beyond about 625 m starts past the forget radius (0.4 × range) and
+  2.8 min, and one from farther away sooner: one from beyond about 490 m starts past the forget radius (0.51 × range) and
   would be forgotten at once. So a fired-upon contact is remembered at least 60 s after the last shot, **[PROPOSAL]**:
   fire is never ignored, however far it comes from, and a sniper who keeps firing stays a contact (decision
   2026-12-10). Later the growth rate should depend on the enemy
