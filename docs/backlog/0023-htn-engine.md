@@ -1,9 +1,9 @@
 # 0023. HTN engine (the planner alone)
 
-**Status:** implemented on `feature/0023-htn-engine` (2026-12-17), not merged. Step 2 of
+**Status:** implemented (PR #120, merged 2026-12-17). Step 2 of
 [ADR 0020](../adr/0020-hybrid-decision-model.md) section 6 (the ADR is still Proposed). Part "HTN engine" of
 ticket [#110](https://github.com/pvarki/markdown-projectmatrix-pm/issues/110). Independent of the refusal result
-(`TryIssue`), which is built separately.
+(`TryIssue`), which was built separately (PR #109, merged 2026-12-17).
 
 ## Story
 As a developer adding a planning leader, I have a small planner I can trust on its own: I give it a planning state, a
