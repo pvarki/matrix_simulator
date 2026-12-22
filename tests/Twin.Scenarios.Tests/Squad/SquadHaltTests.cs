@@ -138,9 +138,11 @@ public class SquadHaltTests
     [Fact]
     public void SP10_at_resume_members_who_did_not_know_of_the_enemy_get_the_leaders_contact_as_a_report_and_the_others_keep_theirs()
     {
-        // Backlog 0015 B2.5 (ADR 0019, "The two squad writers"). The squad at rest of SpottingLayouts.FlankAtRest: j2 spots
-        // red and reports it; vj and t1 are out of voice range and do not learn of it; k2 spots red itself.
-        var sim = SpottingLayouts.FlankAtRest().RedStandsUp().RunUntilKnows("rj", "red", OneMinute);
+        // Backlog 0015 B2.5 (ADR 0019, "The two squad writers"). The squad at rest of SpottingLayouts.FlankAtRest, with a
+        // voice range of 20 m: j2 spots red and reports it. A member that hears of red and then sees it says its own
+        // sighting (backlog 0015 B4.12), so word of red travels up the left arm one member at a time, and ten seconds
+        // after rj learned of it t1, at the arm's end, has not heard of it yet.
+        var sim = SpottingLayouts.FlankAtRest(voiceRangeMeters: 20).RedStandsUp().RunUntilKnows("rj", "red", OneMinute);
         sim.RunFor(TimeSpan.FromSeconds(10));
         Assert.True(sim.Squad("r1").IsHalted, "the layout: the squad halts when rj learns of red");
         var before = SpottingLayouts.Members.ToDictionary(id => id, id => SpecTracking.Contact(sim, id, "red"));

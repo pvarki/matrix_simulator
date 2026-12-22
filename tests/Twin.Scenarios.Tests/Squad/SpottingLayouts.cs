@@ -61,10 +61,15 @@ internal static class SpottingLayouts
     /// of view of pj, k1, k2 and the apex, outside that of the left arm. From j2, rj, j1, pj, kk and k1 are within 30 m;
     /// vj, k2 and t1 are not.
     /// </summary>
-    /// <remarks>With <paramref name="seed"/> (backlog 0015 B4, report error over several seeds), else the default seed.</remarks>
-    public static ScenarioRun FlankAtRest(ulong? seed = null, CombatRules? rules = null) =>
+    /// <remarks>
+    /// With <paramref name="seed"/> (backlog 0015 B4, report error over several seeds), else the default seed. With a
+    /// <paramref name="voiceRangeMeters"/> of 20 a member hears only its neighbours in the wedge, 12 m away, and rj, 17 m
+    /// from j2, still hears j2: word of red then travels up the left arm one member at a time.
+    /// </remarks>
+    public static ScenarioRun FlankAtRest(
+        ulong? seed = null, CombatRules? rules = null, double voiceRangeMeters = SpecSpotting.VoiceRangeMeters) =>
         Squad(SquadFormation.Wedge, new Vec2(80, 101),
-                m => m.WithMound(fromX: 195, fromY: 25, toX: 235, toY: 27, height: 0.6), new Vec2(215, 21))
+                m => m.WithMound(fromX: 195, fromY: 25, toX: 235, toY: 27, height: 0.6), new Vec2(215, 21), voiceRangeMeters)
             .Seeded(seed)
             .Ruled(rules)
             .SettledAt(new Vec2(200, 101));

@@ -78,7 +78,8 @@ public class BelievedPostureTests
         Assert.Equal(ContactSource.LastSeen, lastSeen.Source);
         Assert.Null(lastSeen.Posture);
 
-        // Red, lying, fires at blue, which does not see it: the fire places red, still with no posture.
+        // Red, lying, fires at blue, which does not see it. The shot can have come from where blue last saw red, so the
+        // contact stays last seen (backlog 0015 B4.14), still with no posture.
         sim.Order("red", new Watch(Blue - Red));
         sim.RunUntil(s =>
         {
@@ -89,10 +90,12 @@ public class BelievedPostureTests
         sim.RunUntil(s =>
         {
             live.Add(s.Simulation.Snapshot());
-            return s.Events.OfType<FiredUpon>().Any(e => e.AgentId == "blue");
-        }, OneMinute, "blue is fired upon");
+            return s.Events.OfType<ShotFired>().Any(e => e.AgentId == "red");
+        }, OneMinute, "red fires at blue");
         var fired = SpecTracking.Contact(sim, "blue", "red")!;
-        Assert.Equal(ContactSource.FiredUpon, fired.Source);
+        Assert.Equal(ContactSource.LastSeen, fired.Source);
+        Assert.Equal(lastSeen.Position, fired.Position);
+        Assert.DoesNotContain(sim.Events.OfType<FiredUpon>(), e => e.AgentId == "blue");
         Assert.Null(fired.Posture);
         Assert.Equal(Posture.Prone, sim.Unit("red").Posture); // the truth, which blue cannot know
 

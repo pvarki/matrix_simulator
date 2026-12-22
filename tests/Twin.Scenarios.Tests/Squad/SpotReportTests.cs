@@ -91,7 +91,9 @@ public class SpotReportTests
     {
         var sim = SpottingLayouts.FlankAtRest();
 
-        sim.RedStandsUp().RunFor(TimeSpan.FromMinutes(2));
+        // Checked right after j2's report: later vj and t1 hear of red from the others, who say their own sightings once
+        // they see it (backlog 0015 B4.12).
+        sim.RedStandsUp().RunUntil(s => s.ReportsOf("red").Any(r => r.AgentId == "j2"), TimeSpan.FromMinutes(2), "j2 reports red");
 
         // k2 is out of range too, but it watches south and spots red itself.
         foreach (var id in new[] { "vj", "t1" })
@@ -102,16 +104,28 @@ public class SpotReportTests
     }
 
     [Fact]
-    public void SP8_the_leader_hearing_the_report_needs_no_relay_and_those_who_heard_it_do_not_report_it()
+    public void SP8_the_leader_hearing_the_report_needs_no_relay_and_those_who_heard_it_say_only_their_own_sighting_once()
     {
         var sim = SpottingLayouts.FlankAtRest();
 
         sim.RedStandsUp().RunFor(TimeSpan.FromMinutes(2));
 
-        // j2 reports once; nobody who heard it reports or repeats it. (k2, out of range, spots red and reports it itself.)
+        // j2 reports once, and nobody repeats its words. A member that heard it says only its own sighting, once, and
+        // only after it has spotted red itself (backlog 0015 B4.12). (k2, out of range, spots red and reports it itself.)
         var reports = sim.ReportsOf("red");
-        Assert.Single(reports, r => r.AgentId == "j2");
-        Assert.DoesNotContain(reports, r => r.AgentId is "rj" or "j1" or "pj" or "kk" or "k1");
+        var first = Assert.Single(reports, r => r.AgentId == "j2");
+        foreach (var id in new[] { "rj", "j1", "pj", "kk", "k1" })
+        {
+            Assert.NotNull(sim.ReceivedFrom(id, "j2"));
+            var own = reports.Where(r => r.AgentId == id).ToList();
+            Assert.True(own.Count <= 1, $"{id} should report red at most once, not {own.Count} times");
+            foreach (var report in own)
+            {
+                var spotted = sim.SpottedBy(id, "red");
+                Assert.True(spotted is not null && spotted.Time <= report.Time, $"{id} reported red at t={report.Time} s before spotting it");
+                Assert.NotEqual(first.EnemyPosition, report.EnemyPosition); // its own sighting, not j2's words
+            }
+        }
     }
 
     [Fact]

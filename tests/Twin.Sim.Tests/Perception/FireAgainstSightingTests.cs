@@ -23,7 +23,7 @@ public class FireAgainstSightingTests
     private static readonly Vec2 Red = new(220, 20);
 
     private static ScenarioRun Pair() =>
-        Scenario.ForCombat().WithCombatRules(SpecBelief.Rules).WithTerrain(TestTerrain.Flat(400))
+        Scenario.ForCombat().WithCombatRules(SpecBelief.Rules).WithTerrain(TestMap.Create(widthMeters: 400, heightMeters: 400).Build())
             .WithFighter("blue", Blue, Side.Blue, RulesOfEngagement.HoldFire)
             .WithFighter("red", Red, Side.Red, RulesOfEngagement.HoldFire)
             .Build();
