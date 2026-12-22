@@ -48,16 +48,35 @@ internal static class Perceive
     /// The unit was told of <paramref name="enemyId"/> at <paramref name="position"/>, <paramref name="radius"/> uncertain
     /// (backlog 0015 B4). A report tells no posture; one about an enemy the unit observes keeps it observed, with the posture
     /// it sees. The squad's reports skip a member that sees the enemy: seeing beats hearing (B4, <c>SpotReportSystem</c>).
+    /// The unit remembers the report's <paramref name="kind"/>, a sighting or a guess from fire (B4.13).
     /// </summary>
-    public static void Reported(Unit unit, string enemyId, Vec2 position, double radius, double now)
+    public static void Reported(
+        Unit unit, string enemyId, Vec2 position, double radius, double now, ReportKind kind = ReportKind.Sighting)
     {
-        var contact = Observes(unit, enemyId)
-            ? new Contact(enemyId, position, now, ContactSource.Observed, 0) { Posture = unit.Belief.ByEnemy[enemyId].Posture }
-            : new Contact(enemyId, position, now, ContactSource.Reported, radius);
-        unit.Belief.SetContact(contact);
+        if (Observes(unit, enemyId))
+        {
+            unit.Belief.SetContact(
+                new Contact(enemyId, position, now, ContactSource.Observed, 0) { Posture = unit.Belief.ByEnemy[enemyId].Posture });
+            return;
+        }
+
+        unit.Belief.SetContact(new Contact(enemyId, position, now, ContactSource.Reported, radius));
+        unit.HeardKind[enemyId] = kind;
     }
 
-    /// <summary>As <see cref="Reported(Unit, string, Vec2, double, double)"/>, exact (radius 0).</summary>
+    /// <summary>
+    /// True if <paramref name="contact"/>, the unit's own, rests on a sighting: the unit sees or has seen the enemy, or
+    /// heard a sighting of it. False for a guess from fire, its own or one it heard (backlog 0015 B4.13).
+    /// </summary>
+    public static bool IsSighting(Unit unit, Contact contact) => contact.Source switch
+    {
+        ContactSource.FiredUpon => false,
+        ContactSource.Reported => unit.HeardKind.GetValueOrDefault(contact.EnemyId) == ReportKind.Sighting,
+        ContactSource.Observed or ContactSource.LastSeen => true,
+        _ => throw new ArgumentOutOfRangeException(nameof(contact), contact.Source, null),
+    };
+
+    /// <summary>As <see cref="Reported(Unit, string, Vec2, double, double, ReportKind)"/>, exact (radius 0).</summary>
     public static void Reported(Unit unit, string enemyId, Vec2 position, double now) => Reported(unit, enemyId, position, 0, now);
 
     /// <summary>True if the unit observes <paramref name="enemyId"/> now.</summary>
@@ -86,8 +105,9 @@ internal static class Perceive
     public static bool Noticed(Unit unit, string enemyId) => unit.KnownOnlyFromFire.Remove(enemyId);
 
     /// <summary>
-    /// The unit forgets its contact of <paramref name="enemyId"/>, its spotting of it and what it said of it: seeing the
-    /// enemy again is spotting it anew, and its next report draws anew (backlog 0015 B4.11).
+    /// The unit forgets its contact of <paramref name="enemyId"/>, its spotting of it, what it said of it and what it
+    /// heard of it: seeing the enemy again is spotting it anew, its next report draws anew (backlog 0015 B4.11), and a
+    /// later report is not judged by the news of the forgotten one.
     /// </summary>
     public static void Dropped(Unit unit, string enemyId)
     {
@@ -96,5 +116,7 @@ internal static class Perceive
         unit.Spotted.Remove(enemyId);
         unit.SpotProgress.Remove(enemyId);
         unit.SaidAt.Remove(enemyId);
+        unit.HeardNewsAt.Remove(enemyId);
+        unit.HeardKind.Remove(enemyId);
     }
 }

@@ -19,7 +19,8 @@ internal static class ReportError
     /// (<see cref="Combat.ObservationRules.ReportRadius"/>). The draw is once per sighting (B4.11): while the speaker's
     /// belief is within <see cref="Squads.SquadDoctrine.TrackReportMeters"/> of where it believed the enemy when it last
     /// drew, it says the position it said then (<see cref="Unit.SaidAt"/>). Otherwise, it passes on its belief as it is,
-    /// with its radius grown to now (<see cref="Combat.ObservationRules.RadiusAt"/>).
+    /// with its radius now (<see cref="Combat.ObservationRules.RadiusAt"/>: a guess from fire has grown, a reported
+    /// contact has not).
     /// </summary>
     /// <remarks>
     /// Not a pure query: a draw is remembered in <see cref="Unit.SaidAt"/>. Call it only when the words are spoken.

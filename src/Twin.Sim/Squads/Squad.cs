@@ -356,6 +356,7 @@ public sealed class Squad
             hash.Add((long?)report.Class);
             hash.Add(report.Radius);
             hash.Add(report.NewsAt);
+            hash.Add((long)report.Kind);
         });
         hash.Add(EnemyEstimate.Fighters);
         hash.Add(EnemyEstimate.HeavyMachineGun);
@@ -461,10 +462,11 @@ public sealed class Squad
     /// spotting or contact, said from where it believes the enemy when it speaks (backlog 0015 B4), or a relay toward the
     /// leader (<paramref name="IsRelay"/>), which repeats word for word what was said: <paramref name="EnemyPosition"/>,
     /// <paramref name="Radius"/> uncertain, with news from <paramref name="NewsAt"/> (when the speaker's belief was set).
+    /// <paramref name="Kind"/> says what the report rests on, a sighting or a guess from fire (B4.13); a relay keeps it.
     /// </summary>
     internal sealed record SpotReport(
         string ReporterId, string EnemyId, Vec2 EnemyPosition, double Due, bool IsRelay, WeaponClass? Class = null,
-        double Radius = 0, double NewsAt = 0);
+        double Radius = 0, double NewsAt = 0, Belief.ReportKind Kind = Belief.ReportKind.Sighting);
 }
 
 /// <summary>
