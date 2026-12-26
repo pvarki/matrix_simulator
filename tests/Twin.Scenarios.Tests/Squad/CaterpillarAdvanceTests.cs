@@ -84,17 +84,106 @@ public class CaterpillarAdvanceTests
         var seen = new List<(SpecAdvance.Bound, IReadOnlyDictionary<string, double>, IReadOnlyDictionary<string, Vec2>)>();
         sim.RunUntil(s =>
         {
-            var bounds = SpecAdvance.Bounds(s);
-            for (var i = seen.Count; i < bounds.Count; i++)
-            {
-                var places = Teams.ToDictionary(t => t, t => SpecAdvance.Place(s, t));
-                seen.Add((bounds[i], places.ToDictionary(p => p.Key, p => SpecAdvance.Along(p.Value, axisStart, North)), places));
-            }
-
+            RecordNewBounds(s, seen, axisStart);
             return s.Events.OfType<AdvanceEnded>().Any();
         }, Advance, "the advance ends");
         return seen;
     }
+
+    /// <summary>Adds to <paramref name="seen"/> each bound ordered since, as <see cref="RecordBoundsUntilEnded"/> records it.</summary>
+    private static void RecordNewBounds(
+        ScenarioRun s, List<(SpecAdvance.Bound, IReadOnlyDictionary<string, double>, IReadOnlyDictionary<string, Vec2>)> seen, Vec2 axisStart)
+    {
+        var bounds = SpecAdvance.Bounds(s);
+        for (var i = seen.Count; i < bounds.Count; i++)
+        {
+            var places = Teams.ToDictionary(t => t, t => SpecAdvance.Place(s, t));
+            seen.Add((bounds[i], places.ToDictionary(p => p.Key, p => SpecAdvance.Along(p.Value, axisStart, North)), places));
+        }
+    }
+
+    private const string RjKnowsOfEveryRed = "rj knows of every red fighter";
+    private const string FourBounds = "rj has ordered 4 bounds";
+    private const string AdvanceEnds = "the advance ends";
+    private const string SixtySecondsOn = "60 s after the advance ends";
+
+    /// <summary>
+    /// The far-reds advance, run once in stages for every fact that only reads it (they must not order, step or run it on):
+    /// recorded as <see cref="RecordBoundsUntilEnded"/> does until four bounds are ordered and on until the advance ends,
+    /// then 60 s on. A fact first requires the last stage it needs.
+    /// </summary>
+    private static readonly Lazy<AdvanceRun> FarRedsAdvance = new(() =>
+    {
+        var result = new AdvanceRun();
+        var orderedAt = 0.0;
+        result.Run = SharedRun.Start(RjKnowsOfEveryRed, () =>
+            {
+                var sim = Ordered();
+                orderedAt = sim.TimeSeconds;
+                return sim;
+            })
+            .Stage(FourBounds, sim => sim.RunUntil(s =>
+            {
+                RecordNewBounds(s, result.Record, Leader);
+                return SpecAdvance.Bounds(s).Count >= 4 || s.Events.OfType<AdvanceEnded>().Any();
+            }, Advance, FourBounds))
+            .Stage(AdvanceEnds, sim =>
+            {
+                if (!sim.Events.OfType<AdvanceEnded>().Any())
+                {
+                    // Within the same 25 minutes from the order as a run of its own.
+                    sim.RunUntil(s =>
+                    {
+                        RecordNewBounds(s, result.Record, Leader);
+                        return s.Events.OfType<AdvanceEnded>().Any();
+                    }, Advance - TimeSpan.FromSeconds(sim.TimeSeconds - orderedAt), AdvanceEnds);
+                }
+
+                result.End = sim.Events.OfType<AdvanceEnded>().First();
+                result.HeldAt = sim.Squad("r1").Members.ToDictionary(m => m.UnitId, m => sim.Unit(m.UnitId).Position.Xy);
+                result.BoundsAtEnd = SpecAdvance.Bounds(sim).Count;
+            })
+            .Stage(SixtySecondsOn, sim => sim.RunFor(TimeSpan.FromSeconds(60)));
+        return result;
+    });
+
+    /// <summary>What <see cref="FarRedsAdvance"/> records; each value is set by the stage that reaches its moment.</summary>
+    private sealed class AdvanceRun
+    {
+        public SharedRun Run { get; set; } = null!;
+
+        /// <summary>The run, at the last stage it reached.</summary>
+        public ScenarioRun Sim => Run.Sim;
+
+        /// <summary>Each bound, with every team's progress and place at the tick it was ordered.</summary>
+        public List<(SpecAdvance.Bound Bound, IReadOnlyDictionary<string, double> Progress, IReadOnlyDictionary<string, Vec2> Places)> Record { get; } = [];
+
+        /// <summary>The end of the advance.</summary>
+        public AdvanceEnded End { get; set; } = null!;
+
+        /// <summary>Every member's place when the advance ended.</summary>
+        public IReadOnlyDictionary<string, Vec2> HeldAt { get; set; } = null!;
+
+        /// <summary>The bounds ordered when the advance ended.</summary>
+        public int BoundsAtEnd { get; set; }
+    }
+
+    /// <summary>
+    /// The advance with every blue weapon reaching only 30 m, run in stages until it ends, once for AD5 and AD10, which only
+    /// read it; with the time it was ordered.
+    /// </summary>
+    private static readonly Lazy<(SharedRun Run, double OrderedAt)> ShortRangeAdvance = new(() =>
+    {
+        var ordered = 0.0;
+        var run = SharedRun.Start(RjKnowsOfEveryRed, () =>
+            {
+                var sim = Ordered(weapons: m => SpecFiringPositions.ShortRange(NeverHits(m), 30));
+                ordered = sim.TimeSeconds;
+                return sim;
+            })
+            .Stage(AdvanceEnds, sim => RunUntilEnded(sim));
+        return (run, ordered);
+    });
 
     // ---- AD1: the order ----
 
@@ -166,9 +255,8 @@ public class CaterpillarAdvanceTests
     [Fact]
     public void AD3_every_bound_goes_past_the_front_and_no_farther_than_the_longest_bound()
     {
-        var sim = Ordered();
-
-        var record = RecordBoundsUntilEnded(sim, Leader);
+        FarRedsAdvance.Value.Run.Require(AdvanceEnds);
+        var record = FarRedsAdvance.Value.Record;
 
         Assert.NotEmpty(record);
         foreach (var (bound, progress, places) in record)
@@ -228,9 +316,8 @@ public class CaterpillarAdvanceTests
     [Fact]
     public void AD4_the_teams_take_turns_point_command_support_so_the_machine_gun_supports_while_the_others_move()
     {
-        var sim = Ordered();
-
-        RunUntilBounds(sim, 4);
+        FarRedsAdvance.Value.Run.Require(FourBounds); // until four bounds, or the advance ended before them
+        var sim = FarRedsAdvance.Value.Sim;
 
         Assert.Equal(
             [SpecSquad.PointTeam, SpecSquad.CommandTeam, SpecSquad.SupportTeam, SpecSquad.PointTeam],
@@ -240,9 +327,8 @@ public class CaterpillarAdvanceTests
     [Fact]
     public void AD4_every_bound_goes_to_a_team_with_the_least_progress()
     {
-        var sim = Ordered();
-
-        var record = RecordBoundsUntilEnded(sim, Leader);
+        FarRedsAdvance.Value.Run.Require(AdvanceEnds);
+        var record = FarRedsAdvance.Value.Record;
 
         foreach (var (bound, progress, _) in record)
         {
@@ -259,9 +345,9 @@ public class CaterpillarAdvanceTests
     {
         // Every blue weapon reaches 30 m and the red fighters lie 140 m beyond the objective: no team can fire from any
         // point on the way, yet the squad bounds on until it holds the objective.
-        var sim = Ordered(weapons: m => SpecFiringPositions.ShortRange(NeverHits(m), 30));
-
-        var end = RunUntilEnded(sim);
+        ShortRangeAdvance.Value.Run.Require(AdvanceEnds);
+        var sim = ShortRangeAdvance.Value.Run.Sim;
+        var end = sim.Events.OfType<AdvanceEnded>().First();
 
         Assert.Equal(AdvanceEndReason.ObjectiveHeld, end.Reason);
         Assert.NotEmpty(SpecAdvance.Bounds(sim));
@@ -302,16 +388,16 @@ public class CaterpillarAdvanceTests
     [Fact]
     public void AD7_the_advance_ends_when_the_whole_squad_holds_the_objective()
     {
-        var sim = Ordered();
-
-        var end = RunUntilEnded(sim);
+        FarRedsAdvance.Value.Run.Require(AdvanceEnds);
+        var (end, held) = (FarRedsAdvance.Value.End, FarRedsAdvance.Value.HeldAt);
 
         Assert.Equal(AdvanceEndReason.ObjectiveHeld, end.Reason);
         Assert.Equal("rj", end.AgentId);
         Assert.Equal("r1", end.SquadId);
-        foreach (var member in sim.Squad("r1").Members)
+        foreach (var (member, at) in held)
         {
-            sim.Unit(member.UnitId).Should().BeAt(Objective, toleranceMeters: SpecAdvance.ObjectiveRadiusMeters);
+            Assert.True(at.DistanceTo(Objective) <= SpecAdvance.ObjectiveRadiusMeters,
+                $"{member} was at {at} when the advance ended, not at the objective {Objective}");
         }
     }
 
@@ -319,12 +405,9 @@ public class CaterpillarAdvanceTests
     public void AD7_a_squad_holding_its_objective_stays_there_and_keeps_firing_although_the_enemy_is_farther_than_assault_distance()
     {
         // The red fighters lie 140 m beyond the objective, far outside assault distance: the squad does not go on.
-        var sim = Ordered();
-        var end = RunUntilEnded(sim);
-        var bounds = SpecAdvance.Bounds(sim).Count;
-        var held = sim.Squad("r1").Members.ToDictionary(m => m.UnitId, m => sim.Unit(m.UnitId).Position.Xy);
-
-        sim.RunFor(TimeSpan.FromSeconds(60));
+        FarRedsAdvance.Value.Run.Require(SixtySecondsOn);
+        var (sim, end, held, bounds) = (FarRedsAdvance.Value.Sim, FarRedsAdvance.Value.End, FarRedsAdvance.Value.HeldAt,
+            FarRedsAdvance.Value.BoundsAtEnd); // the run is 60 s past the end
 
         Assert.Equal(bounds, SpecAdvance.Bounds(sim).Count);
         foreach (var (member, at) in held)
@@ -404,10 +487,9 @@ public class CaterpillarAdvanceTests
     {
         // As in AD5 nobody can fire, which without the advance makes members report and team leaders move their teams
         // (backlog 0005).
-        var sim = Ordered(weapons: m => SpecFiringPositions.ShortRange(NeverHits(m), 30));
-        var ordered = sim.TimeSeconds;
-
-        RunUntilEnded(sim);
+        var (run, ordered) = ShortRangeAdvance.Value;
+        run.Require(AdvanceEnds);
+        var sim = run.Sim;
 
         Assert.DoesNotContain(sim.Events.OfType<CannotFireReported>(), e => e.Time > ordered);
         Assert.DoesNotContain(sim.Events.OfType<CommandIssued>(), e => e.Time > ordered &&
