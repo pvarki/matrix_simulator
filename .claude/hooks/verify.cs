@@ -3,20 +3,23 @@
 // The baseline is HEAD at session start (session-start.cs) or at the last ./dev phase spec|implement. Checks:
 //   1. no path from .claude/human-only changed, and no .csproj gained NoWarn or a warnings-as-errors switch,
 //   2. spec phase: nothing under src/ changed; implement phase: no existing test changed (new test files are fine),
-//   3. code changed (anything but docs/ and *.md): formatting is clean (dotnet format --verify-no-changes) and the
-//      fast suite runs. Implement: red tests block. Spec: red tests are expected; a reminder lists them.
+//   3. code changed since the last green stop (anything but docs/ and *.md): the changed .cs files are formatted
+//      (dotnet format --verify-no-changes) and the test projects they can affect run (see Affected below).
+//      Implement: red tests block. Spec: red tests are expected; a reminder lists them.
 // Paths that were already uncommitted at the baseline (.claude/state/base-dirty) and have the same content now are
 // left out: they are the human's work, not the agent's. The diff cannot tell who changed any other file, so messages
 // ask the agent to undo only its own changes.
+// "Changed since the last green stop" compares content, not commits: .claude/state/verified holds every path of the
+// work at that stop with a hash of its content, so committing verified work or answering a question runs nothing.
 // Output: one JSON object on stdout (decision, reason, systemMessage), written once. A block also writes the reason
 // to stderr and exits 2, so stray output from dotnet run cannot turn a block into a pass.
 // Gives up after 3 blocks in a session so a stuck agent hands the problem to the human instead of looping.
-// Reminders block once per stop chain (not when stop_hook_active). A green or reminded state is fingerprinted in
+// Reminders block once per stop chain (not when stop_hook_active). A green or reminded state is remembered in
 // .claude/state/verified, so a later stop with nothing changed costs one git diff, not a test run.
+// The full suite runs in CI; this hook gives the agent fast feedback on what it just changed.
 using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -86,50 +89,54 @@ var shortBase = baseSha[..Math.Min(7, baseSha.Length)];
 var untracked = Run("git", "ls-files", "-z", "--others", "--exclude-standard").Out
     .Split('\0', StringSplitOptions.RemoveEmptyEntries);
 
-// Skip everything when nothing changed since the last green or reminded stop of this session.
-string fingerprint;
-using (var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+// The work: every path that differs from the baseline, with a hash of its content.
+var changes = new List<(string Status, string Path, string Hash)>();
+var parts = Run("git", "diff", "--name-status", "-z", "--no-renames", baseSha).Out.Split('\0');
+for (var i = 0; i + 1 < parts.Length; i += 2)
 {
-    hash.AppendData(Encoding.UTF8.GetBytes(Run("git", "diff", "--binary", "HEAD").Out));
-    foreach (var file in untracked)
-    {
-        hash.AppendData(Encoding.UTF8.GetBytes(file + "\0"));
-        var full = Path.Combine(root, file);
-        if (File.Exists(full))
-        {
-            hash.AppendData(File.ReadAllBytes(full));
-        }
-    }
-
-    fingerprint = $"{sessionId} {phase} {baseSha} {head} {Convert.ToHexString(hash.GetHashAndReset())}";
+    changes.Add((parts[i], parts[i + 1], Hash(Path.Combine(root, parts[i + 1]))));
 }
 
-if (File.Exists(verifiedFile) && File.ReadAllText(verifiedFile).Trim() == fingerprint)
-{
-    return 0;
-}
-
-Directory.CreateDirectory(stateDir);
-File.Delete(verifiedFile);
+changes.AddRange(untracked.Select(u => ("A", u, Hash(Path.Combine(root, u)))));
+changes.RemoveAll(c => dirtyAtBase.TryGetValue(c.Path, out var hash) && hash == c.Hash);
 
 // Pull, merge and rebase must not show up as the agent's work: path checks need a linear history since the baseline.
 var rewritten = Run("git", "merge-base", "--is-ancestor", baseSha, head).Code != 0 ||
                 Run("git", "rev-list", "--merges", $"{baseSha}..{head}").Out.Trim().Length > 0;
 
-var changes = new List<(string Status, string Path)>();
+// What changed since the last green or reminded stop of this session (header: session, phase, baseline, and HEAD
+// once history was rewritten). A path counts when its content differs from then, including a path that was changed
+// then and is back at the baseline now.
+var header = $"{sessionId} {phase} {baseSha}" + (rewritten ? $" {head}" : string.Empty);
+var verifiedLines = File.Exists(verifiedFile) ? File.ReadAllLines(verifiedFile) : [];
+var green = new Dictionary<string, string>();
+if (verifiedLines.Length > 0 && verifiedLines[0] == header)
+{
+    foreach (var line in verifiedLines.Skip(1))
+    {
+        var tab = line.IndexOf('\t');
+        if (tab > 0)
+        {
+            green[line[(tab + 1)..]] = line[..tab];
+        }
+    }
+}
+
+var work = changes.ToDictionary(c => c.Path, c => c.Hash);
+var changedSinceGreen = work.Keys.Union(green.Keys)
+    .Where(p => !(work.TryGetValue(p, out var now) && green.TryGetValue(p, out var then) && now == then))
+    .Order(StringComparer.Ordinal).ToList();
+if (verifiedLines.Length > 0 && verifiedLines[0] == header && changedSinceGreen.Count == 0)
+{
+    return 0;
+}
+
+Directory.CreateDirectory(stateDir);
+
 if (!rewritten)
 {
-    var parts = Run("git", "diff", "--name-status", "-z", "--no-renames", baseSha).Out.Split('\0');
-    for (var i = 0; i + 1 < parts.Length; i += 2)
-    {
-        changes.Add((parts[i], parts[i + 1]));
-    }
-
-    changes.AddRange(untracked.Select(u => ("A", u)));
-    changes.RemoveAll(c => dirtyAtBase.TryGetValue(c.Path, out var hash) && hash == Hash(Path.Combine(root, c.Path)));
-
     var problems = new List<string>();
-    foreach (var (status, path) in changes)
+    foreach (var (status, path, _) in changes)
     {
         if (humanOnly.Any(h => path.StartsWith(h, IgnoreCase)))
         {
@@ -164,20 +171,33 @@ if (!rewritten)
     }
 }
 
-var codeChanged = rewritten || changes.Any(c => !c.Path.StartsWith("docs/", IgnoreCase) && !c.Path.EndsWith(".md", IgnoreCase));
-if (!codeChanged)
+// The test projects (tests/*.Tests; the architecture tests keep them all in Twin.Core.slnf) that the code changed since
+// the last green stop can affect. After a rewrite of history all of them run.
+var testProjects = Directory.EnumerateDirectories(Path.Combine(root, "tests"), "*.Tests")
+    .Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal).ToList();
+var code = changedSinceGreen.Where(p => !p.StartsWith("docs/", IgnoreCase) && !p.EndsWith(".md", IgnoreCase)).ToList();
+var selected = rewritten ? testProjects : code.SelectMany(Affected).Distinct().Order(StringComparer.Ordinal).ToList();
+if (selected.Count == 0)
 {
     return Pass();
 }
 
-var format = Run("dotnet", "format", "Twin.Core.slnf", "--verify-no-changes");
-if (format.Code != 0)
+var formatFiles = code.Where(p => p.EndsWith(".cs", IgnoreCase) && File.Exists(Path.Combine(root, p))).ToList();
+if (rewritten || formatFiles.Count > 0)
 {
-    return Block($"Formatting is not clean: run ./dev format, then stop again.\n{Filter(format.Out + format.Err)}");
+    var format = Run("dotnet", ["format", "Twin.Core.slnf", "--verify-no-changes", .. rewritten ? [] : (string[])["--include", .. formatFiles]]);
+    if (format.Code != 0)
+    {
+        return Block($"Formatting is not clean: run ./dev format, then stop again.\n{Filter(format.Out + format.Err)}");
+    }
 }
 
-var test = Run("dotnet", "test", "Twin.Core.slnf", "--nologo");
-var failures = Filter(test.Out + test.Err);
+var all = selected.Count == testProjects.Count;
+List<(int Code, string Out, string Err)> runs = all
+    ? [Run("dotnet", "test", "Twin.Core.slnf", "--nologo")]
+    : [.. selected.Select(p => Run("dotnet", "test", $"tests/{p}", "--nologo"))];
+var test = (Code: runs.Max(r => r.Code), Out: string.Concat(runs.Select(r => r.Out)), Err: string.Concat(runs.Select(r => r.Err)));
+var failures = Filter(test.Out + test.Err) + (all ? string.Empty : $"\n(Ran {string.Join(", ", selected)}; CI runs the rest.)");
 
 if (rewritten)
 {
@@ -247,7 +267,16 @@ int Block(string reason)
     return Emit($"Do not finish yet (attempt {blocks}/{MaxConsecutiveBlocks}). {reason}{last}");
 }
 
-void Remember() => File.WriteAllText(verifiedFile, fingerprint);
+// The header and every path of the work with the hash of its content, read back above at the next stop.
+void Remember() => File.WriteAllLines(verifiedFile, [header, .. changes.Select(c => $"{c.Hash}\t{c.Path}")]);
+
+// Which test projects a changed path can affect. A simple first cut (smarter selection is #138): a test project's own
+// files affect only that project; the Godot client is not in Twin.Core.slnf; anything else (src/Twin.Sim,
+// src/Twin.Headless, tests/Twin.Testing, scenarios/, tools/, build files) can affect all of them.
+IEnumerable<string> Affected(string path) =>
+    path.StartsWith("src/Twin.Client/", IgnoreCase) ? []
+    : testProjects.FirstOrDefault(t => path.StartsWith($"tests/{t}/", IgnoreCase)) is { } own ? [own]
+    : testProjects;
 
 int Emit(string? blockReason)
 {
