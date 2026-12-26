@@ -719,6 +719,7 @@ formation. The details below were accepted with the tests.
 - **SM10:** an acceptance test runs the reference squad through the st1 corridor from A for 30 min of simulated time,
   measures the wall-clock time with `Stopwatch` (as P1) and prints it; it fails if the squad has not got past the forest
   road at x = 330 (a check that the run is meaningful), not on the time.
+  (Since #139, SM10 times the test thread's CPU time instead of the wall clock.)
 - **The replay (Godot):** the squad leader's dot gets a second ring, and the squad's id and formation are written next
   to it (`blue: wedge`; `halted` while the squad is halted). Presentation only, no tests.
 
@@ -733,7 +734,7 @@ formation. The details below were accepted with the tests.
 | Test | Checks |
 |---|---|
 | `ScenarioSquadTests` (Twin.Sim.Tests) | the squad section and each member's fighter; defaults (regular, rifle, the squad's rules, file); members start in their slots along the corridor; the leader gets the corridor order; the enemies section and its defaults; enemies placed, prone, watching their point, not moved; a shared world; exactly one of agent and squad; an invalid squad and an unknown weapon fail with a message; `WeaponProfile.MachineGun` = 0003's values |
-| `St1AmbushTests` (Twin.Acceptance.Tests) | `scenarios/st1-ambush` places 9 + 3 on the st1 map; the squad halts on red within 5 min; SM10: 30 min of a squad on st1, wall-clock time printed (`./dev smoke`), the squad gets past x = 330 |
+| `St1AmbushTests` (Twin.Acceptance.Tests) | `scenarios/st1-ambush` places 9 + 3 on the st1 map; the squad halts on red within 5 min; SM10: 30 min of a squad on st1, wall-clock time printed (`./dev smoke`; CPU time since #139), the squad gets past x = 330 |
 
 Changed with approval in the implement phase: the enemy watch test runs 5 s, not 20 s (by 20 s red-mg has spotted the
 squad at the edge of its view and watches it, as S5a1 says), and the squad test expects `AgentId` = `rj`.
