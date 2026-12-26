@@ -82,24 +82,96 @@ public class BreakContactTests
     }
 
     /// <summary>
-    /// Runs until the squad breaks contact, and at the tick each bound after the first <paramref name="boundsBefore"/> is
-    /// ordered records every team's place.
+    /// One break-contact run for every BC2 and BC3 fact, which only read it (they must not order, step or run it on): from
+    /// the order until contact is broken, on until rj arrives at the rally point, then seven minutes there. What a fact
+    /// checks at a moment of the run (on every tick until contact is broken, at rj's arrival, two minutes after it) is
+    /// recorded at that moment.
     /// </summary>
-    private static List<(SpecAdvance.Bound Bound, IReadOnlyDictionary<string, Vec2> Places)> RecordBoundsUntilContactBroken(
-        ScenarioRun sim, int boundsBefore)
+    private static readonly Lazy<BrokenRun> Broken = new(RunBreakingContact);
+
+    /// <param name="Sim">The run, seven minutes after rj arrived at the rally point.</param>
+    /// <param name="BoundsBefore">The bounds ordered before the break-contact order took effect.</param>
+    /// <param name="OrderedAt">When the order took effect.</param>
+    /// <param name="Violations">BC2: every tick until contact was broken on which two teams bounded together, or a bound
+    /// was ordered while the team that moved last was not ready to fire.</param>
+    /// <param name="BoundsBack">Each bound after the order, with every team's place at the tick it was ordered.</param>
+    /// <param name="LastInSight">The last time until contact was broken that a member was in sight of an enemy.</param>
+    /// <param name="ShotAt">True if the squad was shot at between the order and breaking contact.</param>
+    /// <param name="End">The end of the advance: contact broken.</param>
+    /// <param name="BoundsAtEnd">The bounds ordered when contact was broken.</param>
+    /// <param name="RjOnArrival">Where rj was when it arrived at the rally point.</param>
+    /// <param name="BoundsOnArrival">The bounds ordered when rj arrived.</param>
+    /// <param name="HeldAt">Every member's place two minutes after rj arrived.</param>
+    /// <param name="BoundsHeld">The bounds ordered two minutes after rj arrived.</param>
+    private sealed record BrokenRun(
+        ScenarioRun Sim, int BoundsBefore, double OrderedAt, List<string> Violations,
+        List<(SpecAdvance.Bound Bound, IReadOnlyDictionary<string, Vec2> Places)> BoundsBack, double LastInSight, bool ShotAt,
+        AdvanceEnded End, int BoundsAtEnd, Vec2 RjOnArrival, int BoundsOnArrival, IReadOnlyDictionary<string, Vec2> HeldAt,
+        int BoundsHeld);
+
+    private static BrokenRun RunBreakingContact()
     {
-        var seen = new List<(SpecAdvance.Bound, IReadOnlyDictionary<string, Vec2>)>();
+        var (sim, boundsBefore) = Breaking();
+        var orderedAt = sim.TimeSeconds;
+        var violations = new List<string>();
+        var checkedBounds = boundsBefore;
+        var boundsBack = new List<(SpecAdvance.Bound, IReadOnlyDictionary<string, Vec2>)>();
+        var lastInSight = sim.TimeSeconds;
+
         sim.RunUntil(s =>
         {
-            var bounds = SpecAdvance.Bounds(s);
-            for (var i = boundsBefore + seen.Count; i < bounds.Count; i++)
+            var moving = SpecAdvance.TeamsMoving(s);
+            if (moving.Count > 1)
             {
-                seen.Add((bounds[i], Teams.ToDictionary(t => t, t => SpecAdvance.Place(s, t))));
+                violations.Add($"t={s.TimeSeconds:0.##}: {string.Join(", ", moving)} bound together");
+            }
+
+            var bounds = SpecAdvance.Bounds(s);
+            for (; checkedBounds < bounds.Count; checkedBounds++)
+            {
+                if (checkedBounds == boundsBefore)
+                {
+                    continue;
+                }
+
+                // Checked at the tick the new bound is ordered: the team that moved last must be ready to fire.
+                var notReady = SpecAdvance.NotReadyToFire(s, bounds[checkedBounds - 1]);
+                if (notReady.Count > 0)
+                {
+                    violations.Add($"t={s.TimeSeconds:0.##}: {bounds[checkedBounds].Team} ordered while " +
+                        $"{string.Join(", ", notReady)} of the {bounds[checkedBounds - 1].Team} team were not ready to fire");
+                }
+            }
+
+            for (var i = boundsBefore + boundsBack.Count; i < bounds.Count; i++)
+            {
+                boundsBack.Add((bounds[i], Teams.ToDictionary(t => t, t => SpecAdvance.Place(s, t))));
+            }
+
+            if (SpecBreakContact.InSightOfAnEnemy(s))
+            {
+                lastInSight = s.TimeSeconds;
             }
 
             return ContactBroken(s);
-        }, BreakingContact, "the squad breaks contact");
-        return seen;
+        }, BreakingContact, "the squad gets out of the enemy's sight and breaks contact");
+
+        var end = sim.Events.OfType<AdvanceEnded>().First(e => e.Reason == AdvanceEndReason.ContactBroken);
+        var shotAt = SpecBreakContact.ShotAtSince(sim, orderedAt);
+        var boundsAtEnd = SpecAdvance.Bounds(sim).Count;
+
+        sim.RunUntil(s => s.Events.OfType<Arrived>().Any(e => e.AgentId == "rj" && e.Time >= end.Time), FiveMinutes,
+            "rj arrives at the rally point");
+        var rjOnArrival = sim.Unit("rj").Position.Xy;
+        var boundsOnArrival = SpecAdvance.Bounds(sim).Count;
+
+        sim.RunFor(TwoMinutes);
+        var heldAt = sim.Squad("r1").Members.ToDictionary(m => m.UnitId, m => sim.Unit(m.UnitId).Position.Xy);
+        var boundsHeld = SpecAdvance.Bounds(sim).Count;
+
+        sim.RunFor(FiveMinutes);
+        return new BrokenRun(sim, boundsBefore, orderedAt, violations, boundsBack, lastInSight, shotAt, end, boundsAtEnd,
+            rjOnArrival, boundsOnArrival, heldAt, boundsHeld);
     }
 
     /// <summary>Breaks contact, then runs until rj has arrived at the rally point and the squad has stood there for two minutes.</summary>
@@ -155,48 +227,16 @@ public class BreakContactTests
     [Fact]
     public void BC2_the_teams_bound_back_one_at_a_time_and_the_next_bound_waits_until_the_team_that_moved_is_ready_to_fire()
     {
-        var (sim, boundsBefore) = Breaking();
-        var violations = new List<string>();
-        var checkedBounds = boundsBefore;
+        var run = Broken.Value;
 
-        sim.RunUntil(s =>
-        {
-            var moving = SpecAdvance.TeamsMoving(s);
-            if (moving.Count > 1)
-            {
-                violations.Add($"t={s.TimeSeconds:0.##}: {string.Join(", ", moving)} bound together");
-            }
-
-            var bounds = SpecAdvance.Bounds(s);
-            for (; checkedBounds < bounds.Count; checkedBounds++)
-            {
-                if (checkedBounds == boundsBefore)
-                {
-                    continue;
-                }
-
-                // Checked at the tick the new bound is ordered: the team that moved last must be ready to fire.
-                var notReady = SpecAdvance.NotReadyToFire(s, bounds[checkedBounds - 1]);
-                if (notReady.Count > 0)
-                {
-                    violations.Add($"t={s.TimeSeconds:0.##}: {bounds[checkedBounds].Team} ordered while " +
-                        $"{string.Join(", ", notReady)} of the {bounds[checkedBounds - 1].Team} team were not ready to fire");
-                }
-            }
-
-            return ContactBroken(s);
-        }, BreakingContact, "the squad breaks contact");
-
-        Assert.True(SpecAdvance.Bounds(sim).Count - boundsBefore >= 3, "the squad should break contact by bounds, every team at least once");
-        Assert.True(violations.Count == 0, string.Join("\n", violations));
+        Assert.True(run.BoundsAtEnd - run.BoundsBefore >= 3, "the squad should break contact by bounds, every team at least once");
+        Assert.True(run.Violations.Count == 0, string.Join("\n", run.Violations));
     }
 
     [Fact]
     public void BC2_every_bound_ends_behind_the_rearmost_team_toward_the_rally_point_and_no_farther_than_the_longest_bound()
     {
-        var (sim, boundsBefore) = Breaking();
-
-        var record = RecordBoundsUntilContactBroken(sim, boundsBefore);
+        var record = Broken.Value.BoundsBack;
 
         Assert.NotEmpty(record);
         foreach (var (bound, places) in record)
@@ -219,10 +259,8 @@ public class BreakContactTests
     [Fact]
     public void BC2_while_a_team_bounds_back_the_teams_in_place_fire_at_the_enemy()
     {
-        var (sim, boundsBefore) = Breaking();
-        sim.RunUntil(s => SpecAdvance.Bounds(s).Count >= boundsBefore + 3 || ContactBroken(s), BreakingContact,
-            "three bounds back ordered");
-        var bounds = SpecAdvance.Bounds(sim).Skip(boundsBefore).Take(3).ToList();
+        var sim = Broken.Value.Sim;
+        var bounds = Broken.Value.BoundsBack.Take(3).Select(b => b.Bound).ToList();
         Assert.True(bounds.Count == 3, "the squad should bound back at least three times before it is out of contact");
 
         // The first two bounds: between a bound's order and the next, a member of another team fires at a red fighter.
@@ -241,22 +279,10 @@ public class BreakContactTests
     [Fact]
     public void BC3_the_squad_breaks_contact_once_no_member_has_been_in_sight_of_an_enemy_for_60_s()
     {
-        var (sim, _) = Breaking();
-        var lastInSight = sim.TimeSeconds;
-        var orderedAt = sim.TimeSeconds;
+        var run = Broken.Value;
+        var (end, lastInSight) = (run.End, run.LastInSight);
 
-        sim.RunUntil(s =>
-        {
-            if (SpecBreakContact.InSightOfAnEnemy(s))
-            {
-                lastInSight = s.TimeSeconds;
-            }
-
-            return ContactBroken(s);
-        }, BreakingContact, "the squad gets out of the enemy's sight and breaks contact");
-
-        var end = sim.Events.OfType<AdvanceEnded>().First(e => e.Reason == AdvanceEndReason.ContactBroken);
-        Assert.False(SpecBreakContact.ShotAtSince(sim, orderedAt), "the layout: the red fighters hold fire");
+        Assert.False(run.ShotAt, "the layout: the red fighters hold fire");
         Assert.True(end.Time - lastInSight >= SpecBreakContact.OutOfContactSeconds - 0.5,
             $"contact broken at t={end.Time:0.##}, {end.Time - lastInSight:0.#} s after a member was last in sight of an enemy");
     }
@@ -264,25 +290,16 @@ public class BreakContactTests
     [Fact]
     public void BC3_out_of_contact_the_squad_bounds_no_more_and_moves_to_the_rally_point_in_formation()
     {
-        var (sim, _) = Breaking();
-        var end = RunUntilContactBroken(sim);
-        var boundsAtEnd = SpecAdvance.Bounds(sim).Count;
+        var run = Broken.Value; // as rj arrives at the rally point
 
-        sim.RunUntil(s => s.Events.OfType<Arrived>().Any(e => e.AgentId == "rj" && e.Time >= end.Time), FiveMinutes,
-            "rj arrives at the rally point");
-
-        sim.Unit("rj").Should().BeAt(RallyPoint, toleranceMeters: 2);
-        Assert.Equal(boundsAtEnd, SpecAdvance.Bounds(sim).Count);
+        Assert.True(run.RjOnArrival.DistanceTo(RallyPoint) <= 2, $"rj arrived at {run.RjOnArrival}, not at the rally point {RallyPoint}");
+        Assert.Equal(run.BoundsAtEnd, run.BoundsOnArrival);
     }
 
     [Fact]
     public void BC3_at_the_rally_point_the_squad_holds_and_waits_for_the_platoon_leader()
     {
-        var sim = AtTheRallyPoint();
-        var before = sim.Squad("r1").Members.ToDictionary(m => m.UnitId, m => sim.Unit(m.UnitId).Position.Xy);
-        var bounds = SpecAdvance.Bounds(sim).Count;
-
-        sim.RunFor(FiveMinutes);
+        var (sim, before, bounds) = (Broken.Value.Sim, Broken.Value.HeldAt, Broken.Value.BoundsHeld); // five minutes after HeldAt
 
         foreach (var (id, at) in before)
         {

@@ -106,12 +106,22 @@ public class CoverFireEffectTests
         Assert.Contains(sim.Events.OfType<HealthChanged>(), e => Reds.Contains(e.AgentId) && e.Time > first.Time && e.Time < second.Time);
     }
 
+    /// <summary>
+    /// The hidden red fighters on open ground, run as <see cref="FirstBound"/> does once for the facts that only read it
+    /// (they must not order, step or run it on); with red-a's peak pressure as <see cref="PeakPressureDuringTheFirstBound"/>
+    /// measures it.
+    /// </summary>
+    private static readonly Lazy<(ScenarioRun Sim, SpecAdvance.Bound First, SpecAdvance.Bound Second, double PeakPressure)> HiddenInTheOpen = new(() =>
+    {
+        var sim = Squad(hidden: true);
+        var (first, second, peak) = PeakPressureDuringTheFirstBound(sim, untilSecondBound: true);
+        return (sim, first!, second!, peak);
+    });
+
     [Fact]
     public void A_direction_burst_puts_an_enemy_near_its_aim_point_under_fire()
     {
-        var sim = Squad(hidden: true);
-
-        var (first, second) = FirstBound(sim);
+        var (sim, first, second, _) = HiddenInTheOpen.Value;
 
         Assert.NotEmpty(BurstsDuring(sim, first, second));
         Assert.Contains(sim.Events.OfType<FiredUpon>(), e => e.AgentId == "red-a" && e.EnemyId == "kk" && e.Time > first.Time);
@@ -122,19 +132,42 @@ public class CoverFireEffectTests
     {
         // The same hidden red fighters, with and without a forest belt 10 m deep across kk's lines of fire, 40 m short of
         // them: the forest lowers the pressure red-a takes during the bound.
-        var open = PeakPressureDuringTheFirstBound(Squad(hidden: true));
-        var forest = PeakPressureDuringTheFirstBound(Squad(hidden: true, terrain: map => map.Fill(TerrainClass.Forest, 140, 230, 240, 240)));
+        var open = HiddenInTheOpen.Value.PeakPressure;
+        var forest = PeakPressureDuringTheFirstBound(Squad(hidden: true, terrain: map => map.Fill(TerrainClass.Forest, 140, 230, 240, 240))).Peak;
 
         Assert.True(open > 0, "the ground: red-a took no pressure in the open");
         Assert.True(forest < 0.7 * open, $"red-a's peak pressure is {forest} through the forest and {open} in the open");
     }
 
-    /// <summary>Orders the objective and returns red-a's highest suppression pressure while the first bound is under way.</summary>
-    private static double PeakPressureDuringTheFirstBound(ScenarioRun sim)
+    /// <summary>
+    /// Orders the objective and returns red-a's highest suppression pressure while the first bound is under way, in the
+    /// first two minutes after the order. Runs until the second bound is ordered (after which no pressure counts) or the
+    /// two minutes are up; with <paramref name="untilSecondBound"/>, on until the second bound in any case, as
+    /// <see cref="FirstBound"/> does, and returns both bounds.
+    /// </summary>
+    private static (SpecAdvance.Bound? First, SpecAdvance.Bound? Second, double Peak) PeakPressureDuringTheFirstBound(
+        ScenarioRun sim, bool untilSecondBound = false)
     {
         var ordered = sim.Order("rj", new TakeObjective(Objective)).TimeSeconds;
-        var samples = sim.Sample(TimeSpan.FromMinutes(2), s => (Bounds: BoundsSince(s, ordered).Count, s.Unit("red-a").SuppressionPressure));
-        return samples.Where(x => x.Value.Bounds == 1).Select(x => x.Value.SuppressionPressure).DefaultIfEmpty(0).Max();
+        var lastTick = sim.Simulation.Tick + (long)Math.Ceiling(TimeSpan.FromMinutes(2).TotalSeconds * sim.Simulation.Config.TickRateHz);
+        var peak = 0.0;
+        sim.RunUntil(s =>
+        {
+            var bounds = BoundsSince(s, ordered).Count;
+            if (bounds == 1 && s.Simulation.Tick <= lastTick)
+            {
+                peak = Math.Max(peak, s.Unit("red-a").SuppressionPressure);
+            }
+
+            return bounds >= 2 || (!untilSecondBound && s.Simulation.Tick >= lastTick);
+        }, Advance, "rj has ordered two bounds, or two minutes are up");
+        var all = BoundsSince(sim, ordered);
+        if (untilSecondBound)
+        {
+            Assert.Equal(SpecSquad.PointTeam, all[0].Team);
+        }
+
+        return (all.ElementAtOrDefault(0), all.ElementAtOrDefault(1), peak);
     }
 
     // ---- CF5: out of range ----

@@ -47,11 +47,12 @@ public class OpenLineGiveWayTests
     private static (string A, string B, double Meters) ClosestSlots(ScenarioRun sim)
     {
         var closest = (A: "", B: "", Meters: double.MaxValue);
+        var slots = Members.Select(id => Slot(sim, id)).ToList(); // each slot once: a slot lays out the whole squad
         for (var i = 0; i < Members.Count; i++)
         {
             for (var j = i + 1; j < Members.Count; j++)
             {
-                var meters = Slot(sim, Members[i]).DistanceTo(Slot(sim, Members[j]));
+                var meters = slots[i].DistanceTo(slots[j]);
                 if (meters < closest.Meters)
                 {
                     closest = (Members[i], Members[j], meters);

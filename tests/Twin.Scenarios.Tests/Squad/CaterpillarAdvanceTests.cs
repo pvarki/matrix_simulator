@@ -96,6 +96,43 @@ public class CaterpillarAdvanceTests
         return seen;
     }
 
+    /// <summary>
+    /// The far-reds advance, run once for every fact that only reads it (they must not order, step or run it on): recorded
+    /// as <see cref="RecordBoundsUntilEnded"/> does until the advance ends, then 60 s on.
+    /// </summary>
+    private static readonly Lazy<AdvanceRun> FarRedsAdvance = new(() =>
+    {
+        var sim = Ordered();
+        var record = RecordBoundsUntilEnded(sim, Leader);
+        var end = sim.Events.OfType<AdvanceEnded>().First();
+        var held = sim.Squad("r1").Members.ToDictionary(m => m.UnitId, m => sim.Unit(m.UnitId).Position.Xy);
+        var bounds = SpecAdvance.Bounds(sim).Count;
+        sim.RunFor(TimeSpan.FromSeconds(60));
+        return new AdvanceRun(sim, record, end, held, bounds);
+    });
+
+    /// <param name="Sim">The run, 60 s after the advance ended.</param>
+    /// <param name="Record">Each bound, with every team's progress and place at the tick it was ordered.</param>
+    /// <param name="End">The end of the advance.</param>
+    /// <param name="HeldAt">Every member's place when the advance ended.</param>
+    /// <param name="BoundsAtEnd">The bounds ordered when the advance ended.</param>
+    private sealed record AdvanceRun(
+        ScenarioRun Sim,
+        List<(SpecAdvance.Bound Bound, IReadOnlyDictionary<string, double> Progress, IReadOnlyDictionary<string, Vec2> Places)> Record,
+        AdvanceEnded End, IReadOnlyDictionary<string, Vec2> HeldAt, int BoundsAtEnd);
+
+    /// <summary>
+    /// The advance with every blue weapon reaching only 30 m, run until it ends, once for AD5 and AD10, which only read it;
+    /// with the time it was ordered.
+    /// </summary>
+    private static readonly Lazy<(ScenarioRun Sim, double OrderedAt)> ShortRangeAdvance = new(() =>
+    {
+        var sim = Ordered(weapons: m => SpecFiringPositions.ShortRange(NeverHits(m), 30));
+        var ordered = sim.TimeSeconds;
+        RunUntilEnded(sim);
+        return (sim, ordered);
+    });
+
     // ---- AD1: the order ----
 
     [Fact]
@@ -166,9 +203,7 @@ public class CaterpillarAdvanceTests
     [Fact]
     public void AD3_every_bound_goes_past_the_front_and_no_farther_than_the_longest_bound()
     {
-        var sim = Ordered();
-
-        var record = RecordBoundsUntilEnded(sim, Leader);
+        var record = FarRedsAdvance.Value.Record;
 
         Assert.NotEmpty(record);
         foreach (var (bound, progress, places) in record)
@@ -228,9 +263,7 @@ public class CaterpillarAdvanceTests
     [Fact]
     public void AD4_the_teams_take_turns_point_command_support_so_the_machine_gun_supports_while_the_others_move()
     {
-        var sim = Ordered();
-
-        RunUntilBounds(sim, 4);
+        var sim = FarRedsAdvance.Value.Sim;
 
         Assert.Equal(
             [SpecSquad.PointTeam, SpecSquad.CommandTeam, SpecSquad.SupportTeam, SpecSquad.PointTeam],
@@ -240,9 +273,7 @@ public class CaterpillarAdvanceTests
     [Fact]
     public void AD4_every_bound_goes_to_a_team_with_the_least_progress()
     {
-        var sim = Ordered();
-
-        var record = RecordBoundsUntilEnded(sim, Leader);
+        var record = FarRedsAdvance.Value.Record;
 
         foreach (var (bound, progress, _) in record)
         {
@@ -259,9 +290,8 @@ public class CaterpillarAdvanceTests
     {
         // Every blue weapon reaches 30 m and the red fighters lie 140 m beyond the objective: no team can fire from any
         // point on the way, yet the squad bounds on until it holds the objective.
-        var sim = Ordered(weapons: m => SpecFiringPositions.ShortRange(NeverHits(m), 30));
-
-        var end = RunUntilEnded(sim);
+        var sim = ShortRangeAdvance.Value.Sim;
+        var end = sim.Events.OfType<AdvanceEnded>().First();
 
         Assert.Equal(AdvanceEndReason.ObjectiveHeld, end.Reason);
         Assert.NotEmpty(SpecAdvance.Bounds(sim));
@@ -302,16 +332,15 @@ public class CaterpillarAdvanceTests
     [Fact]
     public void AD7_the_advance_ends_when_the_whole_squad_holds_the_objective()
     {
-        var sim = Ordered();
-
-        var end = RunUntilEnded(sim);
+        var (end, held) = (FarRedsAdvance.Value.End, FarRedsAdvance.Value.HeldAt);
 
         Assert.Equal(AdvanceEndReason.ObjectiveHeld, end.Reason);
         Assert.Equal("rj", end.AgentId);
         Assert.Equal("r1", end.SquadId);
-        foreach (var member in sim.Squad("r1").Members)
+        foreach (var (member, at) in held)
         {
-            sim.Unit(member.UnitId).Should().BeAt(Objective, toleranceMeters: SpecAdvance.ObjectiveRadiusMeters);
+            Assert.True(at.DistanceTo(Objective) <= SpecAdvance.ObjectiveRadiusMeters,
+                $"{member} was at {at} when the advance ended, not at the objective {Objective}");
         }
     }
 
@@ -319,12 +348,8 @@ public class CaterpillarAdvanceTests
     public void AD7_a_squad_holding_its_objective_stays_there_and_keeps_firing_although_the_enemy_is_farther_than_assault_distance()
     {
         // The red fighters lie 140 m beyond the objective, far outside assault distance: the squad does not go on.
-        var sim = Ordered();
-        var end = RunUntilEnded(sim);
-        var bounds = SpecAdvance.Bounds(sim).Count;
-        var held = sim.Squad("r1").Members.ToDictionary(m => m.UnitId, m => sim.Unit(m.UnitId).Position.Xy);
-
-        sim.RunFor(TimeSpan.FromSeconds(60));
+        var (sim, end, held, bounds) = (FarRedsAdvance.Value.Sim, FarRedsAdvance.Value.End, FarRedsAdvance.Value.HeldAt,
+            FarRedsAdvance.Value.BoundsAtEnd); // the run is 60 s past the end
 
         Assert.Equal(bounds, SpecAdvance.Bounds(sim).Count);
         foreach (var (member, at) in held)
@@ -404,10 +429,7 @@ public class CaterpillarAdvanceTests
     {
         // As in AD5 nobody can fire, which without the advance makes members report and team leaders move their teams
         // (backlog 0005).
-        var sim = Ordered(weapons: m => SpecFiringPositions.ShortRange(NeverHits(m), 30));
-        var ordered = sim.TimeSeconds;
-
-        RunUntilEnded(sim);
+        var (sim, ordered) = ShortRangeAdvance.Value;
 
         Assert.DoesNotContain(sim.Events.OfType<CannotFireReported>(), e => e.Time > ordered);
         Assert.DoesNotContain(sim.Events.OfType<CommandIssued>(), e => e.Time > ordered &&
