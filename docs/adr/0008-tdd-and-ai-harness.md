@@ -31,10 +31,13 @@ similar ways.
    longer reformats. It leaves out paths that were uncommitted at the baseline and have not changed since, and it
    reads `.claude/human-only` as it was at the baseline. Its messages reach the agent as one JSON object plus the reason on stderr with exit 2.
 
-   Amended 2026-12-26 (#137): `verify.cs` formats and tests only code whose content changed since its last green
-   stop, so a commit or a question runs nothing. It runs only the test projects that code can affect: a test
-   project's own files run that project, the Godot client runs none, anything else runs them all. CI runs the full
-   suite; there is no pre-push hook.
+   Amended 2026-12-26 (#137): `verify.cs` formats and tests only what changed since its last green stop, compared by
+   content, so a commit or a question runs nothing. It picks the test projects with `./dev affected`, the rule of
+   `./dev test` (ADR 0021), applied to those paths. In the implement phase it reruns the projects that were red at its
+   last run until they are green, and its first test run of the phase runs every project. It runs every project when
+   history was rewritten, when `tools/` is part of the work or when `./dev affected` gives no usable answer, and it
+   blocks when `Twin.Core.slnf` is missing, invalid or lists no test projects. CI runs the full suite; there is no
+   pre-push hook.
 4. `AGENTS.md` is the single source of instructions. `CLAUDE.md` imports it, so tools that read `AGENTS.md`
    get the same rules (without hook enforcement).
 5. Cloud-hosted models are allowed (no offline requirement).
