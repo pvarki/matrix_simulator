@@ -41,12 +41,14 @@ Which projects a path mapping would have selected for the last 300 commits on ma
 
 ## Decision
 1. **`./dev test` runs the core test projects the change affects** (prototype in `tools/dev.cs`). The change is
-   everything since the merge base with `origin/main`: commits, uncommitted edits and untracked files. A file in a
-   project's folder selects every core test project that is that project or references it, directly or through others.
-   The references come from the `.csproj` files, so a new project needs no upkeep. Docs, `*.md`, `.claude/`,
-   `.github/`, `docker/`, `prep/` and `tools/` select nothing; no test reads them. Any `.csproj`, any other file outside
-   the project folders (`scenarios/`, `Directory.*.props`, `global.json`, `Twin.Core.slnf`) and a git failure run every
-   project. It prints what it selected and why.
+   everything since the merge base with `origin/main`: commits, uncommitted edits and untracked files. A moved file
+   counts at its old and its new path, so the project it left is selected too. A file in a project's folder selects
+   every core test project that is that project or references it, directly or through others. The references come
+   from the `.csproj` files, so a new project needs no upkeep. `docs/`, `.claude/`, `.github/`, `docker/`, `prep/`,
+   `tools/` and `*.md` outside `src/`, `tests/` and `scenarios/` select nothing; no test reads them. A `*.md` inside
+   those folders counts like any other file there: a test checks that `scenarios/st1/README.md` exists. Any `.csproj`,
+   any other file outside the project folders (`scenarios/`, `Directory.*.props`, `global.json`, `Twin.Core.slnf`) and a
+   git failure run every project. It prints what it selected and why.
 2. **`./dev test --all` runs every project**, and so does `./dev test` with any option such as `--filter MoveTo`, so a
    filter never misses a test in a skipped project. **CI runs everything**, unchanged.
 3. **No test traits for now.** The projects already separate fast unit tests (`Twin.Sim.Tests`,
@@ -72,10 +74,14 @@ worth running and the second depends on young tools we have not measured.
 ## Consequences
 - **`./dev test` on a clean branch or a docs-only change runs nothing** and says so; `./dev test --all` runs everything.
 - **The Stop hook can use the same rule** (issue #137, `.claude/hooks/verify.cs`). It already knows the changed paths
-  since its baseline. The simplest use is to call `./dev test`: its merge base is at or before the hook's baseline, so
-  it selects the same projects or more, never fewer. A narrower selection needs the rule copied into the hook, with the
-  hook's own baseline. File-based apps cannot share code, so both copies would then carry a "same rule in" comment,
-  as the TDD phase rule does.
+  since its baseline. The simplest use is to call `./dev test`. Its merge base is usually at or before the hook's
+  baseline, so it usually selects the same projects or more. It can select fewer in two cases: the branch was rebased
+  onto or merged with a newer main during the session, which moves the merge base past the baseline; or a file the
+  branch changed before the session is changed back to main's version during it. Using the hook's own baseline avoids
+  both, but needs the rule copied into the hook. File-based apps cannot share code, so both copies would then carry a
+  "same rule in" comment, as the TDD phase rule does. Either way CI still runs everything.
+- **A killed `./dev test` leaves a temporary solution filter** of about 300 bytes in the temp folder when it ran several
+  projects. Ctrl-C does not: it waits for `dotnet test` to stop, then deletes the filter.
 - **A timed test fails under load.** SM10 (`St1AmbushTests`) went over its 17 s budget in 4 of 9 full runs on this busy
   Mac (19.6 to 22.4 s). Selection runs it less often but does not fix it.
 - **Revisit coverage selection or a slow tier** when `./dev test` on a `src/Twin.Sim` change takes more than 2 minutes
