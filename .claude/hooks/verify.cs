@@ -11,12 +11,13 @@
 // left out: they are the human's work, not the agent's. The diff cannot tell who changed any other file, so messages
 // ask the agent to undo only its own changes.
 // "Changed since the last green stop" compares content, not commits: .claude/state/verified holds every path of the
-// work at that stop with a hash of its content, so committing verified work or answering a question runs nothing.
+// work at that stop with a hash of its content, so committing verified work or answering a question runs nothing
+// (except, in the implement phase, the test projects still red at the last run, which rerun until they are green).
 // Output: one JSON object on stdout (decision, reason, systemMessage), written once. A block also writes the reason
 // to stderr and exits 2, so stray output from dotnet run cannot turn a block into a pass.
 // Gives up after 3 blocks in a session so a stuck agent hands the problem to the human instead of looping.
 // Reminders block once per stop chain (not when stop_hook_active). A green or reminded state is remembered in
-// .claude/state/verified, so a later stop with nothing changed costs one git diff, not a test run.
+// .claude/state/verified, so a later stop with nothing changed and nothing red costs one git diff, not a test run.
 // The full suite runs in CI; this hook gives the agent fast feedback on what it just changed.
 using System.Diagnostics;
 using System.Globalization;
@@ -209,10 +210,11 @@ if (testProjects.Count == 0)
 }
 
 // Which projects the paths changed since the last green stop affect: the rule of ./dev test (ADR 0021), through
-// ./dev affected. It fails closed: when it cannot answer, or tools/dev.cs itself is part of the work, every project runs.
+// ./dev affected. It fails closed: when it cannot answer, names a project this hook does not know, or tools/ (where
+// dev.cs and its build settings live) is part of the work, every project runs.
 string? runAllBecause = rewritten ? "history was merged or rewritten since the baseline"
     : phase == "implement" && !haveRedRecord ? "first test run in the implement phase"
-    : changes.Any(c => c.Path.Equals("tools/dev.cs", IgnoreCase)) ? "tools/dev.cs changed, so its selection is not used"
+    : changes.Any(c => c.Path.StartsWith("tools/", IgnoreCase)) ? "tools/ changed, so ./dev affected is not used"
     : null;
 var affected = new List<string>();
 if (runAllBecause is null && changedSinceGreen.Count > 0)
@@ -230,6 +232,10 @@ if (runAllBecause is null && changedSinceGreen.Count > 0)
     else
     {
         affected = [.. lines.Select(Path.GetFileNameWithoutExtension).OfType<string>()];
+        if (affected.Any(a => !testProjects.Contains(a, StringComparer.OrdinalIgnoreCase)))
+        {
+            runAllBecause = "./dev affected named a project this hook does not know";
+        }
     }
 }
 
@@ -258,7 +264,7 @@ List<(string Project, (int Code, string Out, string Err) Result)> runs = everyth
 var test = (Code: runs.Max(r => r.Result.Code), Out: string.Concat(runs.Select(r => r.Result.Out)),
     Err: string.Concat(runs.Select(r => r.Result.Err)));
 // A whole-suite run names each project that passed ("Passed!  - ... - Twin.Sim.Tests.dll"); any other is red, so a
-// build error marks them all.
+// project that failed to build or run counts as red.
 var passed = Regex.Matches(test.Out, @"Passed!\s+-.* - (\S+)\.dll").Select(m => m.Groups[1].Value).ToList();
 var redNow = everything
     ? (test.Code == 0 ? [] : testProjects.Where(t => !passed.Contains(t, StringComparer.OrdinalIgnoreCase)).ToList())
@@ -268,11 +274,14 @@ if (phase == "implement")
     File.WriteAllLines(redFile, [header, .. redNow]);
 }
 
-var ran = everything
-    ? runAllBecause is null ? string.Empty : $"\n(Ran every test project: {runAllBecause}.)"
-    : $"\n(Ran {string.Join(", ", selected)}" + (red.Count > 0 ? $", including the ones red at the last run ({string.Join(", ", red)})" : string.Empty) +
-      "; CI runs the rest.)";
-var failures = Filter(test.Out + test.Err) + ran;
+// The commands this stop ran: the agent reruns these, not ./dev test, whose selection can differ.
+var commands = string.Join(" and ", runs.Select(r => everything ? "`dotnet test Twin.Core.slnf`" : $"`dotnet test tests/{r.Project}`"));
+var rerun = red.Where(r => selected.Contains(r, StringComparer.OrdinalIgnoreCase)).ToList();
+var why = (runAllBecause is null ? string.Empty : $" Every project ran: {runAllBecause}.") +
+          (rerun.Count > 0 ? $" Red at the last run, so rerun: {string.Join(", ", rerun)}." : string.Empty) +
+          (everything ? string.Empty : " CI runs the rest.");
+var failures = Filter(test.Out + test.Err) + $"\n(Ran {commands}.{why})";
+var fixUntil = $"Tests or build are red. Fix src/ (not the tests) until {commands} pass{(runs.Count == 1 ? "es" : string.Empty)}.";
 
 if (rewritten)
 {
@@ -280,7 +289,7 @@ if (rewritten)
     var note = $"History was merged or rewritten since baseline {shortBase}; path checks skipped, format and tests " +
                $"ran ({result}); ask the human to re-run ./dev phase {phase}.";
     return phase == "implement" && test.Code != 0
-        ? Block($"{note}\nTests or build are red. Fix src/ (not the tests) until ./dev test passes.\n{failures}")
+        ? Block($"{note}\n{fixUntil}\n{failures}")
         : Remind(test.Code == 0 ? note : $"{note}\n{failures}");
 }
 
@@ -298,7 +307,7 @@ if (phase == "spec")
 
 return test.Code == 0
     ? Pass()
-    : Block($"Tests or build are red. Fix src/ (not the tests) until ./dev test passes.\n{failures}");
+    : Block($"{fixUntil}\n{failures}");
 
 // A green stop: reset the block counter and remember the state so an unchanged later stop is skipped.
 int Pass()
@@ -401,14 +410,23 @@ static string Filter(string output)
     }
 
     using var process = Process.Start(info)!;
-    if (input is not null)
-    {
-        process.StandardInput.Write(input);
-        process.StandardInput.Close();
-    }
-
+    // Read before writing: a child that fills its output pipe, or exits without reading, must not block or crash the
+    // write. Its exit code then reports the failure.
     var stdout = process.StandardOutput.ReadToEndAsync();
     var stderr = process.StandardError.ReadToEndAsync();
+    if (input is not null)
+    {
+        try
+        {
+            process.StandardInput.Write(input);
+            process.StandardInput.Close();
+        }
+        catch (IOException)
+        {
+            // The child stopped reading; it fails, and the caller falls back.
+        }
+    }
+
     process.WaitForExit();
     return (process.ExitCode, stdout.Result, stderr.Result);
 }
