@@ -132,10 +132,11 @@ int Check()
 }
 
 // Without arguments, runs only the core test projects the change affects (ADR 0021). The change is everything since
-// the merge base with origin/main: commits, uncommitted edits and untracked files. A file in a project's folder selects
-// every core test project that is that project or references it, directly or through others. Docs and the folders no
-// test reads select nothing. A .csproj or any other file (Directory.*.props, global.json, scenarios/ ...) runs every
-// project, and so does a git failure. CI always runs every project.
+// the merge base with origin/main: commits, uncommitted edits and untracked files; a moved file counts at both paths.
+// A file in a project's folder selects every core test project that is that project or references it, directly or
+// through others. The folders no test reads, and *.md outside src/, tests/ and scenarios/, select nothing. A .csproj
+// or any other file (Directory.*.props, global.json, scenarios/ ...) runs every project, and so does a git failure.
+// CI always runs every project.
 int Test(string[] a)
 {
     if (a.Length > 0)
@@ -174,12 +175,16 @@ int Test(string[] a)
     {
         solution = new { path = Path.Combine(root, "Twin.sln"), projects = selected.Select(p => p.Replace('/', '\\')) },
     }));
+    // Ctrl-C reaches dotnet test too; keep running until it exits, so the filter is deleted. A kill still leaves it.
+    ConsoleCancelEventHandler waitForTests = (_, e) => e.Cancel = true;
+    Console.CancelKeyPress += waitForTests;
     try
     {
         return Run("dotnet", ["test", filter, "--nologo"]);
     }
     finally
     {
+        Console.CancelKeyPress -= waitForTests;
         File.Delete(filter);
     }
 }
@@ -188,7 +193,8 @@ int Test(string[] a)
 (List<string>? Projects, string? Why) AffectedTestProjects(List<string> coreTests)
 {
     var mergeBase = Capture("git", $"-C \"{root}\" merge-base origin/main HEAD")?.Trim();
-    var changed = mergeBase is null ? null : Capture("git", $"-C \"{root}\" diff --name-only -z {mergeBase}");
+    // --no-renames: a moved file lists both its old and its new path, so the project it left is selected too.
+    var changed = mergeBase is null ? null : Capture("git", $"-C \"{root}\" diff --name-only --no-renames -z {mergeBase}");
     var untracked = Capture("git", $"-C \"{root}\" ls-files -z --others --exclude-standard");
     if (changed is null || untracked is null)
     {
@@ -207,10 +213,15 @@ int Test(string[] a)
     }
 
     string[] noTests = ["docs/", ".claude/", ".github/", "docker/", "prep/", "tools/"];
+    string[] dataRoots = ["src/", "tests/", "scenarios/"];
     var touched = new HashSet<string>();
     foreach (var path in (changed + untracked).Split('\0', StringSplitOptions.RemoveEmptyEntries))
     {
-        if (path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || noTests.Any(p => path.StartsWith(p, StringComparison.Ordinal)))
+        // Tests read files under scenarios/ (README.md included) and may read any file in their project folders, so a
+        // *.md there counts like any other file; elsewhere it is documentation.
+        var readByTests = dataRoots.Any(p => path.StartsWith(p, StringComparison.Ordinal));
+        if (noTests.Any(p => path.StartsWith(p, StringComparison.Ordinal)) ||
+            (!readByTests && path.EndsWith(".md", StringComparison.OrdinalIgnoreCase)))
         {
             continue;
         }
