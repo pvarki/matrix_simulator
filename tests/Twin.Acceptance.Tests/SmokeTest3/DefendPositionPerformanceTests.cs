@@ -49,7 +49,7 @@ public class DefendPositionPerformanceTests(ITestOutputHelper output)
         var time = Choose(sideMeters, out var chosen);
 
         output.WriteLine(string.Create(CultureInfo.InvariantCulture,
-            $"C8 st1 {sideMeters:0} x {sideMeters:0} m area: {time.TotalMilliseconds:0.0} ms " +
+            $"C8 st1 {sideMeters:0} x {sideMeters:0} m area: {time.TotalMilliseconds:0.0} ms of CPU time " +
             $"({chosen?.SightLines} sight lines, {chosen?.SpotsLooked} spots); " +
             $"chosen {(chosen is null ? "none" : chosen.Position.ToString())}"));
         Assert.NotNull(chosen);

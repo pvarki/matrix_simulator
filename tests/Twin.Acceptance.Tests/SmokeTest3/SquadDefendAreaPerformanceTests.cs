@@ -33,7 +33,7 @@ public class SquadDefendAreaPerformanceTests(ITestOutputHelper output)
         var slowest = Place(out var searched);
 
         output.WriteLine(string.Create(CultureInfo.InvariantCulture,
-            $"C9 st1 squad of nine: slowest tick {slowest.TotalMilliseconds:0.0} ms; {searched} members searched for a position"));
+            $"C9 st1 squad of nine: slowest tick {slowest.TotalMilliseconds:0.0} ms of CPU time; {searched} members searched for a position"));
         Assert.Equal(SpecSquad.Reference().Members.Count, searched);
         Assert.True(slowest.TotalSeconds < LimitSeconds,
             string.Create(CultureInfo.InvariantCulture, $"the slowest tick took {slowest.TotalSeconds:0.00} s of CPU time, limit {LimitSeconds} s"));
