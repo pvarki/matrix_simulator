@@ -14,7 +14,7 @@ The world model is 2.5D: one ground height per map position (ADR 0004).
 | Task | Command |
 |---|---|
 | First-time setup | `./dev setup` (Windows: `dev setup`) |
-| Fast tests (run constantly) | `./dev test` — filter: `./dev test --filter MoveTo` |
+| Affected tests (run constantly) | `./dev test` — every project: `./dev test --all`; filter: `./dev test --filter MoveTo` |
 | Everything CI checks | `./dev check` |
 | Format code | `./dev format` |
 | Show TDD phase | `./dev phase` |
