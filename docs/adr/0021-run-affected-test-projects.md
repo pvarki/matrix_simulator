@@ -38,7 +38,7 @@ Measured on this repository on a shared Mac (medians of three or four runs; `./d
   selects `Twin.Scenarios.Tests` saves little, because it takes nearly as long as the whole suite. Revisit a slow tier
   or coverage selection when `./dev test` on a `src/Twin.Sim` change takes over 2 minutes on a quiet machine, or when
   `dotnet test --affected-tests` leaves preview.
-- The Stop hook (issue #137) can use the same selection. Rebasing onto or merging a newer main during the session, or
-  changing a file back to main's version, can make it select fewer projects than the hook's own baseline would; CI
-  still runs everything.
+- The Stop hook (issue #137) uses the same rule through `./dev affected`, applied to the paths changed since its last
+  green stop rather than since the merge base, so a rebase or a file changed back to main's version does not make it
+  select fewer projects. CI still runs everything.
 - A killed `./dev test` that ran several projects leaves a small temporary solution filter in the temp folder.

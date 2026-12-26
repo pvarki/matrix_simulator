@@ -5,6 +5,9 @@
 //   ./dev setup       check prerequisites, build, run all tests
 //   ./dev test        run the test projects the change on this branch affects (ADR 0021);
 //                     ./dev test --all runs the whole core suite, as do extra args (they go to dotnet test, e.g. --filter MoveTo)
+//   ./dev affected    read NUL-separated changed paths on stdin and print the core test projects they affect, one per
+//                     line, or "all: <reason>" when every project must run (the same rule as ./dev test; the Stop
+//                     hook, .claude/hooks/verify.cs, uses it with the paths changed since its last green stop)
 //   ./dev check       everything CI runs: format check, build, tests, headless smoke run
 //   ./dev format      apply code formatting
 //   ./dev phase       show the TDD phase; ./dev phase spec | implement to switch it
@@ -54,6 +57,7 @@ return command switch
 {
     "setup" => Setup(),
     "test" => Test(rest),
+    "affected" => Affected(),
     "check" => Check(),
     "format" => Run("dotnet", ["format", "Twin.Core.slnf"]),
     "phase" => Phase(rest),
@@ -144,12 +148,14 @@ int Test(string[] a)
         return Run("dotnet", ["test", "Twin.Core.slnf", "--nologo", .. a.Where(x => x != "--all")]);
     }
 
-    var core = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "Twin.Core.slnf"))).RootElement
-        .GetProperty("solution").GetProperty("projects").EnumerateArray()
-        .Select(p => p.GetString()!.Replace('\\', '/'))
-        .Where(p => File.ReadAllText(Path.Combine(root, p)).Contains("<IsTestProject>true</IsTestProject>", StringComparison.Ordinal))
-        .ToList();
-    var (selected, why) = AffectedTestProjects(core);
+    var core = CoreTestProjects();
+    var mergeBase = Capture("git", $"-C \"{root}\" merge-base origin/main HEAD")?.Trim();
+    // --no-renames: a moved file lists both its old and its new path, so the project it left is selected too.
+    var changed = mergeBase is null ? null : Capture("git", $"-C \"{root}\" diff --name-only --no-renames -z {mergeBase}");
+    var untracked = Capture("git", $"-C \"{root}\" ls-files -z --others --exclude-standard");
+    var (selected, why) = changed is null || untracked is null
+        ? (null, "git could not tell what changed since origin/main")
+        : AffectedTestProjects(core, (changed + untracked).Split('\0', StringSplitOptions.RemoveEmptyEntries));
     if (selected is null || selected.Count == core.Count)
     {
         Console.WriteLine($"== Running every test project: {why ?? "the change reaches all of them"}");
@@ -189,18 +195,39 @@ int Test(string[] a)
     }
 }
 
-// The core test projects the change reaches, or null with the reason when every project must run.
-(List<string>? Projects, string? Why) AffectedTestProjects(List<string> coreTests)
+// The test projects in Twin.Core.slnf (paths from the root, '/' separators).
+List<string> CoreTestProjects() =>
+    JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "Twin.Core.slnf"))).RootElement
+        .GetProperty("solution").GetProperty("projects").EnumerateArray()
+        .Select(p => (p.GetString() ?? string.Empty).Replace('\\', '/'))
+        .Where(p => File.ReadAllText(Path.Combine(root, p)).Contains("<IsTestProject>true</IsTestProject>", StringComparison.Ordinal))
+        .ToList();
+
+// ./dev affected: the selection of ./dev test for the paths on stdin instead of the branch's change. Exits 1 when
+// Twin.Core.slnf cannot be read, so a caller can fail closed.
+int Affected()
 {
-    var mergeBase = Capture("git", $"-C \"{root}\" merge-base origin/main HEAD")?.Trim();
-    // --no-renames: a moved file lists both its old and its new path, so the project it left is selected too.
-    var changed = mergeBase is null ? null : Capture("git", $"-C \"{root}\" diff --name-only --no-renames -z {mergeBase}");
-    var untracked = Capture("git", $"-C \"{root}\" ls-files -z --others --exclude-standard");
-    if (changed is null || untracked is null)
+    List<string> core;
+    try
     {
-        return (null, "git could not tell what changed since origin/main");
+        core = CoreTestProjects();
+    }
+    catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or
+                                   KeyNotFoundException or ArgumentException)
+    {
+        Console.Error.WriteLine($"Twin.Core.slnf cannot be read: {e.Message}");
+        return 1;
     }
 
+    var paths = Console.In.ReadToEnd().Split('\0', StringSplitOptions.RemoveEmptyEntries);
+    var (selected, why) = AffectedTestProjects(core, paths);
+    Console.WriteLine(selected is null ? $"all: {why}" : string.Join('\n', selected));
+    return 0;
+}
+
+// The core test projects the changed paths reach, or null with the reason when every project must run.
+(List<string>? Projects, string? Why) AffectedTestProjects(List<string> coreTests, IEnumerable<string> changedPaths)
+{
     // Every project under src/ and tests/, with the projects it references (paths from the root, '/' separators).
     var references = new Dictionary<string, List<string>>();
     string[] projectRoots = ["src", "tests"];
@@ -215,7 +242,7 @@ int Test(string[] a)
     string[] noTests = ["docs/", ".claude/", ".github/", "docker/", "prep/", "tools/"];
     string[] dataRoots = ["src/", "tests/", "scenarios/"];
     var touched = new HashSet<string>();
-    foreach (var path in (changed + untracked).Split('\0', StringSplitOptions.RemoveEmptyEntries))
+    foreach (var path in changedPaths)
     {
         // Tests read files under scenarios/ (README.md included) and may read any file in their project folders, so a
         // *.md there counts like any other file; elsewhere it is documentation.
@@ -514,7 +541,7 @@ int Phase(string[] a)
 
 int Help()
 {
-    Console.WriteLine("Usage: ./dev <setup|test|check|format|phase|run|replay|smoke|test-edits|docker-test|prep>  (see tools/dev.cs for details)");
+    Console.WriteLine("Usage: ./dev <setup|test|affected|check|format|phase|run|replay|smoke|test-edits|docker-test|prep>  (see tools/dev.cs for details)");
     return 1;
 }
 
