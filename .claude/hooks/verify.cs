@@ -171,10 +171,14 @@ if (!rewritten)
     }
 }
 
-// The test projects (tests/*.Tests; the architecture tests keep them all in Twin.Core.slnf) that the code changed since
-// the last green stop can affect. After a rewrite of history all of them run.
-var testProjects = Directory.EnumerateDirectories(Path.Combine(root, "tests"), "*.Tests")
-    .Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal).ToList();
+// The test projects listed in Twin.Core.slnf (tests\<name>.Tests\...) that the code changed since the last green stop
+// can affect. After a rewrite of history all of them run. A test project missing from the filter falls through to
+// all, so SolutionFilterTests (Twin.Architecture.Tests) catches it.
+var testProjects = (JsonNode.Parse(File.ReadAllText(Path.Combine(root, "Twin.Core.slnf")))?["solution"]?["projects"]?
+        .AsArray() ?? [])
+    .Select(p => p?.GetValue<string>().Replace('\\', '/').Split('/') ?? [])
+    .Where(p => p.Length == 3 && p[0] == "tests" && p[1].EndsWith(".Tests", IgnoreCase))
+    .Select(p => p[1]).Order(StringComparer.Ordinal).ToList();
 var code = changedSinceGreen.Where(p => !p.StartsWith("docs/", IgnoreCase) && !p.EndsWith(".md", IgnoreCase)).ToList();
 var selected = rewritten ? testProjects : code.SelectMany(Affected).Distinct().Order(StringComparer.Ordinal).ToList();
 if (selected.Count == 0)
@@ -272,7 +276,8 @@ void Remember() => File.WriteAllLines(verifiedFile, [header, .. changes.Select(c
 
 // Which test projects a changed path can affect. A simple first cut (smarter selection is #138): a test project's own
 // files affect only that project; the Godot client is not in Twin.Core.slnf; anything else (src/Twin.Sim,
-// src/Twin.Headless, tests/Twin.Testing, scenarios/, tools/, build files) can affect all of them.
+// src/Twin.Headless, tests/Twin.Testing, a test project not in Twin.Core.slnf, scenarios/, tools/, build files) can
+// affect all of them.
 IEnumerable<string> Affected(string path) =>
     path.StartsWith("src/Twin.Client/", IgnoreCase) ? []
     : testProjects.FirstOrDefault(t => path.StartsWith($"tests/{t}/", IgnoreCase)) is { } own ? [own]
