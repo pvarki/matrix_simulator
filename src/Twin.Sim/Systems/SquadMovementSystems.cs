@@ -513,6 +513,11 @@ internal sealed class SquadFollowSystem : ISimSystem
             points.Add(point);
         }
 
+        if (corridor is not null && !Segments.StaysWithin(from, to, corridor.Centerline, corridor.OuterLimit))
+        {
+            return false; // between two samples it would leave the corridor, round the inside of a bend
+        }
+
         if (corridor is not null && simulation.SquadOf(member.Id) is { } squad &&
             SquadSlots.FirstUnpermittedCrossing(simulation, squad, points) is not null)
         {
