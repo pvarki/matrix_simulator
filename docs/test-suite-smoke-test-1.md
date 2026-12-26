@@ -311,7 +311,7 @@ position, then wait for the leader's orders.
 | ID | In plain words | Status | Tests / note |
 |---|---|---|---|
 | X1 | The simulation uses nothing but the base .NET library: no Godot. | Covered | `Simulation_references_only_the_dotnet_base_library` |
-| X2 | The simulation uses no clock, system random, GUIDs or threads. | Covered | `Simulation_source_uses_no_nondeterministic_apis` (check whether it also catches looping over unordered dictionaries/sets, as the rules require) |
+| X2 | The simulation uses no clock, system random, GUIDs or threads. | Covered | `src/Twin.Sim/BannedSymbols.txt`: a use fails the build with RS0030 (BannedApiAnalyzers). Unordered dictionaries/sets are banned as types. |
 | X3 | No game rules live in the Godot client. | Partial (**new**) | A rule in `AGENTS.md`, not enforced by a test. |
 | X4 | Only open data: no classified or personal data, no areas restricted under the Finnish territorial surveillance act. | Missing (**new**) | A documented rule; a data checklist or review step rather than a code test. |
 | X5 | Package versions are declared only in one file. | Missing (**new**) | Rule in `AGENTS.md`; easy to check automatically. |

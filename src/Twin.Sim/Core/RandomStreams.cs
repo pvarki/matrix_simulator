@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 
 namespace Twin.Sim;
@@ -6,7 +7,7 @@ namespace Twin.Sim;
 /// Seeds of the keyed random streams (ADR 0018). A stream's seed is
 /// <c>Mix(Mix(runSeed ^ Fnv1a64(Utf8(entityId))) ^ (ulong)purpose)</c>, where <c>Mix</c> is one SplitMix64 step, as in
 /// <see cref="DeterministicRandom"/>. The formula is stable across processes and machines, unlike
-/// <see cref="string.GetHashCode()"/>, and pinned by tests: changing it changes every seeded result.
+/// <c>string.GetHashCode()</c>, and pinned by tests: changing it changes every seeded result.
 /// </summary>
 public static class RandomStreams
 {
@@ -27,8 +28,9 @@ public static class RandomStreams
     /// A new stream for the key, at its start. The simulation holds one per key (<see cref="Simulation.RandomFor(string,
     /// RandomPurpose)"/>) and is the only simulation code that calls this; tests use it to rebuild a stream's draws.
     /// </summary>
+    [SuppressMessage("ApiDesign", "RS0030:Do not use banned APIs", Justification = "The one place the simulation makes a generator (ADR 0018).")]
     public static DeterministicRandom Create(ulong runSeed, string entityId, RandomPurpose purpose) =>
-        new DeterministicRandom(Seed(runSeed, entityId, purpose)); // determinism-ok: the one place the simulation makes a generator
+        new DeterministicRandom(Seed(runSeed, entityId, purpose));
 
     private static ulong Fnv1a64(string text)
     {
