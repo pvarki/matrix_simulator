@@ -3,9 +3,10 @@
 // The baseline is HEAD at session start (session-start.cs) or at the last ./dev phase spec|implement. Checks:
 //   1. no path from .claude/human-only changed, and no .csproj gained NoWarn or a warnings-as-errors switch,
 //   2. spec phase: nothing under src/ changed; implement phase: no existing test changed (new test files are fine),
-//   3. code changed since the last green stop (anything but docs/ and *.md): the changed .cs files are formatted
-//      (dotnet format --verify-no-changes) and the test projects they can affect run (see Affected below).
-//      Implement: red tests block. Spec: red tests are expected; a reminder lists them.
+//   3. paths changed since the last green stop: the changed .cs files are formatted (dotnet format
+//      --verify-no-changes) and the test projects they affect run, chosen by ./dev affected (the rule of ./dev test,
+//      ADR 0021). Implement: red tests block, and projects that were red keep running until green. Spec: red tests
+//      are expected; a reminder lists them.
 // Paths that were already uncommitted at the baseline (.claude/state/base-dirty) and have the same content now are
 // left out: they are the human's work, not the agent's. The diff cannot tell who changed any other file, so messages
 // ask the agent to undo only its own changes.
@@ -44,6 +45,7 @@ catch (JsonException)
 var stateDir = Path.Combine(root, ".claude", "state");
 var counterFile = Path.Combine(stateDir, "stop-blocks");
 var verifiedFile = Path.Combine(stateDir, "verified");
+var redFile = Path.Combine(stateDir, "red");
 var baseFile = Path.Combine(stateDir, "base");
 var phaseFile = Path.Combine(stateDir, "phase");
 // Same rule in guard.cs, verify.cs, session-start.cs and tools/dev.cs (file-based apps cannot share code):
@@ -126,7 +128,14 @@ var work = changes.ToDictionary(c => c.Path, c => c.Hash);
 var changedSinceGreen = work.Keys.Union(green.Keys)
     .Where(p => !(work.TryGetValue(p, out var now) && green.TryGetValue(p, out var then) && now == then))
     .Order(StringComparer.Ordinal).ToList();
-if (verifiedLines.Length > 0 && verifiedLines[0] == header && changedSinceGreen.Count == 0)
+
+// Implement phase: the test projects that were red at the last test run of this phase. They run at every
+// stop until they are green, so red spec tests keep blocking when the agent works elsewhere. No record yet (the first
+// test run after ./dev phase implement or at session start) runs every project.
+var redLines = phase == "implement" && File.Exists(redFile) ? File.ReadAllLines(redFile) : [];
+var haveRedRecord = redLines.Length > 0 && redLines[0] == header;
+var red = haveRedRecord ? redLines.Skip(1).Where(l => l.Length > 0).ToList() : [];
+if (verifiedLines.Length > 0 && verifiedLines[0] == header && changedSinceGreen.Count == 0 && red.Count == 0)
 {
     return 0;
 }
@@ -171,9 +180,8 @@ if (!rewritten)
     }
 }
 
-// The test projects listed in Twin.Core.slnf (tests\<name>.Tests\...) that the code changed since the last green stop
-// can affect. After a rewrite of history all of them run. A test project missing from the filter falls through to
-// all, so SolutionFilterTests (Twin.Architecture.Tests) catches it.
+// The test projects listed in Twin.Core.slnf (tests\<name>.Tests\...); a missing, unreadable or empty filter leaves
+// the list empty, which blocks below.
 List<string> testProjects = [];
 try
 {
@@ -185,26 +193,56 @@ try
 }
 catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException)
 {
-    // Left empty: blocks below once code changed.
+    // Left empty: blocks below.
 }
 
-var code = changedSinceGreen.Where(p => !p.StartsWith("docs/", IgnoreCase) && !p.EndsWith(".md", IgnoreCase)).ToList();
-// A missing, unreadable or empty filter would select nothing, and dotnet test on a filter without projects passes.
-if ((rewritten || code.Count > 0) && testProjects.Count == 0)
+if (changedSinceGreen.Count == 0 && red.Count == 0 && !rewritten)
+{
+    return Pass();
+}
+
+// dotnet test on a filter without projects passes, so a broken filter must block instead of running nothing.
+if (testProjects.Count == 0)
 {
     return Block("Twin.Core.slnf is missing, is not valid JSON or lists no test projects under tests/, so no tests " +
                  "can run. It is human-only: if you changed it, undo your change; if not, stop and tell the human.");
 }
 
-var selected = rewritten ? testProjects : code.SelectMany(Affected).Distinct().Order(StringComparer.Ordinal).ToList();
+// Which projects the paths changed since the last green stop affect: the rule of ./dev test (ADR 0021), through
+// ./dev affected. It fails closed: when it cannot answer, or tools/dev.cs itself is part of the work, every project runs.
+string? runAllBecause = rewritten ? "history was merged or rewritten since the baseline"
+    : phase == "implement" && !haveRedRecord ? "first test run in the implement phase"
+    : changes.Any(c => c.Path.Equals("tools/dev.cs", IgnoreCase)) ? "tools/dev.cs changed, so its selection is not used"
+    : null;
+var affected = new List<string>();
+if (runAllBecause is null && changedSinceGreen.Count > 0)
+{
+    var answer = RunWithInput("dotnet", ["run", "tools/dev.cs", "--", "affected"], string.Join('\0', changedSinceGreen));
+    var lines = answer.Out.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    if (answer.Code != 0 || lines.Any(l => !l.StartsWith("all: ", StringComparison.Ordinal) && !l.EndsWith(".csproj", IgnoreCase)))
+    {
+        runAllBecause = "./dev affected failed";
+    }
+    else if (lines.FirstOrDefault(l => l.StartsWith("all: ", StringComparison.Ordinal)) is { } all)
+    {
+        runAllBecause = all["all: ".Length..];
+    }
+    else
+    {
+        affected = [.. lines.Select(Path.GetFileNameWithoutExtension).OfType<string>()];
+    }
+}
+
+var selected = runAllBecause is not null
+    ? testProjects
+    : testProjects.Where(t => affected.Contains(t, StringComparer.OrdinalIgnoreCase) || red.Contains(t, StringComparer.OrdinalIgnoreCase)).ToList();
 if (selected.Count == 0)
 {
     return Pass();
 }
 
-var all = selected.Count == testProjects.Count;
-
-var formatFiles = code.Where(p => p.EndsWith(".cs", IgnoreCase) && File.Exists(Path.Combine(root, p))).ToList();
+var everything = selected.Count == testProjects.Count;
+var formatFiles = changedSinceGreen.Where(p => p.EndsWith(".cs", IgnoreCase) && File.Exists(Path.Combine(root, p))).ToList();
 if (rewritten || formatFiles.Count > 0)
 {
     var format = Run("dotnet", ["format", "Twin.Core.slnf", "--verify-no-changes", .. rewritten ? [] : (string[])["--include", .. formatFiles]]);
@@ -214,11 +252,27 @@ if (rewritten || formatFiles.Count > 0)
     }
 }
 
-List<(int Code, string Out, string Err)> runs = all
-    ? [Run("dotnet", "test", "Twin.Core.slnf", "--nologo")]
-    : [.. selected.Select(p => Run("dotnet", "test", $"tests/{p}", "--nologo"))];
-var test = (Code: runs.Max(r => r.Code), Out: string.Concat(runs.Select(r => r.Out)), Err: string.Concat(runs.Select(r => r.Err)));
-var failures = Filter(test.Out + test.Err) + (all ? string.Empty : $"\n(Ran {string.Join(", ", selected)}; CI runs the rest.)");
+List<(string Project, (int Code, string Out, string Err) Result)> runs = everything
+    ? [("*", Run("dotnet", "test", "Twin.Core.slnf", "--nologo"))]
+    : [.. selected.Select(p => (p, Run("dotnet", "test", $"tests/{p}", "--nologo")))];
+var test = (Code: runs.Max(r => r.Result.Code), Out: string.Concat(runs.Select(r => r.Result.Out)),
+    Err: string.Concat(runs.Select(r => r.Result.Err)));
+// A whole-suite run names each project that passed ("Passed!  - ... - Twin.Sim.Tests.dll"); any other is red, so a
+// build error marks them all.
+var passed = Regex.Matches(test.Out, @"Passed!\s+-.* - (\S+)\.dll").Select(m => m.Groups[1].Value).ToList();
+var redNow = everything
+    ? (test.Code == 0 ? [] : testProjects.Where(t => !passed.Contains(t, StringComparer.OrdinalIgnoreCase)).ToList())
+    : runs.Where(r => r.Result.Code != 0).Select(r => r.Project).ToList();
+if (phase == "implement")
+{
+    File.WriteAllLines(redFile, [header, .. redNow]);
+}
+
+var ran = everything
+    ? runAllBecause is null ? string.Empty : $"\n(Ran every test project: {runAllBecause}.)"
+    : $"\n(Ran {string.Join(", ", selected)}" + (red.Count > 0 ? $", including the ones red at the last run ({string.Join(", ", red)})" : string.Empty) +
+      "; CI runs the rest.)";
+var failures = Filter(test.Out + test.Err) + ran;
 
 if (rewritten)
 {
@@ -291,15 +345,6 @@ int Block(string reason)
 // The header and every path of the work with the hash of its content, read back above at the next stop.
 void Remember() => File.WriteAllLines(verifiedFile, [header, .. changes.Select(c => $"{c.Hash}\t{c.Path}")]);
 
-// Which test projects a changed path can affect. A simple first cut (smarter selection is #138): a test project's own
-// files affect only that project; the Godot client is not in Twin.Core.slnf; anything else (src/Twin.Sim,
-// src/Twin.Headless, tests/Twin.Testing, a test project not in Twin.Core.slnf, scenarios/, tools/, build files) can
-// affect all of them.
-IEnumerable<string> Affected(string path) =>
-    path.StartsWith("src/Twin.Client/", IgnoreCase) ? []
-    : testProjects.FirstOrDefault(t => path.StartsWith($"tests/{t}/", IgnoreCase)) is { } own ? [own]
-    : testProjects;
-
 int Emit(string? blockReason)
 {
     var output = new JsonObject();
@@ -339,11 +384,14 @@ static string Filter(string output)
     return key.Count == 0 ? string.Join('\n', tail) : string.Join('\n', key) + "\n...\n" + string.Join('\n', tail);
 }
 
-(int Code, string Out, string Err) Run(string file, params string[] arguments)
+(int Code, string Out, string Err) Run(string file, params string[] arguments) => RunWithInput(file, arguments, null);
+
+(int Code, string Out, string Err) RunWithInput(string file, string[] arguments, string? input)
 {
     var info = new ProcessStartInfo(file)
     {
         WorkingDirectory = root,
+        RedirectStandardInput = input is not null,
         RedirectStandardOutput = true,
         RedirectStandardError = true,
     };
@@ -353,6 +401,12 @@ static string Filter(string output)
     }
 
     using var process = Process.Start(info)!;
+    if (input is not null)
+    {
+        process.StandardInput.Write(input);
+        process.StandardInput.Close();
+    }
+
     var stdout = process.StandardOutput.ReadToEndAsync();
     var stderr = process.StandardError.ReadToEndAsync();
     process.WaitForExit();
