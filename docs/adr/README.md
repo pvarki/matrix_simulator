@@ -25,3 +25,4 @@ New ADRs copy `0000-template.md` and take the next number. Superseded ADRs stay,
 | [0018](0018-keyed-random-streams.md) | Keyed random streams per entity and purpose | Accepted |
 | [0019](0019-agents-decide-on-belief.md) | Agents decide on belief, not on truth | Accepted |
 | [0020](0020-hybrid-decision-model.md) | Decision model: reflex rules for fighters, an HTN planner for leaders | Proposed |
+| [0021](0021-run-affected-test-projects.md) | `./dev test` runs the test projects a change affects; CI runs everything | Proposed |
