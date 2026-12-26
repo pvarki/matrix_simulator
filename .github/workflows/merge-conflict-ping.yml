@@ -1,9 +1,12 @@
 name: Merge conflict ping
 # Pings the author of an open PR into main on Discord when the PR has merge conflicts.
 # A push to main can make open PRs conflict, so each push checks all open PRs into main (first 100).
-# pull_request_target catches a PR that opens, gets new commits or leaves draft with a conflict:
-# pull_request does not run on a PR with merge conflicts. The job checks out no code and gets all
-# event data through env, so it runs no code from the PR. Fork PR authors are pinged too.
+# A schedule about every 30 minutes (GitHub may delay or skip scheduled runs) catches a PR that
+# opens, reopens, gets new commits or leaves draft with a conflict, and clears the label from a PR
+# whose conflict was resolved. PR events cannot catch a conflict: pull_request does not run on a PR
+# with merge conflicts, and GitHub blocks pull_request_target on public repositories unless an
+# Actions policy allows it (#152). The job checks out no code, so it runs no code from a PR.
+# Fork PR authors are pinged too. Run it by hand from the Actions tab with "Run workflow".
 # Each conflict pings once: after the ping, the job adds the merge-conflict label. When the PR can
 # merge again, the job removes the label, so a new conflict pings again.
 # Draft PRs and bot PRs do not ping. PRs into other branches, such as stacked PRs, are not checked.
@@ -23,12 +26,14 @@ name: Merge conflict ping
 #   Discord mentions need the numeric ID: in Discord, turn on Developer Mode,
 #   then right-click the user and select "Copy User ID".
 #   The login-to-ID mapping lives only in this secret.
+# - GitHub disables a scheduled workflow, push trigger included, after 60 days without repository
+#   activity. Turn it back on in the Actions tab.
 on:
   push:
     branches: [main]
-  pull_request_target:
-    types: [opened, reopened, synchronize, ready_for_review]
-    branches: [main]
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
 # One run at a time, so two runs cannot ping the same conflict twice.
 concurrency:
   group: merge-conflict-ping
