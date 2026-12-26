@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using Twin.Sim.Combat;
 using Twin.Sim.Events;
@@ -13,8 +12,8 @@ namespace Twin.Acceptance.Tests.Performance;
 /// <summary>
 /// Q5: a large fire fight on the real MML area <c>scenarios/st1</c> stays within a time budget per tick. Two lines of
 /// 100 free-fire fighters, 5 m apart, face each other across the K2 field (<c>EngagementOnSt1Tests</c>) about 375 m
-/// apart, with spotting on, each side watching the other. Wall-clock time is fine here: this is a measurement in a
-/// test, not simulation logic. See the output with <c>./dev smoke</c>.
+/// apart, with spotting on, each side watching the other, timed in the test thread's CPU time
+/// (<see cref="ThreadCpuTime"/>). See the output with <c>./dev smoke</c>.
 /// </summary>
 [Collection(TimedTests.Name)]
 public class FireFightBudgetTests(ITestOutputHelper output)
@@ -60,16 +59,16 @@ public class FireFightBudgetTests(ITestOutputHelper output)
         }
 
         sim.Step(WarmUpTicks); // JIT and first-tick work
-        var started = Stopwatch.GetTimestamp();
+        var started = ThreadCpuTime.Now();
         sim.Step(TimedTicks);
-        var msPerTick = Stopwatch.GetElapsedTime(started).TotalMilliseconds / TimedTicks;
+        var msPerTick = (ThreadCpuTime.Now() - started).TotalMilliseconds / TimedTicks;
         sim.RunFor(RunTo - TimeSpan.FromSeconds(sim.TimeSeconds)); // untimed: shots, flashes, posture changes
 
         var shots = sim.Events.OfType<ShotFired>().Count();
         var spotted = sim.Events.OfType<EnemySpotted>().Count();
         var hits = sim.Events.OfType<ShotFired>().Count(e => e.Hit);
         output.WriteLine(string.Create(CultureInfo.InvariantCulture,
-            $"Q5 st1 fire fight, {2 * PerSide} agents: {msPerTick:0.0} ms/tick over {TimedTicks} ticks (budget {BudgetMsPerTick} ms); " +
+            $"Q5 st1 fire fight, {2 * PerSide} agents: {msPerTick:0.0} ms of CPU time a tick over {TimedTicks} ticks (budget {BudgetMsPerTick} ms); " +
             $"by t={sim.TimeSeconds:0} s {shots} shots, {hits} hits, {spotted} spotted, " +
             $"state hash {sim.Simulation.ComputeStateHash():x16}"));
         Assert.True(shots > 0, "the two lines should engage each other by 25 s");
