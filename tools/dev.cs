@@ -3,7 +3,8 @@
 // It is a .NET file-based app, so the .NET SDK is the only tool anyone needs to install.
 //
 //   ./dev setup       check prerequisites, build, run all tests
-//   ./dev test        run the fast test suite (extra args go to dotnet test, e.g. --filter MoveTo)
+//   ./dev test        run the test projects the change on this branch affects (ADR 0021);
+//                     ./dev test --all runs the whole core suite, as do extra args (they go to dotnet test, e.g. --filter MoveTo)
 //   ./dev check       everything CI runs: format check, build, tests, headless smoke run
 //   ./dev format      apply code formatting
 //   ./dev phase       show the TDD phase; ./dev phase spec | implement to switch it
@@ -42,6 +43,8 @@
 //   ./dev docker-test run the core test suite in a clean Linux container and report the time (needs Docker)
 //   ./dev prep <cmd>  run a command in the map preprocessing container (Python + GDAL, needs Docker)
 using System.Diagnostics;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 
 var root = FindRepoRoot();
 var command = args.Length > 0 ? args[0] : "help";
@@ -50,7 +53,7 @@ var rest = args.Skip(1).ToArray();
 return command switch
 {
     "setup" => Setup(),
-    "test" => Run("dotnet", ["test", "Twin.Core.slnf", "--nologo", .. rest]),
+    "test" => Test(rest),
     "check" => Check(),
     "format" => Run("dotnet", ["format", "Twin.Core.slnf"]),
     "phase" => Phase(rest),
@@ -126,6 +129,118 @@ int Check()
 
     Console.WriteLine("\nAll checks passed.");
     return 0;
+}
+
+// Without arguments, runs only the core test projects the change affects (ADR 0021). The change is everything since
+// the merge base with origin/main: commits, uncommitted edits and untracked files; a moved file counts at both paths.
+// A file in a project's folder selects every core test project that is that project or references it, directly or
+// through others. The folders no test reads, and *.md outside src/, tests/ and scenarios/, select nothing. A .csproj
+// or any other file (Directory.*.props, global.json, scenarios/ ...) runs every project, and so does a git failure.
+// CI always runs every project.
+int Test(string[] a)
+{
+    if (a.Length > 0)
+    {
+        return Run("dotnet", ["test", "Twin.Core.slnf", "--nologo", .. a.Where(x => x != "--all")]);
+    }
+
+    var core = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "Twin.Core.slnf"))).RootElement
+        .GetProperty("solution").GetProperty("projects").EnumerateArray()
+        .Select(p => p.GetString()!.Replace('\\', '/'))
+        .Where(p => File.ReadAllText(Path.Combine(root, p)).Contains("<IsTestProject>true</IsTestProject>", StringComparison.Ordinal))
+        .ToList();
+    var (selected, why) = AffectedTestProjects(core);
+    if (selected is null || selected.Count == core.Count)
+    {
+        Console.WriteLine($"== Running every test project: {why ?? "the change reaches all of them"}");
+        return Run("dotnet", ["test", "Twin.Core.slnf", "--nologo"]);
+    }
+
+    if (selected.Count == 0)
+    {
+        Console.WriteLine("== The change affects no core test project. ./dev test --all runs them all.");
+        return 0;
+    }
+
+    Console.WriteLine($"== Affected test projects: {string.Join(", ", selected.Select(Path.GetFileNameWithoutExtension))} " +
+                      "(./dev test --all runs every project)");
+    if (selected.Count == 1)
+    {
+        return Run("dotnet", ["test", selected[0], "--nologo"]);
+    }
+
+    // dotnet test takes one project or solution, so several projects go through a temporary solution filter.
+    var filter = Path.Combine(Path.GetTempPath(), $"twin-affected-{Environment.ProcessId}.slnf");
+    File.WriteAllText(filter, JsonSerializer.Serialize(new
+    {
+        solution = new { path = Path.Combine(root, "Twin.sln"), projects = selected.Select(p => p.Replace('/', '\\')) },
+    }));
+    // Ctrl-C reaches dotnet test too; keep running until it exits, so the filter is deleted. A kill still leaves it.
+    ConsoleCancelEventHandler waitForTests = (_, e) => e.Cancel = true;
+    Console.CancelKeyPress += waitForTests;
+    try
+    {
+        return Run("dotnet", ["test", filter, "--nologo"]);
+    }
+    finally
+    {
+        Console.CancelKeyPress -= waitForTests;
+        File.Delete(filter);
+    }
+}
+
+// The core test projects the change reaches, or null with the reason when every project must run.
+(List<string>? Projects, string? Why) AffectedTestProjects(List<string> coreTests)
+{
+    var mergeBase = Capture("git", $"-C \"{root}\" merge-base origin/main HEAD")?.Trim();
+    // --no-renames: a moved file lists both its old and its new path, so the project it left is selected too.
+    var changed = mergeBase is null ? null : Capture("git", $"-C \"{root}\" diff --name-only --no-renames -z {mergeBase}");
+    var untracked = Capture("git", $"-C \"{root}\" ls-files -z --others --exclude-standard");
+    if (changed is null || untracked is null)
+    {
+        return (null, "git could not tell what changed since origin/main");
+    }
+
+    // Every project under src/ and tests/, with the projects it references (paths from the root, '/' separators).
+    var references = new Dictionary<string, List<string>>();
+    string[] projectRoots = ["src", "tests"];
+    foreach (var file in projectRoots.SelectMany(d => Directory.GetDirectories(Path.Combine(root, d)))
+                 .SelectMany(d => Directory.GetFiles(d, "*.csproj")))
+    {
+        references[Relative(file)] = Regex.Matches(File.ReadAllText(file), "ProjectReference Include=\"([^\"]+)\"")
+            .Select(m => Relative(Path.GetFullPath(m.Groups[1].Value.Replace('\\', '/'), Path.GetDirectoryName(file)!)))
+            .ToList();
+    }
+
+    string[] noTests = ["docs/", ".claude/", ".github/", "docker/", "prep/", "tools/"];
+    string[] dataRoots = ["src/", "tests/", "scenarios/"];
+    var touched = new HashSet<string>();
+    foreach (var path in (changed + untracked).Split('\0', StringSplitOptions.RemoveEmptyEntries))
+    {
+        // Tests read files under scenarios/ (README.md included) and may read any file in their project folders, so a
+        // *.md there counts like any other file; elsewhere it is documentation.
+        var readByTests = dataRoots.Any(p => path.StartsWith(p, StringComparison.Ordinal));
+        if (noTests.Any(p => path.StartsWith(p, StringComparison.Ordinal)) ||
+            (!readByTests && path.EndsWith(".md", StringComparison.OrdinalIgnoreCase)))
+        {
+            continue;
+        }
+
+        // A project file can add a reference or a project, which the architecture tests check, so it runs everything.
+        var owner = references.Keys.FirstOrDefault(p => path.StartsWith(p[..(p.LastIndexOf('/') + 1)], StringComparison.Ordinal));
+        if (owner is null || path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+        {
+            return (null, owner is null ? $"{path} is outside the project folders" : $"{path} is a project file");
+        }
+
+        touched.Add(owner);
+    }
+
+    bool Reaches(string project) =>
+        touched.Contains(project) || (references.TryGetValue(project, out var refs) && refs.Any(Reaches));
+    return (coreTests.Where(Reaches).ToList(), null);
+
+    string Relative(string full) => Path.GetRelativePath(root, full).Replace('\\', '/');
 }
 
 int Replay(string[] a)
