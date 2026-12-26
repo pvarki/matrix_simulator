@@ -111,17 +111,23 @@ public class CoverFireEffectTests
     /// (they must not order, step or run it on); with red-a's peak pressure as <see cref="PeakPressureDuringTheFirstBound"/>
     /// measures it.
     /// </summary>
-    private static readonly Lazy<(ScenarioRun Sim, SpecAdvance.Bound First, SpecAdvance.Bound Second, double PeakPressure)> HiddenInTheOpen = new(() =>
+    private static readonly Lazy<(SharedRun Run, SpecAdvance.Bound First, SpecAdvance.Bound Second, double PeakPressure)> HiddenInTheOpen = new(() =>
     {
-        var sim = Squad(hidden: true);
-        var (first, second, peak) = PeakPressureDuringTheFirstBound(sim, untilSecondBound: true);
-        return (sim, first!, second!, peak);
+        (SpecAdvance.Bound? First, SpecAdvance.Bound? Second, double Peak) bound = default;
+        var run = SharedRun.Start(RedsHidden, () => Squad(hidden: true))
+            .Stage(SecondBound, sim => bound = PeakPressureDuringTheFirstBound(sim, untilSecondBound: true));
+        return (run, bound.First!, bound.Second!, bound.Peak);
     });
+
+    private const string RedsHidden = "rj and kk know of both red fighters, and both are hidden";
+    private const string SecondBound = "rj has ordered two bounds";
 
     [Fact]
     public void A_direction_burst_puts_an_enemy_near_its_aim_point_under_fire()
     {
-        var (sim, first, second, _) = HiddenInTheOpen.Value;
+        var (run, first, second, _) = HiddenInTheOpen.Value;
+        run.Require(SecondBound);
+        var sim = run.Sim;
 
         Assert.NotEmpty(BurstsDuring(sim, first, second));
         Assert.Contains(sim.Events.OfType<FiredUpon>(), e => e.AgentId == "red-a" && e.EnemyId == "kk" && e.Time > first.Time);
@@ -132,6 +138,7 @@ public class CoverFireEffectTests
     {
         // The same hidden red fighters, with and without a forest belt 10 m deep across kk's lines of fire, 40 m short of
         // them: the forest lowers the pressure red-a takes during the bound.
+        HiddenInTheOpen.Value.Run.Require(SecondBound);
         var open = HiddenInTheOpen.Value.PeakPressure;
         var forest = PeakPressureDuringTheFirstBound(Squad(hidden: true, terrain: map => map.Fill(TerrainClass.Forest, 140, 230, 240, 240))).Peak;
 

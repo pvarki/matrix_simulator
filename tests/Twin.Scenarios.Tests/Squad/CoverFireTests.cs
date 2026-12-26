@@ -135,12 +135,24 @@ public class CoverFireTests
     /// The layout with the objective ordered, run until the second bound as <see cref="FirstBound"/> does, once for every
     /// fact that only reads it (they must not order, step or run it on).
     /// </summary>
-    private static readonly Lazy<(ScenarioRun Sim, SpecAdvance.Bound First, SpecAdvance.Bound Second)> FirstBoundRun = new(() =>
+    private static readonly Lazy<(SharedRun Run, SpecAdvance.Bound First, SpecAdvance.Bound Second)> FirstBoundRun = new(() =>
     {
-        var sim = Squad();
-        var (first, second) = FirstBound(sim);
-        return (sim, first, second);
+        (SpecAdvance.Bound First, SpecAdvance.Bound Second) bounds = default;
+        var run = SharedRun.Start(RedsKnown, () => Squad())
+            .Stage(SecondBound, sim => bounds = FirstBound(sim));
+        return (run, bounds.First!, bounds.Second!); // set once the second bound is reached; read only after Require
     });
+
+    private const string RedsKnown = "rj and kk know of every red fighter";
+    private const string SecondBound = "rj has ordered two bounds";
+
+    /// <summary><see cref="FirstBoundRun"/>, once it reached the second bound.</summary>
+    private static (ScenarioRun Sim, SpecAdvance.Bound First, SpecAdvance.Bound Second) FirstBoundRunAtTheSecondBound()
+    {
+        var (run, first, second) = FirstBoundRun.Value;
+        run.Require(SecondBound);
+        return (run.Sim, first, second);
+    }
 
     // A bound is ordered after fire in its tick (ADR 0013), so the bound's bursts come after its tick and before the next's.
     private static List<DirectionFired> BurstsDuring(ScenarioRun sim, SpecAdvance.Bound first, SpecAdvance.Bound second) =>
@@ -171,7 +183,7 @@ public class CoverFireTests
     [Fact]
     public void During_a_bound_the_machine_gunner_fires_direction_bursts_across_the_cover_zone()
     {
-        var (sim, first, second) = FirstBoundRun.Value;
+        var (sim, first, second) = FirstBoundRunAtTheSecondBound();
 
         var bursts = BurstsDuring(sim, first, second);
         Assert.NotEmpty(bursts);
@@ -183,7 +195,7 @@ public class CoverFireTests
     [Fact]
     public void With_an_enemy_in_sight_in_the_zone_every_other_burst_is_aimed_at_it()
     {
-        var (sim, first, second) = FirstBoundRun.Value; // kk sees red-a and red-b
+        var (sim, first, second) = FirstBoundRunAtTheSecondBound(); // kk sees red-a and red-b
 
         // kk's bursts in the bound, in order: true for a direction burst, false for an aimed one.
         var direction = BurstsDuring(sim, first, second).Select(b => (b.Time, Direction: true))
@@ -216,7 +228,7 @@ public class CoverFireTests
     [Fact]
     public void With_a_bound_the_squad_leader_commands_the_machine_gunner_to_cover_it()
     {
-        var (sim, first, _) = FirstBoundRun.Value;
+        var (sim, first, _) = FirstBoundRunAtTheSecondBound();
 
         var cover = CoverOf(sim, first);
         Assert.Equal("rj", cover.Command.AgentId);
@@ -228,7 +240,7 @@ public class CoverFireTests
     [Fact]
     public void The_commanded_zone_lies_around_the_enemy_nearest_the_bounding_team_and_the_gunner()
     {
-        var (sim, first, _) = FirstBoundRun.Value;
+        var (sim, first, _) = FirstBoundRunAtTheSecondBound();
 
         var cover = CoverOf(sim, first);
         Assert.True(cover.From.DistanceTo(ZoneFrom) < 0.5, $"the zone starts at {cover.From}, not about {ZoneFrom}");
@@ -238,7 +250,7 @@ public class CoverFireTests
     [Fact]
     public void Once_the_command_arrives_the_machine_gunner_walks_its_bursts_across_the_commanded_zone()
     {
-        var (sim, first, second) = FirstBoundRun.Value;
+        var (sim, first, second) = FirstBoundRunAtTheSecondBound();
         var cover = CoverOf(sim, first);
         var received = sim.ReceivedBy("kk", cover.Command);
         Assert.NotNull(received);
@@ -256,7 +268,7 @@ public class CoverFireTests
     [Fact]
     public void Before_the_command_arrives_the_machine_gunner_covers_the_zone_it_works_out_itself()
     {
-        var (sim, first, second) = FirstBoundRun.Value;
+        var (sim, first, second) = FirstBoundRunAtTheSecondBound();
         var received = sim.ReceivedBy("kk", CoverOf(sim, first).Command);
         Assert.NotNull(received);
 
@@ -430,7 +442,7 @@ public class CoverFireTests
     [Fact]
     public void Direction_fire_is_heard_like_any_burst()
     {
-        var (sim, first, second) = FirstBoundRun.Value;
+        var (sim, first, second) = FirstBoundRunAtTheSecondBound();
 
         var bursts = BurstsDuring(sim, first, second);
         Assert.NotEmpty(bursts);

@@ -126,32 +126,53 @@ public class CaterpillarAdvancePastEnemyTests
             $"bound {b.Command.Command} should keep to the route, not go for the enemy"));
     }
 
+    private const string RjKnowsOfEveryRed = "rj knows of every red fighter";
+    private const string TwoBounds = "two bounds";
+    private const string MinuteAfterTwoBounds = "a minute after the second bound";
+    private const string AtItsDestination = "the whole squad at its destination";
+    private const string AdvanceEnds = "the advance ends";
+    private const string PointIsReady = "a team that bounded is the point and ready to fire";
+
     /// <summary>
-    /// The squad moving past the weak enemy, run once for the AW15b facts, which only read it (they must not order, step
-    /// or run it on): until two bounds are ordered, on until the whole squad is at its destination, and until the advance
-    /// ends. With the bounds and rj's strikes at the tick the second bound was ordered.
+    /// The squad moving past the weak enemy, run once in stages for the AW15b facts, which only read it (they must not
+    /// order, step or run it on): until two bounds are ordered, a minute on, on until the whole squad is at its destination,
+    /// and until the advance ends. With the bounds and rj's strikes at the tick the second bound was ordered.
     /// </summary>
-    private static readonly Lazy<(ScenarioRun Sim, IReadOnlyList<SpecAdvance.Bound> TwoBounds, int StrikesAtTwoBounds)> PastTheEnemy = new(() =>
+    private static readonly Lazy<(SharedRun Run, IReadOnlyList<SpecAdvance.Bound> TwoBounds, int StrikesAtTwoBounds)> PastTheEnemy = new(() =>
     {
-        var sim = Moving(OffTheRoute);
-        var movedAt = sim.TimeSeconds;
-        sim.RunUntil(s => SpecAdvance.Bounds(s).Count >= 2, TwoMinutes, "two bounds");
-        var (twoBounds, strikes) = (SpecAdvance.Bounds(sim), StrikesBy(sim));
-        // Long from movedAt, as in a run of its own.
-        sim.RunUntil(s => Members(s).All(id => s.Unit(id).Position.Xy.DistanceTo(East) <= SpecAdvance.ObjectiveRadiusMeters),
-            Long - TimeSpan.FromSeconds(sim.TimeSeconds - movedAt), "the whole squad at its destination");
-        sim.RunUntil(s => s.Events.OfType<AdvanceEnded>().Any(), TwoMinutes, "the advance ends");
-        return (sim, twoBounds, strikes);
+        var movedAt = 0.0;
+        IReadOnlyList<SpecAdvance.Bound> twoBounds = [];
+        var strikes = 0;
+        var run = SharedRun.Start(RjKnowsOfEveryRed, () =>
+            {
+                var sim = Moving(OffTheRoute);
+                movedAt = sim.TimeSeconds;
+                return sim;
+            })
+            .Stage(TwoBounds, sim =>
+            {
+                sim.RunUntil(s => SpecAdvance.Bounds(s).Count >= 2, TwoMinutes, TwoBounds);
+                (twoBounds, strikes) = (SpecAdvance.Bounds(sim), StrikesBy(sim));
+            })
+            .Stage(MinuteAfterTwoBounds, sim => sim.RunFor(TimeSpan.FromMinutes(1)))
+            // Long from movedAt, as in a run of its own.
+            .Stage(AtItsDestination, sim => sim.RunUntil(
+                s => Members(s).All(id => s.Unit(id).Position.Xy.DistanceTo(East) <= SpecAdvance.ObjectiveRadiusMeters),
+                Long - TimeSpan.FromSeconds(sim.TimeSeconds - movedAt), AtItsDestination))
+            .Stage(AdvanceEnds, sim => sim.RunUntil(s => s.Events.OfType<AdvanceEnded>().Any(), TwoMinutes, AdvanceEnds));
+        return (run, twoBounds, strikes);
     });
 
     /// <summary>
-    /// The squad moving past the weak enemy, run as <see cref="UntilPointReady"/> does once for the WD1 and WD2 facts that
-    /// only read it; with the point team.
+    /// The squad moving past the weak enemy, run as <see cref="UntilPointReady"/> does, once in stages for the WD1 and WD2
+    /// facts that only read it; with the point team.
     /// </summary>
-    private static readonly Lazy<(ScenarioRun Sim, string Point)> PointReady = new(() =>
+    private static readonly Lazy<(SharedRun Run, string Point)> PointReady = new(() =>
     {
-        var sim = Moving(OffTheRoute);
-        return (sim, UntilPointReady(sim));
+        var point = "";
+        var run = SharedRun.Start(RjKnowsOfEveryRed, () => Moving(OffTheRoute))
+            .Stage(PointIsReady, sim => point = UntilPointReady(sim));
+        return (run, point);
     });
 
     // ---- AW15b: a transfer destroys an enemy off its route on the move ----
@@ -159,7 +180,8 @@ public class CaterpillarAdvancePastEnemyTests
     [Fact]
     public void AW15b_on_a_move_an_enemy_off_the_route_does_not_halt_the_squad_it_bounds_on_along_its_route()
     {
-        var (_, twoBounds, strikes) = PastTheEnemy.Value; // at the tick the second bound was ordered
+        var (run, twoBounds, strikes) = PastTheEnemy.Value; // at the tick the second bound was ordered
+        run.Require(TwoBounds);
 
         Assert.Equal(0, strikes);
         AssertKeepsToTheRoute(twoBounds);
@@ -168,7 +190,9 @@ public class CaterpillarAdvancePastEnemyTests
     [Fact]
     public void AW15b_the_squad_fires_at_the_enemy_as_it_bounds_past()
     {
-        var (sim, twoBounds, _) = PastTheEnemy.Value;
+        var (run, twoBounds, _) = PastTheEnemy.Value;
+        run.Require(MinuteAfterTwoBounds);
+        var sim = run.Sim;
         var firstBound = twoBounds[0].Time;
         var minuteAfterTwoBounds = twoBounds[^1].Time + 60; // as long as a run of its own would go
 
@@ -179,7 +203,8 @@ public class CaterpillarAdvancePastEnemyTests
     [Fact]
     public void AW15b_the_squad_gets_to_its_destination_and_holds_there()
     {
-        var sim = PastTheEnemy.Value.Sim; // the whole squad at its destination, and the advance ended
+        PastTheEnemy.Value.Run.Require(AdvanceEnds); // the whole squad at its destination, and the advance ended
+        var sim = PastTheEnemy.Value.Run.Sim;
 
         Assert.Equal(AdvanceEndReason.ObjectiveHeld, sim.Events.OfType<AdvanceEnded>().Single().Reason);
         Assert.Equal(0, StrikesBy(sim));
@@ -247,7 +272,9 @@ public class CaterpillarAdvancePastEnemyTests
     [Fact]
     public void WD1_when_the_team_that_moved_is_the_point_and_ready_its_foremost_fighter_watches_straight_forward_and_the_others_the_enemy()
     {
-        var (sim, point) = PointReady.Value;
+        var (run, point) = PointReady.Value;
+        run.Require(PointIsReady);
+        var sim = run.Sim;
         var foremost = Foremost(sim, point);
 
         Assert.True(SpecWatch.WatchesToward(sim, foremost, Advance),
@@ -287,7 +314,9 @@ public class CaterpillarAdvancePastEnemyTests
     [Fact]
     public void WD2_a_team_that_bounds_past_the_enemy_ends_in_a_line_at_least_50_degrees_off_the_bearing_to_it()
     {
-        var (sim, point) = PointReady.Value;
+        var (run, point) = PointReady.Value;
+        run.Require(PointIsReady);
+        var sim = run.Sim;
 
         var members = InAction(sim, point).Select(id => sim.Unit(id).Position.Xy).OrderBy(Along).ToList();
         var line = members[^1] - members[0];
