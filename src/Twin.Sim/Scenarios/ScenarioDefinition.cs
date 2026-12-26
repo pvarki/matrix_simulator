@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using Twin.Sim.Combat;
 using Twin.Sim.Command;
@@ -98,8 +99,8 @@ public sealed class ScenarioDefinition
     public Doctrine Doctrine => Config.Combat.Doctrine;
 
     /// <summary>
-    /// The squad doctrine the scenario runs with (voice range, formation intervals). Always
-    /// <see cref="Squads.SquadDoctrine.Default"/> for now.
+    /// The squad doctrine the scenario runs with (voice range, formation intervals): <c>rules.squad</c> in a v2 file, or
+    /// <see cref="Squads.SquadDoctrine.Default"/>.
     /// </summary>
     public SquadDoctrine SquadDoctrine => Config.SquadDoctrine;
 
@@ -150,7 +151,7 @@ public sealed class ScenarioDefinition
         }
         else
         {
-            Section(root, "$", "schemaVersion", "seed", "dtSeconds", "world", "units", "squads", "leader", "permission", "expect");
+            Section(root, "$", "schemaVersion", "seed", "dtSeconds", "world", "rules", "units", "squads", "leader", "permission", "expect");
         }
 
         var world = WorldFiles.Load(Path.Combine(directory, Get(root, "$", "world", Text, "world")));
@@ -173,20 +174,22 @@ public sealed class ScenarioDefinition
     private static ScenarioDefinition ReadV2(string id, JsonElement root, LoadedWorld world, Func<JsonElement, string, Vec2> local)
     {
         var leader = Get<ScriptedLeader?>(root, "$", "leader", ReadLeader, null);
-        var config = ReadConfig(root, leader);
+        var rules = ReadRules(root);
+        var config = ReadConfig(root, leader, rules.Combat, rules.Squad);
         var ids = new SortedSet<string>(StringComparer.Ordinal);
-        var units = Get(root, "$", "units", (e, path) => Items(e, path).Select(x => ReadUnit(x.Item, x.Path, world, local)).ToList(), []);
+        var units = Get(
+            root, "$", "units", (e, path) => Items(e, path).Select(x => ReadUnit(x.Item, x.Path, world, local, rules)).ToList(), []);
         CheckUnique(ids, units.Select((u, i) => (u.Id, $"$.units[{i}].id")));
         var squads = new List<ScenarioSquad>();
         foreach (var (e, path) in Get(root, "$", "squads", Items, []))
         {
             Section(e, path, "id", "side", "start", "formation", "rules", "teams", "members", "corridor");
-            var (squad, combatants) = ReadSquad(e, path, Get(e, path, "side", Name<Side>, Side.Blue));
+            var (squad, combatants) = ReadSquad(e, path, Get(e, path, "side", Name<Side>, Side.Blue), rules);
             var start = Get(e, path, "start", local);
             var corridor = Get(e, path, "corridor", (c, p) => ReadCorridor(c, p, world, local));
-            CheckSquad(world, squad, combatants, start, corridor, path, $"{path}.corridor");
+            CheckSquad(world, squad, combatants, start, corridor, path, $"{path}.corridor", rules.Squad);
             CheckUnique(ids, squad.Members.Select((m, i) => (m.UnitId, $"{path}.members[{i}].id")).Prepend((squad.Id, $"{path}.id")));
-            squads.Add(new ScenarioSquad(squad, start, combatants, corridor, MovementProfile.Infantry));
+            squads.Add(new ScenarioSquad(squad, start, combatants, corridor, rules.Infantry));
         }
 
         if (leader is null && (squads.Count > 0 || units.Any(u => u.Corridor is not null)))
@@ -198,7 +201,8 @@ public sealed class ScenarioDefinition
     }
 
     /// <summary>One entry of <c>units</c> (format v2): a fighter, so its <c>side</c> is required.</summary>
-    private static ScenarioUnit ReadUnit(JsonElement e, string path, LoadedWorld world, Func<JsonElement, string, Vec2> local)
+    private static ScenarioUnit ReadUnit(
+        JsonElement e, string path, LoadedWorld world, Func<JsonElement, string, Vec2> local, Calibration rules)
     {
         Section(
             e, path, "id", "position", "side", "profile", "canRappel", "rules", "weapon", "experience", "unit", "posture",
@@ -208,12 +212,12 @@ public sealed class ScenarioDefinition
         CheckPosition(world, position, $"{path}.position", $"unit '{id}'");
         var profile = Get(
             e, path, "profile",
-            (p, pp) => Text(p, pp) is var name && name == "infantry" ? MovementProfile.Infantry : throw Error(pp, $"unknown profile '{name}'; use infantry."),
-            MovementProfile.Infantry);
+            (p, pp) => Text(p, pp) is var name && name == "infantry" ? rules.Infantry : throw Error(pp, $"unknown profile '{name}'; use infantry."),
+            rules.Infantry);
         var combatant = new Combatant(
             Get(e, path, "side", Name<Side>),
             Get(e, path, "rules", Name<RulesOfEngagement>, RulesOfEngagement.ReturnFire),
-            Get(e, path, "weapon", Weapon, WeaponProfile.Rifle),
+            Get(e, path, "weapon", rules.Weapon, rules.Rifle),
             Get<string?>(e, path, "unit", Text, null),
             Get(e, path, "experience", Name<Experience>, Experience.Regular));
 
@@ -238,7 +242,8 @@ public sealed class ScenarioDefinition
         }
 
         var corridor = Get(root, "$", "corridor", (e, path) => ReadCorridor(e, path, world, Local));
-        var config = ReadConfig(root, Get(root, "$", "leader", ReadLeader));
+        var config = ReadConfig(
+            root, Get(root, "$", "leader", ReadLeader), CombatRules.Default with { Doctrine = ReadDoctrine(root) }, SquadDoctrine.Default);
 
         var enemies = Get(
             root, "$", "enemies", (e, path) => Items(e, path).Select(x => (Enemy: ReadEnemy(x.Item, x.Path, Local), x.Path)).ToList(), []);
@@ -254,9 +259,9 @@ public sealed class ScenarioDefinition
         if (hasSquad)
         {
             var (squad, combatants) = ReadSquad(
-                Section(squadJson, "$.squad", "id", "start", "formation", "rules", "teams", "members"), "$.squad", Side.Blue);
+                Section(squadJson, "$.squad", "id", "start", "formation", "rules", "teams", "members"), "$.squad", Side.Blue, Calibration.Default);
             var start = Get(squadJson, "$.squad", "start", Local);
-            CheckSquad(world, squad, combatants, start, corridor, "$.squad", "$.corridor");
+            CheckSquad(world, squad, combatants, start, corridor, "$.squad", "$.corridor", SquadDoctrine.Default);
             CheckUnique(ids, squad.Members.Select((m, i) => (m.UnitId, $"$.squad.members[{i}].id")).Concat(enemyIds));
             squads.Add(new ScenarioSquad(squad, start, combatants, corridor, MovementProfile.Infantry));
         }
@@ -276,8 +281,8 @@ public sealed class ScenarioDefinition
         return new ScenarioDefinition(id, world, units, squads, config);
     }
 
-    /// <summary>The run's rules: tick rate and seed, the leader, permission and doctrine.</summary>
-    private static SimulationConfig ReadConfig(JsonElement root, ScriptedLeader? leader)
+    /// <summary>The run's rules: tick rate and seed, the leader, permission, combat rules and squad doctrine.</summary>
+    private static SimulationConfig ReadConfig(JsonElement root, ScriptedLeader? leader, CombatRules combat, SquadDoctrine squad)
     {
         var permission = Get(
             root, "$", "permission",
@@ -308,7 +313,8 @@ public sealed class ScenarioDefinition
         {
             Leader = leader,
             Permission = permission,
-            Combat = CombatRules.Default with { Doctrine = ReadDoctrine(root) },
+            Combat = combat,
+            SquadDoctrine = squad,
         };
     }
 
@@ -355,7 +361,8 @@ public sealed class ScenarioDefinition
     /// A squad (<c>squad</c> in v1, an entry of <c>squads</c> in v2): the definition and each member's fighter on
     /// <paramref name="side"/> (backlog 0004 S2d).
     /// </summary>
-    private static (SquadDefinition Squad, SortedDictionary<string, Combatant> Combatants) ReadSquad(JsonElement json, string path, Side side)
+    private static (SquadDefinition Squad, SortedDictionary<string, Combatant> Combatants) ReadSquad(
+        JsonElement json, string path, Side side, Calibration calibration)
     {
         var id = Get(json, path, "id", Text);
         var rules = Get(json, path, "rules", Name<RulesOfEngagement>, RulesOfEngagement.ReturnFire);
@@ -371,7 +378,7 @@ public sealed class ScenarioDefinition
             var combatant = new Combatant(
                 side,
                 Get(m, memberPath, "rules", Name<RulesOfEngagement>, rules),
-                Get(m, memberPath, "weapon", Weapon, WeaponProfile.Rifle),
+                Get(m, memberPath, "weapon", calibration.Weapon, calibration.Rifle),
                 id,
                 Get(m, memberPath, "experience", Name<Experience>, Experience.Regular));
             if (!combatants.TryAdd(memberId, combatant))
@@ -401,7 +408,7 @@ public sealed class ScenarioDefinition
     /// </summary>
     private static void CheckSquad(
         LoadedWorld world, SquadDefinition squad, SortedDictionary<string, Combatant> combatants, Vec2 start, Corridor corridor,
-        string path, string corridorPath)
+        string path, string corridorPath, SquadDoctrine doctrine)
     {
         CheckPosition(world, start, $"{path}.start", $"squad '{squad.Id}' start");
 
@@ -419,7 +426,7 @@ public sealed class ScenarioDefinition
             }
 
             check.AddSquad(squad);
-            foreach (var (id, at) in StartingPositions(squad, start, corridor))
+            foreach (var (id, at) in StartingPositions(squad, start, corridor, doctrine))
             {
                 var index = squad.Members.Select(m => m.UnitId).ToList().IndexOf(id);
                 CheckPosition(world, at, $"{path}.members[{index}]", $"the starting slot of '{id}'");
@@ -451,15 +458,16 @@ public sealed class ScenarioDefinition
 
     /// <summary>
     /// Where each member starts: its slot of the starting formation around <paramref name="start"/>, laid out along the
-    /// corridor's first segment (the squad leader at the start), compressed to fit the corridor as on the move, or a file
-    /// if the formation cannot be compressed that far (backlog 0011 O1, OL3).
+    /// corridor's first segment (the squad leader at the start) with <paramref name="doctrine"/>'s intervals, compressed to
+    /// fit the corridor as on the move, or a file if the formation cannot be compressed that far (backlog 0011 O1, OL3).
     /// </summary>
-    private static IEnumerable<(string Id, Vec2 At)> StartingPositions(SquadDefinition squad, Vec2 start, Corridor corridor)
+    private static IEnumerable<(string Id, Vec2 At)> StartingPositions(
+        SquadDefinition squad, Vec2 start, Corridor corridor, SquadDoctrine doctrine)
     {
         var forward = (corridor.Centerline[1] - corridor.Centerline[0]).Normalized();
         var left = new Vec2(-forward.Y, forward.X);
-        var table = SquadSlots.Table(squad, squad.Formation, SquadDoctrine.Default, corridor, out _);
-        return FormationSlots.For(squad.Formation, squad, SquadDoctrine.Default.IntervalFor(squad.Formation))
+        var table = SquadSlots.Table(squad, squad.Formation, doctrine, corridor, out _);
+        return FormationSlots.For(squad.Formation, squad, doctrine.IntervalFor(squad.Formation))
             .Select(slot =>
             {
                 var (along, across) = table[slot.UnitId];
@@ -477,36 +485,147 @@ public sealed class ScenarioDefinition
             new Combatant(
                 Get(e, path, "side", Name<Side>, Side.Red),
                 Get(e, path, "rules", Name<RulesOfEngagement>, RulesOfEngagement.FreeFire),
-                Get(e, path, "weapon", Weapon, WeaponProfile.Rifle),
+                Get(e, path, "weapon", Calibration.Default.Weapon, WeaponProfile.Rifle),
                 Experience: Get(e, path, "experience", Name<Experience>, Experience.Regular)),
             Get(e, path, "posture", Name<Posture>, Posture.Standing),
             e.TryGetProperty("watchToward", out var watch) ? local(watch, $"{path}.watchToward") : null);
     }
 
-    /// <summary>A weapon by its name in scenario.json.</summary>
-    private static WeaponProfile Weapon(JsonElement e, string path) => Text(e, path) switch
-    {
-        "rifle" => WeaponProfile.Rifle,
-        "machineGun" => WeaponProfile.MachineGun,
-        "heavyMachineGun" => WeaponProfile.HeavyMachineGun,
-        var name => throw Error(path, $"unknown weapon '{name}'; use rifle, machineGun or heavyMachineGun."),
-    };
-
     /// <summary>An enum value by its name in scenario.json, in camel case (<c>squadLeader</c>, <c>freeFire</c>).</summary>
     private static T Name<T>(JsonElement e, string path)
-        where T : struct, Enum
+        where T : struct, Enum => (T)Name(typeof(T), e, path);
+
+    /// <summary>A value of the enum <paramref name="type"/> by its name in camel case.</summary>
+    private static object Name(Type type, JsonElement e, string path)
     {
         var text = Text(e, path);
-        foreach (var name in Enum.GetNames<T>())
+        foreach (var name in Enum.GetNames(type))
         {
-            if (string.Equals(char.ToLowerInvariant(name[0]) + name[1..], text, StringComparison.Ordinal))
+            if (string.Equals(Camel(name), text, StringComparison.Ordinal))
             {
-                return Enum.Parse<T>(name);
+                return Enum.Parse(type, name);
             }
         }
 
-        var names = string.Join(", ", Enum.GetNames<T>().Select(n => char.ToLowerInvariant(n[0]) + n[1..]));
-        throw Error(path, $"unknown value '{text}'; use {names}.");
+        throw Error(path, $"unknown value '{text}'; use {string.Join(", ", Enum.GetNames(type).Select(Camel))}.");
+    }
+
+    private static string Camel(string name) => char.ToLowerInvariant(name[0]) + name[1..];
+
+    /// <summary>
+    /// The <c>rules</c> section of a v2 file (format: scenarios/README.md): calibration values for combat, squad doctrine,
+    /// infantry movement and the weapons. Values the file does not name keep the simulation's defaults.
+    /// </summary>
+    private static Calibration ReadRules(JsonElement root)
+    {
+        var d = Calibration.Default;
+        if (!root.TryGetProperty("rules", out var rules))
+        {
+            return d;
+        }
+
+        const string path = "$.rules";
+        Section(rules, path, "combat", "movement", "squad", "weapons");
+        var infantry = Get(
+            rules, path, "movement",
+            (e, p) => Get(Section(e, p, "infantry"), p, "infantry", (x, xp) => Override(x, xp, d.Infantry), d.Infantry),
+            d.Infantry);
+        var weapons = Get(rules, path, "weapons", (e, p) => Section(e, p, "heavyMachineGun", "machineGun", "rifle"), default);
+        WeaponProfile Weapon(string key, WeaponProfile fallback) =>
+            weapons.ValueKind == JsonValueKind.Object
+                ? Get(weapons, $"{path}.weapons", key, (x, xp) => Override(x, xp, fallback), fallback)
+                : fallback;
+
+        return new Calibration(
+            Get(rules, path, "combat", (e, p) => Override(e, p, d.Combat), d.Combat),
+            Get(rules, path, "squad", (e, p) => Override(e, p, d.Squad), d.Squad),
+            infantry,
+            Weapon("rifle", d.Rifle),
+            Weapon("machineGun", d.MachineGun),
+            Weapon("heavyMachineGun", d.HeavyMachineGun));
+    }
+
+    /// <summary>
+    /// Record properties that are not keys of <c>rules</c>: a weapon's class (a rifle cannot be relabelled a machine gun),
+    /// rappelling, which stays per unit (<c>canRappel</c>), and the squad's cover fire, which is off (null) unless a demo
+    /// turns it on (backlog 0016).
+    /// </summary>
+    private static readonly string[] NotRuleKeys =
+    [
+        $"{nameof(WeaponProfile)}.{nameof(WeaponProfile.Class)}",
+        $"{nameof(MovementProfile)}.{nameof(MovementProfile.CanRappel)}",
+        $"{nameof(SquadDoctrine)}.{nameof(SquadDoctrine.CoverFire)}",
+    ];
+
+    /// <summary>
+    /// <see cref="object.MemberwiseClone"/>: for these sealed record classes, none with its own copy constructor, the same
+    /// copy as <c>with</c> makes, through a documented method rather than the compiler's <c>&lt;Clone&gt;$</c>.
+    /// </summary>
+    private static readonly MethodInfo MemberwiseCopy =
+        typeof(object).GetMethod("MemberwiseClone", BindingFlags.NonPublic | BindingFlags.Instance)!;
+
+    private static T Override<T>(JsonElement e, string path, T fallback)
+        where T : class => (T)Override(e, path, (object)fallback);
+
+    /// <summary>
+    /// A copy of the record <paramref name="fallback"/> (a memberwise copy, as <c>with</c> makes) with the values the object at
+    /// <paramref name="path"/> names. The keys are the record's public init properties in camel case, so computed
+    /// properties and private setters (<c>ObservationRules.IsOff</c>) are not keys. A number is finite and 0 or more, an
+    /// <c>int</c> a whole number; a nested record is read the same way, starting from its current value.
+    /// </summary>
+    private static object Override(JsonElement e, string path, object fallback)
+    {
+        var type = fallback.GetType();
+        var keys = new SortedDictionary<string, PropertyInfo>(StringComparer.Ordinal);
+        foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (property.SetMethod is { IsPublic: true } && !NotRuleKeys.Contains($"{type.Name}.{property.Name}"))
+            {
+                keys.Add(Camel(property.Name), property);
+            }
+        }
+
+        Section(e, path, [.. keys.Keys]);
+        var result = MemberwiseCopy.Invoke(fallback, null)!;
+        foreach (var json in e.EnumerateObject())
+        {
+            var property = keys[json.Name];
+            property.SetValue(result, RuleValue(json.Value, $"{path}.{json.Name}", property.PropertyType, property.GetValue(result)!));
+        }
+
+        return result;
+    }
+
+    private static object RuleValue(JsonElement e, string path, Type type, object current)
+    {
+        if (type == typeof(double))
+        {
+            return NonNegative(e, path);
+        }
+
+        if (type == typeof(int))
+        {
+            return e.ValueKind == JsonValueKind.Number && e.TryGetInt32(out var whole) && whole >= 0
+                ? whole
+                : throw Error(path, "must be a whole number from 0 up.");
+        }
+
+        if (type == typeof(bool))
+        {
+            return Flag(e, path);
+        }
+
+        if (type.IsEnum)
+        {
+            return Name(type, e, path);
+        }
+
+        if (type == typeof(ObservationRules) && e.ValueKind == JsonValueKind.String)
+        {
+            return Text(e, path) == "off" ? ObservationRules.Off : throw Error(path, "must be \"off\" or an object.");
+        }
+
+        return Override(e, path, current);
     }
 
     /// <summary>
@@ -530,7 +649,7 @@ public sealed class ScenarioDefinition
         var simulation = new Simulation(World.World, config);
         foreach (var squad in Squads)
         {
-            foreach (var (id, at) in StartingPositions(squad.Definition, squad.Start, squad.Corridor))
+            foreach (var (id, at) in StartingPositions(squad.Definition, squad.Start, squad.Corridor, Config.SquadDoctrine))
             {
                 simulation.AddUnit(id, at, squad.Profile, squad.Combatants[id]);
             }
@@ -668,6 +787,25 @@ public sealed class ScenarioDefinition
             : throw Error(path, "must be [easting, northing].");
 
     private static InvalidDataException Error(string path, string problem) => new($"{path}: {problem}");
+
+    /// <summary>The calibration values a scenario's <c>rules</c> section can change.</summary>
+    private sealed record Calibration(
+        CombatRules Combat, SquadDoctrine Squad, MovementProfile Infantry, WeaponProfile Rifle, WeaponProfile MachineGun,
+        WeaponProfile HeavyMachineGun)
+    {
+        public static Calibration Default { get; } = new(
+            CombatRules.Default, SquadDoctrine.Default, MovementProfile.Infantry, WeaponProfile.Rifle, WeaponProfile.MachineGun,
+            WeaponProfile.HeavyMachineGun);
+
+        /// <summary>A weapon by its name in scenario.json.</summary>
+        public WeaponProfile Weapon(JsonElement e, string path) => Text(e, path) switch
+        {
+            "rifle" => Rifle,
+            "machineGun" => MachineGun,
+            "heavyMachineGun" => HeavyMachineGun,
+            var name => throw Error(path, $"unknown weapon '{name}'; use rifle, machineGun or heavyMachineGun."),
+        };
+    }
 }
 
 /// <summary>A unit in a scenario: a single agent, a fighter or not, optionally with a corridor order.</summary>

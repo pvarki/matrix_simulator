@@ -14,7 +14,7 @@ Tests find this directory with `ScenarioFiles` and load a scenario with `Scenari
 ```text
 scenarios/<name>/
   README.md               what the scenario is, data sources and the required MML attribution
-  scenario.json           units and squads, their corridors, scripted leader, seed (below; v1 and v2)
+  scenario.json           units and squads, their corridors, scripted leader, rules, seed (below; v1 and v2)
   world/manifest.json     grid, origin, layers, sources, checksums (below)
   world/h_maa.bin         ground height, float32, meters (N2000)
   world/maastoluokka.bin  terrain class, uint8 (codes below)
@@ -88,8 +88,8 @@ At least 10 points at cell centers, with the height GDAL reads from the original
 
 Points are ETRS-TM35FIN `[easting, northing]`, as read from a map; the simulation converts them to local meters.
 A key the format does not know is an error, and every error names its JSON path (`$.squad.members[2].role`).
-`schemaVersion` chooses the format: 1 (one agent or one squad, below) or 2 (any number of units and squads; see
-[Format v2](#format-v2)). Both are read; there is no mixing, so v1's `agent`, `squad`, `enemies`,
+`schemaVersion` chooses the format: 1 (one agent or one squad, below) or 2 (any number of units and squads, and a
+`rules` section; see [Format v2](#format-v2)). Both are read; there is no mixing, so v1's `agent`, `squad`, `enemies`,
 `corridor` and `doctrine` are unknown keys in a v2 file. `leader.delaySeconds`, `leader.permitRadius`,
 `permission.threshold` and `permission.timeoutSeconds` must be 0 or more.
 
@@ -169,6 +169,7 @@ A key the format does not know is an error, and every error names its JSON path 
   "seed": 1,
   "dtSeconds": 0.5,
   "world": "../st1/world",
+  "rules": { "combat": { "pinnedSeconds": 30, "observation": "off" }, "weapons": { "rifle": { "maxRangeMeters": 500 } } },
   "units": [
     { "id": "alpha", "position": [403460.0, 6686940.0], "side": "blue", "canRappel": false,
       "corridor": { "centerline": [[403460.0, 6686940.0], [404300.0, 6687050.0]], "width": 100, "softMargin": 25, "softPenalty": 1 } },
@@ -196,13 +197,64 @@ A key the format does not know is an error, and every error names its JSON path 
 - Ids are unique across units, squads and squad members.
 - `leader` is optional, but required as soon as any unit or squad has a corridor order (someone must answer
   permission requests). Without a leader `./dev replay` rejects `--answer` and writes `replays/<name>.jsonl`.
+- **`rules` means two things.** At the root, `rules` is calibration: the values below. On a unit, a squad or a
+  member, `rules` is the rules of engagement (`freeFire`, `returnFire`, `holdFire`), as in v1. So
+  `"rules": "freeFire"` on a unit is not calibration.
+
+#### The `rules` section (calibration)
+
+Every key is optional; a value the file does not name keeps the simulation's default, and a nested section keeps the
+values it does not name (`"prone": { "eyeHeight": 0.4 }` keeps the other prone values). Numbers must be finite and 0 or
+more, counts (`rounds`, `roundsPerBurst`, `snapShots`, `teamStillFiring`) whole numbers. Key names are the C# names in camel case, pinned
+by `ScenarioRulesTests.The_rules_keys_are_pinned`.
+
+```text
+rules
+  combat: standing|crouching|prone {eyeHeight aimHeight speedFactor sizeFactor}, postureChangeSeconds,
+          sightSampleMeters, canopyHeightMeters, forestAttenuationMeters, visibleTransmission, flashTransmission,
+          suppressedHitFactor, woundedHitFactor, woundedSpeedFactor, pinnedSeconds,
+    suppression: conscript|regular|specialForces {accuracy dispersion reactionSeconds suppressionThreshold
+                 pressureHalfLifeSeconds}, aimed|snap {hitFactor dispersionMils}, crackRadiusMeters,
+                 flashObservationFactor, standingCover, crouchingCover, proneCover, releaseFraction, lightFactor,
+                 heavyFactor, underFireMeters
+    doctrine: returnFireOverridesFireAt (true/false), permissionAnswers (whenFree|immediately),
+      drill: snapShots, coverSearchMeters, searchGridMeters, fireSectorHalfAngleDegrees, reserveFraction
+    observation: "off" | {conscriptSeconds regularSeconds specialForcesSeconds referenceDistanceMeters
+                 focusHalfAngleDegrees fieldOfViewHalfAngleDegrees fieldOfViewFactor trackStepMeters
+                 firedUponBearingErrorDegrees firedUponRangeErrorFraction reportBearingErrorDegrees
+                 reportRangeErrorFraction radiusGrowthMetersPerSecond forgetRadiusMeters firedUponMemorySeconds
+                 openLineErrorFactor}
+  squad: experiencedReactionSeconds, inexperiencedReactionSeconds, relaySeconds, takeoverSeconds, intervalMeters,
+         minimumGapMeters, leaderSpeedFactor, stragglerMeters, regroupMeters, localSearchMeters, edgeInsetMeters,
+         edgeDeploymentSeconds, secondLineDepthMeters, sectorWidthDegrees, suppressedDelayFactor,
+         heavilySuppressedDelayFactor, frontMarginDegrees, teamShareWidening, voiceRangeMeters, moveOffShare,
+         openLineIntervalMeters, trackReportMeters, forwardCrossingDegrees,
+    firingPositions: fighterSearchMeters, teamLeaderSearchMeters, squadLeaderSearchMeters, coverWeight,
+                     concealmentWeight, heightWeightPerMeter, distanceWeightPerMeter, openGroundWeightPerMeter,
+                     teamStillFiring, retrySeconds, superiorityWindowSeconds, superiorityFactor
+    advance: boundMinAheadMeters, boundMaxMeters, inLineDepthMeters, objectiveRadiusMeters, assaultDistanceMeters,
+             searchGridMeters, retrySeconds, nearRouteFraction, nearRouteMaxMeters, outOfContactSeconds,
+             sameEnemyDegrees, exposedShare, exposedWayWeightPerMeter, openWayWeightPerMeter, detourMaxMeters,
+             rushMinSeconds, rushMaxSeconds, rushSpeedFactor
+    defencePreparation: enabled (true/false), exchangeTurnDegrees, backupNearMeters, backupFarMeters,
+                        flankRadiusMeters, flankHalfAngleDegrees, settleWaitSeconds
+  movement: { infantry: roadMps openMps fieldMps forestMps bogMps maxSlope eyeHeightMeters }
+  weapons: rifle|machineGun|heavyMachineGun { hitProbabilityAtZero hitFalloffMeters maxRangeMeters secondsPerShot
+           rounds soundRangeMeters flashSeconds suppressionPerRound roundsPerBurst snapSecondsPerShot }
+```
+
+`observation: "off"` switches spotting off (backlogs 0002 and 0003). A weapon's class and `canRappel` are not
+calibration and cannot be set here; nor can the squad's cover fire (backlog 0016), which is off unless a demo turns it
+on. The weapons named on units and members, every unit's infantry profile and the squads' starting intervals use the
+calibrated values. Tests can start from a file's world and rules with
+`Scenario.FromDefinition(definition)` (`tests/Twin.Testing`).
 
 #### Migrating a v1 file
 
 Set `schemaVersion` to 2. Move the `squad` into `squads` with the `corridor` inside it, or the `agent` into `units`
 (`start` becomes `position`, and it needs a `side`, which makes it a fighter) with the `corridor` inside it. Move each
 of `enemies` into `units`, adding `"side": "red"` and `"rules": "freeFire"` (v1's enemy defaults; v2 has no default
-side and `returnFire` as the default rules). v2 has no `doctrine` yet, so keep a file that sets one at v1. v1 files
+side and `returnFire` as the default rules). Move `doctrine` to `rules.combat.doctrine`. v1 files
 keep working unchanged, so there is no need to migrate.
 
 Data rules: open data only, no classified or personal data, and no areas restricted under the Finnish territorial
