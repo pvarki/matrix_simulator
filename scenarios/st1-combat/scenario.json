@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 2,
+  "seed": 1,
+  "dtSeconds": 0.5,
+  "world": "../st1/world",
+  "units": [
+    { "id": "blue-1", "position": [403871.0, 6687191.0], "side": "blue", "rules": "freeFire", "unit": "blue", "watchToward": [404009.0, 6687083.0] },
+    { "id": "blue-2", "position": [403863.0, 6687197.0], "side": "blue", "rules": "freeFire", "unit": "blue", "watchToward": [404009.0, 6687083.0] },
+    { "id": "blue-3", "position": [403879.0, 6687185.0], "side": "blue", "rules": "freeFire", "unit": "blue", "watchToward": [404009.0, 6687083.0] },
+    { "id": "red-1",  "position": [404009.0, 6687083.0], "side": "red",  "rules": "freeFire", "unit": "red",  "watchToward": [403871.0, 6687191.0] },
+    { "id": "red-2",  "position": [404001.0, 6687089.0], "side": "red",  "rules": "freeFire", "unit": "red",  "watchToward": [403871.0, 6687191.0] },
+    { "id": "red-3",  "position": [404017.0, 6687077.0], "side": "red",  "rules": "freeFire", "unit": "red",  "watchToward": [403871.0, 6687191.0] }
+  ]
+}

@@ -14,8 +14,8 @@ namespace Twin.Sim.Scenarios;
 /// <summary>
 /// A scenario read from <c>scenarios/&lt;name&gt;/</c>: <c>scenario.json</c> plus the preprocessed world in
 /// <c>world/</c>, or the directory its <c>world</c> key names (format: scenarios/README.md). Points in the file are
-/// ETRS-TM35FIN; here they are local meters. A scenario has either one agent or a squad (backlog 0004, S2d), and
-/// optionally enemies.
+/// ETRS-TM35FIN; here they are local meters. A scenario holds units and squads (<see cref="Units"/>, <see cref="Squads"/>),
+/// each optionally with a corridor order, and the rules of the run (<see cref="Config"/>).
 /// </summary>
 public sealed class ScenarioDefinition
 {
@@ -23,24 +23,13 @@ public sealed class ScenarioDefinition
     private const double DtMatchTolerance = 1e-12;
 
     private ScenarioDefinition(
-        string id, LoadedWorld world, string agentId, Vec2 start, Corridor corridor, ScriptedLeader leader, PermissionRules permission,
-        MovementProfile profile, ulong seed, int tickRateHz, Doctrine doctrine, SquadDefinition? squad,
-        IReadOnlyDictionary<string, Combatant> squadCombatants, IReadOnlyList<ScenarioEnemy> enemies)
+        string id, LoadedWorld world, IReadOnlyList<ScenarioUnit> units, IReadOnlyList<ScenarioSquad> squads, SimulationConfig config)
     {
         Id = id;
-        Doctrine = doctrine;
         World = world;
-        AgentId = agentId;
-        Start = start;
-        Squad = squad;
-        SquadCombatants = squadCombatants;
-        Enemies = enemies;
-        Corridor = corridor;
-        Leader = leader;
-        Permission = permission;
-        Profile = profile;
-        Seed = seed;
-        TickRateHz = tickRateHz;
+        Units = units;
+        Squads = squads;
+        Config = config;
     }
 
     /// <summary>The scenario's id: the name of the folder it was read from, for example <c>st1-ambush</c> (backlog 0022).</summary>
@@ -49,52 +38,84 @@ public sealed class ScenarioDefinition
     /// <summary>The world and its ETRS origin.</summary>
     public LoadedWorld World { get; }
 
-    /// <summary>The agent the corridor order goes to: the scenario's agent, or the squad's leader in a squad scenario.</summary>
-    public string AgentId { get; }
+    /// <summary>The units, in file order (v1: the agent first, then the enemies).</summary>
+    public IReadOnlyList<ScenarioUnit> Units { get; }
 
-    /// <summary>Where the agent, or the squad's leader, starts (A), local meters.</summary>
-    public Vec2 Start { get; }
-
-    /// <summary>The squad (<c>squad</c> in scenario.json, backlog 0004 S2d); null for an agent scenario.</summary>
-    public SquadDefinition? Squad { get; }
-
-    /// <summary>Where the squad's leader starts, local meters (the same as <see cref="Start"/>).</summary>
-    public Vec2 SquadStart => Start;
-
-    /// <summary>Each squad member's fighter, by member id; empty for an agent scenario.</summary>
-    public IReadOnlyDictionary<string, Combatant> SquadCombatants { get; }
-
-    /// <summary>The enemies (<c>enemies</c> in scenario.json), in file order; empty if there are none.</summary>
-    public IReadOnlyList<ScenarioEnemy> Enemies { get; }
-
-    /// <summary>The corridor of the agent's order; its last centerline point is B.</summary>
-    public Corridor Corridor { get; }
-
-    /// <summary>The scripted leader as the file describes it.</summary>
-    public ScriptedLeader Leader { get; }
-
-    /// <summary>When the agent asks for permission and how long it waits.</summary>
-    public PermissionRules Permission { get; }
+    /// <summary>The squads, in file order.</summary>
+    public IReadOnlyList<ScenarioSquad> Squads { get; }
 
     /// <summary>
-    /// How the agent moves: <see cref="MovementProfile.Infantry"/>, able to rappel if <c>agent.canRappel</c> is true.
+    /// The rules of the run: tick rate, seed, the scripted leader (null if the scenario has none), permission, combat and
+    /// squad doctrine.
     /// </summary>
-    public MovementProfile Profile { get; }
+    public SimulationConfig Config { get; }
+
+    /// <summary>
+    /// The agent the first corridor order goes to: the first squad's leader, or else the first unit with a corridor.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The scenario has no corridor order.</exception>
+    public string AgentId => FirstOrder.AgentId;
+
+    /// <summary>Where the agent of the first corridor order starts (A), local meters.</summary>
+    /// <exception cref="InvalidOperationException">The scenario has no corridor order.</exception>
+    public Vec2 Start => FirstOrder.Start;
+
+    /// <summary>The first squad (<c>squad</c> in a v1 scenario.json, backlog 0004 S2d); null if there is none.</summary>
+    public SquadDefinition? Squad => Squads.Count > 0 ? Squads[0].Definition : null;
+
+    /// <summary>Where the first squad's leader starts, local meters (the same as <see cref="Start"/>).</summary>
+    public Vec2 SquadStart => Start;
+
+    /// <summary>Each member's fighter of the first squad, by member id; empty if there is no squad.</summary>
+    public IReadOnlyDictionary<string, Combatant> SquadCombatants =>
+        Squads.Count > 0 ? Squads[0].Combatants : new SortedDictionary<string, Combatant>(StringComparer.Ordinal);
+
+    /// <summary>The fighters with no corridor order (<c>enemies</c> in a v1 scenario.json), in file order.</summary>
+    public IReadOnlyList<ScenarioEnemy> Enemies =>
+        Units.Where(u => u.Combatant is not null && u.Corridor is null)
+            .Select(u => new ScenarioEnemy(u.Id, u.Position, u.Combatant!, u.Posture, u.WatchToward))
+            .ToList();
+
+    /// <summary>The corridor of the first order; its last centerline point is B.</summary>
+    /// <exception cref="InvalidOperationException">The scenario has no corridor order.</exception>
+    public Corridor Corridor => FirstOrder.Corridor;
+
+    /// <summary>The scripted leader as the file describes it.</summary>
+    /// <exception cref="InvalidOperationException">The scenario has no leader (<see cref="Config"/>.Leader is null).</exception>
+    public ScriptedLeader Leader => Config.Leader ?? throw new InvalidOperationException("The scenario has no leader.");
+
+    /// <summary>When the agent asks for permission and how long it waits.</summary>
+    public PermissionRules Permission => Config.Permission;
+
+    /// <summary>
+    /// How the agent of the first corridor order moves: <see cref="MovementProfile.Infantry"/>, able to rappel if
+    /// <c>agent.canRappel</c> is true.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The scenario has no corridor order.</exception>
+    public MovementProfile Profile => FirstOrder.Profile;
 
     /// <summary>The scenario's doctrine (<c>doctrine</c> in scenario.json), or the default doctrine.</summary>
-    public Doctrine Doctrine { get; }
+    public Doctrine Doctrine => Config.Combat.Doctrine;
 
     /// <summary>
     /// The squad doctrine the scenario runs with (voice range, formation intervals). Always
-    /// <see cref="Squads.SquadDoctrine.Default"/> for now; read from scenario.json once PR 18 adds the key.
+    /// <see cref="Squads.SquadDoctrine.Default"/> for now.
     /// </summary>
-    public SquadDoctrine SquadDoctrine { get; } = SquadDoctrine.Default;
+    public SquadDoctrine SquadDoctrine => Config.SquadDoctrine;
 
     /// <summary>Random seed.</summary>
-    public ulong Seed { get; }
+    public ulong Seed => Config.Seed;
 
     /// <summary>Ticks per simulated second (1 / dtSeconds).</summary>
-    public int TickRateHz { get; }
+    public int TickRateHz => Config.TickRateHz;
+
+    /// <summary>The first corridor order: the first squad's, or else the first unit's with a corridor.</summary>
+    private (string AgentId, Vec2 Start, Corridor Corridor, MovementProfile Profile) FirstOrder =>
+        Squads.Count > 0
+            ? (Squads[0].LeaderId, Squads[0].Start, Squads[0].Corridor, Squads[0].Profile)
+            : Units.FirstOrDefault(u => u.Corridor is not null) is { Corridor: { } corridor } unit
+                ? (unit.Id, unit.Position, corridor, unit.Profile)
+                : throw new InvalidOperationException("The scenario has no corridor order.");
 
     /// <summary>Reads the scenario in <paramref name="directory"/>.</summary>
     /// <exception cref="InvalidDataException">The file is not a valid scenario.</exception>
@@ -114,13 +135,22 @@ public sealed class ScenarioDefinition
     private static ScenarioDefinition Read(string directory)
     {
         using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "scenario.json")));
-        var root = Section(
-            json.RootElement, "$", "schemaVersion", "seed", "dtSeconds", "world", "agent", "squad", "enemies", "corridor", "leader",
-            "permission", "expect", "doctrine");
+        var root = json.RootElement.ValueKind == JsonValueKind.Object ? json.RootElement : throw Error("$", "must be an object.");
         var schema = Get(root, "$", "schemaVersion", Number);
-        if (schema != 1)
+        if (schema is not (1 or 2))
         {
-            throw Error("$.schemaVersion", $"unsupported version {schema}; expected 1.");
+            throw Error("$.schemaVersion", $"unsupported version {schema}; expected 1 or 2.");
+        }
+
+        if (schema == 1)
+        {
+            Section(
+                root, "$", "schemaVersion", "seed", "dtSeconds", "world", "agent", "squad", "enemies", "corridor", "leader",
+                "permission", "expect", "doctrine");
+        }
+        else
+        {
+            Section(root, "$", "schemaVersion", "seed", "dtSeconds", "world", "units", "squads", "leader", "permission", "expect");
         }
 
         var world = WorldFiles.Load(Path.Combine(directory, Get(root, "$", "world", Text, "world")));
@@ -131,8 +161,75 @@ public sealed class ScenarioDefinition
             return world.Origin.ToLocal(new EtrsPoint(easting, northing));
         }
 
-        Vec2[] Line(JsonElement points, string path) => Items(points, path).Select(p => Local(p.Item, p.Path)).ToArray();
+        if (root.TryGetProperty("expect", out var expect))
+        {
+            Section(expect, "$.expect", "detourWithoutCrossing"); // read by tests only (ScenarioOnDisk)
+        }
 
+        return schema == 1 ? ReadV1(id, root, world, Local) : ReadV2(id, root, world, Local);
+    }
+
+    /// <summary>Format v2: <c>units</c> and <c>squads</c>, each with a side, a profile and an optional corridor order.</summary>
+    private static ScenarioDefinition ReadV2(string id, JsonElement root, LoadedWorld world, Func<JsonElement, string, Vec2> local)
+    {
+        var leader = Get<ScriptedLeader?>(root, "$", "leader", ReadLeader, null);
+        var config = ReadConfig(root, leader);
+        var ids = new SortedSet<string>(StringComparer.Ordinal);
+        var units = Get(root, "$", "units", (e, path) => Items(e, path).Select(x => ReadUnit(x.Item, x.Path, world, local)).ToList(), []);
+        CheckUnique(ids, units.Select((u, i) => (u.Id, $"$.units[{i}].id")));
+        var squads = new List<ScenarioSquad>();
+        foreach (var (e, path) in Get(root, "$", "squads", Items, []))
+        {
+            Section(e, path, "id", "side", "start", "formation", "rules", "teams", "members", "corridor");
+            var (squad, combatants) = ReadSquad(e, path, Get(e, path, "side", Name<Side>, Side.Blue));
+            var start = Get(e, path, "start", local);
+            var corridor = Get(e, path, "corridor", (c, p) => ReadCorridor(c, p, world, local));
+            CheckSquad(world, squad, combatants, start, corridor, path, $"{path}.corridor");
+            CheckUnique(ids, squad.Members.Select((m, i) => (m.UnitId, $"{path}.members[{i}].id")).Prepend((squad.Id, $"{path}.id")));
+            squads.Add(new ScenarioSquad(squad, start, combatants, corridor, MovementProfile.Infantry));
+        }
+
+        if (leader is null && (squads.Count > 0 || units.Any(u => u.Corridor is not null)))
+        {
+            throw Error("$.leader", "is missing; a scenario with a corridor order needs a leader to answer permission requests.");
+        }
+
+        return new ScenarioDefinition(id, world, units, squads, config);
+    }
+
+    /// <summary>One entry of <c>units</c> (format v2): a fighter, so its <c>side</c> is required.</summary>
+    private static ScenarioUnit ReadUnit(JsonElement e, string path, LoadedWorld world, Func<JsonElement, string, Vec2> local)
+    {
+        Section(
+            e, path, "id", "position", "side", "profile", "canRappel", "rules", "weapon", "experience", "unit", "posture",
+            "watchToward", "corridor");
+        var id = Get(e, path, "id", Text);
+        var position = Get(e, path, "position", local);
+        CheckPosition(world, position, $"{path}.position", $"unit '{id}'");
+        var profile = Get(
+            e, path, "profile",
+            (p, pp) => Text(p, pp) is var name && name == "infantry" ? MovementProfile.Infantry : throw Error(pp, $"unknown profile '{name}'; use infantry."),
+            MovementProfile.Infantry);
+        var combatant = new Combatant(
+            Get(e, path, "side", Name<Side>),
+            Get(e, path, "rules", Name<RulesOfEngagement>, RulesOfEngagement.ReturnFire),
+            Get(e, path, "weapon", Weapon, WeaponProfile.Rifle),
+            Get<string?>(e, path, "unit", Text, null),
+            Get(e, path, "experience", Name<Experience>, Experience.Regular));
+
+        return new ScenarioUnit(
+            id,
+            position,
+            profile with { CanRappel = Get(e, path, "canRappel", Flag, false) },
+            combatant,
+            Get(e, path, "posture", Name<Posture>, Posture.Standing),
+            Get<Vec2?>(e, path, "watchToward", (w, p) => local(w, p), null),
+            Get<Corridor?>(e, path, "corridor", (c, p) => ReadCorridor(c, p, world, local), null));
+    }
+
+    /// <summary>Format v1: one <c>agent</c> or one <c>squad</c>, one <c>corridor</c>, and <c>enemies</c>.</summary>
+    private static ScenarioDefinition ReadV1(string id, JsonElement root, LoadedWorld world, Func<JsonElement, string, Vec2> Local)
+    {
         var hasAgent = root.TryGetProperty("agent", out var agent);
         var hasSquad = root.TryGetProperty("squad", out var squadJson);
         if (hasAgent == hasSquad)
@@ -140,45 +237,57 @@ public sealed class ScenarioDefinition
             throw Error("$", "a scenario needs exactly one of 'agent' and 'squad'.");
         }
 
-        var corridorJson = Get(
-            root, "$", "corridor", (e, path) => Section(e, path, "centerline", "width", "softMargin", "softPenalty", "hardBoundaries"));
-        var boundaries = Get(
-            corridorJson, "$.corridor", "hardBoundaries",
-            (e, path) => Items(e, path).Select(b => ReadBoundary(Section(b.Item, b.Path, "id", "line"), b.Path, Line)).ToArray(),
-            []);
-        var centerline = Get(corridorJson, "$.corridor", "centerline", Line);
-        if (centerline.Length == 0)
+        var corridor = Get(root, "$", "corridor", (e, path) => ReadCorridor(e, path, world, Local));
+        var config = ReadConfig(root, Get(root, "$", "leader", ReadLeader));
+
+        var enemies = Get(
+            root, "$", "enemies", (e, path) => Items(e, path).Select(x => (Enemy: ReadEnemy(x.Item, x.Path, Local), x.Path)).ToList(), []);
+        var ids = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var (enemy, path) in enemies)
         {
-            throw Error("$.corridor.centerline", "needs at least one point.");
+            CheckPosition(world, enemy.Position, $"{path}.position", $"enemy '{enemy.Id}'");
         }
 
-        CheckPosition(world, centerline[^1], $"$.corridor.centerline[{centerline.Length - 1}]", "the corridor's end B");
-        var corridor = new Corridor(
-            centerline,
-            Get(corridorJson, "$.corridor", "width", Number),
-            Get(corridorJson, "$.corridor", "softMargin", Number),
-            Get(corridorJson, "$.corridor", "softPenalty", Number),
-            boundaries);
+        var enemyIds = enemies.Select(e => (e.Enemy.Id, Path: $"{e.Path}.id"));
+        var units = new List<ScenarioUnit>();
+        var squads = new List<ScenarioSquad>();
+        if (hasSquad)
+        {
+            var (squad, combatants) = ReadSquad(
+                Section(squadJson, "$.squad", "id", "start", "formation", "rules", "teams", "members"), "$.squad", Side.Blue);
+            var start = Get(squadJson, "$.squad", "start", Local);
+            CheckSquad(world, squad, combatants, start, corridor, "$.squad", "$.corridor");
+            CheckUnique(ids, squad.Members.Select((m, i) => (m.UnitId, $"$.squad.members[{i}].id")).Concat(enemyIds));
+            squads.Add(new ScenarioSquad(squad, start, combatants, corridor, MovementProfile.Infantry));
+        }
+        else
+        {
+            Section(agent, "$.agent", "id", "start", "canRappel");
+            var agentId = Get(agent, "$.agent", "id", Text);
+            var agentStart = Get(agent, "$.agent", "start", Local);
+            CheckPosition(world, agentStart, "$.agent.start", $"agent '{agentId}'");
+            CheckUnique(ids, enemyIds.Prepend((agentId, "$.agent.id")));
+            var profile = MovementProfile.Infantry with { CanRappel = Get(agent, "$.agent", "canRappel", Flag, false) };
+            units.Add(new ScenarioUnit(agentId, agentStart, profile, null, Posture.Standing, null, corridor));
+        }
 
-        var leaderJson = Get(root, "$", "leader", (e, path) => Section(e, path, "answer", "delaySeconds", "permitRadius"));
-        var leader = new ScriptedLeader(
-            Get(leaderJson, "$.leader", "answer", ParseAnswer),
-            Get(leaderJson, "$.leader", "delaySeconds", Number),
-            Get(leaderJson, "$.leader", "permitRadius", Number));
+        units.AddRange(enemies.Select(e => new ScenarioUnit(
+            e.Enemy.Id, e.Enemy.Position, MovementProfile.Infantry, e.Enemy.Combatant, e.Enemy.Posture, e.Enemy.WatchToward, null)));
+        return new ScenarioDefinition(id, world, units, squads, config);
+    }
 
+    /// <summary>The run's rules: tick rate and seed, the leader, permission and doctrine.</summary>
+    private static SimulationConfig ReadConfig(JsonElement root, ScriptedLeader? leader)
+    {
         var permission = Get(
             root, "$", "permission",
             (p, path) =>
             {
                 Section(p, path, "threshold", "timeoutSeconds");
-                return new PermissionRules(Get(p, path, "threshold", Number), Get(p, path, "timeoutSeconds", Number));
+                return new PermissionRules(
+                    Threshold: Get(p, path, "threshold", NonNegative), TimeoutSeconds: Get(p, path, "timeoutSeconds", NonNegative));
             },
             PermissionRules.Default);
-        if (root.TryGetProperty("expect", out var expect))
-        {
-            Section(expect, "$.expect", "detourWithoutCrossing"); // read by tests only (ScenarioOnDisk)
-        }
-
         var seed = Get(
             root, "$", "seed",
             (e, path) => e.ValueKind == JsonValueKind.Number && e.TryGetUInt64(out var s) ? s : throw Error(path, "must be a whole number from 0 up."),
@@ -195,46 +304,59 @@ public sealed class ScenarioDefinition
             throw Error("$.dtSeconds", $"{dt} must be 1 / a whole number of ticks per second.");
         }
 
-        var enemies = Get(
-            root, "$", "enemies", (e, path) => Items(e, path).Select(x => (Enemy: ReadEnemy(x.Item, x.Path, Local), x.Path)).ToList(), []);
-        var ids = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var (enemy, path) in enemies)
+        return new SimulationConfig(tickRate, seed)
         {
-            CheckPosition(world, enemy.Position, $"{path}.position", $"enemy '{enemy.Id}'");
+            Leader = leader,
+            Permission = permission,
+            Combat = CombatRules.Default with { Doctrine = ReadDoctrine(root) },
+        };
+    }
+
+    /// <summary>The <c>leader</c> section.</summary>
+    private static ScriptedLeader ReadLeader(JsonElement e, string path)
+    {
+        Section(e, path, "answer", "delaySeconds", "permitRadius");
+        return new ScriptedLeader(
+            Answer: Get(e, path, "answer", ParseAnswer),
+            DelaySeconds: Get(e, path, "delaySeconds", NonNegative),
+            PermitRadiusMeters: Get(e, path, "permitRadius", NonNegative));
+    }
+
+    /// <summary>A <c>corridor</c> section; its end B must be where infantry can stand.</summary>
+    private static Corridor ReadCorridor(JsonElement e, string path, LoadedWorld world, Func<JsonElement, string, Vec2> local)
+    {
+        Vec2[] Line(JsonElement points, string linePath) => Items(points, linePath).Select(p => local(p.Item, p.Path)).ToArray();
+
+        Section(e, path, "centerline", "width", "softMargin", "softPenalty", "hardBoundaries");
+        var boundaries = Get(
+            e, path, "hardBoundaries",
+            (b, p) => Items(b, p).Select(x => ReadBoundary(Section(x.Item, x.Path, "id", "line"), x.Path, Line)).ToArray(),
+            []);
+        var centerline = Get(e, path, "centerline", Line);
+        if (centerline.Length == 0)
+        {
+            throw Error($"{path}.centerline", "needs at least one point.");
         }
 
-        var enemyIds = enemies.Select(e => (e.Enemy.Id, Path: $"{e.Path}.id"));
-        if (hasSquad)
-        {
-            var (squad, combatants) = ReadSquad(Section(squadJson, "$.squad", "id", "start", "formation", "rules", "teams", "members"));
-            var start = Get(squadJson, "$.squad", "start", Local);
-            CheckSquad(world, squad, combatants, start, corridor);
-            CheckUnique(ids, squad.Members.Select((m, i) => (m.UnitId, $"$.squad.members[{i}].id")).Concat(enemyIds));
-            return new ScenarioDefinition(
-                id, world, squad.Members.First(m => m.Role == SquadRole.SquadLeader).UnitId, start, corridor, leader, permission, MovementProfile.Infantry, seed, tickRate, ReadDoctrine(root),
-                squad, combatants, enemies.Select(e => e.Enemy).ToList());
-        }
-
-        Section(agent, "$.agent", "id", "start", "canRappel");
-        var agentId = Get(agent, "$.agent", "id", Text);
-        var agentStart = Get(agent, "$.agent", "start", Local);
-        CheckPosition(world, agentStart, "$.agent.start", $"agent '{agentId}'");
-        CheckUnique(ids, enemyIds.Prepend((agentId, "$.agent.id")));
-        return new ScenarioDefinition(
-            id, world, agentId, agentStart, corridor, leader,
-            permission, MovementProfile.Infantry with { CanRappel = Get(agent, "$.agent", "canRappel", Flag, false) },
-            seed, tickRate, ReadDoctrine(root), null, new SortedDictionary<string, Combatant>(StringComparer.Ordinal),
-            enemies.Select(e => e.Enemy).ToList());
+        CheckPosition(world, centerline[^1], $"{path}.centerline[{centerline.Length - 1}]", "the corridor's end B");
+        return new Corridor(
+            Centerline: centerline,
+            Width: Get(e, path, "width", Number),
+            SoftMargin: Get(e, path, "softMargin", Number),
+            SoftPenalty: Get(e, path, "softPenalty", Number),
+            HardBoundaries: boundaries);
     }
 
     /// <summary>One entry of <c>corridor.hardBoundaries</c>.</summary>
     private static HardBoundary ReadBoundary(JsonElement b, string path, Func<JsonElement, string, Vec2[]> line) =>
         new(Get(b, path, "id", Text), Get(b, path, "line", line), BoundarySource.Order);
 
-    /// <summary>The <c>squad</c> section: the definition and each member's fighter (backlog 0004 S2d).</summary>
-    private static (SquadDefinition Squad, SortedDictionary<string, Combatant> Combatants) ReadSquad(JsonElement json)
+    /// <summary>
+    /// A squad (<c>squad</c> in v1, an entry of <c>squads</c> in v2): the definition and each member's fighter on
+    /// <paramref name="side"/> (backlog 0004 S2d).
+    /// </summary>
+    private static (SquadDefinition Squad, SortedDictionary<string, Combatant> Combatants) ReadSquad(JsonElement json, string path, Side side)
     {
-        const string path = "$.squad";
         var id = Get(json, path, "id", Text);
         var rules = Get(json, path, "rules", Name<RulesOfEngagement>, RulesOfEngagement.ReturnFire);
         var formation = Get(json, path, "formation", Name<SquadFormation>, SquadFormation.File);
@@ -247,7 +369,7 @@ public sealed class ScenarioDefinition
             var memberId = Get(m, memberPath, "id", Text);
             members.Add(new SquadMember(memberId, Get(m, memberPath, "role", Name<SquadRole>), Get(m, memberPath, "team", Text)));
             var combatant = new Combatant(
-                Side.Blue,
+                side,
                 Get(m, memberPath, "rules", Name<RulesOfEngagement>, rules),
                 Get(m, memberPath, "weapon", Weapon, WeaponProfile.Rifle),
                 id,
@@ -261,7 +383,7 @@ public sealed class ScenarioDefinition
         return (new SquadDefinition(id, teams, members, formation), combatants);
     }
 
-    /// <summary>Every id is used once across the agent or the squad and the enemies.</summary>
+    /// <summary>Every id is used once across the agent, units, squads and their members, and the enemies.</summary>
     private static void CheckUnique(SortedSet<string> ids, IEnumerable<(string Id, string Path)> all)
     {
         foreach (var (id, path) in all)
@@ -278,13 +400,14 @@ public sealed class ScenarioDefinition
     /// corridor to lay it out along) and is valid as <see cref="Simulation.AddSquad"/> checks it, so an unusable squad fails when it is loaded.
     /// </summary>
     private static void CheckSquad(
-        LoadedWorld world, SquadDefinition squad, SortedDictionary<string, Combatant> combatants, Vec2 start, Corridor corridor)
+        LoadedWorld world, SquadDefinition squad, SortedDictionary<string, Combatant> combatants, Vec2 start, Corridor corridor,
+        string path, string corridorPath)
     {
-        CheckPosition(world, start, "$.squad.start", $"squad '{squad.Id}' start");
+        CheckPosition(world, start, $"{path}.start", $"squad '{squad.Id}' start");
 
         if (corridor.Centerline.Count < 2 || corridor.Centerline[0].DistanceTo(corridor.Centerline[1]) < Tolerance.Epsilon)
         {
-            throw Error("$.corridor.centerline", $"the corridor's first segment must have a length, to lay squad '{squad.Id}' out along it.");
+            throw Error($"{corridorPath}.centerline", $"the corridor's first segment must have a length, to lay squad '{squad.Id}' out along it.");
         }
 
         try
@@ -299,12 +422,12 @@ public sealed class ScenarioDefinition
             foreach (var (id, at) in StartingPositions(squad, start, corridor))
             {
                 var index = squad.Members.Select(m => m.UnitId).ToList().IndexOf(id);
-                CheckPosition(world, at, $"$.squad.members[{index}]", $"the starting slot of '{id}'");
+                CheckPosition(world, at, $"{path}.members[{index}]", $"the starting slot of '{id}'");
             }
         }
         catch (ArgumentException e)
         {
-            throw new InvalidDataException($"$.squad: {e.Message}", e);
+            throw new InvalidDataException($"{path}: {e.Message}", e);
         }
     }
 
@@ -387,10 +510,11 @@ public sealed class ScenarioDefinition
     }
 
     /// <summary>
-    /// Creates the simulation with the agent placed at A and its corridor order issued, the leader answering
-    /// <paramref name="answer"/> after the scenario's delay. No ticks have run yet. The log's <see cref="Events.RunStarted"/>
-    /// names this scenario (<see cref="Id"/>), the answer as the variant, <paramref name="engineVersion"/> and
-    /// <paramref name="commit"/>.
+    /// Creates the simulation with every squad and unit placed and their corridor orders issued, the leader (if the
+    /// scenario has one) answering <paramref name="answer"/> after the scenario's delay; without a leader
+    /// <paramref name="answer"/> is ignored. No ticks have run yet. The log's <see cref="Events.RunStarted"/> names this
+    /// scenario (<see cref="Id"/>), the answer as the variant (empty without a leader), <paramref name="engineVersion"/>
+    /// and <paramref name="commit"/>.
     /// </summary>
     /// <param name="answer">The scripted leader's answer: the run's variant.</param>
     /// <param name="commit">The git commit of the code, if the caller knows it (backlog 0022).</param>
@@ -398,44 +522,57 @@ public sealed class ScenarioDefinition
     public Simulation CreateSimulation(
         LeaderAnswer answer, string commit = RunInfo.UnknownCommit, string engineVersion = RunInfo.UnknownEngineVersion)
     {
-        var config = new SimulationConfig(TickRateHz, Seed)
+        var config = Config with
         {
-            Run = new RunInfo(Id, answer.ToString(), commit, engineVersion),
-            Leader = Leader with { Answer = answer },
-            Permission = Permission,
-            Combat = CombatRules.Default with { Doctrine = Doctrine },
-            SquadDoctrine = SquadDoctrine,
+            Run = new RunInfo(Id, Config.Leader is null ? string.Empty : answer.ToString(), commit, engineVersion),
+            Leader = Config.Leader is { } leader ? leader with { Answer = answer } : null,
         };
         var simulation = new Simulation(World.World, config);
-        if (Squad is { } squad)
+        foreach (var squad in Squads)
         {
-            foreach (var (id, at) in StartingPositions(squad, Start, Corridor))
+            foreach (var (id, at) in StartingPositions(squad.Definition, squad.Start, squad.Corridor))
             {
-                simulation.AddUnit(id, at, MovementProfile.Infantry, SquadCombatants[id]);
+                simulation.AddUnit(id, at, squad.Profile, squad.Combatants[id]);
             }
 
-            simulation.AddSquad(squad);
-        }
-        else
-        {
-            simulation.AddUnit(AgentId, Start, Profile);
+            simulation.AddSquad(squad.Definition);
         }
 
-        foreach (var enemy in Enemies)
+        foreach (var unit in Units)
         {
-            simulation.AddUnit(enemy.Id, enemy.Position, MovementProfile.Infantry, enemy.Combatant);
-            if (enemy.Posture != Posture.Standing)
+            if (unit.Combatant is { } combatant)
             {
-                simulation.Issue(enemy.Id, new SetPosture(enemy.Posture));
+                simulation.AddUnit(unit.Id, unit.Position, unit.Profile, combatant);
+            }
+            else
+            {
+                simulation.AddUnit(unit.Id, unit.Position, unit.Profile);
             }
 
-            if (enemy.WatchToward is { } point && point.DistanceTo(enemy.Position) > Tolerance.Epsilon)
+            if (unit.Posture != Posture.Standing)
             {
-                simulation.Issue(enemy.Id, new Watch(point - enemy.Position));
+                simulation.Issue(unit.Id, new SetPosture(unit.Posture));
+            }
+
+            if (unit.WatchToward is { } point && point.DistanceTo(unit.Position) > Tolerance.Epsilon)
+            {
+                simulation.Issue(unit.Id, new Watch(point - unit.Position));
             }
         }
 
-        simulation.Issue(AgentId, new MoveThroughCorridor(Corridor));
+        foreach (var squad in Squads)
+        {
+            simulation.Issue(squad.LeaderId, new MoveThroughCorridor(squad.Corridor));
+        }
+
+        foreach (var unit in Units)
+        {
+            if (unit.Corridor is { } corridor)
+            {
+                simulation.Issue(unit.Id, new MoveThroughCorridor(corridor));
+            }
+        }
+
         return simulation;
     }
 
@@ -504,6 +641,13 @@ public sealed class ScenarioDefinition
     private static double Number(JsonElement e, string path) =>
         e.ValueKind == JsonValueKind.Number && e.TryGetDouble(out var value) ? value : throw Error(path, "must be a number.");
 
+    /// <summary>A finite number of 0 or more.</summary>
+    private static double NonNegative(JsonElement e, string path)
+    {
+        var value = Number(e, path);
+        return double.IsFinite(value) && value >= 0 ? value : throw Error(path, $"{value} must be 0 or more.");
+    }
+
     private static string Text(JsonElement e, string path) =>
         e.ValueKind == JsonValueKind.String ? e.GetString()! : throw Error(path, "must be a string.");
 
@@ -524,6 +668,36 @@ public sealed class ScenarioDefinition
             : throw Error(path, "must be [easting, northing].");
 
     private static InvalidDataException Error(string path, string problem) => new($"{path}: {problem}");
+}
+
+/// <summary>A unit in a scenario: a single agent, a fighter or not, optionally with a corridor order.</summary>
+/// <param name="Id">Its id.</param>
+/// <param name="Position">Where it starts, local meters.</param>
+/// <param name="Profile">How it moves.</param>
+/// <param name="Combatant">
+/// Its side, rules of engagement, weapon, unit and experience; null only for a v1 <c>agent</c>, which is not a fighter
+/// (every v2 unit is one).
+/// </param>
+/// <param name="Posture">The posture it takes at the start.</param>
+/// <param name="WatchToward">The point it watches, local meters; null to keep the default watch.</param>
+/// <param name="Corridor">The corridor of its order; null if it gets no movement order.</param>
+public sealed record ScenarioUnit(
+    string Id, Vec2 Position, MovementProfile Profile, Combatant? Combatant, Posture Posture, Vec2? WatchToward, Corridor? Corridor);
+
+/// <summary>
+/// A squad in a scenario (backlog 0004 S2d). Its members start in their slots of the starting formation around
+/// <paramref name="Start"/>, laid out along the corridor's first segment, and its leader gets the corridor order.
+/// </summary>
+/// <param name="Definition">Its teams and members.</param>
+/// <param name="Start">Where its leader starts, local meters.</param>
+/// <param name="Combatants">Each member's fighter, by member id.</param>
+/// <param name="Corridor">The corridor of its order.</param>
+/// <param name="Profile">How its members move.</param>
+public sealed record ScenarioSquad(
+    SquadDefinition Definition, Vec2 Start, IReadOnlyDictionary<string, Combatant> Combatants, Corridor Corridor, MovementProfile Profile)
+{
+    /// <summary>The id of its squad leader, who gets the corridor order.</summary>
+    public string LeaderId => Definition.Members.First(m => m.Role == SquadRole.SquadLeader).UnitId;
 }
 
 /// <summary>An enemy fighter in a scenario (<c>enemies</c> in scenario.json, backlog 0004 S2d). It gets no movement order.</summary>

@@ -93,11 +93,23 @@ public class ScenarioFileErrorTests
     [InlineData(false, "\"answer\": \"grant\"", "\"answer\": \"yes\"", "$.leader.answer")]
     [InlineData(true, "{ \"id\": \"k1\", \"role\": \"rifleman\"", "{ \"id\": \"k1\", \"role\": \"captain\"", "$.squad.members[2].role")]
     [InlineData(false, "\"dtSeconds\": 0.5", "\"dtSeconds\": 0", "$.dtSeconds")]
-    [InlineData(false, "\"schemaVersion\": 1", "\"schemaVersion\": 2", "$.schemaVersion")]
+    [InlineData(false, "\"schemaVersion\": 1", "\"schemaVersion\": 3", "$.schemaVersion")]
     [InlineData(false, "\"seed\": 1", "\"seed\": -1", "$.seed")]
     public void A_malformed_value_names_its_JSON_path(bool squad, string find, string replace, string path)
     {
         var error = Fails(Edit(squad, find, replace));
+
+        Assert.Contains(path + ":", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("\"delaySeconds\": 20", "\"delaySeconds\": -1", "$.leader.delaySeconds")]
+    [InlineData("\"permitRadius\": 10", "\"permitRadius\": -1", "$.leader.permitRadius")]
+    [InlineData("\"threshold\": 1.5", "\"threshold\": -1", "$.permission.threshold")]
+    [InlineData("\"timeoutSeconds\": 120", "\"timeoutSeconds\": -1", "$.permission.timeoutSeconds")]
+    public void A_negative_leader_or_permission_value_fails_at_load_with_its_JSON_path(string find, string replace, string path)
+    {
+        var error = Fails(Edit(false, find, replace));
 
         Assert.Contains(path + ":", error.Message, StringComparison.Ordinal);
     }

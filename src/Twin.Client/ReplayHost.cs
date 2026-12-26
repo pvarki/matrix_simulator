@@ -48,7 +48,7 @@ public partial class ReplayHost : Node2D
         AddChild(hud);
         _status = HudLabel(hud, new Vector2(12, 8));
 
-        if (!TryLoad(out var world, out var corridor, out var title, out var attribution, out var voiceRange, out var error))
+        if (!TryLoad(out var world, out var corridors, out var title, out var attribution, out var voiceRange, out var error))
         {
             _status.Text = $"{error}\n\nUsage: ./dev replay <scenario> --godot\n   or: godot --path src/Twin.Client res://Replay.tscn -- --scenario <dir> --log <file.jsonl>";
             return;
@@ -60,10 +60,10 @@ public partial class ReplayHost : Node2D
         // One pixel per meter; the camera zoom fits the map to the window (LayoutHud).
         _mapper = new CoordinateMapper(world.WidthMeters, world.DepthMeters, pixelsPerMeter: 1f);
         AddChild(new MapView(world, _mapper));
-        _layer = new ReplayLayer(_events, corridor, world, _mapper, voiceRange);
+        _layer = new ReplayLayer(_events, corridors, world, _mapper, voiceRange);
         AddChild(_layer);
 
-        _focus = Focus(world, corridor);
+        _focus = Focus(world, corridors);
         _camera = new Camera2D { Position = _focus.GetCenter() };
         AddChild(_camera);
 
@@ -198,14 +198,14 @@ public partial class ReplayHost : Node2D
 
     private bool TryLoad(
         out RasterWorld world,
-        out Corridor? corridor,
+        out IReadOnlyList<Corridor> corridors,
         out string title,
         out string? attribution,
         out double voiceRange,
         out string error)
     {
         world = null!;
-        corridor = null;
+        corridors = [];
         title = string.Empty;
         attribution = null;
         voiceRange = SquadDoctrine.Default.VoiceRangeMeters;
@@ -224,13 +224,18 @@ public partial class ReplayHost : Node2D
             _events = EventLog.FromJsonLines(File.ReadAllText(logFile));
             world = scenario.World.World;
             attribution = scenario.World.Attribution;
-            // A log of another run on the same map (such as the combat demo) does not have this scenario's agent or squad, nor
-            // its corridor.
-            var ofThisScenario = scenario.Squad is { } squad
-                ? _events.OfType<SquadFormed>().Any(f => f.SquadId == squad.Id)
-                : _events.Any(e => e.AgentId == scenario.AgentId);
-            corridor = ofThisScenario ? scenario.Corridor : null;
-            // A demo log such as the combat demo was not run with this scenario's squad doctrine.
+            // Every corridor order of the scenario whose squad or unit is in the log. A log of another run on the same map
+            // (such as a built-in demo) has none of them, so it gets no corridor.
+            var squads = _events.OfType<SquadFormed>().Select(f => f.SquadId).ToHashSet(StringComparer.Ordinal);
+            var agents = _events.Select(e => e.AgentId).ToHashSet(StringComparer.Ordinal);
+            corridors =
+            [
+                .. scenario.Squads.Where(s => squads.Contains(s.Definition.Id)).Select(s => s.Corridor),
+                .. scenario.Units.Where(u => u.Corridor is not null && agents.Contains(u.Id)).Select(u => u.Corridor!),
+            ];
+            // A demo log was not run with this scenario's squad doctrine.
+            var ofThisScenario =
+                scenario.Squads.Any(s => squads.Contains(s.Definition.Id)) || scenario.Units.Any(u => agents.Contains(u.Id));
             voiceRange = ofThisScenario ? scenario.SquadDoctrine.VoiceRangeMeters : SquadDoctrine.Default.VoiceRangeMeters;
             title = $"{Path.GetFileName(logFile)} on {Path.GetFileName(Path.TrimEndingDirectorySeparator(scenarioDir))}";
             error = string.Empty;
@@ -355,13 +360,13 @@ public partial class ReplayHost : Node2D
     }
 
     /// <summary>
-    /// What the camera frames at the start: where the agents start and the corridor, with a margin, at least
+    /// What the camera frames at the start: where the agents start and the corridors, with a margin, at least
     /// <see cref="MinFocusMeters"/> across and never more than the whole map.
     /// </summary>
-    private Rect2 Focus(RasterWorld world, Corridor? corridor)
+    private Rect2 Focus(RasterWorld world, IReadOnlyList<Corridor> corridors)
     {
         var points = _events.OfType<AgentPlaced>().Select(p => p.Position.Xy)
-            .Concat(corridor?.Centerline ?? [])
+            .Concat(corridors.SelectMany(c => c.Centerline))
             .Select(_mapper.ToScreen)
             .ToList();
         var map = new Rect2(Vector2.Zero, _mapper.ToScreenLength(world.WidthMeters), _mapper.ToScreenLength(world.DepthMeters));
