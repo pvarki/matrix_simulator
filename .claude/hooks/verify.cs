@@ -174,17 +174,35 @@ if (!rewritten)
 // The test projects listed in Twin.Core.slnf (tests\<name>.Tests\...) that the code changed since the last green stop
 // can affect. After a rewrite of history all of them run. A test project missing from the filter falls through to
 // all, so SolutionFilterTests (Twin.Architecture.Tests) catches it.
-var testProjects = (JsonNode.Parse(File.ReadAllText(Path.Combine(root, "Twin.Core.slnf")))?["solution"]?["projects"]?
-        .AsArray() ?? [])
-    .Select(p => p?.GetValue<string>().Replace('\\', '/').Split('/') ?? [])
-    .Where(p => p.Length == 3 && p[0] == "tests" && p[1].EndsWith(".Tests", IgnoreCase))
-    .Select(p => p[1]).Order(StringComparer.Ordinal).ToList();
+List<string> testProjects = [];
+try
+{
+    testProjects = [.. (JsonNode.Parse(File.ReadAllText(Path.Combine(root, "Twin.Core.slnf")))?["solution"]?["projects"]?
+            .AsArray() ?? [])
+        .Select(p => p?.GetValue<string>().Replace('\\', '/').Split('/') ?? [])
+        .Where(p => p.Length == 3 && p[0] == "tests" && p[1].EndsWith(".Tests", IgnoreCase))
+        .Select(p => p[1]).Order(StringComparer.Ordinal)];
+}
+catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException)
+{
+    // Left empty: blocks below once code changed.
+}
+
 var code = changedSinceGreen.Where(p => !p.StartsWith("docs/", IgnoreCase) && !p.EndsWith(".md", IgnoreCase)).ToList();
+// A missing, unreadable or empty filter would select nothing, and dotnet test on a filter without projects passes.
+if ((rewritten || code.Count > 0) && testProjects.Count == 0)
+{
+    return Block("Twin.Core.slnf is missing, is not valid JSON or lists no test projects under tests/, so no tests " +
+                 "can run. It is human-only: if you changed it, undo your change; if not, stop and tell the human.");
+}
+
 var selected = rewritten ? testProjects : code.SelectMany(Affected).Distinct().Order(StringComparer.Ordinal).ToList();
 if (selected.Count == 0)
 {
     return Pass();
 }
+
+var all = selected.Count == testProjects.Count;
 
 var formatFiles = code.Where(p => p.EndsWith(".cs", IgnoreCase) && File.Exists(Path.Combine(root, p))).ToList();
 if (rewritten || formatFiles.Count > 0)
@@ -196,7 +214,6 @@ if (rewritten || formatFiles.Count > 0)
     }
 }
 
-var all = selected.Count == testProjects.Count;
 List<(int Code, string Out, string Err)> runs = all
     ? [Run("dotnet", "test", "Twin.Core.slnf", "--nologo")]
     : [.. selected.Select(p => Run("dotnet", "test", $"tests/{p}", "--nologo"))];
