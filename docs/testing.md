@@ -13,7 +13,9 @@
 Test IDs such as `M2` or `SU1` are unique only within their ticket. Filter with the class and end the ID with `_`
 (`--filter` matches substrings, so `SU1` also finds `SU12`): `./dev test --filter FireModeTests.M2_`.
 
-All of `./dev test` should run in seconds. If it gets slow, the tests or the simulation need attention.
+`./dev test` runs only the test projects your branch's changes affect, and says which ([ADR 0021](adr/0021-run-affected-test-projects.md)).
+`./dev test --all`, or any option such as `--filter`, runs every project, as CI does. If the tests get slow, the tests
+or the simulation need attention.
 
 ## The scenario kit
 
