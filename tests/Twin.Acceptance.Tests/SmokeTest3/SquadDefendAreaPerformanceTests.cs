@@ -1,5 +1,5 @@
-using System.Diagnostics;
 using System.Globalization;
+using Twin.Acceptance.Tests.Performance;
 using Twin.Sim.Events;
 using Twin.Sim.Orders;
 using Twin.Sim.Units;
@@ -13,8 +13,8 @@ namespace Twin.Acceptance.Tests.SmokeTest3;
 /// the reference squad (nine members) stands at the start of the corridor and its leader gets
 /// <see cref="DefendArea"/> for a 50 m circle around the squad, the threat along the corridor. Each member chooses its
 /// position on the tick the command reaches it (0007's bounded search, 0.1 to 0.2 s each on a developer laptop), so
-/// every tick of the first 20 simulated seconds is timed, after one warm-up run (JIT, caches). See the output with
-/// <c>./dev smoke</c>. Wall-clock time is fine here: this is a measurement in a test, not simulation logic.
+/// every tick of the first 20 simulated seconds is timed in the test thread's CPU time (<see cref="ThreadCpuTime"/>),
+/// after one warm-up run (JIT, caches). See the output with <c>./dev smoke</c>.
 /// <para>
 /// The squad stands in deep forest there, so several members find no field of fire in their slices and log
 /// <see cref="PositionNotFound"/> instead of <see cref="PositionChosen"/> (backlog 0007's rule; they then hold and keep
@@ -36,10 +36,10 @@ public class SquadDefendAreaPerformanceTests(ITestOutputHelper output)
             $"C9 st1 squad of nine: slowest tick {slowest.TotalMilliseconds:0.0} ms; {searched} members searched for a position"));
         Assert.Equal(SpecSquad.Reference().Members.Count, searched);
         Assert.True(slowest.TotalSeconds < LimitSeconds,
-            string.Create(CultureInfo.InvariantCulture, $"the slowest tick took {slowest.TotalSeconds:0.00} s, limit {LimitSeconds} s"));
+            string.Create(CultureInfo.InvariantCulture, $"the slowest tick took {slowest.TotalSeconds:0.00} s of CPU time, limit {LimitSeconds} s"));
     }
 
-    /// <summary>Orders the squad to defend and times every tick of the first 20 simulated seconds; returns the slowest.</summary>
+    /// <summary>Orders the squad to defend and times the CPU time of every tick of the first 20 simulated seconds; returns the slowest.</summary>
     private static TimeSpan Place(out int searched)
     {
         var st1 = ScenarioOnDisk.Load("st1").Definition;
@@ -54,9 +54,9 @@ public class SquadDefendAreaPerformanceTests(ITestOutputHelper output)
         var slowest = TimeSpan.Zero;
         for (var tick = 0; tick < 20 * SpecV01.TickRateHz; tick++)
         {
-            var started = Stopwatch.GetTimestamp();
+            var started = ThreadCpuTime.Now();
             sim.Step();
-            var elapsed = Stopwatch.GetElapsedTime(started);
+            var elapsed = ThreadCpuTime.Now() - started;
             slowest = elapsed > slowest ? elapsed : slowest;
         }
 

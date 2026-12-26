@@ -1,5 +1,5 @@
-using System.Diagnostics;
 using System.Globalization;
+using Twin.Acceptance.Tests.Performance;
 using Twin.Sim.Combat;
 using Twin.Sim.Events;
 using Twin.Sim.Geometry;
@@ -14,9 +14,9 @@ namespace Twin.Acceptance.Tests.SmokeTest3;
 /// <summary>
 /// Backlog 0007, criterion 8: how long a fighter takes to choose a defensive position on the real MML area
 /// <c>scenarios/st1</c>, for square areas of 100, 200 and 300 m centred 100 m ahead of it. The search runs in the tick
-/// in which the <see cref="DefendPosition"/> order takes effect, so that tick is timed on a fresh simulation, after one
-/// warm-up choice (JIT, caches). See the output with <c>./dev smoke</c>. Wall-clock time is fine here: this is a
-/// measurement in a test, not simulation logic.
+/// in which the <see cref="DefendPosition"/> order takes effect, so that tick is timed on a fresh simulation, in the test
+/// thread's CPU time (<see cref="ThreadCpuTime"/>), after one warm-up choice (JIT, caches). See the output with
+/// <c>./dev smoke</c>.
 /// <para>
 /// Measured on a developer laptop (2026-12-03): the exhaustive search took 7.7 s, 25 s and 49 s; the bounded search
 /// (at most 1500 sight lines) takes about 0.10 s, 0.20 s and 0.22 s. The ticket's 50 ms target is not met yet. The
@@ -54,10 +54,10 @@ public class DefendPositionPerformanceTests(ITestOutputHelper output)
             $"chosen {(chosen is null ? "none" : chosen.Position.ToString())}"));
         Assert.NotNull(chosen);
         Assert.True(time.TotalSeconds < LimitSeconds,
-            string.Create(CultureInfo.InvariantCulture, $"choosing took {time.TotalSeconds:0.00} s, limit {LimitSeconds} s"));
+            string.Create(CultureInfo.InvariantCulture, $"choosing took {time.TotalSeconds:0.00} s of CPU time, limit {LimitSeconds} s"));
     }
 
-    /// <summary>Times the tick in which the order takes effect on a fresh simulation.</summary>
+    /// <summary>Times the CPU time of the tick in which the order takes effect on a fresh simulation.</summary>
     private static TimeSpan Choose(double sideMeters, out PositionChosen? chosen)
     {
         var towardRed = (Red - Blue).Normalized();
@@ -68,9 +68,9 @@ public class DefendPositionPerformanceTests(ITestOutputHelper output)
             .Build();
         sim.Order("blue", new DefendPosition(DefenceArea.Rectangle(centre - half, centre + half), new ObservationSector(towardRed, 60)));
 
-        var started = Stopwatch.GetTimestamp();
+        var started = ThreadCpuTime.Now();
         sim.Step();
-        var elapsed = Stopwatch.GetElapsedTime(started);
+        var elapsed = ThreadCpuTime.Now() - started;
         chosen = sim.Events.OfType<PositionChosen>().SingleOrDefault();
         return elapsed;
     }

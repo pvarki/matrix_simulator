@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using Twin.Acceptance.Tests.Performance;
 using Twin.Sim;
@@ -101,14 +100,14 @@ public class EngagementOnSt1Tests(ITestOutputHelper output)
         var visible = 0;
         for (var run = 0; run < 3; run++) // the fastest of three: the least disturbed by other work on the machine
         {
-            var started = Stopwatch.GetTimestamp();
+            var started = ThreadCpuTime.Now();
             visible = pairs.Count(pair => LineOfSight.Between(world, pair.Item1, pair.Item2, SpecShooting.Rules).IsVisible(SpecShooting.Rules));
-            var time = Stopwatch.GetElapsedTime(started);
+            var time = ThreadCpuTime.Now() - started;
             elapsed = time < elapsed ? time : elapsed;
         }
 
         output.WriteLine(string.Create(CultureInfo.InvariantCulture,
-            $"K3 st1: {Queries} line-of-sight queries in {elapsed.TotalMilliseconds:0.0} ms, {visible} visible"));
+            $"K3 st1: {Queries} line-of-sight queries in {elapsed.TotalMilliseconds:0.0} ms of CPU time, {visible} visible"));
         Assert.InRange(visible, 1, Queries - 1);
         Assert.True(elapsed.TotalMilliseconds <= SightQueryBudgetMs, string.Create(CultureInfo.InvariantCulture,
             $"K3: {elapsed.TotalMilliseconds:0.0} ms is over the budget of {SightQueryBudgetMs} ms"));

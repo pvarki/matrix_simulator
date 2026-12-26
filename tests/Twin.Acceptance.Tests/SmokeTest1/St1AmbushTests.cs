@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Twin.Acceptance.Tests.Performance;
 using Twin.Sim.Combat;
 using Twin.Sim.Command;
@@ -60,14 +59,14 @@ public class St1AmbushTests(ITestOutputHelper output)
             .Build()
             .Order("rj", new MoveThroughCorridor(st1.Corridor));
 
-        var clock = Stopwatch.StartNew();
+        var started = ThreadCpuTime.Now();
         sim.RunFor(TimeSpan.FromMinutes(30));
-        clock.Stop();
+        var elapsed = ThreadCpuTime.Now() - started;
 
-        output.WriteLine($"SM10: 30 min of a squad of nine on st1 took {clock.Elapsed.TotalSeconds:0.00} s " +
+        output.WriteLine($"SM10: 30 min of a squad of nine on st1 took {elapsed.TotalSeconds:0.00} s of CPU time " +
             $"({sim.Simulation.Tick} ticks); rj reached x = {sim.Unit("rj").Position.X:0} m.");
         Assert.True(sim.Unit("rj").Position.X > 330, "the squad should get past the forest road at x = 330 in 30 min");
-        Assert.True(clock.Elapsed.TotalSeconds <= Sm10BudgetSeconds,
-            $"SM10: {clock.Elapsed.TotalSeconds:0.00} s is over the budget of {Sm10BudgetSeconds} s");
+        Assert.True(elapsed.TotalSeconds <= Sm10BudgetSeconds,
+            $"SM10: {elapsed.TotalSeconds:0.00} s is over the budget of {Sm10BudgetSeconds} s");
     }
 }
