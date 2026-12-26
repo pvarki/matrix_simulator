@@ -154,6 +154,8 @@ public class CaterpillarAdvancePastEnemyTests
                 sim.RunUntil(s => SpecAdvance.Bounds(s).Count >= 2, TwoMinutes, TwoBounds);
                 (twoBounds, strikes) = (SpecAdvance.Bounds(sim), StrikesBy(sim));
             })
+            // The squad cannot cover the 400 m route within a minute of its second bound, so this minute cannot pass the
+            // moment the whole squad is at its destination: the next stage stops on the same tick as a run of its own.
             .Stage(MinuteAfterTwoBounds, sim => sim.RunFor(TimeSpan.FromMinutes(1)))
             // Long from movedAt, as in a run of its own.
             .Stage(AtItsDestination, sim => sim.RunUntil(
