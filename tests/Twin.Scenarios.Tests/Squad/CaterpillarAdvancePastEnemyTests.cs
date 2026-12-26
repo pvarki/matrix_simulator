@@ -134,10 +134,12 @@ public class CaterpillarAdvancePastEnemyTests
     private static readonly Lazy<(ScenarioRun Sim, IReadOnlyList<SpecAdvance.Bound> TwoBounds, int StrikesAtTwoBounds)> PastTheEnemy = new(() =>
     {
         var sim = Moving(OffTheRoute);
+        var movedAt = sim.TimeSeconds;
         sim.RunUntil(s => SpecAdvance.Bounds(s).Count >= 2, TwoMinutes, "two bounds");
         var (twoBounds, strikes) = (SpecAdvance.Bounds(sim), StrikesBy(sim));
+        // Long from movedAt, as in a run of its own.
         sim.RunUntil(s => Members(s).All(id => s.Unit(id).Position.Xy.DistanceTo(East) <= SpecAdvance.ObjectiveRadiusMeters),
-            Long, "the whole squad at its destination");
+            Long - TimeSpan.FromSeconds(sim.TimeSeconds - movedAt), "the whole squad at its destination");
         sim.RunUntil(s => s.Events.OfType<AdvanceEnded>().Any(), TwoMinutes, "the advance ends");
         return (sim, twoBounds, strikes);
     });
