@@ -176,37 +176,45 @@ public class BreakContactRefinedTests
     private const string RjLearnsOfARedAgain = "rj learns of a red fighter on the bank";
     private const string TwoMinutesOn = "two minutes after rj learns of a red fighter again";
 
+    /// <summary>What <see cref="StrongRedsFollow"/> records; each value is set by the stage that reaches its moment.</summary>
+    private static readonly FollowRecord Followed = new();
+
+    private sealed class FollowRecord
+    {
+        /// <summary>The bounds ordered before the break-contact order.</summary>
+        public int BoundsBefore { get; set; }
+
+        /// <summary>When the reds were ordered to follow.</summary>
+        public double FollowAt { get; set; }
+
+        /// <summary>The bounds ordered when rj knew of a red fighter again.</summary>
+        public int BoundsKnownAgain { get; set; }
+    }
+
     /// <summary>
     /// The strong red fighters following the squad over the bank, run once in stages for the facts that only read it (they
     /// must not order, step or run it on): <see cref="RedsFollowOverTheBank"/>, then until rj knows of a red fighter again,
-    /// then two minutes on. With the bounds ordered before the break-contact order, the time the reds were ordered to follow
-    /// and the bounds ordered when rj knew of a red fighter again.
+    /// then two minutes on.
     /// </summary>
-    private static readonly Lazy<(SharedRun Run, int BoundsBefore, double FollowAt, int BoundsKnownAgain)> StrongRedsFollow = new(() =>
-    {
-        var (boundsBefore, followAt, bounds) = (0, 0.0, 0);
-        var run = SharedRun.Start(RjKnowsOfEveryRed, () => Squad(StrongReds))
-            .Stage(SquadBreaksContact, sim =>
-            {
-                boundsBefore = SpecAdvance.Bounds(sim).Count;
-                BreakContactBehindTheBank(sim);
-            })
-            .Stage(RedsComeOverTheBank, sim => followAt = FollowOverTheBank(sim, StrongReds))
-            .Stage(RjLearnsOfARedAgain, sim =>
-            {
-                RunUntilRjKnowsOfARedAgain(sim, StrongReds);
-                bounds = SpecAdvance.Bounds(sim).Count;
-            })
-            .Stage(TwoMinutesOn, sim => sim.RunFor(TwoMinutes));
-        return (run, boundsBefore, followAt, bounds);
-    });
+    private static readonly SharedRun StrongRedsFollow = SharedRun.Start(RjKnowsOfEveryRed, () => Squad(StrongReds))
+        .Stage(SquadBreaksContact, sim =>
+        {
+            Followed.BoundsBefore = SpecAdvance.Bounds(sim).Count;
+            BreakContactBehindTheBank(sim);
+        })
+        .Stage(RedsComeOverTheBank, sim => Followed.FollowAt = FollowOverTheBank(sim, StrongReds))
+        .Stage(RjLearnsOfARedAgain, sim =>
+        {
+            RunUntilRjKnowsOfARedAgain(sim, StrongReds);
+            Followed.BoundsKnownAgain = SpecAdvance.Bounds(sim).Count;
+        })
+        .Stage(TwoMinutesOn, sim => sim.RunFor(TwoMinutes));
 
     [Fact]
     public void BC4b_to_the_point_a_new_contact_with_a_strong_enemy_after_breaking_contact_holds_and_fires_without_bounding_back()
     {
-        var (run, _, followAt, bounds) = StrongRedsFollow.Value;
-        run.Require(TwoMinutesOn);
-        var sim = run.Sim;
+        var sim = StrongRedsFollow.Require(TwoMinutesOn);
+        var (followAt, bounds) = (Followed.FollowAt, Followed.BoundsKnownAgain);
 
         Assert.Equal(0, StrikesBy(sim, followAt));
         Assert.Equal(bounds, SpecAdvance.Bounds(sim).Count);
@@ -229,29 +237,31 @@ public class BreakContactRefinedTests
     private const string T1DetachedAndOrderGiven = "t1 detached and the break-contact order given";
     private const string BreaksContactWithoutT1 = "the squad breaks contact without t1";
 
+    /// <summary>Where t1 stood when the break-contact order of <see cref="BrokenWithoutT1"/> was given.</summary>
+    private static readonly T1Record T1 = new();
+
+    private sealed class T1Record
+    {
+        public Vec2 At { get; set; }
+    }
+
     /// <summary>
     /// <see cref="BreakingWithADetachedMember"/> run until the squad breaks contact, once in stages for the BC9 facts,
-    /// which only read it; with where t1 stood when the order was given.
+    /// which only read it.
     /// </summary>
-    private static readonly Lazy<(SharedRun Run, Vec2 T1At)> BrokenWithoutT1 = new(() =>
-    {
-        var t1At = default(Vec2);
-        var run = SharedRun.Start(T1DetachedAndOrderGiven, () =>
-            {
-                var sim = BreakingWithADetachedMember();
-                t1At = sim.Unit("t1").Position.Xy;
-                return sim;
-            })
-            .Stage(BreaksContactWithoutT1, sim => sim.RunUntil(s => ContactBroken(s), BreakingContact, BreaksContactWithoutT1));
-        return (run, t1At);
-    });
+    private static readonly SharedRun BrokenWithoutT1 = SharedRun.Start(T1DetachedAndOrderGiven, () =>
+        {
+            var sim = BreakingWithADetachedMember();
+            T1.At = sim.Unit("t1").Position.Xy;
+            return sim;
+        })
+        .Stage(BreaksContactWithoutT1, sim => sim.RunUntil(s => ContactBroken(s), BreakingContact, BreaksContactWithoutT1));
 
     [Fact]
     public void BC9_a_detached_member_in_the_enemy_s_sight_does_not_keep_the_squad_in_contact()
     {
-        var (run, t1At) = BrokenWithoutT1.Value;
-        run.Require(BreaksContactWithoutT1);
-        var sim = run.Sim;
+        var sim = BrokenWithoutT1.Require(BreaksContactWithoutT1);
+        var t1At = T1.At;
 
         sim.Unit("t1").Should().BeAt(t1At, toleranceMeters: 2); // a detached member takes no part in the bounds (BC9)
         Assert.True(StrongReds.Any(r => sim.Simulation.CanSee("t1", r.Id)),
@@ -261,8 +271,7 @@ public class BreakContactRefinedTests
     [Fact]
     public void BC9_a_detached_member_keeps_its_own_enemies_when_the_squad_drops_the_contact()
     {
-        BrokenWithoutT1.Value.Run.Require(BreaksContactWithoutT1);
-        var sim = BrokenWithoutT1.Value.Run.Sim;
+        var sim = BrokenWithoutT1.Require(BreaksContactWithoutT1);
 
         Assert.True(StrongReds.All(r => sim.Simulation.KnowsOf("t1", r.Id)), "t1 should still know of the red fighters it sees");
         Assert.False(sim.Simulation.KnowsOf("rj", "red-a"), "the squad dropped the contact (BC4)");
@@ -274,9 +283,8 @@ public class BreakContactRefinedTests
     public void BC2_to_the_point_no_bound_goes_past_the_rally_point()
     {
         // The same break-contact order as the first part of the strong reds following over the bank; that run goes on.
-        var (run, boundsBefore, _, _) = StrongRedsFollow.Value;
-        run.Require(SquadBreaksContact);
-        var sim = run.Sim;
+        var sim = StrongRedsFollow.Require(SquadBreaksContact);
+        var boundsBefore = Followed.BoundsBefore;
         var brokenAt = sim.Events.OfType<AdvanceEnded>().First(e => e.Reason == AdvanceEndReason.ContactBroken).Time;
 
         var limit = SpecAdvance.Along(RallyPointBehindTheBank, Leader, South) + SpecAdvance.ObjectiveRadiusMeters;

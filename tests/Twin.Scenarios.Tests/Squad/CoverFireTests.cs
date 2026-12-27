@@ -131,17 +131,22 @@ public class CoverFireTests
         return (bounds[0], bounds[1]);
     }
 
+    /// <summary>The two bounds of <see cref="FirstBoundRun"/>, set by its second stage.</summary>
+    private static readonly BoundRecord FirstBoundAt = new();
+
+    private sealed class BoundRecord
+    {
+        public SpecAdvance.Bound? First { get; set; }
+
+        public SpecAdvance.Bound? Second { get; set; }
+    }
+
     /// <summary>
     /// The layout with the objective ordered, run until the second bound as <see cref="FirstBound"/> does, once for every
     /// fact that only reads it (they must not order, step or run it on).
     /// </summary>
-    private static readonly Lazy<(SharedRun Run, SpecAdvance.Bound First, SpecAdvance.Bound Second)> FirstBoundRun = new(() =>
-    {
-        (SpecAdvance.Bound First, SpecAdvance.Bound Second) bounds = default;
-        var run = SharedRun.Start(RedsKnown, () => Squad())
-            .Stage(SecondBound, sim => bounds = FirstBound(sim));
-        return (run, bounds.First!, bounds.Second!); // set once the second bound is reached; read only after Require
-    });
+    private static readonly SharedRun FirstBoundRun = SharedRun.Start(RedsKnown, () => Squad())
+        .Stage(SecondBound, sim => (FirstBoundAt.First, FirstBoundAt.Second) = FirstBound(sim));
 
     private const string RedsKnown = "rj and kk know of every red fighter";
     private const string SecondBound = "rj has ordered two bounds";
@@ -149,9 +154,8 @@ public class CoverFireTests
     /// <summary><see cref="FirstBoundRun"/>, once it reached the second bound.</summary>
     private static (ScenarioRun Sim, SpecAdvance.Bound First, SpecAdvance.Bound Second) FirstBoundRunAtTheSecondBound()
     {
-        var (run, first, second) = FirstBoundRun.Value;
-        run.Require(SecondBound);
-        return (run.Sim, first, second);
+        var sim = FirstBoundRun.Require(SecondBound);
+        return (sim, FirstBoundAt.First!, FirstBoundAt.Second!);
     }
 
     // A bound is ordered after fire in its tick (ADR 0013), so the bound's bursts come after its tick and before the next's.

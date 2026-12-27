@@ -106,18 +106,26 @@ public class CoverFireEffectTests
         Assert.Contains(sim.Events.OfType<HealthChanged>(), e => Reds.Contains(e.AgentId) && e.Time > first.Time && e.Time < second.Time);
     }
 
+    /// <summary>What <see cref="HiddenInTheOpen"/> records at the second bound.</summary>
+    private static readonly BoundRecord Hidden = new();
+
+    private sealed class BoundRecord
+    {
+        public SpecAdvance.Bound? First { get; set; }
+
+        public SpecAdvance.Bound? Second { get; set; }
+
+        /// <summary>red-a's peak pressure during the first bound.</summary>
+        public double PeakPressure { get; set; }
+    }
+
     /// <summary>
     /// The hidden red fighters on open ground, run as <see cref="FirstBound"/> does once for the facts that only read it
     /// (they must not order, step or run it on); with red-a's peak pressure as <see cref="PeakPressureDuringTheFirstBound"/>
-    /// measures it.
+    /// measures it, recorded in <see cref="Hidden"/>.
     /// </summary>
-    private static readonly Lazy<(SharedRun Run, SpecAdvance.Bound First, SpecAdvance.Bound Second, double PeakPressure)> HiddenInTheOpen = new(() =>
-    {
-        (SpecAdvance.Bound? First, SpecAdvance.Bound? Second, double Peak) bound = default;
-        var run = SharedRun.Start(RedsHidden, () => Squad(hidden: true))
-            .Stage(SecondBound, sim => bound = PeakPressureDuringTheFirstBound(sim, untilSecondBound: true));
-        return (run, bound.First!, bound.Second!, bound.Peak);
-    });
+    private static readonly SharedRun HiddenInTheOpen = SharedRun.Start(RedsHidden, () => Squad(hidden: true))
+        .Stage(SecondBound, sim => (Hidden.First, Hidden.Second, Hidden.PeakPressure) = PeakPressureDuringTheFirstBound(sim, untilSecondBound: true));
 
     private const string RedsHidden = "rj and kk know of both red fighters, and both are hidden";
     private const string SecondBound = "rj has ordered two bounds";
@@ -125,9 +133,8 @@ public class CoverFireEffectTests
     [Fact]
     public void A_direction_burst_puts_an_enemy_near_its_aim_point_under_fire()
     {
-        var (run, first, second, _) = HiddenInTheOpen.Value;
-        run.Require(SecondBound);
-        var sim = run.Sim;
+        var sim = HiddenInTheOpen.Require(SecondBound);
+        var (first, second) = (Hidden.First!, Hidden.Second!);
 
         Assert.NotEmpty(BurstsDuring(sim, first, second));
         Assert.Contains(sim.Events.OfType<FiredUpon>(), e => e.AgentId == "red-a" && e.EnemyId == "kk" && e.Time > first.Time);
@@ -138,8 +145,8 @@ public class CoverFireEffectTests
     {
         // The same hidden red fighters, with and without a forest belt 10 m deep across kk's lines of fire, 40 m short of
         // them: the forest lowers the pressure red-a takes during the bound.
-        HiddenInTheOpen.Value.Run.Require(SecondBound);
-        var open = HiddenInTheOpen.Value.PeakPressure;
+        HiddenInTheOpen.Require(SecondBound);
+        var open = Hidden.PeakPressure;
         var forest = PeakPressureDuringTheFirstBound(Squad(hidden: true, terrain: map => map.Fill(TerrainClass.Forest, 140, 230, 240, 240))).Peak;
 
         Assert.True(open > 0, "the ground: red-a took no pressure in the open");
