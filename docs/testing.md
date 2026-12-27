@@ -52,6 +52,35 @@ Expected unit 'alpha' to be at (500, 500, 40) (±0.01 m), but it is 40 m away.
 - **Determinism.** Every scenario is reproducible. A test that passes only sometimes is a bug in the
   simulation (ADR 0005), never something to retry.
 
+## Sharing a run
+
+A slow scenario that several facts only read runs once, as a `SharedRun` (`tests/Twin.Testing/SharedRun.cs`).
+Share a run only when every fact reads it without ordering, stepping or running it on; a fact that gives an
+order after setup builds its own run. Determinism tests that compare two runs keep a second, independent run.
+
+```csharp
+private const string ContactIsBroken = "the squad breaks contact";
+
+private static readonly SharedRun Broken = SharedRun.Start("the break-contact order takes effect", Breaking)
+    .Stage(ContactIsBroken, sim => sim.RunUntil(ContactBroken, BreakingContact, ContactIsBroken))
+    .Stage("rj arrives at the rally point", sim => ...);
+
+[Fact]
+public void BC3_...()
+{
+    var sim = Broken.Require(ContactIsBroken);
+    ...
+}
+```
+
+- **One stage per wait.** Each `RunUntil` or `RunFor` in a row is its own stage, named by what it waits for
+  (reuse the name as the `RunUntil` description). A run with one wait is `Start` alone.
+- **Require the last stage a fact needs.** `Require(stage)` runs the shared run on first use and returns it.
+  `Require()` needs the whole run. If a stage fails, only the facts that need it fail, each naming the stage.
+- **Record values at their moment.** What a fact reads at an earlier moment than the run's end (a count, a time, a
+  place) is set by the stage that reaches it, in a small holder class declared before the run.
+- **Keep the moment.** Splitting a wait into stages must not step an extra tick or stretch its timeout.
+
 ## Extending the kit
 
 Add vocabulary when two tests would otherwise duplicate setup or assertion logic. Each addition gets a doc
