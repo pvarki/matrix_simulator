@@ -37,15 +37,15 @@ public class SquadDefendAreaSquadScoreTests
     // Each scenario below is run once for every fact that only reads it (they must not order, step or run it on).
 
     /// <summary>The squad in a 300 m square with the threat to the north-east, after 15 s.</summary>
-    private static readonly Lazy<ScenarioRun> AtAnAngle = new(() =>
+    private static readonly SharedRun AtAnAngle = SharedRun.Start("the squad in the 300 m square, the threat to the north-east, 15 s on", () =>
         Ordered(Open(), new Vec2(290, 300), Square(new Vec2(300, 300), 150), new Vec2(1, 1)).RunFor(TimeSpan.FromSeconds(15)));
 
     /// <summary>The squad in a circle of 50 m on an open field, the threat to the north, after three calm minutes.</summary>
-    private static readonly Lazy<ScenarioRun> OpenCircle = new(() =>
+    private static readonly SharedRun OpenCircle = SharedRun.Start("the squad in the 50 m circle, three calm minutes on", () =>
         Ordered(Open(), new Vec2(150, 150), DefenceArea.Circle(new Vec2(162, 150), 50), North).RunFor(Calm));
 
-    private static readonly Lazy<ScenarioRun> InWideSquare = new(() => InNewSquare(150));
-    private static readonly Lazy<ScenarioRun> InNarrowSquare = new(() => InNewSquare(50));
+    private static readonly SharedRun InWideSquare = SharedRun.Start("the squad in the 300 m square, three calm minutes on", () => InNewSquare(150));
+    private static readonly SharedRun InNarrowSquare = SharedRun.Start("the squad in the 100 m square, three calm minutes on", () => InNewSquare(50));
 
     /// <summary>The squad in a square of <paramref name="half"/> metres either side of (300, 300), the threat to the north, after three calm minutes.</summary>
     private static ScenarioRun InNewSquare(double half) =>
@@ -54,8 +54,8 @@ public class SquadDefendAreaSquadScoreTests
     /// <summary>The shared run of <see cref="InNewSquare"/> for the 300 m (half 150) or the 100 m (half 50) square.</summary>
     private static ScenarioRun InSquare(double half) => half switch
     {
-        150 => InWideSquare.Value,
-        50 => InNarrowSquare.Value,
+        150 => InWideSquare.Require(),
+        50 => InNarrowSquare.Require(),
         _ => throw new ArgumentOutOfRangeException(nameof(half), half, "only the 300 m and the 100 m square are shared"),
     };
 
@@ -70,7 +70,7 @@ public class SquadDefendAreaSquadScoreTests
         var centre = new Vec2(300, 300);
         var area = Square(centre, 150);
         var threat = new Vec2(1, 1);
-        var sim = AtAnAngle.Value;
+        var sim = AtAnAngle.Require();
 
         var assigned = sim.Events.OfType<SquadDefenceAssigned>().First();
         Assert.NotNull(assigned.Place);
@@ -96,7 +96,7 @@ public class SquadDefendAreaSquadScoreTests
         var centre = new Vec2(300, 300);
         var area = Square(centre, 150);
         var threat = new Vec2(1, 1);
-        var sim = AtAnAngle.Value;
+        var sim = AtAnAngle.Require();
 
         Assert.DoesNotContain(sim.Events, e => e is PositionNotFound);
         var place = sim.Events.OfType<SquadDefenceAssigned>().First().Place;
@@ -145,7 +145,7 @@ public class SquadDefendAreaSquadScoreTests
     [Fact]
     public void SB3_the_total_is_half_the_combined_score_plus_the_squads_sight()
     {
-        var sim = OpenCircle.Value;
+        var sim = OpenCircle.Require();
 
         var assigned = sim.Events.OfType<SquadDefenceAssigned>().Single();
         var ready = Assert.Single(sim.Events.OfType<SquadDefenceReady>());
@@ -157,7 +157,7 @@ public class SquadDefendAreaSquadScoreTests
     [Fact]
     public void SB3_on_an_open_field_every_point_of_the_threat_sector_is_covered()
     {
-        var sim = OpenCircle.Value;
+        var sim = OpenCircle.Require();
 
         var ready = Assert.Single(sim.Events.OfType<SquadDefenceReady>());
         Assert.Equal(1, ready.Score.Sight, precision: 9);
