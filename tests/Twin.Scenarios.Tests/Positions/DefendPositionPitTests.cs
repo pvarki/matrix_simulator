@@ -131,20 +131,22 @@ public class DefendPositionPitTests
     }
 
     /// <summary>
-    /// A pit dug for a quarter of an hour 5 m north of the area (it adds 0.4 × 0.29, about 0.12), and blue's calm time
-    /// after its first position; with <paramref name="ownPit"/>, blue's first spot, (202, 50), has a pit dug for an hour.
+    /// The pit of <see cref="InTheOpen"/> and a pit dug for an hour at blue's first spot, (202, 50), run on through blue's
+    /// calm time after its first position.
     /// </summary>
-    private static ScenarioRun NearAShallowPit(bool ownPit)
+    private static ScenarioRun NearAShallowPit()
     {
-        (Vec2, TimeSpan)[] pits = ownPit ? [(NorthOfArea, QuarterHour), (Chosen(Bare.Require()).Position, AnHour)] : [(NorthOfArea, QuarterHour)];
-        var sim = Defend(pits);
+        var sim = Defend((NorthOfArea, QuarterHour), (Chosen(Bare.Require()).Position, AnHour));
         sim.RunFor(Calm);
         return sim;
     }
 
     private const string FirstPositionInTheOpen = "blue occupies its first position, a shallow pit north of the area";
 
-    /// <summary><see cref="NearAShallowPit"/> without blue's own pit, in two stages: its first position, then its calm time.</summary>
+    /// <summary>
+    /// A pit dug for a quarter of an hour 5 m north of the area (it adds 0.4 × 0.29, about 0.12), in two stages: blue's
+    /// first position, then its calm time after it.
+    /// </summary>
     private static readonly SharedRun InTheOpen = SharedRun.Start(FirstPositionInTheOpen, () => Defend((NorthOfArea, QuarterHour)))
         .Stage("blue's calm time after its first position", sim => sim.RunFor(Calm));
 
@@ -174,7 +176,7 @@ public class DefendPositionPitTests
     [Fact]
     public void DPP6_a_fighter_in_a_deep_pit_stays_in_it_in_calm_time_where_one_in_the_open_moves()
     {
-        var sim = NearAShallowPit(ownPit: true);
+        var sim = NearAShallowPit();
 
         Assert.NotEmpty(Improvements(InTheOpen.Require())); // the same spot without its pit: blue moves (DPP5)
         Assert.Empty(Improvements(sim));

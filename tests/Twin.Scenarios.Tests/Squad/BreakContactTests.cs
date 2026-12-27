@@ -88,7 +88,7 @@ public class BreakContactTests
     private const string TwoMinutesThere = "two minutes at the rally point";
     private const string SevenMinutesThere = "seven minutes at the rally point";
 
-    /// <summary>What <see cref="Broken"/> records (declared first: its stages write here); each value is set by the stage that reaches its moment.</summary>
+    /// <summary>What <see cref="Broken"/> records; each value is set by the stage that reaches its moment.</summary>
     private static readonly BrokenRecord Recorded = new();
 
     /// <summary>
@@ -145,18 +145,17 @@ public class BreakContactTests
     private static SharedRun BreakingContactRun()
     {
         var checkedBounds = 0;
-        var result = Recorded;
         return SharedRun.Start(OrderTakesEffect, () =>
         {
             var (sim, boundsBefore) = Breaking();
-            (result.BoundsBefore, result.OrderedAt, result.LastInSight) = (boundsBefore, sim.TimeSeconds, sim.TimeSeconds);
+            (Recorded.BoundsBefore, Recorded.OrderedAt, Recorded.LastInSight) = (boundsBefore, sim.TimeSeconds, sim.TimeSeconds);
             checkedBounds = boundsBefore;
             return sim;
         })
             .Stage(ThreeBoundsBack, sim => sim.RunUntil(s =>
             {
                 Record(s);
-                return result.BoundsBack.Count >= 3 || ContactBroken(s);
+                return Recorded.BoundsBack.Count >= 3 || ContactBroken(s);
             }, BreakingContact, ThreeBoundsBack))
             .Stage(ContactIsBroken, sim =>
             {
@@ -167,24 +166,24 @@ public class BreakContactTests
                     {
                         Record(s);
                         return ContactBroken(s);
-                    }, BreakingContact - TimeSpan.FromSeconds(sim.TimeSeconds - result.OrderedAt), ContactIsBroken);
+                    }, BreakingContact - TimeSpan.FromSeconds(sim.TimeSeconds - Recorded.OrderedAt), ContactIsBroken);
                 }
 
-                result.End = sim.Events.OfType<AdvanceEnded>().First(e => e.Reason == AdvanceEndReason.ContactBroken);
-                result.ShotAt = SpecBreakContact.ShotAtSince(sim, result.OrderedAt);
-                result.BoundsAtEnd = SpecAdvance.Bounds(sim).Count;
+                Recorded.End = sim.Events.OfType<AdvanceEnded>().First(e => e.Reason == AdvanceEndReason.ContactBroken);
+                Recorded.ShotAt = SpecBreakContact.ShotAtSince(sim, Recorded.OrderedAt);
+                Recorded.BoundsAtEnd = SpecAdvance.Bounds(sim).Count;
             })
             .Stage(RjArrives, sim =>
             {
-                sim.RunUntil(s => s.Events.OfType<Arrived>().Any(e => e.AgentId == "rj" && e.Time >= result.End.Time), FiveMinutes, RjArrives);
-                result.RjOnArrival = sim.Unit("rj").Position.Xy;
-                result.BoundsOnArrival = SpecAdvance.Bounds(sim).Count;
+                sim.RunUntil(s => s.Events.OfType<Arrived>().Any(e => e.AgentId == "rj" && e.Time >= Recorded.End.Time), FiveMinutes, RjArrives);
+                Recorded.RjOnArrival = sim.Unit("rj").Position.Xy;
+                Recorded.BoundsOnArrival = SpecAdvance.Bounds(sim).Count;
             })
             .Stage(TwoMinutesThere, sim =>
             {
                 sim.RunFor(TwoMinutes);
-                result.HeldAt = sim.Squad("r1").Members.ToDictionary(m => m.UnitId, m => sim.Unit(m.UnitId).Position.Xy);
-                result.BoundsHeld = SpecAdvance.Bounds(sim).Count;
+                Recorded.HeldAt = sim.Squad("r1").Members.ToDictionary(m => m.UnitId, m => sim.Unit(m.UnitId).Position.Xy);
+                Recorded.BoundsHeld = SpecAdvance.Bounds(sim).Count;
             })
             .Stage(SevenMinutesThere, sim => sim.RunFor(FiveMinutes));
 
@@ -194,13 +193,13 @@ public class BreakContactTests
             var moving = SpecAdvance.TeamsMoving(s);
             if (moving.Count > 1)
             {
-                result.Violations.Add($"t={s.TimeSeconds:0.##}: {string.Join(", ", moving)} bound together");
+                Recorded.Violations.Add($"t={s.TimeSeconds:0.##}: {string.Join(", ", moving)} bound together");
             }
 
             var bounds = SpecAdvance.Bounds(s);
             for (; checkedBounds < bounds.Count; checkedBounds++)
             {
-                if (checkedBounds == result.BoundsBefore)
+                if (checkedBounds == Recorded.BoundsBefore)
                 {
                     continue;
                 }
@@ -209,19 +208,19 @@ public class BreakContactTests
                 var notReady = SpecAdvance.NotReadyToFire(s, bounds[checkedBounds - 1]);
                 if (notReady.Count > 0)
                 {
-                    result.Violations.Add($"t={s.TimeSeconds:0.##}: {bounds[checkedBounds].Team} ordered while " +
+                    Recorded.Violations.Add($"t={s.TimeSeconds:0.##}: {bounds[checkedBounds].Team} ordered while " +
                         $"{string.Join(", ", notReady)} of the {bounds[checkedBounds - 1].Team} team were not ready to fire");
                 }
             }
 
-            for (var i = result.BoundsBefore + result.BoundsBack.Count; i < bounds.Count; i++)
+            for (var i = Recorded.BoundsBefore + Recorded.BoundsBack.Count; i < bounds.Count; i++)
             {
-                result.BoundsBack.Add((bounds[i], Teams.ToDictionary(t => t, t => SpecAdvance.Place(s, t))));
+                Recorded.BoundsBack.Add((bounds[i], Teams.ToDictionary(t => t, t => SpecAdvance.Place(s, t))));
             }
 
             if (SpecBreakContact.InSightOfAnEnemy(s))
             {
-                result.LastInSight = s.TimeSeconds;
+                Recorded.LastInSight = s.TimeSeconds;
             }
         }
     }

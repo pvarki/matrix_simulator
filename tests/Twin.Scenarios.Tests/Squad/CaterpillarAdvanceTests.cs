@@ -110,6 +110,7 @@ public class CaterpillarAdvanceTests
     /// <summary>What <see cref="FarRedsAdvance"/> records; each value is set by the stage that reaches its moment.</summary>
     private static readonly AdvanceRecord FarRedsAt = new();
 
+    /// <summary>What an advance run records: <see cref="FarRedsAdvance"/> all of it, <see cref="ShortRangeAdvance"/> only when it was ordered.</summary>
     private sealed class AdvanceRecord
     {
         /// <summary>When the objective order was given.</summary>

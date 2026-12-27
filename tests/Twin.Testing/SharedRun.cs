@@ -21,7 +21,7 @@ public sealed class SharedRun
     {
         ArgumentNullException.ThrowIfNull(build);
         var run = new SharedRun();
-        run._stages.Add((stage, () => run._sim = build()));
+        run.Add(stage, () => run._sim = build());
         return run;
     }
 
@@ -34,14 +34,15 @@ public sealed class SharedRun
             throw new InvalidOperationException($"The shared run has already run; stage '{stage}' comes too late.");
         }
 
-        _stages.Add((stage, () => step(_sim!)));
+        Add(stage, () => step(_sim!));
         return this;
     }
 
     /// <summary>
     /// Runs the shared run if no fact has yet, and returns it once it reached <paramref name="stage"/> (and so every stage
     /// before it). Fails with a <see cref="ScenarioAssertionException"/> naming the stage and giving the error of the stage
-    /// that failed otherwise.
+    /// that failed otherwise. The first call runs every stage, so the run comes back as far as it got, not as it stood at
+    /// <paramref name="stage"/>: read earlier moments from values a stage recorded.
     /// </summary>
     public ScenarioRun Require(string stage)
     {
@@ -63,6 +64,16 @@ public sealed class SharedRun
 
     /// <summary>Runs the shared run if no fact has yet, and returns it once it reached its last stage.</summary>
     public ScenarioRun Require() => Require(_stages[^1].Name);
+
+    private void Add(string stage, Action step)
+    {
+        if (_stages.Exists(s => s.Name == stage))
+        {
+            throw new InvalidOperationException($"The shared run already has a stage '{stage}'.");
+        }
+
+        _stages.Add((stage, step));
+    }
 
     // Any error of a stage is recorded, not only timeouts: it is rethrown, as the inner exception, to each fact that needs
     // the stage, and no fact that needs only earlier stages should fail on it.
