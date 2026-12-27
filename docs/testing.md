@@ -59,26 +59,38 @@ Share a run only when every fact reads it without ordering, stepping or running 
 order after setup builds its own run. Determinism tests that compare two runs keep a second, independent run.
 
 ```csharp
-private const string ContactIsBroken = "the squad breaks contact";
+private static readonly StopRecord AtStop = new(); // what a stage records at its moment
 
-private static readonly SharedRun Broken = SharedRun.Start("the break-contact order takes effect", Breaking)
-    .Stage(ContactIsBroken, sim => sim.RunUntil(ContactBroken, BreakingContact, ContactIsBroken))
-    .Stage("rj arrives at the rally point", sim => ...);
+private const string OneTickAfterStop = "one tick after Stop";
+
+private static readonly SharedRun Stopped = SharedRun.Start("every member remembers", () => Ordered().RunUntil(
+        s => Members.All(id => s.Unit(id).RememberedPositions.ContainsKey(PositionKind.Primary)), Preparation, "every member remembers"))
+    .Stage(OneTickAfterStop, sim =>
+    {
+        AtStop.StoppedAt = sim.TimeSeconds;
+        sim.Order("rj", new Stop()).Step();
+        AtStop.StillRemembering = Members.Where(id => sim.Unit(id).RememberedPositions.Count > 0).ToList();
+    })
+    .Stage("two minutes after Stop", sim => sim.RunFor(TimeSpan.FromMinutes(2)));
 
 [Fact]
-public void BC3_...()
+public void EX7_stop_ends_the_preparation_and_the_members_forget_their_positions()
 {
-    var sim = Broken.Require(ContactIsBroken);
-    ...
+    Stopped.Require(OneTickAfterStop);
+    Assert.Empty(AtStop.StillRemembering);
 }
 ```
+
+(`tests/Twin.Scenarios.Tests/Positions/SquadDefencePreparationTests.cs`)
 
 - **One stage per wait.** Each `RunUntil` or `RunFor` in a row is its own stage, named by what it waits for
   (reuse the name as the `RunUntil` description). A run with one wait is `Start` alone.
 - **Require the last stage a fact needs.** `Require(stage)` runs the shared run on first use and returns it.
   `Require()` needs the whole run. If a stage fails, only the facts that need it fail, each naming the stage.
-- **Record values at their moment.** What a fact reads at an earlier moment than the run's end (a count, a time, a
-  place) is set by the stage that reaches it, in a small holder class declared before the run.
+- **The run comes back at its end.** The first `Require` runs every stage, so a fact gets the run as far as it
+  got, not as it stood at the stage it named.
+- **Record values at their moment.** What a fact reads at an earlier moment (a count, a time, a place) is set by
+  the stage that reaches it, in a small holder like `AtStop`.
 - **Keep the moment.** Splitting a wait into stages must not step an extra tick or stretch its timeout.
 
 ## Extending the kit
