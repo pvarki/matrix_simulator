@@ -1,8 +1,9 @@
 name: Merge conflict ping
 # Pings the author of an open PR into main on Discord when the PR has merge conflicts.
-# Most conflicts come from PRs going stale, so the job runs once each weekday morning and checks all
+# Most conflicts come from PRs going stale, so the job runs twice a day, every day, and checks all
 # open PRs into main (first 100). Right after a push to main, authors usually notice a conflict
-# without a ping. The schedule is in UTC: 06:17 is 08:17 in Helsinki in winter and 09:17 in summer.
+# without a ping. The schedule is in UTC: 06:17 and 13:17 are 08:17 and 15:17 in Helsinki in
+# winter, and 09:17 and 16:17 in summer.
 # GitHub may delay or skip scheduled runs. Run it by hand from the Actions tab with "Run workflow".
 # No PR event triggers it: pull_request does not run on a PR with merge conflicts, and GitHub blocks
 # pull_request_target on public repositories unless an Actions policy allows it (#152).
@@ -30,7 +31,7 @@ name: Merge conflict ping
 #   Turn it back on in the Actions tab.
 on:
   schedule:
-    - cron: '17 6 * * 1-5'
+    - cron: '17 6,13 * * *'
   workflow_dispatch:
 # One run at a time, so two runs cannot ping the same conflict twice.
 concurrency:
