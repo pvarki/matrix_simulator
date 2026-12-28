@@ -9,8 +9,8 @@ namespace Twin.Sim.Tests.Scenarios;
 
 /// <summary>
 /// The <c>rules</c> section of a v2 scenario file (pvarki/markdown-projectmatrix-pm#87, C3 and M1): calibration values
-/// for combat (posture, suppression, doctrine and drill, observation), squad doctrine, infantry movement and the three
-/// weapons. A file names only the values it changes; everything else keeps the simulation's defaults. Key names are
+/// for combat (posture, suppression, doctrine and drill, observation), squad doctrine, infantry movement, the three
+/// weapons and whether soldiers dig. A file names only the values it changes; everything else keeps the simulation's defaults. Key names are
 /// pinned, so renaming a C# parameter cannot change the file format silently.
 /// </summary>
 public class ScenarioRulesTests
@@ -98,6 +98,20 @@ public class ScenarioRulesTests
         Assert.False(config.Combat.Observation.IsOff);
     }
 
+    [Theory]
+    [InlineData("""{ }""", true)]
+    [InlineData("""{ "digging": true }""", true)]
+    [InlineData("""{ "digging": false }""", false)]
+    public void Digging_is_on_unless_the_rules_switch_it_off(string rules, bool digs)
+    {
+        var scenario = TestScenarioFolder.Load(File(rules));
+        var simulation = scenario.CreateSimulation(LeaderAnswer.Grant);
+
+        Assert.Equal(DiggingRules.Default with { Enabled = digs }, scenario.Config.Digging);
+        Assert.Equal(digs, simulation.Config.Digging.Enabled);
+        Assert.Equal(digs, Scenario.FromDefinition(scenario).Build().Simulation.Config.Digging.Enabled);
+    }
+
     [Fact]
     public void Squad_doctrine_movement_and_weapon_rules_reach_the_simulation()
     {
@@ -134,6 +148,7 @@ public class ScenarioRulesTests
     [InlineData("""{ "combat": { "doctrine": { "returnFireOverridesFireAt": 1 } } }""", "$.rules.combat.doctrine.returnFireOverridesFireAt")]
     [InlineData("""{ "combat": { "doctrine": { "permissionAnswers": "later" } } }""", "$.rules.combat.doctrine.permissionAnswers")]
     [InlineData("""{ "combat": { "observation": "on" } }""", "$.rules.combat.observation")]
+    [InlineData("""{ "digging": "off" }""", "$.rules.digging")]
     [InlineData("""{ "combat": { "standing": 1 } }""", "$.rules.combat.standing")]
     [InlineData("""{ "movement": { "infantry": { "maxSlope": -0.1 } } }""", "$.rules.movement.infantry.maxSlope")]
     public void A_negative_or_non_finite_rule_value_fails_with_its_path(string rules, string path)
@@ -163,7 +178,7 @@ public class ScenarioRulesTests
     /// <summary>The keys of each section of <c>rules</c>, as the error for an unknown key lists them.</summary>
     public static TheoryData<string, string> RulesKeys() => new()
     {
-        { "", "combat, movement, squad, weapons" },
+        { "", "combat, digging, movement, squad, weapons" },
         {
             "combat",
             "canopyHeightMeters, crouching, doctrine, flashTransmission, forestAttenuationMeters, observation, pinnedSeconds, " +

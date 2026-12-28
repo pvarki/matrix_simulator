@@ -47,8 +47,9 @@ public sealed class Scenario
 
     /// <summary>
     /// Starts a scenario with the world and the rules of a scenario file (<see cref="ScenarioDefinition.Config"/>: tick
-    /// rate, seed, leader, permission, combat and squad doctrine). It adds none of the file's units or squads: the test
-    /// adds its own. Digging is as in the file (the simulation's default), not switched off as in <see cref="Create"/>.
+    /// rate, seed, leader, permission, combat, squad doctrine and digging). It adds none of the file's units or squads: the
+    /// test adds its own. Digging is as in the file (on unless its rules switch it off), not switched off as in
+    /// <see cref="Create"/>.
     /// </summary>
     public static Scenario FromDefinition(ScenarioDefinition definition)
     {
