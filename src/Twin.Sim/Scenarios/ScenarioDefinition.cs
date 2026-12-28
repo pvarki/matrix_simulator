@@ -46,8 +46,8 @@ public sealed class ScenarioDefinition
     public IReadOnlyList<ScenarioSquad> Squads { get; }
 
     /// <summary>
-    /// The rules of the run: tick rate, seed, the scripted leader (null if the scenario has none), permission, combat and
-    /// squad doctrine.
+    /// The rules of the run: tick rate, seed, the scripted leader (null if the scenario has none), permission, combat,
+    /// squad doctrine and digging.
     /// </summary>
     public SimulationConfig Config { get; }
 
@@ -175,7 +175,7 @@ public sealed class ScenarioDefinition
     {
         var leader = Get<ScriptedLeader?>(root, "$", "leader", ReadLeader, null);
         var rules = ReadRules(root);
-        var config = ReadConfig(root, leader, rules.Combat, rules.Squad);
+        var config = ReadConfig(root, leader, rules.Combat, rules.Squad) with { Digging = rules.Digging };
         var ids = new SortedSet<string>(StringComparer.Ordinal);
         var units = Get(
             root, "$", "units", (e, path) => Items(e, path).Select(x => ReadUnit(x.Item, x.Path, world, local, rules)).ToList(), []);
@@ -533,7 +533,7 @@ public sealed class ScenarioDefinition
 
     /// <summary>
     /// The <c>rules</c> section of a v2 file (format: scenarios/README.md): calibration values for combat, squad doctrine,
-    /// infantry movement and the weapons. Values the file does not name keep the simulation's defaults.
+    /// infantry movement, the weapons and digging (on or off). Values the file does not name keep the simulation's defaults.
     /// </summary>
     private static Calibration ReadRules(JsonElement root)
     {
@@ -544,7 +544,7 @@ public sealed class ScenarioDefinition
         }
 
         const string path = "$.rules";
-        Section(rules, path, "combat", "movement", "squad", "weapons");
+        Section(rules, path, "combat", "digging", "movement", "squad", "weapons");
         var infantry = Get(
             rules, path, "movement",
             (e, p) => Get(Section(e, p, "infantry"), p, "infantry", (x, xp) => Override(x, xp, d.Infantry), d.Infantry),
@@ -561,7 +561,8 @@ public sealed class ScenarioDefinition
             infantry,
             Weapon("rifle", d.Rifle),
             Weapon("machineGun", d.MachineGun),
-            Weapon("heavyMachineGun", d.HeavyMachineGun));
+            Weapon("heavyMachineGun", d.HeavyMachineGun),
+            d.Digging with { Enabled = Get(rules, path, "digging", Flag, d.Digging.Enabled) });
     }
 
     /// <summary>
@@ -810,11 +811,11 @@ public sealed class ScenarioDefinition
     /// <summary>The calibration values a scenario's <c>rules</c> section can change.</summary>
     private sealed record Calibration(
         CombatRules Combat, SquadDoctrine Squad, MovementProfile Infantry, WeaponProfile Rifle, WeaponProfile MachineGun,
-        WeaponProfile HeavyMachineGun)
+        WeaponProfile HeavyMachineGun, DiggingRules Digging)
     {
         public static Calibration Default { get; } = new(
             CombatRules.Default, SquadDoctrine.Default, MovementProfile.Infantry, WeaponProfile.Rifle, WeaponProfile.MachineGun,
-            WeaponProfile.HeavyMachineGun);
+            WeaponProfile.HeavyMachineGun, DiggingRules.Default);
 
         /// <summary>A weapon by its name in scenario.json.</summary>
         public WeaponProfile Weapon(JsonElement e, string path) => Text(e, path) switch

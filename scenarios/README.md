@@ -241,16 +241,18 @@ rules
              rushMinSeconds, rushMaxSeconds, rushSpeedFactor
     defencePreparation: enabled (true/false), exchangeTurnDegrees, backupNearMeters, backupFarMeters,
                         flankRadiusMeters, flankHalfAngleDegrees, settleWaitSeconds
+  digging: true|false
   movement: { infantry: roadMps openMps fieldMps forestMps bogMps maxSlope eyeHeightMeters }
   weapons: rifle|machineGun|heavyMachineGun { hitProbabilityAtZero hitFalloffMeters maxRangeMeters secondsPerShot
            rounds soundRangeMeters flashSeconds suppressionPerRound roundsPerBurst snapSecondsPerShot }
 ```
 
-`observation: "off"` switches spotting off (backlogs 0002 and 0003). A weapon's class and `canRappel` are not
-calibration and cannot be set here; nor can the squad's cover fire (backlog 0016), which is off unless a demo turns it
-on. The weapons named on units and members, every unit's infantry profile and the squads' starting intervals use the
-calibrated values. Tests can start from a file's world and rules with
-`Scenario.FromDefinition(definition)` (`tests/Twin.Testing`).
+`observation: "off"` switches spotting off (backlogs 0002 and 0003). `digging: false` switches digging off (backlog
+0014); without it soldiers dig, the simulation's default. A weapon's class and `canRappel` are not calibration and
+cannot be set here; nor can the squad's cover fire (backlog 0016), which is off unless a demo turns it on.
+The weapons named on units and members, every unit's infantry profile and the squads' starting intervals use the
+calibrated values. Tests can start from a file's world and rules with `Scenario.FromDefinition(definition)`
+(`tests/Twin.Testing`), digging included.
 
 #### Migrating a v1 file
 
