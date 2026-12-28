@@ -118,6 +118,11 @@ public sealed class ScenarioDefinition
                 ? (unit.Id, unit.Position, corridor, unit.Profile)
                 : throw new InvalidOperationException("The scenario has no corridor order.");
 
+    /// <summary>
+    /// The newest scenario.json format (<c>schemaVersion</c>; scenarios/README.md). Files from version 1 up to this one load.
+    /// </summary>
+    public const int CurrentSchemaVersion = 2;
+
     /// <summary>Reads the scenario in <paramref name="directory"/>.</summary>
     /// <exception cref="InvalidDataException">The file is not a valid scenario.</exception>
     public static ScenarioDefinition Load(string directory)
@@ -138,9 +143,9 @@ public sealed class ScenarioDefinition
         using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "scenario.json")));
         var root = json.RootElement.ValueKind == JsonValueKind.Object ? json.RootElement : throw Error("$", "must be an object.");
         var schema = Get(root, "$", "schemaVersion", Number);
-        if (schema is not (1 or 2))
+        if (schema < 1 || schema > CurrentSchemaVersion || schema != Math.Floor(schema))
         {
-            throw Error("$.schemaVersion", $"unsupported version {schema}; expected 1 or 2.");
+            throw Error("$.schemaVersion", $"unsupported version {schema}; expected 1 to {CurrentSchemaVersion}.");
         }
 
         if (schema == 1)
