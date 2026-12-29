@@ -7,14 +7,15 @@ using Twin.Testing;
 namespace Twin.Scenarios.Tests.Radio;
 
 /// <summary>
-/// Two starting at once (backlog 0027 task 1, criterion 3, developer 2026-12-17): when two or more messages are queued
-/// on a free net at the same time, the senders first settle who speaks, so the first of them in the queue's order goes
+/// Two starting at once (backlog 0027 task 1, criterion 3, developer 2026-12-17): when two or more senders queue a
+/// message on a free net at the same time, they first settle who speaks, so the first of them in the queue's order goes
 /// on the air 5 s later than it otherwise would, and the rest follow it as usual. A message already on the air is not
-/// part of a collision: the others hear the net busy and wait. Companion of <see cref="RadioNetTests"/>.
+/// part of a collision: the others hear the net busy and wait. Companion of <see cref="RadioNetTests"/>; one sender's
+/// own messages: <see cref="RadioSameSenderTests"/>.
 /// </summary>
 public class RadioCollisionTests
 {
-    /// <summary>The wait when two start at once: 5 s [PROPOSAL].</summary>
+    /// <summary>The wait when two senders start at once: 5 s [PROPOSAL].</summary>
     private static readonly TimeSpan CollisionWait = TimeSpan.FromSeconds(5);
 
     private static readonly TimeSpan Plenty = TimeSpan.FromMinutes(2);
@@ -33,7 +34,7 @@ public class RadioCollisionTests
             .Build();
 
     [Fact]
-    public void Two_messages_queued_at_once_on_a_free_net_wait_five_seconds_before_the_first_goes_on_the_air()
+    public void Two_senders_queueing_at_once_on_a_free_net_wait_five_seconds_before_the_first_goes_on_the_air()
     {
         var sim = Platoon();
 
