@@ -1,9 +1,9 @@
 # 0026. The platoon leader on the planner (estimate, monitor, planning step)
 
-**Status:** draft, 2026-12-17. The rest of ADR 0020 step 3: the frame in which the platoon leader decides. Builds on
-the planner engine (backlog 0023, merged in #120) and on two drafts not built yet: the leader's picture (0024,
-PR #121) and its orders (0025, PR #123). The attack methods themselves, and JJ's movement, are Oskari's and Roope's
-(pm#111).
+**Status:** reviewed on PR #126, not built (2026-12-29). The rest of ADR 0020 step 3: the frame in which the platoon
+leader decides. Builds on the planner engine (backlog 0023, merged in #120) and on two items not built yet: the
+leader's picture (0024, PR #121) and its orders (0025, PR #123). The attack methods themselves, and JJ's movement, are
+Oskari's and Roope's (pm#111).
 
 ## Story
 As a developer writing the platoon's attack methods (pm#111), I have a platoon leader that runs them: it builds the
@@ -26,9 +26,12 @@ out, and logs why it chose what it chose.
 3. **The terrain service.** Firing positions, routes and cover for the methods, sorted by score and then id. The
    planner does no geometry (ADR 0020 section 2).
 4. **The execution monitor.** Gives a step to the order path (0025) when its start conditions hold, ties the squads'
-   reports to steps by order id (0024), and watches each step's time limit and the plan's assumptions.
-5. **The drill rule** (ADR 0020 open point 9). The monitor gives no order to a squad while a drill under fire is before
-   `ReturningFire`; the wait has a time limit.
+   reports to steps by order id (0024), and watches each step's time limit and the plan's assumptions. A broken
+   assumption ends the plan, as a failed step does.
+5. **The drill rule** (ADR 0020 open point 9), used, not built, here. The monitor gives an order when the step's start
+   conditions hold, whatever the squad is doing: it reads only belief, and `ILeaderView` has no drill stage. The order
+   waits at the squad until the drill is at `ReturningFire`; that mechanism is backlog 0025's. An order that lapses
+   there comes back with its id and reason, and the monitor fails the step.
 6. **The planning step as a system,** after perception, with its place in the ADR 0013 table and `SystemOrderTests`.
    The planning delay is a doctrine value. The plan, its tree and the monitor's progress are in the state hash.
 7. **`PlanChosen` in the event log:** chosen and rejected methods, failed preconditions, node count (ADR 0014: a new
@@ -47,7 +50,9 @@ out, and logs why it chose what it chose.
   and firing" when support by fire has its item.
 - A step that does not start or finish in its time limit fails. Without replanning (step 4) the plan ends there, and
   the log says why.
-- No order reaches a squad in a drill before `ReturningFire`.
+- An assumption of the plan that breaks ends the plan the same way.
+- An order given while the squad is in a drill under fire takes effect only at `ReturningFire`. One that lapses reaches
+  the platoon leader with its id and reason, and its step fails.
 - The same scenario and seed give the same `PlanChosen` sequence.
 - Scenario tests assert the outcome and the `PlanChosen` sequence, not single ticks.
 
@@ -64,6 +69,10 @@ out, and logs why it chose what it chose.
 - **A failed step ends the plan** until step 4: the log says why, JJ waits, and the squads carry on by their own rules.
   A squad that already has an order from the plan keeps it (ADR 0020 section 1: the plan gives today's orders
   through the order path, and with no new plan, no new order replaces them).
+- **A broken assumption ends the plan the same way** until step 4 (2026-12-29, Hugo, PR #126).
+- **An order waits for a drill at the squad, not in the monitor** (2026-12-29, Hugo's proposal on PR #126; decided in
+  0025 and ADR 0020 open point 9). The first version holds every planner order, also those P2 lets through. The squad
+  does not report that an order waits: the step's time limit is enough for the monitor.
 - **`PlanChosen` lists no undone choices:** candidates dropped by backtracking are not logged (settles the 0023 note).
 - **Several spec PRs, one item.** Each part is specified against hand-made input, in this order: the situation estimate
   from a hand-made `ILeaderView`; the monitor from a hand-built plan and a scripted squad; then the planning system and
@@ -71,6 +80,13 @@ out, and logs why it chose what it chose.
 - **ADR 0017 open point 8 is confirmed by the developer:** the platoon leader's orders stand over the squad leader's
   own ideas. The product owner still has to confirm it before ADR 0017 and 0020 are accepted.
 
+## For the spec
+- Code under `src/Twin.Sim/Decisions/` does not use the names `Unit`, `Squad`, `Simulation` or `EventLog` (0023,
+  "For later items"): the ADR 0019 check looks for them.
+
 ## Open questions
 - **Step time limit.** From when it runs, and one value for all steps, one per kind of task, or worked out from the
-  route (left open in 0023, "For later items").
+  route (left open in 0023, "For later items"). To be settled before the monitor's spec PR.
+- **The step's time limit and the wait at the squad.** If a step fails on its time limit while its order still waits
+  for a drill, the order could take effect after the plan has ended. Either the wait's limit (0025) is always the
+  shorter one, or the order lapses with its step. To be settled with the step time limit.
