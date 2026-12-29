@@ -8,9 +8,9 @@ namespace Twin.Scenarios.Tests.Radio;
 
 /// <summary>
 /// Two starting at once (backlog 0027 task 1, criterion 3, developer 2026-12-17): when two or more messages are queued
-/// on a free net in the same whole second, the senders first settle who speaks, so the first of them in the queue's
-/// order goes on the air 5 s later than it otherwise would, and the rest follow it as usual. A message already on the
-/// air is not part of a collision: the others hear the net busy and wait. Companion of <see cref="RadioNetTests"/>.
+/// on a free net at the same time, the senders first settle who speaks, so the first of them in the queue's order goes
+/// on the air 5 s later than it otherwise would, and the rest follow it as usual. A message already on the air is not
+/// part of a collision: the others hear the net busy and wait. Companion of <see cref="RadioNetTests"/>.
 /// </summary>
 public class RadioCollisionTests
 {

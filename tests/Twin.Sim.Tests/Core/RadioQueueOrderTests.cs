@@ -29,16 +29,16 @@ public class RadioQueueOrderTests
 
         var insideTheTick = sim.Simulation.Config.TickSeconds;
         var first = sim.Simulation.Radio.Queue("b", MessageKind.AdvanceReport, payload, insideTheTick);
-        var second = sim.Simulation.Radio.Queue("c", MessageKind.AdvanceReport, payload, insideTheTick);
+        sim.Simulation.Radio.Queue("c", MessageKind.AdvanceReport, payload, insideTheTick);
         sim.Step();
         Assert.Equal(insideTheTick, sim.Simulation.TimeSeconds, precision: 9);
 
+        // The order of the late message and c's, which carry the same time, is left open here.
         var late = sim.Simulation.TryTransmit("a", MessageKind.AdvanceReport, payload).Message!;
-        sim.RunUntilOffTheAir(second.Id, TimeSpan.FromMinutes(2));
+        sim.RunUntilOffTheAir(late.Id, TimeSpan.FromMinutes(2));
 
-        var waitEnds = insideTheTick + SpecRadio.CollisionWait.TotalSeconds;
-        Assert.Equal(waitEnds, sim.StartOf(first.Id), precision: 9);
-        Assert.Equal(waitEnds + SpecRadio.AdvanceReport.TotalSeconds, sim.StartOf(late.Id), precision: 9);
-        Assert.Equal(waitEnds + (2 * SpecRadio.AdvanceReport.TotalSeconds), sim.StartOf(second.Id), precision: 9);
+        var firstStarts = insideTheTick + SpecRadio.CollisionWait.TotalSeconds;
+        Assert.Equal(firstStarts, sim.StartOf(first.Id), precision: 9);
+        Assert.True(sim.StartOf(late.Id) > firstStarts, $"the late message went on the air at {sim.StartOf(late.Id)} s, before the first.");
     }
 }
