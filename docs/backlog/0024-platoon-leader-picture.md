@@ -1,8 +1,9 @@
 # 0024. The platoon leader's picture (reports from squads)
 
-**Status:** reviewed on PR #121; spec tests of the leader view's types written, nothing built (2026-12-30). ADR 0020 open question Q6, a task of its own in ADR 0020
-step 3. The planner engine (backlog 0023, merged in #120) leaves the leader's picture out on purpose. Builds the
-platoon leader as a fighter on the map; Oskari details its movement later (pm#111).
+**Status:** reviewed on PR #121; the leader view's types are built, nothing fills them yet (2026-12-30).
+ADR 0020 open question Q6, a task of its own in ADR 0020 step 3. The planner engine (backlog 0023, merged in #120)
+leaves the leader's picture out on purpose. Builds the platoon leader as a fighter on the map; Oskari details its
+movement later (pm#111).
 
 ## Story
 As the platoon leader (JJ), I know what my squads are doing and what they see, from their reports, so I can decide
@@ -150,6 +151,9 @@ In `Twin.Sim.Decisions`:
   - `OrderEnd` says how an order ended: the reasons of `AdvanceEndReason`, and `Arrived` for a movement order.
   - An order that was rejected or lapsed (0025) is not in the view yet: the squad never took it up, so it is not a
     `LastEnded`. 0025 adds its place when it builds the refusal.
+  - Open, to be settled before the spec tests of the reports:
+    - Which `OrderEnd` a squad that is ready in defence reports (R5, `DefendArea`); `ObjectiveHeld` is the closest.
+    - Whether a squad that stops a strike on a strong enemy reports `Done` with `EnemyStrong`, or `HoldsLevel`.
 - Facts the situation estimate could make of it, for example: `squad(s1)`, `stage(s1, done)`, `halted(s1)`,
   `contact(s1, combat)`, `ammo(s1, red)`, `unable(s1)`, `enemy(E1)`, `strong(E1)`.
 
