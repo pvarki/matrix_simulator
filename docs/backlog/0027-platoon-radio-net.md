@@ -38,13 +38,14 @@ Sources: *Jääkärijoukkueen ja -ryhmän käsikirja* (2018), pp. 19, 28, 51; *J
 - **First come, first served.** Messages waiting for the net go in the order they were queued; at the same time, by
   the sender's id. No priority by kind, a simplification for now: doctrine puts the most urgent first, and it can be
   added in the queue's order later.
-- **Two starting at once wait 5 s.** When two or more messages are queued on a free net at the same time, the senders
+- **Two starting at once wait 5 s.** When two or more senders queue a message on a free net at the same time, they
   first settle who speaks: the first of them in the queue's order goes on the air 5 s later than it otherwise would,
   and the rest follow it as usual. A message already on the air is not part of a collision: the others hear the net
   busy and wait. A net is free only when nothing is on the air and nothing waits: a message queued while another
   waits, settling or not, is behind it and never collides (Hugo, PR #128). "At the same time" was "in the same whole
   second": with today's callers, messages queued in one tick are always queued at the same moment, so the floor could
-  not be tested and is dropped (developer, 2026-12-19).
+  not be tested and is dropped (developer, 2026-12-19). One sender's own messages do not collide with each other: it
+  has no one to settle with, so it says them one after the other without the wait (Hugo, PR #128, 2026-12-29).
 - **When a message goes on the air.** `RadioNetSystem` runs last in the tick (ADR 0013). A message queued between
   ticks goes on the air in the next tick; one queued by a system inside a tick (0024, 0025) goes on the air in that
   same tick. An order acted on at receipt takes effect one tick after it arrives, like any order through `Issue`.
@@ -58,6 +59,11 @@ Sources: *Jääkärijoukkueen ja -ryhmän käsikirja* (2018), pp. 19, 28, 51; *J
   the second is lost instead, the first still waits the full 5 s (Hugo, PR #128).
 - **Received messages for 0024.** `MessagesReceivedBy` hands out a list that grows for the whole run and is in the
   state hash. Fine for task 1; 0024 needs a way to take messages off it once read (Hugo, PR #128).
+- **What was received is state** (Hugo, PR #128, 2026-12-29). The state hash has the whole received message, its payload
+  too, not only its id: 0024 and 0025 will act on it. A payload that is not an `Order` is hashed by its `ToString()`
+  only, so 0024 must give its reports a hash of their own (`AddTo`) before it sends them.
+- **An undefined kind of message throws at `TryTransmit`** (Hugo, PR #128, 2026-12-29). It is a fault in the caller, not
+  a refusal, and it must not surface later in the tick where the message would go on the air.
 - **Refusal texts name the unit without quotes** (`red1 carries no radio.`): the event log's JSON writer escapes `'`,
   which would make the log harder to read.
 - **Everyone on the net hears every message,** as on a real net. A squad leader who hears another squad's enemy report
@@ -106,9 +112,9 @@ Sources: *Jääkärijoukkueen ja -ryhmän käsikirja* (2018), pp. 19, 28, 51; *J
 2. A fighter without a radio, or whose radio carrier is out of action, cannot send; the attempt is refused with a
    reason, so 0024 and 0025 can fall back (pm#113: a runner).
 3. Two messages waiting at once go one after the other, first queued first, then by the sender's id; the second
-   arrives one time on the air after the first. Messages queued on a free net at the same time wait 5 s before the
-   first goes on the air; if the first sender falls during the wait, the next goes on the air at once. A message queued
-   while another waits does not collide.
+   arrives one time on the air after the first. Messages from different senders queued on a free net at the same time
+   wait 5 s before the first goes on the air; one sender's own messages do not wait. If the first sender falls during
+   the wait, the next goes on the air at once. A message queued while another waits does not collide.
 4. The time on the air follows the kind of message (doctrine values).
 5. A message that is on the air when its sender falls is lost, and the net is free at once.
 6. A carrier under fire or suppressed still sends.

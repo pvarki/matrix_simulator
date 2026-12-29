@@ -59,8 +59,8 @@ public sealed record TransmitResult(RadioMessage? Message, TransmitRefusal? Refu
 /// <param name="OrderSeconds">Time on the air of an order.</param>
 /// <param name="SituationReportSeconds">Time on the air of a situation report.</param>
 /// <param name="CollisionWaitSeconds">
-/// When two or more messages are queued on a free net at the same time, the first waits this long before it goes
-/// on the air, while the senders settle who speaks.
+/// When two or more senders queue a message on a free net at the same time, the first waits this long before it goes
+/// on the air, while they settle who speaks.
 /// </param>
 /// <param name="PathLossExponent">
 /// The log-distance model's exponent <c>n</c> (task 2): it stands for the forest until forest depth is modelled.
