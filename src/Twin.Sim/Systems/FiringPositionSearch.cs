@@ -196,7 +196,7 @@ internal static class FiringPositionSearch
                 }
 
                 var middle = centre + new Vec2(i * spacing, j * spacing);
-                var target = targets.OrderBy(t => t.Known.DistanceTo(middle)).ThenBy(t => t.Enemy.Id, StringComparer.Ordinal).First();
+                var target = Nearest(targets, middle);
                 var toEnemy = (target.Known - middle).Normalized();
                 if (toEnemy == Vec2.Zero)
                 {
@@ -290,6 +290,24 @@ internal static class FiringPositionSearch
         }
 
         return best;
+    }
+
+    /// <summary>The target known to be nearest <paramref name="point"/>, ties by enemy ID (ordinal), then the first given.</summary>
+    private static Target Nearest(IReadOnlyList<Target> targets, Vec2 point)
+    {
+        var nearest = targets[0];
+        var nearestDistance = nearest.Known.DistanceTo(point);
+        for (var k = 1; k < targets.Count; k++)
+        {
+            var distance = targets[k].Known.DistanceTo(point);
+            if (distance < nearestDistance ||
+                (distance == nearestDistance && string.CompareOrdinal(targets[k].Enemy.Id, nearest.Enemy.Id) < 0))
+            {
+                (nearest, nearestDistance) = (targets[k], distance);
+            }
+        }
+
+        return nearest;
     }
 
     /// <summary>
