@@ -282,6 +282,16 @@ public static class EventLog
                 w.WriteString("reporter", received.ReporterId);
                 w.WriteString("enemy", received.EnemyId);
                 WritePoint(w, "enemyPosition", received.EnemyPosition);
+                if (received.Radius is { } radius)
+                {
+                    w.WriteNumber("radius", Finite(radius, "radius"));
+                }
+
+                if (received.Actual is { } actual)
+                {
+                    WritePoint(w, "actual", actual);
+                }
+
                 break;
             case SquadHalted halted:
                 w.WriteString("squad", halted.SquadId);
@@ -512,7 +522,11 @@ public static class EventLog
             Tags.ContactForgotten => new ContactForgotten(time, agent, Text(j, "enemy")),
             Tags.SpotReported => new SpotReported(time, agent, Text(j, "enemy"), Point2(j.GetProperty("enemyPosition")),
                 Enum.Parse<ReportMethod>(Text(j, "method"))),
-            Tags.SpotReceived => new SpotReceived(time, agent, Text(j, "reporter"), Text(j, "enemy"), Point2(j.GetProperty("enemyPosition"))),
+            Tags.SpotReceived => new SpotReceived(time, agent, Text(j, "reporter"), Text(j, "enemy"), Point2(j.GetProperty("enemyPosition")))
+            {
+                Radius = j.TryGetProperty("radius", out var radius) ? radius.GetDouble() : null,
+                Actual = j.TryGetProperty("actual", out var actual) ? Point2(actual) : null,
+            },
             Tags.SquadHalted => new SquadHalted(time, agent, Text(j, "squad"), Text(j, "enemy")),
             Tags.SquadResumed => new SquadResumed(time, agent, Text(j, "squad")),
             Tags.CannotFireReported => new CannotFireReported(time, agent, Text(j, "leader")),
@@ -908,10 +922,12 @@ public static class EventReplay
                     Know(known, e, tracked.EnemyId, tracked.EnemyPosition, ContactSource.Observed);
                     break;
                 case SpotReceived received:
-                    // A report of an enemy the agent observes moves its contact, which stays observed (Perceive).
+                    // Since backlog 0015 B4 an agent that observes the enemy hears no report of it; a log written before B4
+                    // may still have one, which moved the contact and left it observed.
                     var observed = known.TryGetValue(e.AgentId, out var told) && told.TryGetValue(received.EnemyId, out var was) &&
                         was.Source == ContactSource.Observed;
-                    Know(known, e, received.EnemyId, received.EnemyPosition, observed ? ContactSource.Observed : ContactSource.Reported);
+                    Know(known, e, received.EnemyId, received.EnemyPosition, observed ? ContactSource.Observed : ContactSource.Reported,
+                        received.Radius ?? 0);
                     break;
                 case ContactLost lost when known.TryGetValue(e.AgentId, out var enemies) && enemies.TryGetValue(lost.EnemyId, out var contact):
                     enemies[lost.EnemyId] = contact with { Source = ContactSource.LastSeen, TimeSeconds = e.Time };

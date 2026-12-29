@@ -136,7 +136,7 @@ internal sealed class SquadCohesionSystem : ISimSystem
             return;
         }
 
-        var platoonLeader = simulation.Config.Leader;
+        var platoonLeader = simulation.PlatoonLeader?.Reply(new Command.LeaderRequest(Command.LeaderRequestKind.CrossBoundary, leaderId));
         var timeout = simulation.Config.Permission.TimeoutSeconds;
         var waited = now - askedAt;
         if (platoonLeader is { Answer: not Command.LeaderAnswer.NoAnswer } && platoonLeader.DelaySeconds <= timeout &&

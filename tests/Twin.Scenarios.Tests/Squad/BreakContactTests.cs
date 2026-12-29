@@ -330,7 +330,19 @@ public class BreakContactTests
     // (100, 481). Red fighters stand in the open north-east of it from (170, 261), 10 m apart; the first fires on the squad
     // (it faces it, free to fire), the others hold fire. As in ReconnaissanceContactTests, 100 m farther north, so the
     // squad has room to withdraw south-west.
-    private static readonly Vec2 ReconRedsMiddleOfFour = new(185, 261);
+
+    /// <summary>
+    /// The middle of where <paramref name="agentId"/> believes the reds of <see cref="ReconnoitringFiredOn"/> are, of those it
+    /// knows; null if it knows none.
+    /// </summary>
+    private static Vec2? BelievedMiddleOfReds(ScenarioRun sim, string agentId, int reds)
+    {
+        var known = Enumerable.Range(0, reds)
+            .Select(i => SpecTracking.KnownPosition(sim, agentId, $"red-{(char)('a' + i)}"))
+            .OfType<Vec2>()
+            .ToList();
+        return known.Count == 0 ? null : new Vec2(known.Average(p => p.X), known.Average(p => p.Y));
+    }
 
     private static ScenarioRun ReconnoitringFiredOn(int reds)
     {
@@ -363,28 +375,34 @@ public class BreakContactTests
     [Fact]
     public void BC5_a_reconnoitring_squad_fired_on_by_a_strong_enemy_breaks_contact_on_its_own_bounding_straight_away_from_it()
     {
+        // rj chooses the way back once, when it decides to break contact, from where it then believes the enemy is
+        // (backlog 0015 B4: reported contacts carry an error). So every bound is measured along the way away from rj's
+        // belief at its first bound, not from the reds' true middle (Arttu, 2026-12-14).
         var sim = ReconnoitringFiredOn(reds: 4);
         var start = sim.Unit("rj").Position.Xy;
-        var away = (start - ReconRedsMiddleOfFour).Normalized();
         var boundsBefore = SpecAdvance.Bounds(sim).Count;
-        var seen = new List<(SpecAdvance.Bound Bound, IReadOnlyDictionary<string, Vec2> Places)>();
+        var seen = new List<(SpecAdvance.Bound Bound, IReadOnlyDictionary<string, Vec2> Places, Vec2 Away)>();
+        Vec2? away = null;
 
         sim.RunUntil(s =>
         {
             var bounds = SpecAdvance.Bounds(s);
             for (var i = boundsBefore + seen.Count; i < bounds.Count; i++)
             {
-                seen.Add((bounds[i], Teams.ToDictionary(t => t, t => SpecAdvance.Place(s, t))));
+                var believed = BelievedMiddleOfReds(s, "rj", reds: 4);
+                Assert.True(believed is not null, $"t={s.TimeSeconds:0.##}: rj bounds away without knowing any red");
+                away ??= (start - believed!.Value).Normalized();
+                seen.Add((bounds[i], Teams.ToDictionary(t => t, t => SpecAdvance.Place(s, t)), away.Value));
             }
 
             return seen.Count >= 3;
         }, TimeSpan.FromMinutes(20), "rj orders three bounds after the squad is fired on");
 
         Assert.Equal(0, StrikesBy(sim));
-        foreach (var (bound, places) in seen)
+        foreach (var (bound, places, way) in seen)
         {
-            var rearmost = places.Values.Max(p => SpecAdvance.Along(p, start, away));
-            var behind = SpecAdvance.Along(bound.Point, start, away) - rearmost;
+            var rearmost = places.Values.Max(p => SpecAdvance.Along(p, start, way));
+            var behind = SpecAdvance.Along(bound.Point, start, way) - rearmost;
             Assert.True(behind >= SpecAdvance.BoundMinAheadMeters - 1,
                 $"t={bound.Time:0.##}: {bound.Team}'s bound to {bound.Point} ends {behind:0.#} m farther from the enemy than the rearmost team");
         }

@@ -15,6 +15,9 @@ public enum ContactSource
     /// <summary>The agent is shot at by an enemy it does not observe. The position is the shooter's, with error.</summary>
     FiredUpon,
 
-    /// <summary>Another agent reported the enemy. The position is the reporter's belief, with report error.</summary>
+    /// <summary>
+    /// Another agent reported the enemy. The position is what the reporter said: its belief, with the report error if it
+    /// saw the enemy itself.
+    /// </summary>
     Reported,
 }

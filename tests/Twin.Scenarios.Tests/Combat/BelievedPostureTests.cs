@@ -11,7 +11,8 @@ namespace Twin.Scenarios.Tests.Combat;
 /// A contact carries the posture the agent believes the enemy in (backlog 0015 B3, review decisions 2026-12-12): the
 /// posture it sees while it observes the enemy, even if the enemy does not move; none (unknown, null) once the enemy is
 /// out of sight, as it may have changed it unseen, and none for fire received from an enemy it does not see. So a
-/// contact has a posture only while observed. A report carries none either (B4 decides; see <c>SpotReportTests</c>).
+/// contact has a posture only while observed. Fire from where the agent last saw the enemy leaves the contact last
+/// seen, still with no posture (backlog 0015 B4.14). A report carries none either (B4 decides; see <c>SpotReportTests</c>).
 /// The replay rebuilds it from the log, with no new fields: from the enemy's <see cref="PostureChanged"/> while observed.
 /// <para>
 /// Open flat ground 120 m × 120 m. Blue stands at (20, 20) holding fire; red stands at (80, 80), about 85 m north-east,
@@ -78,7 +79,8 @@ public class BelievedPostureTests
         Assert.Equal(ContactSource.LastSeen, lastSeen.Source);
         Assert.Null(lastSeen.Posture);
 
-        // Red, lying, fires at blue, which does not see it: the fire places red, still with no posture.
+        // Red, lying, fires at blue, which does not see it. The shot can have come from where blue last saw red, so the
+        // contact stays last seen (backlog 0015 B4.14), still with no posture.
         sim.Order("red", new Watch(Blue - Red));
         sim.RunUntil(s =>
         {
@@ -89,10 +91,12 @@ public class BelievedPostureTests
         sim.RunUntil(s =>
         {
             live.Add(s.Simulation.Snapshot());
-            return s.Events.OfType<FiredUpon>().Any(e => e.AgentId == "blue");
-        }, OneMinute, "blue is fired upon");
+            return s.Events.OfType<ShotFired>().Any(e => e.AgentId == "red");
+        }, OneMinute, "red fires at blue");
         var fired = SpecTracking.Contact(sim, "blue", "red")!;
-        Assert.Equal(ContactSource.FiredUpon, fired.Source);
+        Assert.Equal(ContactSource.LastSeen, fired.Source);
+        Assert.Equal(lastSeen.Position, fired.Position);
+        Assert.DoesNotContain(sim.Events.OfType<FiredUpon>(), e => e.AgentId == "blue");
         Assert.Null(fired.Posture);
         Assert.Equal(Posture.Prone, sim.Unit("red").Posture); // the truth, which blue cannot know
 

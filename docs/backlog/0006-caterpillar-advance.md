@@ -267,7 +267,7 @@ member itself; a member who watched it move kept the old position, and nobody re
 - **ET2 Reporting a move** (decided). A squad member who sees a known enemy more than `TrackReportMeters` from the
   position it last reported or learned reports it as it would a spotting (its command reaction time later, spoken, within
   voice range; logged as `SpotReported`). Every hearer takes the new position (`SpotReceived`). The report is relayed on
-  until the leader knows a position within `TrackReportMeters` of it.
+  until the leader has heard it or newer news (changed by backlog 0015 B4.7).
 - **ET3 Not a new contact** (decided). A known enemy's new position, seen or heard, neither stops nor alerts a member, nor
   halts the squad, nor starts a strike decision, nor ends a hold (AB4 stays for a new enemy).
 - **ET4 An advance acts on it.** A strike leg goes for the enemy's latest known positions (AW13).

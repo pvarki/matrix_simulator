@@ -85,6 +85,9 @@ public sealed class Simulation
     /// <summary>Run parameters.</summary>
     public SimulationConfig Config { get; }
 
+    /// <summary>The leader above the units in play, who replies to their requests (ADR 0020); null if there is none.</summary>
+    internal Command.ILeader? PlatoonLeader => Config.Leader;
+
     /// <summary>Sight lines reused while neither end moves; a memo, not state (not in the state hash).</summary>
     internal SightCache SightLines { get; } = new();
 
