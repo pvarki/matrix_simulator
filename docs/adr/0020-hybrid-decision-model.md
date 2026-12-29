@@ -1,7 +1,7 @@
 # 0020. Decision model: reflex rules for fighters, an HTN planner for leaders
 
-- Status: Proposed (until the team has reviewed it, and the product owner has confirmed the principle of
-  [0017](0017-behaviour-model-and-interrupt-priority.md) section 2, its open point 8)
+- Status: Proposed (until the team has reviewed it). The principle of
+  [0017](0017-behaviour-model-and-interrupt-priority.md) section 2 is decided (its open point 8).
 - Date: 2026-12-17
 - Proposes an answer to the question that [0017](0017-behaviour-model-and-interrupt-priority.md) leaves open ("what
   decides behaviour in future") and its open points 1, 2, 9 and 10. Builds on [0019](0019-agents-decide-on-belief.md)
@@ -34,8 +34,9 @@ work it builds on (see Sources).
 | **A leader** (platoon leader first; squad leader and higher levels later): turns a mission into orders for its subordinates and plans again when the situation changes | **A hierarchical task network (HTN) planner** | A mission is a hierarchy of tasks; doctrine is written as "to do X, do A then B, or C if ..."; an HTN method library holds that in a form the team can read and review (C# code first, Q1). |
 
 The planner **gives orders through the existing order path**: `Simulation.Issue` and `OrderValidator`, the same as a
-person or a scenario file. The simulation sees a planning leader as one more source of orders. No new kind of order
-and no back door into unit or squad state.
+person or a scenario file. The simulation sees a planning leader as one more source of orders. No new order path
+and no back door into unit or squad state. A new squad order is added like any other: an `Order` record validated in
+`OrderValidator`, with its own backlog item and scenario tests (backlog 0025).
 
 The first planner is the **platoon leader**, a level that does not exist yet, so the first step changes no existing
 behaviour. The squad leader's decisions stay the rules they are today; they count as one fixed plan, and move onto
@@ -46,6 +47,14 @@ cannot express well. The same engine serves every level, with a method library p
 reaction time (P5). If the platoon leader's planning delay is longer, the squad acts first and the plan meets a squad
 that is already acting; if it is shorter, the planned order calls off the squad's own decision (P6). Both are today's
 rules, unchanged.
+
+**Decided (development team, 2026-12-19): a squad under a platoon mission does not strike on its own.** While a squad
+carries out an order from its platoon leader's plan, its leader halts and reports on contact as today, but does not
+make the strike decision itself: that is the platoon leader's. This is a behaviour change (P5 and the decision table
+"On a new enemy"), so it gets a backlog item of its own in step 3 or 4 (section 6), with scenario tests, and ADR
+0017's table changes in the same pull request. That item also says what counts as the squad's own strike (an order
+such as `Attack` prescribes one), whether P9 stays, and what a squad does when no order comes. Until then the
+paragraph above holds. A squad with no planning platoon leader keeps today's rules.
 
 ### 2. The planner
 - **Engine.** A totally ordered, forward-decomposing HTN planner (SHOP style): tasks are decomposed left to right and
@@ -95,8 +104,10 @@ rules, unchanged.
   the delay needs no rule of its own.
 - Leaders whose delay ends in the same tick plan in id order. Whether the node limit is per leader or shared in a tick
   is open (Q8).
-- The planner draws no random numbers. If it ever needs one, it draws from its leader's stream with a purpose of its
-  own, as ADR 0018 says for group decisions.
+- The planner draws no random numbers. Decided (development team, 2026-12-19): a leader's choice always has a reason,
+  so it is not drawn at random. Choices that are equally good are the one case still open (Q9). If the planner ever
+  needs a random number, it draws from its leader's stream with a purpose of its own, as ADR 0018 says for group
+  decisions.
 - **Planner state is the leader's own state** (ADR 0017 section 1, ADR 0019): the current plan with its decomposition
   tree, the planning delay still to run, and the monitor's progress live on the leader and are part of the state hash
   (`ComputeStateHash`). Planner code lives in `Twin.Sim.Decisions` and reads only `IAgentView`, under the ADR 0019
@@ -112,7 +123,8 @@ set by the backlog item that adds it, with the table and `SystemOrderTests` chan
 - **Open point 1, an explicit arbitration layer: the reflex/planner split.** Reflexes keep the priority rules of the
   ADR 0017 table in the systems, where they are pinned by tests. A leader's own initiative moves into its plan; between
   a plan and a reflex the order path is the only meeting point, so every rule in that table that says how an order
-  meets a reflex or a squad leader's own decision applies to planned orders unchanged. No behaviour tree or central
+  meets a reflex or a squad leader's own decision applies to planned orders unchanged (the one planned exception is
+  the squad's own strike under a platoon mission, section 1). No behaviour tree or central
   priority list is added. The table in ADR 0017 section 3 stays the overview and is updated as today.
 - **Open point 2, the leader as one component: one interface.** A leader is one interface: it reads its `IAgentView`
   and the results of its earlier orders, and returns orders. Implementations: the planner, a scripted leader (today's
@@ -120,18 +132,24 @@ set by the backlog item that adds it, with the table and `SystemOrderTests` chan
   behind this interface from the start. Today's squad rules are the exception: they act on the squad directly, not
   through orders, so they stay in the systems until a backlog item moves a decision behind the interface, as a refactor
   with its scenario tests unchanged.
-- **Open point 9, orders from a planner during a drill: a planner waits for the drill.** The execution monitor gives no
-  order while a drill under fire is still before `ReturningFire` (aimed fire from where it lies) in any unit the order
-  will reach: the squad leader it is given to and the members it passes the order on to, so no member is pulled out of
-  its move to cover. That is later
-  than `IsAwaitingOrders`, which is set at the contact report, before cover: the planner lets the fighter reach cover or
-  a firing position before it moves it again. The step waits, and "reflex ended" is one of the replanning triggers. The
-  short drill on a bound under fire or while coming level (P1) is ended by `FiringPositionSystem` in the tick its snap
-  shots end; the step waits for that end. Not every drill is known to reach `ReturningFire` (a pinned fighter, for
-  example), so the wait has a time limit, a doctrine value; after it the step counts as failed, which is a trigger.
-  The orders P2 already lets through without ending a drill (`SetPosture`,
-  `SetSquadPosture`, `DirectSquadFire`, `SquadCeaseFire`, and a `Rejoin` by a member that already follows) may still be
-  given. Orders from a person or a scenario file keep P2 as it is: a person may still cut a drill short.
+- **Open point 9, orders from a planner during a drill: the order waits at the squad** (developer, 2026-12-29, as Hugo
+  proposed on PR #126).
+  - The execution monitor gives a step's order when the step's start conditions hold. It cannot wait for the drill
+    itself: it reads only belief (ADR 0019), and the platoon leader's view has no drill stage.
+  - The order path holds the order when it reaches the squad, while a drill under fire is still before `ReturningFire`
+    (aimed fire from where it lies) in any unit the order will reach: the squad leader it is given to and the members it
+    passes the order on to. So no member is pulled out of its move to cover. That is later than `IsAwaitingOrders`,
+    which is set at the contact report, before cover: the fighter reaches cover or a firing position before it is moved
+    again. The short drill on a bound under fire or while coming level (P1) is ended by `FiringPositionSystem` in the
+    tick its snap shots end; the order waits for that end.
+  - Not every drill is known to reach `ReturningFire` (a pinned fighter, for example), so the wait has a time limit, a
+    doctrine value. After it the order lapses, and the platoon leader is told with the order's id and a reason, the way
+    a rejected order returns (open point 10). The step then counts as failed, which is a replanning trigger.
+  - A new order from the platoon leader to the same squad replaces a waiting one, so a waiting order cannot go stale.
+  - The first version holds every planner order, also those P2 lets through without ending a drill (`SetPosture`,
+    `SetSquadPosture`, `DirectSquadFire`, `SquadCeaseFire`, and a `Rejoin` by a member that already follows).
+  - Orders from a person or a scenario file keep P2 as it is: a person may still cut a drill short. So the order path
+    has to know who sent an order. The mechanism is backlog 0025's.
 - **Open point 10, rejected orders: a rejection is a result, with a reason.** Besides the throwing `Simulation.Issue`,
   which stays for people, scenario files and tests, the order path offers a call that returns the rejection: a reason
   from a closed set (unknown unit, out of action, off the map, not a squad leader, ...) and a text. When an order is
@@ -152,9 +170,9 @@ set by the backlog item that adds it, with the table and `SystemOrderTests` chan
   - The two limits of the defence position search (area side, distance) are invalid values for now. They guard the
     search's cost and are not military reasons; dropping the distance limit, and letting the platoon leader bound the
     area, are follow-ups.
-- **Open point 8 is not decided here.** The hybrid depends on the principle that the platoon leader's orders stand over
-  the squad leader's own ideas; in the hybrid, the platoon planner gives those orders. The product owner must confirm
-  the principle before this ADR and ADR 0017 can be accepted.
+- **Open point 8, who set the principle: the development team** (2026-12-19, recorded in ADR 0017). The hybrid depends
+  on the principle that the platoon leader's orders stand over the squad leader's own ideas; in the hybrid, the platoon
+  planner gives those orders.
 
 ### 6. Order of work
 Each step is a backlog item with spec tests first:
@@ -242,6 +260,12 @@ Each step is a backlog item with spec tests first:
   - A subordinate whose order did not change does not plan again when its leader does, so one trigger at the top does
     not become a search in every unit below.
   - A node limit per leader, or one shared by the leaders that plan in the same tick.
+- **Q9: choices that are equally good.** Today methods are not compared: they are tried in written order and the first
+  that gives a complete plan wins. Bindings with the same score go by id (section 3). Both are fixed, but neither is
+  a military reason. To study when the attack methods show a real tie: is there a reasoned way to choose, or is the
+  case rare enough to allow a draw from the leader's stream (ADR 0018)? One reasoned way to study: plan with more than
+  one method and compare the complete plans by a score (Alternatives, "cost-based planning"); the engine does not do
+  this today.
 
 ## Sources
 - Champandard, Verweij, Straatman (2009), *Killzone 2 Multiplayer Bots*: reflexes plus HTN at squad and individual
