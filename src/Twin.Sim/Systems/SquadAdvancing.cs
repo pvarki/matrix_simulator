@@ -644,9 +644,10 @@ internal static class SquadAdvancing
         // enemy's sight only with the platoon leader's leave (EW5).
         var leave = !back && advance.ExposedAnswer == LeaderAnswer.Grant;
         var concealed = Concealed(simulation, advance, enemies);
+        var kept = new BoundLines(); // the lines each team can reach, for every search of this decision
         (int Index, string Team, Vec2 Middle, SortedDictionary<string, Vec2> Spots, TeamRoute? Route)? Find(string? only) =>
-            FindBound(simulation, squad, advance, places, front, atObjective, enemies, concealed, orOpen: back, only, TeamBehindWaits) ??
-            (leave ? FindBound(simulation, squad, advance, places, front, atObjective, enemies, concealed: null, only: only, teamBehindWaits: TeamBehindWaits) : null);
+            FindBound(simulation, squad, advance, places, front, atObjective, enemies, concealed, orOpen: back, only, TeamBehindWaits, kept) ??
+            (leave ? FindBound(simulation, squad, advance, places, front, atObjective, enemies, concealed: null, only: only, teamBehindWaits: TeamBehindWaits, kept: kept) : null);
 
         // A machine gunner that own troops kept from covering the bound just over: its team bounds next (0016 CF5b).
         var found = GunnerBoundsNext(simulation, squad, finished, Find) ?? Find(null);
@@ -705,7 +706,7 @@ internal static class SquadAdvancing
             {
                 var team = advance.Turns[(advance.NextTurn + k) % advance.Turns.Count];
                 if (!places.TryGetValue(team, out var place) || advance.CannotBound.ContainsKey(team) ||
-                    Search(simulation, squad, open, team, place, front, atObjective, enemies, requireFire, concealed: null) is not { } found ||
+                    Search(simulation, squad, open, team, place, front, atObjective, enemies, requireFire, concealed: null, kept: null) is not { } found ||
                     MovesNobody(simulation, squad, advance, team, found.Spots, front, atObjective))
                 {
                     continue;
@@ -916,12 +917,13 @@ internal static class SquadAdvancing
     /// one without (AD5). Concealed ones only with <paramref name="concealed"/> (A2g); otherwise as before A2g. With
     /// <paramref name="orOpen"/> (EW6) a team with no concealed one at all, with or without fire, takes one as before A2g.
     /// With <paramref name="only"/>, that team's alone (0016 CF5b). A bound that would move nobody (<see cref="MovesNobody"/>)
-    /// is passed over; <paramref name="teamBehindWaits"/> is told if its team is still behind the front (AD7).
+    /// is passed over; <paramref name="teamBehindWaits"/> is told if its team is still behind the front (AD7). With
+    /// <paramref name="kept"/>, the searches of one decision share the lines each team can reach.
     /// </summary>
     private static (int Index, string Team, Vec2 Middle, SortedDictionary<string, Vec2> Spots, TeamRoute? Route)? FindBound(
         Simulation simulation, Squad squad, SquadAdvance advance, SortedDictionary<string, Vec2> places, double front,
         bool atObjective, IReadOnlyList<FiringPositionSearch.Target> enemies, ConcealedSearch? concealed, bool orOpen = false,
-        string? only = null, Action? teamBehindWaits = null)
+        string? only = null, Action? teamBehindWaits = null, BoundLines? kept = null)
     {
         var rules = simulation.Config.SquadDoctrine.Advance;
         foreach (var requireFire in new[] { true, false })
@@ -935,11 +937,11 @@ internal static class SquadAdvancing
                     continue; // no one left, or it cannot bound until one of its members can rush again (A4, BF3)
                 }
 
-                var found = Search(simulation, squad, advance, team, place, front, atObjective, enemies, requireFire, concealed);
+                var found = Search(simulation, squad, advance, team, place, front, atObjective, enemies, requireFire, concealed, kept);
                 if (found is null && orOpen && concealed is not null &&
-                    (!requireFire || Search(simulation, squad, advance, team, place, front, atObjective, enemies, requireFire: false, concealed) is null))
+                    (!requireFire || Search(simulation, squad, advance, team, place, front, atObjective, enemies, requireFire: false, concealed, kept) is null))
                 {
-                    found = Search(simulation, squad, advance, team, place, front, atObjective, enemies, requireFire, concealed: null);
+                    found = Search(simulation, squad, advance, team, place, front, atObjective, enemies, requireFire, concealed: null, kept);
                 }
 
                 if (found is not { } bound)
@@ -1345,7 +1347,7 @@ internal static class SquadAdvancing
     /// </summary>
     private static (Vec2 Middle, SortedDictionary<string, Vec2> Spots, TeamRoute? Route)? Search(
         Simulation simulation, Squad squad, SquadAdvance advance, string team, Vec2 place, double front, bool atObjective,
-        IReadOnlyList<FiringPositionSearch.Target> enemies, bool requireFire, ConcealedSearch? concealed)
+        IReadOnlyList<FiringPositionSearch.Target> enemies, bool requireFire, ConcealedSearch? concealed, BoundLines? kept)
     {
         var rules = simulation.Config.SquadDoctrine.Advance;
         var members = TeamMembers(simulation, squad, team);
@@ -1379,7 +1381,7 @@ internal static class SquadAdvancing
 
             return FiringPositionSearch.BoundSpots(simulation, squad, members, enemies, place, rules.BoundMaxMeters, place, requireFire,
                 corridor, (middle, _) => advance.Progress(middle) <= front + 1e-6 &&
-                    front - advance.Progress(middle) <= rules.InLineDepthMeters + 1e-6 && OutsideAssaultDistance(middle), concealed);
+                    front - advance.Progress(middle) <= rules.InLineDepthMeters + 1e-6 && OutsideAssaultDistance(middle), concealed, kept);
         }
 
         if (atObjective)
@@ -1392,7 +1394,7 @@ internal static class SquadAdvancing
             return FiringPositionSearch.BoundSpots(simulation, squad, members, enemies, advance.Objective, rules.ObjectiveRadiusMeters, place,
                 requireFire, corridor, (middle, spots) =>
                     spots.Values.All(s => s.DistanceTo(advance.Objective) <= rules.ObjectiveRadiusMeters + 1e-6) && OutsideAssaultDistance(middle),
-                concealed);
+                concealed, kept);
         }
 
         var objective = advance.Progress(advance.Objective);
@@ -1402,7 +1404,7 @@ internal static class SquadAdvancing
                 var along = advance.Progress(middle);
                 return along >= front + rules.BoundMinAheadMeters - 1e-6 && along <= objective + 1e-6 &&
                     middle.DistanceTo(place) <= rules.BoundMaxMeters + 1e-6 && OutsideAssaultDistance(middle);
-            }, concealed);
+            }, concealed, kept);
     }
 
     /// <summary>
