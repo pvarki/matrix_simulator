@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using Twin.Acceptance.Tests.Performance;
 using Twin.Sim.Movement;
@@ -9,8 +8,8 @@ namespace Twin.Acceptance.Tests.SmokeTest1;
 
 /// <summary>
 /// P1: pathfinding time is measured and recorded on the 1 x 1 km (st1) and 2 x 2 km (st1-2km) areas, and the faster of
-/// three searches must stay within a generous budget, so that a large slowdown fails the test. See the output with
-/// <c>./dev smoke</c>. Wall-clock time is fine here: this is a measurement in a test, not simulation logic.
+/// three searches, in the test thread's CPU time (<see cref="ThreadCpuTime"/>), must stay within a generous budget, so
+/// that a large slowdown fails the test. See the output with <c>./dev smoke</c>.
 /// </summary>
 [Collection(TimedTests.Name)]
 public class PathfindingPerformanceTests(ITestOutputHelper output)
@@ -44,7 +43,7 @@ public class PathfindingPerformanceTests(ITestOutputHelper output)
 
         var size = $"{world.Bounds.MaxX - world.Bounds.MinX:0} x {world.Bounds.MaxY - world.Bounds.MinY:0} m";
         output.WriteLine(string.Create(CultureInfo.InvariantCulture,
-            $"P1 {area} ({size}): respecting hard boundaries {respectingTime.TotalMilliseconds:0.0} ms (found {respectingPath.Found}), " +
+            $"P1 {area} ({size}), CPU time: respecting hard boundaries {respectingTime.TotalMilliseconds:0.0} ms (found {respectingPath.Found}), " +
             $"reference {referenceTime.TotalMilliseconds:0.0} ms (found {referencePath.Found})"));
         Assert.True(referencePath.Found, "the reference route (hard boundaries ignored) should exist in the scenario");
         var slower = Math.Max(respectingTime.TotalMilliseconds, referenceTime.TotalMilliseconds);
@@ -59,9 +58,9 @@ public class PathfindingPerformanceTests(ITestOutputHelper output)
         result = null!;
         for (var i = 0; i < Runs; i++)
         {
-            var started = Stopwatch.GetTimestamp();
+            var started = ThreadCpuTime.Now();
             result = find();
-            var elapsed = Stopwatch.GetElapsedTime(started);
+            var elapsed = ThreadCpuTime.Now() - started;
             fastest = elapsed < fastest ? elapsed : fastest;
         }
 
