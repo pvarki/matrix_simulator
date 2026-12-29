@@ -138,6 +138,9 @@ public sealed class Simulation
     /// <summary>The radio nets (backlog 0027): radios, waiting messages, what is on the air and what was received.</summary>
     internal RadioNets Radio { get; } = new();
 
+    /// <summary>The platoon leaders' orders on their way to their squads (backlog 0025).</summary>
+    internal PlatoonOrderTraffic PlatoonOrders { get; } = new();
+
     /// <summary>Number of ticks completed.</summary>
     public long Tick { get; private set; }
 
@@ -516,6 +519,27 @@ public sealed class Simulation
         return null;
     }
 
+    /// <summary>Queues an order <see cref="OrderValidator"/> has accepted; it takes effect on the next tick.</summary>
+    internal void Queue(string unitId, Order order) => _orders.Enqueue(unitId, order);
+
+    /// <summary>
+    /// Sends a platoon leader's order to a squad over <paramref name="senderId"/>'s radio (backlog 0025). It arrives when a
+    /// working radio of the squad receives it, and takes effect on the tick after that, as the same order given to the
+    /// squad's leader with <see cref="Issue"/> would. It is validated only then: a squad that cannot take it answers with
+    /// an <see cref="OrderRefusal"/> over the net. An order no radio of the squad hears is lost, and the sender is not
+    /// told. Logs <see cref="PlatoonOrderSent"/>; if the order is not sent, nothing is queued and no id is used. Any
+    /// carrier of a radio can send for now: that the squad is the sender's own is checked once platoons exist.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">An argument, or the order's squad id or order, is null.</exception>
+    public SendOrderResult TrySendOrder(string senderId, PlatoonOrder order)
+    {
+        ArgumentNullException.ThrowIfNull(senderId);
+        ArgumentNullException.ThrowIfNull(order);
+        ArgumentNullException.ThrowIfNull(order.SquadId, nameof(order));
+        ArgumentNullException.ThrowIfNull(order.Order, nameof(order));
+        return PlatoonOrders.Send(this, senderId, order);
+    }
+
     /// <summary>
     /// Gives a unit on the map a radio on the net <paramref name="netId"/> (backlog 0027). A unit carries at most one
     /// radio; while it is out of action, its radio neither sends nor receives.
@@ -700,6 +724,7 @@ public sealed class Simulation
         hash.AddAll(_squads.Values, squad => squad.AddTo(hash));
         hash.AddAll(_pits, pit => pit.AddTo(hash));
         Radio.AddTo(hash);
+        PlatoonOrders.AddTo(hash);
         return hash.Value;
     }
 }
