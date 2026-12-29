@@ -38,14 +38,19 @@ know which orders exist and what each one asks of a squad.
 7. **A refusal back to the leader.** An order a squad cannot take must reach the platoon leader, with its id and
    reason, so the planner can plan again (ADR 0020 section 5). Today a rejection goes only to whoever called
    `TryIssue`.
+8. **Waiting for a drill.** Under P2 (ADR 0017) an order that reaches a squad in a drill under fire ends the drill. A
+   platoon leader's order must wait instead (ADR 0020, open point 9).
 
 ## Decisions to make (developer, with the PO where marked)
 - **The order id.** Who gives it (the simulation, at `Issue`), its form (a counter per run, so a replay stays the
   same), and whether orders from a person also get an id in the log.
 - **Validation on arrival.** An order is validated when it arrives from the net (0027), so a squad that went out of
-  action meanwhile drops it as ADR 0020 section 5 describes ("an accepted order dropped before it takes effect").
+  action meanwhile drops it as ADR 0020 section 5 describes ("an accepted order dropped before it takes effect"). Open:
+  whether an order that waited for a drill is validated again when the wait ends.
 - **The sender.** Whether `Issue` gets an optional sender, or the platoon leader gives orders through a call of its
-  own that checks the receiver is one of its squads (a new rejection reason, for example `NotSubordinate`).
+  own that checks the receiver is one of its squads (a new rejection reason, for example `NotSubordinate`). Either
+  way the order path must know the sender: only a platoon leader's order waits for a drill (below).
+- **The wait's time limit.** A doctrine value, not set yet.
 
 ## Decided (developer, after Hugo's review on PR #123, 2026-12-17)
 - **A new squad order is allowed.** ADR 0020 section 1 gets a clause (in this PR, #123): no new order path and no back door
@@ -65,6 +70,20 @@ know which orders exist and what each one asks of a squad.
   never carried out uses no ids. A plain `Issue` from a person, a scenario file or a test stays as today
   (criterion 6).
 
+## Decided: an order waits for the drill (developer, 2026-12-29, Hugo's proposal on PR #126)
+The rule is ADR 0020 open point 9. The mechanism belongs to the order path, so it is built here and backlog 0026 uses it.
+- **The order waits at the squad.** A platoon leader's order that arrives while any unit it reaches is in a drill under
+  fire before `ReturningFire` is held there. It takes effect when every such unit is at `ReturningFire` or out of the
+  drill.
+- **Every order waits** in the first version, also those P2 lets through. A squad posture given in a drill is taken
+  only after it anyway (ADR 0017, P3); the squad fire commands start later than P2 would let them.
+- **The wait has a time limit.** After it the order lapses, and the platoon leader is told with the order's id and a
+  reason, the way a rejected order returns.
+- **A new order replaces a waiting one** from the same platoon leader to the same squad.
+- **The squad does not report that an order is waiting.** The monitor has the step's time limit, and the net carries
+  less traffic.
+- **Orders from a person keep P2.**
+
 ## Agreed with Hugo (PR #120, 2026-12-17)
 - An order id is enough to tie a squad's reports to a plan step: the execution monitor keeps the table from order id
   to step number; the engine knows only step numbers.
@@ -73,7 +92,7 @@ know which orders exist and what each one asks of a squad.
 
 ## Acceptance criteria (sketch, for the spec phase)
 1. A platoon leader's order to one of its squads reaches the squad's leader when its time on the net ends (0027),
-   and takes effect then, as the same order given through `Issue` would.
+   and takes effect then, as the same order given through `Issue` would (unless it waits for a drill, criterion 7).
 2. Every order a platoon leader sends gets an id; the event log shows the id, the sender, the receiver and the order's
    type when it is sent and when it arrives.
 3. An order to a squad outside the platoon, or one of a squad leader's own commands, is rejected with a reason.
@@ -83,6 +102,10 @@ know which orders exist and what each one asks of a squad.
    carried out by a scripted leader in a scenario test.
 6. Nothing changes for orders given by a person, a scenario file or a test: they arrive at the next tick as today
    (golden event logs unchanged, unless the log format change of criterion 2 is decided to touch them).
+7. A platoon leader's order that arrives during a drill under fire takes effect only when every unit it reaches is at
+   `ReturningFire` or out of the drill. The same order given through `Issue` ends the drill as today (P2).
+8. An order still waiting at its time limit lapses: it never takes effect, and the platoon leader gets its id and the
+   reason. A newer order to the same squad replaces a waiting one, which then never takes effect.
 
 ## Out of scope
 - How the platoon leader chooses its orders: methods, the situation estimate, the execution monitor (ADR 0020 step 3).
