@@ -101,7 +101,7 @@ internal sealed class RadioNets
         hash.AddAll(_received, received =>
         {
             hash.Add(received.Key);
-            hash.AddAll(received.Value, message => hash.Add(message.Id));
+            hash.AddAll(received.Value, message => AddMessage(hash, message));
         });
     }
 
@@ -166,8 +166,11 @@ internal sealed class RadioNets
         var next = onNet[0];
         if (next.EarliestStart is null)
         {
-            // Two or more queued on a free net at the same time: the senders settle who speaks first.
-            var collided = onNet.Count(w => w.OnFreeNet) > 1;
+            // Two or more senders queued on a free net at the same time: they settle who speaks first.
+            var collided = onNet.Where(w => w.OnFreeNet)
+                .Select(w => w.Message.SenderId)
+                .Distinct(StringComparer.Ordinal)
+                .Count() > 1;
             next.EarliestStart = collided ? now + simulation.Config.Radio.CollisionWaitSeconds : now;
             foreach (var waiting in onNet)
             {
@@ -187,7 +190,7 @@ internal sealed class RadioNets
     }
 
     // A message waiting for its net. OnFreeNet: the net was free when it was queued, so it can collide with another
-    // queued at the same time; cleared once that is settled. EarliestStart: set when it first heads the queue.
+    // sender's queued at the same time; cleared once that is settled. EarliestStart: set when it first heads the queue.
     private sealed class Waiting(RadioMessage message, double queuedAt, bool onFreeNet)
     {
         public RadioMessage Message { get; } = message;

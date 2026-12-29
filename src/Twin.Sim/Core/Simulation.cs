@@ -549,18 +549,24 @@ public sealed class Simulation
     /// <summary>
     /// Sends a message over <paramref name="senderId"/>'s radio (backlog 0027). An accepted message waits for its net,
     /// one speaker at a time per net: first queued first, then by the sender's id. On a free net a message queued
-    /// between ticks goes on the air in the next tick, and one a system queues inside a tick in that same tick; two
-    /// queued at the same time first wait (<see cref="RadioRules.CollisionWaitSeconds"/>). It reaches every
-    /// other working radio on the net when its time on the air (<see cref="SimulationConfig.Radio"/>) ends, and is lost
+    /// between ticks goes on the air in the next tick, and one a system queues inside a tick in that same tick; when
+    /// two or more senders queue at the same time, the first waits (<see cref="RadioRules.CollisionWaitSeconds"/>). It
+    /// reaches every other working radio on the net when its time on the air (<see cref="SimulationConfig.Radio"/>) ends, and is lost
     /// if its sender goes out of action before then. The net does not look inside <paramref name="payload"/>, and
     /// arriving does not act on it. Logs <see cref="TransmissionQueued"/>, or <see cref="TransmissionRefused"/> and
     /// queues nothing.
     /// </summary>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is not a defined kind.</exception>
     public TransmitResult TryTransmit(string senderId, MessageKind kind, object payload)
     {
         ArgumentNullException.ThrowIfNull(senderId);
         ArgumentNullException.ThrowIfNull(payload);
+        if (!Enum.IsDefined(kind))
+        {
+            throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown message kind.");
+        }
+
         TransmitRefusal? refusal = null;
         if (!_units.TryGetValue(senderId, out var sender))
         {
