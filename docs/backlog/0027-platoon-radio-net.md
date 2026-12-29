@@ -54,7 +54,8 @@ Sources: *Jääkärijoukkueen ja -ryhmän käsikirja* (2018), pp. 19, 28, 51; *J
 - **A waiting message whose sender falls is lost too** (developer, 2026-12-17, found in implementation): the radio is
   out of use, so it is logged as `TransmissionCut` with no `TransmissionStarted` before it, and the messages behind it
   move up. If the first of two colliding messages is lost during its 5 s wait, the wait is over: the collision was
-  settled once, and the next one goes on the air at once, without the rest of the wait (developer, 2026-12-19).
+  settled once, and the next one goes on the air at once, without the rest of the wait (developer, 2026-12-19). If
+  the second is lost instead, the first still waits the full 5 s (Hugo, PR #128).
 - **Received messages for 0024.** `MessagesReceivedBy` hands out a list that grows for the whole run and is in the
   state hash. Fine for task 1; 0024 needs a way to take messages off it once read (Hugo, PR #128).
 - **Refusal texts name the unit without quotes** (`red1 carries no radio.`): the event log's JSON writer escapes `'`,
@@ -106,7 +107,7 @@ Sources: *Jääkärijoukkueen ja -ryhmän käsikirja* (2018), pp. 19, 28, 51; *J
    reason, so 0024 and 0025 can fall back (pm#113: a runner).
 3. Two messages waiting at once go one after the other, first queued first, then by the sender's id; the second
    arrives one time on the air after the first. Messages queued on a free net at the same time wait 5 s before the
-   first goes on the air; if a sender falls during the wait, the next goes on the air at once. A message queued
+   first goes on the air; if the first sender falls during the wait, the next goes on the air at once. A message queued
    while another waits does not collide.
 4. The time on the air follows the kind of message (doctrine values).
 5. A message that is on the air when its sender falls is lost, and the net is free at once.
