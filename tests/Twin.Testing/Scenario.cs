@@ -3,6 +3,7 @@ using Twin.Sim.Combat;
 using Twin.Sim.Command;
 using Twin.Sim.Geometry;
 using Twin.Sim.Movement;
+using Twin.Sim.Radio;
 using Twin.Sim.Squads;
 using Twin.Sim.Terrain;
 
@@ -28,6 +29,7 @@ public sealed class Scenario
     private readonly List<(string Id, Vec2 At, double SpeedMps, MovementProfile? Profile, Combatant? Combatant)> _units = [];
     private readonly List<SquadDefinition> _squads = [];
     private readonly List<(Vec2 At, double DugSeconds)> _pits = [];
+    private readonly List<(string CarrierId, string NetId)> _radios = [];
     private ITerrain _terrain = TestTerrain.Flat(1000);
 
     // Nobody digs unless a test asks (backlog 0014): tests written before it keep their meaning.
@@ -268,6 +270,26 @@ public sealed class Scenario
         return this;
     }
 
+    /// <summary>
+    /// Gives <paramref name="carrierId"/> a radio on the net <paramref name="net"/> (backlog 0027), the platoon net
+    /// <see cref="SpecRadio.PlatoonNet"/> unless said otherwise. Radios are added after every unit, in the order given.
+    /// </summary>
+    public Scenario WithRadio(string carrierId, string net = SpecRadio.PlatoonNet)
+    {
+        _radios.Add((carrierId, net));
+        return this;
+    }
+
+    /// <summary>
+    /// Sets the radio net's times (backlog 0027): time on the air per kind of message and the wait when two start at
+    /// once. Tests use the defaults (<see cref="SpecRadio"/>) unless a test needs two runs that differ only in these.
+    /// </summary>
+    public Scenario WithRadioRules(RadioRules rules)
+    {
+        _config = _config with { Radio = rules ?? throw new ArgumentNullException(nameof(rules)) };
+        return this;
+    }
+
     /// <summary>Sets the random seed.</summary>
     public Scenario WithSeed(ulong seed)
     {
@@ -316,6 +338,11 @@ public sealed class Scenario
         foreach (var (at, dugSeconds) in _pits)
         {
             simulation.AddPit(at, dugSeconds);
+        }
+
+        foreach (var (carrierId, netId) in _radios)
+        {
+            simulation.AddRadio(carrierId, netId);
         }
 
         return new ScenarioRun(simulation);

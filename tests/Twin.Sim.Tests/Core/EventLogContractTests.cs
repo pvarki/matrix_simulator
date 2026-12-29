@@ -59,6 +59,9 @@ namespace Twin.Sim.Tests.Core;
 /// ADR 0020 step 1 appends: an order to move red1 off the map, to (5000, 80), is rejected (78).
 /// Backlog 0015 B4 appends: blue1 hears blue2 report red1 where blue2 believes it, (58, 83), 18 m uncertain, while red1
 /// is at (60, 80) (79; `radius` and `actual` are optional: line 21 has neither).
+/// Backlog 0027 appends the platoon radio net: blue2 queues advance report 1 on net p1 (80), it goes on the air (81),
+/// ends (82) and reaches the platoon leader pl1 (83; pl1 is not placed: radio events change no agent's replayed
+/// state); blue2's message 2 is cut short (84); red1, who carries no radio, is refused an order message (85).
 /// </para>
 /// </summary>
 public class EventLogContractTests
