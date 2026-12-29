@@ -39,9 +39,13 @@ public class DefencePreparationPitTests
     /// The preparation up to the right exchange positions, without pits and with a pit at every primary spot. Shared by
     /// every fact that only reads them.
     /// </summary>
-    private static readonly Lazy<(ScenarioRun Bare, ScenarioRun WithPits)> Runs = new(() => (Prepare(pits: false), Prepare(pits: true)));
+    private static readonly SharedRun Bare = Prepare(pits: false);
+    private static readonly SharedRun WithPits = Prepare(pits: true);
 
-    private static ScenarioRun Prepare(bool pits)
+    private const string PrimaryRemembered = "the squad remembers its primary positions";
+    private const string RightExchangeRemembered = "the squad remembers its right exchange positions";
+
+    private static SharedRun Prepare(bool pits) => SharedRun.Start(PrimaryRemembered, () =>
     {
         var sim = Scenario.ForSquad()
             .WithSquadDoctrine(SpecDefence.PreparingDoctrine)
@@ -50,7 +54,7 @@ public class DefencePreparationPitTests
             .Build()
             .Order("rj", new DefendArea(Area, Threat));
 
-        var primary = sim.RunUntilLogged<SquadPositionsRemembered>(Preparation, "the squad remembers its primary positions");
+        var primary = sim.RunUntilLogged<SquadPositionsRemembered>(Preparation, PrimaryRemembered);
         Assert.Equal(PositionKind.Primary, primary.Kind);
         if (pits)
         {
@@ -60,10 +64,10 @@ public class DefencePreparationPitTests
             }
         }
 
-        sim.RunUntilLogged<SquadPositionsRemembered>(
-            e => e.Kind == PositionKind.RightExchange, Preparation, "the squad remembers its right exchange positions");
         return sim;
-    }
+    })
+    .Stage(RightExchangeRemembered, sim => sim.RunUntilLogged<SquadPositionsRemembered>(
+        e => e.Kind == PositionKind.RightExchange, Preparation, RightExchangeRemembered));
 
     private static List<(string AgentId, Vec2 Spot)> Spots(ScenarioRun sim, PositionKind kind) =>
         [.. sim.Events.OfType<SquadPositionsRemembered>().Where(e => e.Kind == kind).SelectMany(e => e.Members).Select(m => (m.AgentId, m.Spot))];
@@ -74,7 +78,7 @@ public class DefencePreparationPitTests
     [Fact]
     public void Pits_at_the_primary_spots_do_not_draw_the_exchange_positions()
     {
-        var (bare, withPits) = Runs.Value;
+        var (bare, withPits) = (Bare.Require(), WithPits.Require());
 
         Assert.Equal(SpecSquad.Reference().Members.Count, withPits.Pits.Count); // the ground: a pit at every primary spot
         foreach (var kind in Exchanges)
@@ -90,7 +94,7 @@ public class DefencePreparationPitTests
     public void The_preparation_spends_nothing_on_the_pits_at_the_primary_spots()
     {
         // The same events, so the same spots looked at, the same sight lines spent and the same scores, pit terms included.
-        var (bare, withPits) = Runs.Value;
+        var (bare, withPits) = (Bare.Require(), WithPits.Require());
 
         Assert.Equal(EventLog.ToJsonLines(bare.Events), EventLog.ToJsonLines(withPits.Events));
     }

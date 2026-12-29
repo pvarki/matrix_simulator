@@ -22,9 +22,10 @@ A squad's behaviour comes from four layers. Each lower layer only fills in what 
 | 3. Decision rules | What the RJ does in a situation (contact, a weak or strong enemy, a moving enemy) | Systems in `src/Twin.Sim/Systems` | Code (doctrine) |
 | 4. Doctrine values | The numbers the rules use (distances, times, thresholds) | `SquadDoctrine`, `AdvanceRules`, `ObservationRules`, `FiringPositionRules`, ... | Simulation config, one set for the whole simulation |
 
-The principle the product owner has set (decided 2026-12-02): **the platoon leader's orders stand over the RJ's own
-ideas.** Layers 1–2 constrain layer 3, never the other way. How the layers interrupt one another (drill, halt,
-hold, advance) is listed in [ADR 0017](adr/0017-behaviour-model-and-interrupt-priority.md).
+The principle (recorded 2026-12-02; decided by the development team 2026-12-19, ADR 0017 open point 8): **the platoon
+leader's orders stand over the RJ's own ideas.** Layers 1–2 constrain layer 3, never the other way. How the layers
+interrupt one another (drill, halt, hold, advance) is listed in
+[ADR 0017](adr/0017-behaviour-model-and-interrupt-priority.md).
 
 ## Layer 1: orders
 
