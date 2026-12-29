@@ -57,18 +57,12 @@ namespace Twin.Sim.Tests.Core;
 /// the squad cannot move (76).
 /// Backlog 0016 appends: blue2 fires a direction burst of five rounds at red1's known position, (60, 80) (77).
 /// ADR 0020 step 1 appends: an order to move red1 off the map, to (5000, 80), is rejected (78).
-<<<<<<< 4eb5e636aced1a0cc0c99278106282b7baa71783
-/// Backlog 0027 appends the platoon radio net: blue2 queues advance report 1 on net p1 (79), it goes on the air (80),
-/// ends (81) and reaches the platoon leader pl1 (82; pl1 is not placed: radio events change no agent's replayed
-/// state); blue2's message 2 is cut short (83); red1, who carries no radio, is refused an order message (84).
-/// Its task 2 appends: pl1 misses blue2's message 3, jammed (85), and blue3 relays it as message 4 (86).
-=======
 /// Backlog 0015 B4 appends: blue1 hears blue2 report red1 where blue2 believes it, (58, 83), 18 m uncertain, while red1
 /// is at (60, 80) (79; `radius` and `actual` are optional: line 21 has neither).
 /// Backlog 0027 appends the platoon radio net: blue2 queues advance report 1 on net p1 (80), it goes on the air (81),
 /// ends (82) and reaches the platoon leader pl1 (83; pl1 is not placed: radio events change no agent's replayed
 /// state); blue2's message 2 is cut short (84); red1, who carries no radio, is refused an order message (85).
->>>>>>> f10740a113ff2c096c3abc02796c59383c2ab35e
+/// Its task 2 appends: pl1 misses blue2's message 3, jammed (86), and blue3 relays it as message 4 (87).
 /// </para>
 /// </summary>
 public class EventLogContractTests
