@@ -34,8 +34,9 @@ work it builds on (see Sources).
 | **A leader** (platoon leader first; squad leader and higher levels later): turns a mission into orders for its subordinates and plans again when the situation changes | **A hierarchical task network (HTN) planner** | A mission is a hierarchy of tasks; doctrine is written as "to do X, do A then B, or C if ..."; an HTN method library holds that in a form the team can read and review (C# code first, Q1). |
 
 The planner **gives orders through the existing order path**: `Simulation.Issue` and `OrderValidator`, the same as a
-person or a scenario file. The simulation sees a planning leader as one more source of orders. No new kind of order
-and no back door into unit or squad state.
+person or a scenario file. The simulation sees a planning leader as one more source of orders. No new order path
+and no back door into unit or squad state. A new squad order is added like any other: an `Order` record validated in
+`OrderValidator`, with its own backlog item and scenario tests (backlog 0025).
 
 The first planner is the **platoon leader**, a level that does not exist yet, so the first step changes no existing
 behaviour. The squad leader's decisions stay the rules they are today; they count as one fixed plan, and move onto
@@ -120,18 +121,24 @@ set by the backlog item that adds it, with the table and `SystemOrderTests` chan
   behind this interface from the start. Today's squad rules are the exception: they act on the squad directly, not
   through orders, so they stay in the systems until a backlog item moves a decision behind the interface, as a refactor
   with its scenario tests unchanged.
-- **Open point 9, orders from a planner during a drill: a planner waits for the drill.** The execution monitor gives no
-  order while a drill under fire is still before `ReturningFire` (aimed fire from where it lies) in any unit the order
-  will reach: the squad leader it is given to and the members it passes the order on to, so no member is pulled out of
-  its move to cover. That is later
-  than `IsAwaitingOrders`, which is set at the contact report, before cover: the planner lets the fighter reach cover or
-  a firing position before it moves it again. The step waits, and "reflex ended" is one of the replanning triggers. The
-  short drill on a bound under fire or while coming level (P1) is ended by `FiringPositionSystem` in the tick its snap
-  shots end; the step waits for that end. Not every drill is known to reach `ReturningFire` (a pinned fighter, for
-  example), so the wait has a time limit, a doctrine value; after it the step counts as failed, which is a trigger.
-  The orders P2 already lets through without ending a drill (`SetPosture`,
-  `SetSquadPosture`, `DirectSquadFire`, `SquadCeaseFire`, and a `Rejoin` by a member that already follows) may still be
-  given. Orders from a person or a scenario file keep P2 as it is: a person may still cut a drill short.
+- **Open point 9, orders from a planner during a drill: the order waits at the squad** (developer, 2026-12-29, as Hugo
+  proposed on PR #126).
+  - The execution monitor gives a step's order when the step's start conditions hold. It cannot wait for the drill
+    itself: it reads only belief (ADR 0019), and the platoon leader's view has no drill stage.
+  - The order path holds the order when it reaches the squad, while a drill under fire is still before `ReturningFire`
+    (aimed fire from where it lies) in any unit the order will reach: the squad leader it is given to and the members it
+    passes the order on to. So no member is pulled out of its move to cover. That is later than `IsAwaitingOrders`,
+    which is set at the contact report, before cover: the fighter reaches cover or a firing position before it is moved
+    again. The short drill on a bound under fire or while coming level (P1) is ended by `FiringPositionSystem` in the
+    tick its snap shots end; the order waits for that end.
+  - Not every drill is known to reach `ReturningFire` (a pinned fighter, for example), so the wait has a time limit, a
+    doctrine value. After it the order lapses, and the platoon leader is told with the order's id and a reason, the way
+    a rejected order returns (open point 10). The step then counts as failed, which is a replanning trigger.
+  - A new order from the platoon leader to the same squad replaces a waiting one, so a waiting order cannot go stale.
+  - The first version holds every planner order, also those P2 lets through without ending a drill (`SetPosture`,
+    `SetSquadPosture`, `DirectSquadFire`, `SquadCeaseFire`, and a `Rejoin` by a member that already follows).
+  - Orders from a person or a scenario file keep P2 as it is: a person may still cut a drill short. So the order path
+    has to know who sent an order. The mechanism is backlog 0025's.
 - **Open point 10, rejected orders: a rejection is a result, with a reason.** Besides the throwing `Simulation.Issue`,
   which stays for people, scenario files and tests, the order path offers a call that returns the rejection: a reason
   from a closed set (unknown unit, out of action, off the map, not a squad leader, ...) and a text. When an order is
