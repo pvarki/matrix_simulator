@@ -351,7 +351,7 @@ internal static class SquadSlots
     private static List<Vec2> LeaderPath(Squad squad, Unit leader, double aheadMeters, out double leaderAt)
     {
         var here = leader.Position.Xy;
-        var path = new List<Vec2>();
+        var path = new List<Vec2>(squad.LeaderTrail.Count + 8); // the trail, the leader and a few points ahead, mostly
         if (squad.TrailLeaderId == leader.Id)
         {
             foreach (var point in squad.LeaderTrail)
