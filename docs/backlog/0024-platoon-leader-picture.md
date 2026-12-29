@@ -1,6 +1,6 @@
 # 0024. The platoon leader's picture (reports from squads)
 
-**Status:** reviewed on PR #121, not built (2026-12-29). ADR 0020 open question Q6, a task of its own in ADR 0020
+**Status:** reviewed on PR #121; spec tests of the leader view's types written, nothing built (2026-12-30). ADR 0020 open question Q6, a task of its own in ADR 0020
 step 3. The planner engine (backlog 0023, merged in #120) leaves the leader's picture out on purpose. Builds the
 platoon leader as a fighter on the map; Oskari details its movement later (pm#111).
 
@@ -141,6 +141,15 @@ In `Twin.Sim.Decisions`:
     sender lives, and the sender does not learn of it. The picture catches up from the squad's next report; nothing is
     sent again. The spec tests of this item stay within reach. Whether reports and orders need an acknowledgement is
     decided only if a scenario shows a lost one doing real harm; it would belong to pm#113.
+- **Built first, on its own (2026-12-30).** The types alone, so that backlog 0026 can start its situation estimate from a
+  hand-made view. The spec is `LeaderViewTests` (`tests/Twin.Architecture.Tests`). It settles what was left open here
+  **[PROPOSAL, for the test review]**:
+  - An order id is an `int`, a counter as a radio message's id is (0027). 0025 decides who gives it.
+  - Each of the six parts has its own time: `PositionAt`, `EnemyAt` (contact and estimate together), `StageAt`,
+    `StrengthAt`, `AmmunitionAt`, `CanCarryOutAt`. A part not reported yet is null.
+  - `OrderEnd` says how an order ended: the reasons of `AdvanceEndReason`, and `Arrived` for a movement order.
+  - An order that was rejected or lapsed (0025) is not in the view yet: the squad never took it up, so it is not a
+    `LastEnded`. 0025 adds its place when it builds the refusal.
 - Facts the situation estimate could make of it, for example: `squad(s1)`, `stage(s1, done)`, `halted(s1)`,
   `contact(s1, combat)`, `ammo(s1, red)`, `unable(s1)`, `enemy(E1)`, `strong(E1)`.
 
