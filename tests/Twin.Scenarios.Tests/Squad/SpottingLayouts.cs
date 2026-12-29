@@ -61,10 +61,22 @@ internal static class SpottingLayouts
     /// of view of pj, k1, k2 and the apex, outside that of the left arm. From j2, rj, j1, pj, kk and k1 are within 30 m;
     /// vj, k2 and t1 are not.
     /// </summary>
-    public static ScenarioRun FlankAtRest() =>
+    /// <remarks>
+    /// With <paramref name="seed"/> (backlog 0015 B4, report error over several seeds), else the default seed. With a
+    /// <paramref name="voiceRangeMeters"/> of 20 a member hears only its neighbours in the wedge, 12 m away, and rj, 17 m
+    /// from j2, still hears j2: word of red then travels up the left arm one member at a time.
+    /// </remarks>
+    public static ScenarioRun FlankAtRest(
+        ulong? seed = null, CombatRules? rules = null, double voiceRangeMeters = SpecSpotting.VoiceRangeMeters) =>
         Squad(SquadFormation.Wedge, new Vec2(80, 101),
-                m => m.WithMound(fromX: 195, fromY: 25, toX: 235, toY: 27, height: 0.6), new Vec2(215, 21))
+                m => m.WithMound(fromX: 195, fromY: 25, toX: 235, toY: 27, height: 0.6), new Vec2(215, 21), voiceRangeMeters)
+            .Seeded(seed)
+            .Ruled(rules)
             .SettledAt(new Vec2(200, 101));
+
+    private static Scenario Ruled(this Scenario scenario, CombatRules? rules) => rules is null ? scenario : scenario.WithCombatRules(rules);
+
+    private static Scenario Seeded(this Scenario scenario, ulong? seed) => seed is { } s ? scenario.WithSeed(s) : scenario;
 
     /// <summary>
     /// The file has moved east from (300, 101) to (400, 101) and settled there, red unseen: t1 at x = 340, kk 352,
@@ -81,13 +93,15 @@ internal static class SpottingLayouts
     /// vj 364, j2 376, j1 388, rj 400, k2 412. Red lies at (327, 61), 120 m south of the file's tail: in the focus of t1
     /// (watching right), elsewhere in the field of view of vj (right) and kk (rear), slower. A building block near red
     /// hides it from k2 and j1, which would otherwise spot and report it themselves before the relays below reach rj:
-    /// t1's report is heard by kk and vj; vj, the nearer to rj, repeats it to j2 and j1; j1 repeats it to rj.
+    /// t1's report is heard by kk and vj; vj, the nearer to rj and seeing red itself, says its own sighting to j2 and j1; j1 repeats that to rj.
     /// </summary>
-    public static ScenarioRun BesideTheFileTail() =>
+    /// <remarks>With <paramref name="seed"/> (backlog 0015 B4, report error over several seeds), else the default seed.</remarks>
+    public static ScenarioRun BesideTheFileTail(ulong? seed = null) =>
         Squad(SquadFormation.File, new Vec2(300, 181),
                 m => m.WithMound(fromX: 319, fromY: 63, toX: 339, toY: 65, height: 0.6)
                     .Fill(TerrainClass.Building, fromX: 330, fromY: 66, toX: 334, toY: 68),
                 new Vec2(327, 61))
+            .Seeded(seed)
             .SettledAt(new Vec2(400, 181));
 
     /// <summary>
@@ -96,9 +110,10 @@ internal static class SpottingLayouts
     /// others watching right, farther off, outside the field of view of those watching left or ahead. With
     /// <paramref name="voiceRangeMeters"/> below the 12 m interval nobody hears anybody.
     /// </summary>
-    public static ScenarioRun RightOfFile(double voiceRangeMeters) =>
+    public static ScenarioRun RightOfFile(double voiceRangeMeters, ulong? seed = null) =>
         Squad(SquadFormation.File, new Vec2(300, 101),
                 m => m.WithMound(fromX: 341, fromY: 45, toX: 381, toY: 47, height: 0.6), new Vec2(361, 41), voiceRangeMeters)
+            .Seeded(seed)
             .SettledAt(new Vec2(400, 101));
 
     /// <summary>

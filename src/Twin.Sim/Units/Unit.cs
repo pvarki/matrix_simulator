@@ -300,12 +300,41 @@ public sealed class Unit
     internal SortedDictionary<string, Vec2> ReportedAt { get; } = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// For each enemy the unit has heard a report of, when the newest news it heard was first said: the time of the first
+    /// speaker's belief, not when this unit heard it (backlog 0015 B4). A later report is news to the unit only if its
+    /// news is newer than this, so a report heard late, through relays, does not make newer news look old; between a
+    /// sighting and a guess from fire the kind decides instead (B4.13, B4.15). It is kept
+    /// whatever the unit's contact comes from now (a report, its own sighting, fire): a unit that already believes the
+    /// enemy at the reported position has heard the report too. Cleared when the unit forgets the enemy.
+    /// </summary>
+    internal SortedDictionary<string, double> HeardNewsAt { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// For each enemy the unit took a report of, the kind of the report its contact came from: a sighting or a guess from
+    /// fire (backlog 0015 B4.13). It counts while the contact is a reported one. Written by perception; cleared when the
+    /// unit forgets the enemy.
+    /// </summary>
+    internal SortedDictionary<string, Belief.ReportKind> HeardKind { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// Enemies the unit knows of only from fire it received, which its squad alert has not taken in yet (backlog 0015
     /// B3): spotting or hearing of one of them, or reporting contact with it, is still news. Written by perception.
     /// </summary>
     internal SortedSet<string> KnownOnlyFromFire { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>Enemies the unit has reported or relayed: a member reports a new enemy once.</summary>
+    /// <summary>
+    /// For each enemy the unit has put into words first-hand, where it believed the enemy then (<c>Around</c>) and the
+    /// position it said, with the report error drawn once (backlog 0015 B4.11). It says the same again, in the drill's
+    /// report or the briefing, while its belief stays within <see cref="Squads.SquadDoctrine.TrackReportMeters"/> of
+    /// <c>Around</c>, however that belief changed (its own tracking, a report, fire). Cleared when it queues a move report,
+    /// forgets the enemy, or its squad drops contact. Nothing is stored when the report error sizes are 0.
+    /// </summary>
+    internal SortedDictionary<string, (Vec2 Around, Vec2 Said)> SaidAt { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Enemies the unit has reported or relayed: a member reports an enemy it spots once. Its own sighting of an enemy it
+    /// knew only second-hand is reported besides (backlog 0015 B4.12).
+    /// </summary>
     internal SortedSet<string> Reported { get; } = new(StringComparer.Ordinal);
 
     /// <summary>The last known position of the enemy the unit learned of last; it watches there until it moves on.</summary>
@@ -432,6 +461,22 @@ public sealed class Unit
         {
             hash.Add(entry.Key);
             hash.Add(entry.Value);
+        });
+        hash.AddAll(HeardNewsAt, entry =>
+        {
+            hash.Add(entry.Key);
+            hash.Add(entry.Value);
+        });
+        hash.AddAll(HeardKind, entry =>
+        {
+            hash.Add(entry.Key);
+            hash.Add((long)entry.Value);
+        });
+        hash.AddAll(SaidAt, entry =>
+        {
+            hash.Add(entry.Key);
+            hash.Add(entry.Value.Around);
+            hash.Add(entry.Value.Said);
         });
         hash.Add(Heading);
         hash.Add(KnowsHeavyMachineGun);
