@@ -1,7 +1,7 @@
 # 0024. The platoon leader's picture (reports from squads)
 
-**Status:** draft, 2026-12-17. ADR 0020 open question Q6, a task of its own in ADR 0020 step 3. Can run in parallel
-with step 2, the planner engine (backlog 0023, Hugo), which leaves the leader's picture out on purpose. Builds the
+**Status:** reviewed on PR #121, not built (2026-12-29). ADR 0020 open question Q6, a task of its own in ADR 0020
+step 3. The planner engine (backlog 0023, merged in #120) leaves the leader's picture out on purpose. Builds the
 platoon leader as a fighter on the map; Oskari details its movement later (pm#111).
 
 ## Story
@@ -109,9 +109,9 @@ In `Twin.Sim.Decisions`:
   with `StageAt`, `Contact` (`None`, `Reconnaissance`, `Combat`), the enemy estimate (fighters, heavy machine gun,
   strong or weak; marked as an estimate; it names the ids of the contacts in `Contacts` it is about), own state (fit,
   wounded, killed), the ammunition colour, `CanCarryOut` (an estimate), and `ReportedAt`.
-- `LastEnded` per squad: the last order that ended, with its id, how it ended (the reason) and when. A squad that
-  ends one order and starts the next before the leader reads the view would otherwise overwrite the `Done`, and the
-  monitor would miss it.
+- `LastEnded` per squad: the last order that ended, with its id, how it ended (the reason) and the two times below: when
+  the squad leader said it and when the report reached the platoon leader. A squad that ends one order and starts the
+  next before the leader reads the view would otherwise overwrite the `Done`, and the monitor would miss it.
 - Each part keeps its own time, so the monitor sees a change (a stage that turned `Done` after a step was given) without
   a list of messages, and a later source, such as a battle management system, can update `Position` alone.
 - **Decided (developer, 2026-12-17):**
@@ -133,10 +133,14 @@ In `Twin.Sim.Decisions`:
     the state is. `ReportedAt` is when the report reached the platoon leader. On the net of 0027 a report can wait its
     turn, so the two differ by a varying amount. The monitor needs both: a step's time limit runs on what the leader
     knows (`ReportedAt`), an assumption's age on when it was true (the part's own time).
-  - **A squad that goes silent.** The view does not mark it. A message is lost only when its sender falls while on the
-    air (0027), and then no later report comes either: the picture keeps that squad's last stage. The monitor sees the
+  - **A squad that goes silent.** The view does not mark it. In 0027 task 1 a message is lost only when its sender
+    falls, and then no later report comes either: the picture keeps that squad's last stage. The monitor sees the
     silence from the age of `ReportedAt` and the step's time limit. So R7's "latest reported state" is not always
     current; how old it is, is in its times.
+  - **A report the platoon leader misses.** With 0027 task 2 (range, terrain, jamming) a report can be lost while its
+    sender lives, and the sender does not learn of it. The picture catches up from the squad's next report; nothing is
+    sent again. The spec tests of this item stay within reach. Whether reports and orders need an acknowledgement is
+    decided only if a scenario shows a lost one doing real harm; it would belong to pm#113.
 - Facts the situation estimate could make of it, for example: `squad(s1)`, `stage(s1, done)`, `halted(s1)`,
   `contact(s1, combat)`, `ammo(s1, red)`, `unable(s1)`, `enemy(E1)`, `strong(E1)`.
 

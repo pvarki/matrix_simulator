@@ -77,8 +77,8 @@ out, and logs why it chose what it chose.
 - **Several spec PRs, one item.** Each part is specified against hand-made input, in this order: the situation estimate
   from a hand-made `ILeaderView`; the monitor from a hand-built plan and a scripted squad; then the planning system and
   `PlanChosen` on top. The estimate can start before 0024 and 0025 are built.
-- **ADR 0017 open point 8 is confirmed by the developer:** the platoon leader's orders stand over the squad leader's
-  own ideas. The product owner still has to confirm it before ADR 0017 and 0020 are accepted.
+- **ADR 0017 open point 8 is decided by the development team** (2026-12-19, PR #133): the platoon leader's orders stand
+  over the squad leader's own ideas.
 
 ## For the spec
 - Code under `src/Twin.Sim/Decisions/` does not use the names `Unit`, `Squad`, `Simulation` or `EventLog` (0023,
