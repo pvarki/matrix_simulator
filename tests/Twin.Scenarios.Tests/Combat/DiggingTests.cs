@@ -56,20 +56,32 @@ public class DiggingTests
     /// <summary>A soldier alone on the field, idle for an hour; its pit as it stood after 30 minutes.</summary>
     private sealed record HalfHour(int Pits, Vec2 Centre, double DugSeconds, double Protection);
 
-    private static readonly Lazy<(ScenarioRun Sim, HalfHour AtHalfHour)> Alone = new(() =>
+    private const string AloneHalfHour = "a soldier alone, idle for half an hour";
+
+    /// <summary>The pit of <see cref="Alone"/> after half an hour, set by its first stage.</summary>
+    private static readonly AloneRecord AloneAt = new();
+
+    private sealed class AloneRecord
     {
-        var sim = Digging().WithFighter("a", Here, Side.Blue, RulesOfEngagement.HoldFire).Build().RunFor(TimeSpan.FromMinutes(30));
-        var pit = sim.Pits.Count > 0 ? sim.Pits[0] : null;
-        var atHalfHour = new HalfHour(sim.Pits.Count, pit?.Centre ?? new Vec2(double.NaN, double.NaN), pit?.DugSeconds ?? 0, pit?.Protection ?? 0);
-        return (sim.RunFor(TimeSpan.FromMinutes(30)), atHalfHour);
-    });
+        public HalfHour AtHalfHour { get; set; } = null!;
+    }
+
+    private static readonly SharedRun Alone = SharedRun.Start(AloneHalfHour, () =>
+        {
+            var sim = Digging().WithFighter("a", Here, Side.Blue, RulesOfEngagement.HoldFire).Build().RunFor(TimeSpan.FromMinutes(30));
+            var pit = sim.Pits.Count > 0 ? sim.Pits[0] : null;
+            AloneAt.AtHalfHour = new HalfHour(sim.Pits.Count, pit?.Centre ?? new Vec2(double.NaN, double.NaN), pit?.DugSeconds ?? 0, pit?.Protection ?? 0);
+            return sim;
+        })
+        .Stage("a soldier alone, idle for an hour", sim => sim.RunFor(TimeSpan.FromMinutes(30)));
 
     // Criterion 1: an idle soldier digs a pit where it stands.
 
     [Fact]
     public void DG1_a_soldier_standing_idle_digs_a_pit_where_it_stands()
     {
-        var atHalfHour = Alone.Value.AtHalfHour;
+        Alone.Require(AloneHalfHour);
+        var atHalfHour = AloneAt.AtHalfHour;
 
         Assert.Equal(1, atHalfHour.Pits);
         Assert.True(atHalfHour.Centre.DistanceTo(Here) <= 1e-9, $"the pit is at {atHalfHour.Centre}, not where the soldier stands");
@@ -78,7 +90,8 @@ public class DiggingTests
     [Fact]
     public void DG1_after_30_minutes_of_digging_its_pit_protects_by_45_percent()
     {
-        var atHalfHour = Alone.Value.AtHalfHour;
+        Alone.Require(AloneHalfHour);
+        var atHalfHour = AloneAt.AtHalfHour;
 
         Assert.InRange(atHalfHour.DugSeconds, 1800 - Tick, 1800);
         Assert.Equal(SpecDigging.Protection(atHalfHour.DugSeconds), atHalfHour.Protection, 12);
@@ -88,7 +101,7 @@ public class DiggingTests
     [Fact]
     public void DG1_after_an_hour_its_pit_protects_by_67_5_percent()
     {
-        var pit = Assert.Single(Alone.Value.Sim.Pits);
+        var pit = Assert.Single(Alone.Require().Pits);
 
         Assert.InRange(pit.DugSeconds, 3600 - Tick, 3600);
         Assert.Equal(SpecDigging.Protection(pit.DugSeconds), pit.Protection, 12);
@@ -192,54 +205,75 @@ public class DiggingTests
 
     // Criterion 3: pits stay, and others use them.
 
-    private sealed record Reuse(
-        ScenarioRun Sim, string? PitId, double DugWhenLeft, double ProtectionWhenLeft, double DugWhenArrived, string? ArrivedIn,
-        double DugFiveMinutesLater);
+    /// <summary>What <see cref="Reused"/> records; each value is set by the stage that reaches its moment.</summary>
+    private sealed class ReuseRecord
+    {
+        public Pit? Pit { get; set; }
+
+        public string? PitId => Pit?.Id;
+
+        public double DugWhenLeft { get; set; }
+
+        public double ProtectionWhenLeft { get; set; }
+
+        public double DugWhenArrived { get; set; }
+
+        public string? ArrivedIn { get; set; }
+
+        public double DugFiveMinutesLater { get; set; }
+    }
+
+    private static readonly ReuseRecord ReuseAt = new();
 
     /// <summary>
     /// a digs at <see cref="Here"/> for ten minutes and moves 30 m east; then c, who dug for itself 40 m north, comes to a's
     /// pit and stays there five minutes.
     /// </summary>
-    private static readonly Lazy<Reuse> Reused = new(() =>
-    {
-        var east = Here + new Vec2(30, 0);
-        var sim = Digging()
+    private static readonly SharedRun Reused = SharedRun.Start("a and c dig for ten minutes", () => Digging()
             .WithFighter("a", Here, Side.Blue, RulesOfEngagement.HoldFire)
             .WithFighter("c", Here + new Vec2(0, 40), Side.Blue, RulesOfEngagement.HoldFire)
             .Build()
-            .RunFor(TimeSpan.FromMinutes(10));
-
-        sim.Order("a", new MoveTo(east))
-            .RunUntil(s => s.Unit("a").IsIdle && s.Unit("a").Position.Xy.DistanceTo(east) <= 0.01, TimeSpan.FromMinutes(2), "a has moved east");
-        var pit = sim.Pits.FirstOrDefault(p => p.Centre.DistanceTo(Here) <= 1e-9);
-        var dugWhenLeft = pit?.DugSeconds ?? double.NaN;
-        var protectionWhenLeft = pit?.Protection ?? double.NaN;
-
-        sim.Order("c", new MoveTo(Here))
-            .RunUntil(s => s.Unit("c").IsIdle && s.Unit("c").Position.Xy.DistanceTo(Here) <= 0.01, TimeSpan.FromMinutes(2), "c is in a's pit");
-        var dugWhenArrived = pit?.DugSeconds ?? double.NaN;
-        var arrivedIn = sim.PitOf("c")?.Id;
-
-        sim.RunFor(TimeSpan.FromMinutes(5));
-        return new Reuse(sim, pit?.Id, dugWhenLeft, protectionWhenLeft, dugWhenArrived, arrivedIn, pit?.DugSeconds ?? double.NaN);
-    });
+            .RunFor(TimeSpan.FromMinutes(10)))
+        .Stage("a has moved east", sim =>
+        {
+            var east = Here + new Vec2(30, 0);
+            sim.Order("a", new MoveTo(east))
+                .RunUntil(s => s.Unit("a").IsIdle && s.Unit("a").Position.Xy.DistanceTo(east) <= 0.01, TimeSpan.FromMinutes(2), "a has moved east");
+            ReuseAt.Pit = sim.Pits.FirstOrDefault(p => p.Centre.DistanceTo(Here) <= 1e-9);
+            ReuseAt.DugWhenLeft = ReuseAt.Pit?.DugSeconds ?? double.NaN;
+            ReuseAt.ProtectionWhenLeft = ReuseAt.Pit?.Protection ?? double.NaN;
+        })
+        .Stage("c is in a's pit", sim =>
+        {
+            sim.Order("c", new MoveTo(Here))
+                .RunUntil(s => s.Unit("c").IsIdle && s.Unit("c").Position.Xy.DistanceTo(Here) <= 0.01, TimeSpan.FromMinutes(2), "c is in a's pit");
+            ReuseAt.DugWhenArrived = ReuseAt.Pit?.DugSeconds ?? double.NaN;
+            ReuseAt.ArrivedIn = sim.PitOf("c")?.Id;
+        })
+        .Stage("five minutes after c came to a's pit", sim =>
+        {
+            sim.RunFor(TimeSpan.FromMinutes(5));
+            ReuseAt.DugFiveMinutesLater = ReuseAt.Pit?.DugSeconds ?? double.NaN;
+        });
 
     [Fact]
     public void DG3_a_pit_stays_with_its_protection_when_its_soldier_leaves()
     {
-        var reuse = Reused.Value;
+        var sim = Reused.Require();
+        var reuse = ReuseAt;
 
         Assert.NotNull(reuse.PitId);
         Assert.InRange(reuse.DugWhenLeft, 600 - Tick, 600);
         Assert.Equal(SpecDigging.Protection(reuse.DugWhenLeft), reuse.ProtectionWhenLeft, 12);
         Assert.InRange(reuse.DugWhenArrived, reuse.DugWhenLeft, reuse.DugWhenLeft + Tick); // nobody dug in it meanwhile
-        Assert.NotEqual(reuse.PitId, reuse.Sim.PitOf("a")?.Id);
+        Assert.NotEqual(reuse.PitId, sim.PitOf("a")?.Id);
     }
 
     [Fact]
     public void DG3_another_soldier_standing_in_the_pit_is_in_it_and_deepens_it()
     {
-        var reuse = Reused.Value;
+        Reused.Require();
+        var reuse = ReuseAt;
 
         Assert.Equal(reuse.PitId, reuse.ArrivedIn);
         Assert.Equal(300, reuse.DugFiveMinutesLater - reuse.DugWhenArrived, 9);
@@ -249,7 +283,7 @@ public class DiggingTests
     public void DG3_every_pit_dug_stays_on_the_map()
     {
         // a's first pit, c's own pit 40 m north and a's second pit 30 m east.
-        Assert.Equal(3, Reused.Value.Sim.Pits.Count);
+        Assert.Equal(3, Reused.Require().Pits.Count);
     }
 
     // Criterion 4: two in one pit.
@@ -359,7 +393,7 @@ public class DiggingTests
     [Fact]
     public void DG7_a_pit_is_logged_once_when_its_protection_first_reaches_half()
     {
-        var sim = Alone.Value.Sim;
+        var sim = Alone.Require();
         var pit = Assert.Single(sim.Pits);
 
         var dug = Assert.Single(sim.Events.OfType<PitDug>());
