@@ -263,7 +263,8 @@ with 29 % of the sector seen). The spacing ignored the size of the area.
     place was not good enough at 0.78.
   - C17 times wall clock on `st1`. Its slowest tick, three members choosing their positions at once (0.45 s, each
     search capped at 1,500 sight lines by 0007), went over 1 s twice in five runs of `./dev test`, with the scenario
-    tests running on every core beside it.
+    tests running on every core beside it. (Since #139, C17 times the test thread's CPU time, which waiting for a
+    core does not count.)
 - **Not tested:** the overlap term (its weight of 0.1 barely moves a choice; the fighters spread mostly through the
   spacing); that members' fields of fire overlap less; the speed of a later move (C17 times the first order only).
 
