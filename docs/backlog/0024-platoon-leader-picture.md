@@ -157,6 +157,9 @@ In `Twin.Sim.Decisions`:
   - A squad that breaks off its order before finishing it, such as a strike stopped because the enemy is too strong,
     reports a stage of its own, `Interrupted`. `LastEnded` has the reason (`EnemyStrong`). So `Done` means that the squad
     finished the order, and `HoldsLevel` that the order still stands.
+- **`LeaderId` can be out of date (developer, 2026-12-30).** It is the squad leader the platoon leader last knew of. After
+  a takeover nobody has reported it still names the fallen leader (R8). So the planner and the monitor (0026) address an
+  order to `SquadId`, as `PlatoonOrder` does (0025), never to `LeaderId`.
 - Facts the situation estimate could make of it, for example: `squad(s1)`, `stage(s1, done)`, `halted(s1)`,
   `contact(s1, combat)`, `ammo(s1, red)`, `unable(s1)`, `enemy(E1)`, `strong(E1)`.
 

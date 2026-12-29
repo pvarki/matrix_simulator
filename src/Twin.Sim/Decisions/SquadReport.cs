@@ -12,7 +12,12 @@ namespace Twin.Sim.Decisions;
 /// and records compare lists by reference. To see that a part has changed, compare its time.
 /// </remarks>
 /// <param name="SquadId">The squad.</param>
-/// <param name="LeaderId">The squad's leader, as last known to the platoon leader.</param>
+/// <param name="LeaderId">
+/// The squad's leader, as last known to the platoon leader. It can be out of date: when a squad leader falls and a
+/// successor takes over, this names the fallen one until the change is reported (backlog 0024, R8). So address an order to
+/// <paramref name="SquadId"/> (<c>PlatoonOrder</c>, backlog 0025), never to this id, and do not take it as a sign that the
+/// leader is in action.
+/// </param>
 public sealed record SquadReport(string SquadId, string LeaderId)
 {
     /// <summary>Where the squad is: its leader's own position, local meters.</summary>
