@@ -59,6 +59,10 @@ Sources: *Jääkärijoukkueen ja -ryhmän käsikirja* (2018), pp. 19, 28, 51; *J
   the second is lost instead, the first still waits the full 5 s (Hugo, PR #128).
 - **Received messages for 0024.** `MessagesReceivedBy` hands out a list that grows for the whole run and is in the
   state hash. Fine for task 1; 0024 needs a way to take messages off it once read (Hugo, PR #128).
+- **What was received is state** (Hugo, PR #128, 2026-12-29). The state hash has the whole received message, its payload
+  too, not only its id: 0024 and 0025 will act on it.
+- **An undefined kind of message throws at `TryTransmit`** (Hugo, PR #128, 2026-12-29). It is a fault in the caller, not
+  a refusal, and it must not surface later in the tick where the message would go on the air.
 - **Refusal texts name the unit without quotes** (`red1 carries no radio.`): the event log's JSON writer escapes `'`,
   which would make the log harder to read.
 - **Everyone on the net hears every message,** as on a real net. A squad leader who hears another squad's enemy report
