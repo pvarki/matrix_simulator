@@ -106,7 +106,8 @@ In `Twin.Sim.Decisions`:
 - `IReadOnlyList<SquadReport> Squads`, ordered by squad id: per squad, the latest reported state. Every squad of the
   platoon is there; one that has not reported yet has the stage `NoReport`, so it is never missing.
 - `SquadReport`: `SquadId`, `LeaderId`, `Position` and `PositionAt` (time), `OrderId` and `Task` (the order's type
-  name), `Stage` (`NoReport`, `Starting`, `Underway`, `Done` with its reason, `Halted`, `HoldsLevel`, `CannotMove`)
+  name), `Stage` (`NoReport`, `Starting`, `Underway`, `Done` with its reason,
+  `Interrupted` with its reason, `Halted`, `HoldsLevel`, `CannotMove`)
   with `StageAt`, `Contact` (`None`, `Reconnaissance`, `Combat`), the enemy estimate (fighters, heavy machine gun,
   strong or weak; marked as an estimate; it names the ids of the contacts in `Contacts` it is about), own state (fit,
   wounded, killed), the ammunition colour, `CanCarryOut` (an estimate), and `ReportedAt`.
@@ -151,9 +152,11 @@ In `Twin.Sim.Decisions`:
   - `OrderEnd` says how an order ended: the reasons of `AdvanceEndReason`, and `Arrived` for a movement order.
   - An order that was rejected or lapsed (0025) is not in the view yet: the squad never took it up, so it is not a
     `LastEnded`. 0025 adds its place when it builds the refusal.
-  - Open, to be settled before the spec tests of the reports:
-    - Which `OrderEnd` a squad that is ready in defence reports (R5, `DefendArea`); `ObjectiveHeld` is the closest.
-    - Whether a squad that stops a strike on a strong enemy reports `Done` with `EnemyStrong`, or `HoldsLevel`.
+- **Decided for the reports (developer, 2026-12-30):**
+  - A squad that is ready in defence (R5, `DefendArea`) reports `Done` with `ObjectiveHeld`.
+  - A squad that breaks off its order before finishing it, such as a strike stopped because the enemy is too strong,
+    reports a stage of its own, `Interrupted`. `LastEnded` has the reason (`EnemyStrong`). So `Done` means that the squad
+    finished the order, and `HoldsLevel` that the order still stands.
 - Facts the situation estimate could make of it, for example: `squad(s1)`, `stage(s1, done)`, `halted(s1)`,
   `contact(s1, combat)`, `ammo(s1, red)`, `unable(s1)`, `enemy(E1)`, `strong(E1)`.
 
