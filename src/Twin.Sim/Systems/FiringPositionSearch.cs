@@ -507,11 +507,18 @@ internal static class FiringPositionSearch
     {
         var samples = Math.Max(1, (int)Math.Ceiling(from.DistanceTo(spot)));
         var previous = from;
+        double? previousHeight = null; // the start's ground is looked up only once the first sample is passable
         for (var s = 1; s <= samples; s++)
         {
             var point = from + ((spot - from) * ((double)s / samples));
-            if (profile.BaseSpeed(world.ClassAt(point.X, point.Y)) <= 0 ||
-                Math.Abs(world.GroundHeight(point.X, point.Y) - world.GroundHeight(previous.X, previous.Y)) / previous.DistanceTo(point) > profile.MaxSlope)
+            if (profile.BaseSpeed(world.ClassAt(point.X, point.Y)) <= 0)
+            {
+                return false;
+            }
+
+            var height = world.GroundHeight(point.X, point.Y);
+            previousHeight ??= world.GroundHeight(previous.X, previous.Y);
+            if (Math.Abs(height - previousHeight.Value) / previous.DistanceTo(point) > profile.MaxSlope)
             {
                 return false;
             }
@@ -523,6 +530,7 @@ internal static class FiringPositionSearch
             }
 
             previous = point;
+            previousHeight = height;
         }
 
         if (!profile.CanRappel && world.Cliffs.Any(cliff => Segments.FirstIntersection(from, spot, cliff) is not null))
