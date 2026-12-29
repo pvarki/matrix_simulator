@@ -47,8 +47,9 @@ Sources: *Jääkärijoukkueen ja -ryhmän käsikirja* (2018), pp. 19, 28, 51; *J
   not be tested and is dropped (developer, 2026-12-19). One sender's own messages do not collide with each other: it
   has no one to settle with, so it says them one after the other without the wait (Hugo, PR #128, 2026-12-29).
 - **When a message goes on the air.** `RadioNetSystem` runs last in the tick (ADR 0013). A message queued between
-  ticks goes on the air in the next tick; one queued by a system inside a tick (0024, 0025) goes on the air in that
-  same tick. An order acted on at receipt takes effect one tick after it arrives, like any order through `Issue`.
+  ticks goes on the air in the next tick; one queued by a system inside a tick (0024) goes on the air in that same
+  tick, except a refusal (0025), which this system queues itself and which goes on the air in the next tick. An order
+  acted on at receipt takes effect one tick after it arrives, like any order through `Issue`.
 - **A carrier can always speak,** under fire and suppressed too. Fire does not hold a message back.
 - **A message cut short is lost.** If the sender falls or is put out of action while on the air, no one gets the
   message, the log shows the cut, and the net is free at once.

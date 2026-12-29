@@ -133,7 +133,8 @@ Criteria 1, 2, 4 and 6, and of 3 what needs no platoon. The spec is `PlatoonOrde
 
 Later: any radio carrier can send for now; that the sender is the squad's own platoon leader (criterion 3) waits for the
 platoon (#132). Criterion 5 is a test of its own. Waiting for a drill comes after, with what happens to an order that
-arrives while the squad has no leader: for now it is lost and the sender is not told.
+arrives while the squad has no leader: for now it is lost and the sender is not told. Until then an order that arrives
+during a drill ends it (P2), as one given with `Issue` does.
 
 ## Doctrine
 To be filled from *Jääkärijoukkueen ja -ryhmän käsikirja* (2018) and *Johtajan käsikirja* (2022), as in backlog
