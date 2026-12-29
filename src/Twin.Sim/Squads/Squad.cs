@@ -118,6 +118,12 @@ public sealed class Squad
     /// <summary>The path the leader has walked since the squad started moving, oldest first.</summary>
     internal List<Vec2> LeaderTrail { get; } = [];
 
+    /// <summary>
+    /// The squad's formation tables as SquadSlots last made them, by formation, with the corridor and doctrine each was made
+    /// for: a table depends on nothing else but the squad's fixed definition. Looked up, never iterated.
+    /// </summary>
+    internal SortedDictionary<SquadFormation, Systems.FormationTable> FormationTables { get; } = [];
+
     /// <summary>The leader the trail belongs to; a new leader starts a new trail.</summary>
     internal string? TrailLeaderId { get; set; }
 
