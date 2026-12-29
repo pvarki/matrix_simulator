@@ -115,6 +115,26 @@ The rule is ADR 0020 open point 9. The mechanism belongs to the order path, so i
 - The radio net (0027); radio failure, range and runners (pm#113).
 - Support by fire, a new squad order: its own backlog item.
 
+## Built first: the order's trip (2026-12-30)
+Criteria 1, 2, 4 and 6, and of 3 what needs no platoon. The spec is `PlatoonOrderTripTests`
+(`tests/Twin.Scenarios.Tests/PlatoonOrders`) and `PlatoonOrderSetTests` (`tests/Twin.Sim.Tests/Orders`). It settles
+**[PROPOSAL, for the test review]**:
+- `Simulation.TrySendOrder(senderId, PlatoonOrder)` sends an order; `Issue` stays as it is. The id is an `int` counting
+  from 1; an order that is not sent uses none.
+- **The order is for the squad, not its leader.** It arrives when any working radio of the squad receives it, and is
+  given to whoever leads the squad then. So the sender need not know that a leader has fallen (0024, `LeaderId`).
+- **What can be given:** `MoveTo`, `MoveThroughCorridor`, `TakeObjective`, `Attack`, `Defend`, `DefendArea`,
+  `Reconnoitre`, `BreakContact`, `ResumeMovement`, `Stop`, `SetSquadFormation`, `SetSquadPosture`. A new order must be
+  placed in or out.
+- Sending checks only the squad and the kind of order. Everything else is checked on arrival.
+- A refusal goes back as an advance report with an `OrderRefusal`: the order's id, the squad, the reason. The leader
+  sends it, or the member who heard the order if the leader has no radio.
+- New events: `PlatoonOrderSent`, `PlatoonOrderArrived`, `PlatoonOrderRefused`.
+
+Later: any radio carrier can send for now; that the sender is the squad's own platoon leader (criterion 3) waits for the
+platoon (#132). Criterion 5 is a test of its own. Waiting (7 to 11) comes after, with what happens to an order that
+arrives while the squad has no leader.
+
 ## Doctrine
 To be filled from *Jääkärijoukkueen ja -ryhmän käsikirja* (2018) and *Johtajan käsikirja* (2022), as in backlog
 0024: what today's squad orders mean as tasks a platoon leader gives in attack and defence, and what the squad reports
