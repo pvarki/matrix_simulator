@@ -99,15 +99,21 @@ public enum SquadStage
     Underway,
 
     /// <summary>
-    /// The squad has finished with the order, successfully or not: <see cref="SquadReport.LastEnded"/> says how. It may
-    /// still hold the place the order sent it to.
+    /// The squad finished the order; <see cref="SquadReport.LastEnded"/> says how. It may still hold the place the order
+    /// sent it to.
     /// </summary>
     Done,
 
-    /// <summary>The squad has halted on an enemy.</summary>
+    /// <summary>
+    /// The squad broke the order off before finishing it, for example a strike on an enemy that turned out too strong;
+    /// <see cref="SquadReport.LastEnded"/> says why.
+    /// </summary>
+    Interrupted,
+
+    /// <summary>The squad has halted on an enemy. The order still stands.</summary>
     Halted,
 
-    /// <summary>The squad holds level with an enemy too strong for it.</summary>
+    /// <summary>The squad holds level with an enemy too strong for it. The order still stands.</summary>
     HoldsLevel,
 
     /// <summary>The squad cannot move.</summary>
