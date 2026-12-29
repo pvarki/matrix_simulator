@@ -40,6 +40,8 @@ internal static class ScenarioReplay
         "  st1-firedupon a hidden red rifle that never hits fires at two blue riflemen: fired-upon contacts with error, forgetting, the drill (B3).\n" +
         "  Both print each agent's contacts at every step.\n" +
         "  st1-cover a squad attacks a forest edge on st1 by bounds while its machine gunner covers each bound with direction fire (backlog 0016).\n" +
+        "  st1-platoon a platoon of 32 walks 300 m east on st1 in platoon file (backlog 0025); st1-platoon-wedge and\n" +
+        "  st1-platoon-line the same in platoon wedge and in joukkueavorivi (squads in open line side by side).\n" +
         "  A squad scenario (e.g. st1-ambush) runs until its leader arrives or is blocked, one side has nobody in action, or nobody\n" +
         "  has fired for 120 s after the first shot.\n" +
         "  Exit code 2: the run was not over (agent idle or blocked, fight decided) when --max-seconds ran out.";
@@ -112,6 +114,20 @@ internal static class ScenarioReplay
             return RunAndReplay(
                 patrol, end.IsOver, variant.Name, options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{variant.Name}.jsonl"),
                 () => SquadOutcome(patrol), every, maxSeconds, PatrolDemo.Script(patrol, variant));
+        }
+
+        if (PlatoonDemo.FormationOf(target) is { } formation)
+        {
+            if (options.ContainsKey("--answer"))
+            {
+                Console.WriteLine("--answer does not apply to the platoon demo: its leader always grants.");
+                return 1;
+            }
+
+            var platoon = PlatoonDemo.Create("scenarios", target, formation);
+            return RunAndReplay(
+                platoon, PlatoonDemo.IsOver(platoon), target, options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{target}.jsonl"),
+                () => SquadOutcome(platoon), every, maxSeconds);
         }
 
         if (target is OpenLineDemo.FrontName or OpenLineDemo.NarrowName)

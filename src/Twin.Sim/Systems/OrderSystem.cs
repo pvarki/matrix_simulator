@@ -45,6 +45,11 @@ internal sealed class OrderSystem : ISimSystem
                 continue;
             }
 
+            if (!PlatoonMovement.Applies(simulation, unitId, order))
+            {
+                continue; // a platoon move withdrawn before it took effect (0025)
+            }
+
             if (order is not (SetPosture or SetSquadPosture or DirectSquadFire or SquadCeaseFire) &&
                 !(order is Rejoin && simulation.SquadOf(unitId)?.IsFollowing(unitId) == true))
             {
@@ -121,6 +126,11 @@ internal sealed class OrderSystem : ISimSystem
             {
                 // Another movement order or a stop overrides the advance (backlog 0006, AD8); a new objective replaces it.
                 SquadAdvancing.End(simulation, advancing, unit, AdvanceEndReason.Order);
+            }
+
+            if (order is not (SetPosture or CeaseFire) && simulation.PlatoonLedBy(unitId) is { } platoonLed)
+            {
+                PlatoonMovement.End(simulation, platoonLed); // a new order to the platoon leader ends the platoon's move (0025)
             }
 
             switch (order)
@@ -218,6 +228,11 @@ internal sealed class OrderSystem : ISimSystem
                         led.StartAfresh();
                         led.NewMovementOrder(order, unitId);
                         SquadSystem.Command(simulation, led, unit, order); // the leader briefs its squad (backlog 0004, S2b)
+                    }
+
+                    if (order is MoveTo platoonMove && simulation.PlatoonLedBy(unitId) is { } platoon)
+                    {
+                        PlatoonMovement.Start(simulation, platoon, unit, platoonMove); // a move of the whole platoon (backlog 0025)
                     }
 
                     break;

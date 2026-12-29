@@ -26,6 +26,11 @@ internal static class SquadValidator
             throw Invalid(definition, "a squad with this id already exists.");
         }
 
+        if (simulation.HasPlatoon(definition.Id))
+        {
+            throw Invalid(definition, "a platoon has this id.");
+        }
+
         if (definition.Teams is not { Count: > 0 } || definition.Members is not { Count: > 0 })
         {
             throw Invalid(definition, "a squad needs teams and members.");
