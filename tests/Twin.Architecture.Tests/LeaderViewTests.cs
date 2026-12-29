@@ -73,10 +73,15 @@ public class LeaderViewTests
         AssertProperty(report, "Task", typeof(string));
     }
 
+    /// <summary>
+    /// An order the squad broke off before finishing it is <c>Interrupted</c>, not <c>Done</c> (developer, 2026-12-30), so
+    /// the monitor reads from the stage alone whether a step succeeded.
+    /// </summary>
     [Fact]
-    public void SquadStage_starts_from_no_report()
+    public void SquadStage_starts_from_no_report_and_tells_a_finished_order_from_an_interrupted_one()
     {
-        AssertEnum("SquadStage", "NoReport", "Starting", "Underway", "Done", "Halted", "HoldsLevel", "CannotMove");
+        AssertEnum(
+            "SquadStage", "NoReport", "Starting", "Underway", "Done", "Interrupted", "Halted", "HoldsLevel", "CannotMove");
     }
 
     [Fact]
