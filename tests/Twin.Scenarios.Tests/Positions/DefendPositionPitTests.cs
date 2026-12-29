@@ -73,14 +73,14 @@ public class DefendPositionPitTests
     }
 
     /// <summary>The first choice without pits: (202, 50), the spot nearest blue.</summary>
-    private static readonly Lazy<PositionChosen> Bare = new(() => Chosen(Defend()));
+    private static readonly SharedRun Bare = SharedRun.Start("blue occupies its first position without pits", () => Defend());
 
     // Criterion 9: a pit adds to the score of its spot, the more the deeper it is.
 
     [Fact]
     public void DPP1_a_pit_adds_its_weight_times_its_term_to_the_score_of_its_spot()
     {
-        var bare = Bare.Value;
+        var bare = Chosen(Bare.Require());
 
         var inPit = Chosen(Defend((bare.Position, AnHour)));
 
@@ -95,7 +95,7 @@ public class DefendPositionPitTests
     public void DPP2_where_every_spot_is_alike_the_fighter_chooses_a_deep_pit_off_its_search_grid_and_stands_in_it()
     {
         var pit = new Vec2(231, 61);
-        Assert.True(Bare.Value.Position.DistanceTo(pit) > 20, "the ground: blue would stand near the pit anyway");
+        Assert.True(Chosen(Bare.Require()).Position.DistanceTo(pit) > 20, "the ground: blue would stand near the pit anyway");
 
         var sim = Defend((pit, AnHour));
 
@@ -131,32 +131,38 @@ public class DefendPositionPitTests
     }
 
     /// <summary>
-    /// A pit dug for a quarter of an hour 5 m north of the area (it adds 0.4 × 0.29, about 0.12), and blue's calm time
-    /// after its first position; with <paramref name="ownPit"/>, blue's first spot, (202, 50), has a pit dug for an hour.
+    /// The pit of <see cref="InTheOpen"/> and a pit dug for an hour at blue's first spot, (202, 50), run on through blue's
+    /// calm time after its first position.
     /// </summary>
-    private static ScenarioRun NearAShallowPit(bool ownPit)
+    private static ScenarioRun NearAShallowPit()
     {
-        (Vec2, TimeSpan)[] pits = ownPit ? [(NorthOfArea, QuarterHour), (Bare.Value.Position, AnHour)] : [(NorthOfArea, QuarterHour)];
-        var sim = Defend(pits);
+        var sim = Defend((NorthOfArea, QuarterHour), (Chosen(Bare.Require()).Position, AnHour));
         sim.RunFor(Calm);
         return sim;
     }
 
-    private static readonly Lazy<ScenarioRun> InTheOpen = new(() => NearAShallowPit(ownPit: false));
+    private const string FirstPositionInTheOpen = "blue occupies its first position, a shallow pit north of the area";
+
+    /// <summary>
+    /// A pit dug for a quarter of an hour 5 m north of the area (it adds 0.4 × 0.29, about 0.12), in two stages: blue's
+    /// first position, then its calm time after it.
+    /// </summary>
+    private static readonly SharedRun InTheOpen = SharedRun.Start(FirstPositionInTheOpen, () => Defend((NorthOfArea, QuarterHour)))
+        .Stage("blue's calm time after its first position", sim => sim.RunFor(Calm));
 
     [Fact]
     public void DPP5_a_pit_outside_the_area_does_not_draw_the_first_choice()
     {
-        var chosen = Chosen(InTheOpen.Value);
+        var chosen = Chosen(InTheOpen.Require(FirstPositionInTheOpen));
 
-        Assert.Equal(Bare.Value.Position, chosen.Position);
+        Assert.Equal(Chosen(Bare.Require()).Position, chosen.Position);
         Assert.Equal(0, chosen.Score.Pit);
     }
 
     [Fact]
     public void DPP5_in_calm_time_a_fighter_in_the_open_moves_into_a_pit_in_reach()
     {
-        var sim = InTheOpen.Value;
+        var sim = InTheOpen.Require();
 
         var improved = Improvements(sim);
         Assert.NotEmpty(improved);
@@ -170,10 +176,10 @@ public class DefendPositionPitTests
     [Fact]
     public void DPP6_a_fighter_in_a_deep_pit_stays_in_it_in_calm_time_where_one_in_the_open_moves()
     {
-        var sim = NearAShallowPit(ownPit: true);
+        var sim = NearAShallowPit();
 
-        Assert.NotEmpty(Improvements(InTheOpen.Value)); // the same spot without its pit: blue moves (DPP5)
+        Assert.NotEmpty(Improvements(InTheOpen.Require())); // the same spot without its pit: blue moves (DPP5)
         Assert.Empty(Improvements(sim));
-        InPit(sim, "pit-2", Bare.Value.Position);
+        InPit(sim, "pit-2", Chosen(Bare.Require()).Position);
     }
 }

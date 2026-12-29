@@ -45,12 +45,17 @@ public class ReconnaissanceContactTests
 
     private static ScenarioRun Reconnoitring(
         (string Id, Vec2 At)[] reds, RulesOfEngagement squadRules, RulesOfEngagement redRules = RulesOfEngagement.HoldFire,
-        RulesOfEngagement? firstRedRules = null)
+        RulesOfEngagement? firstRedRules = null, bool exactReports = false)
     {
         var scenario = Scenario.ForSquadSpotting()
             .WithSquadDoctrine(SpecAdvance.Doctrine)
             .WithTerrain(Cover(TestMap.Create(widthMeters: 320, heightMeters: 400)).Build())
             .WithSquad(SpecSquad.Reference(), Start, rules: squadRules, weapons: NeverHits);
+        if (exactReports)
+        {
+            scenario.WithCombatRules(SpecBelief.ExactReports);
+        }
+
         foreach (var (id, at) in reds)
         {
             scenario.WithFighter(id, at, Side.Red, id == reds[0].Id && firstRedRules is { } first ? first : redRules);
@@ -161,10 +166,11 @@ public class ReconnaissanceContactTests
 
     /// <summary>
     /// Two red fighters in the open: red-a fires on the squad (it faces it), red-b holds fire. Run until red-a fires.
+    /// With <paramref name="exactReports"/> reports carry no report error (<see cref="SpecBelief.ExactReports"/>).
     /// </summary>
-    private static ScenarioRun FiredOn(RulesOfEngagement rules)
+    private static ScenarioRun FiredOn(RulesOfEngagement rules, bool exactReports = false)
     {
-        var sim = Reconnoitring(InTheOpen(2), rules, firstRedRules: RulesOfEngagement.FreeFire)
+        var sim = Reconnoitring(InTheOpen(2), rules, firstRedRules: RulesOfEngagement.FreeFire, exactReports: exactReports)
             .Order("red-a", new Watch(new Vec2(0, -1)));
         sim.RunUntil(s => s.Events.OfType<ShotFired>().Any(e => e.AgentId == "red-a"), TwoMinutes, "red-a fires at the squad");
         return sim;
@@ -188,7 +194,8 @@ public class ReconnaissanceContactTests
     [InlineData(RulesOfEngagement.HoldFire)]
     public void RC2b_fired_on_the_squad_fires_at_every_enemy_not_only_at_the_one_firing(RulesOfEngagement rules)
     {
-        var sim = FiredOn(rules);
+        // Exact reports: this behaviour is specified for them so far (backlog 0015 B4, open question).
+        var sim = FiredOn(rules, exactReports: true);
 
         sim.RunUntil(s => s.Events.OfType<ShotFired>().Any(e => IsBlue(s, e.AgentId) && e.TargetId == "red-b"),
             TwoMinutes, "the squad fires at red-b, which holds fire");

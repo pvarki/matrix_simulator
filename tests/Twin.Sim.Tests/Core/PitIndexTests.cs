@@ -1,3 +1,4 @@
+using Twin.Sim.Combat;
 using Twin.Sim.Geometry;
 using Twin.Testing;
 
@@ -28,25 +29,36 @@ public class PitIndexTests
         return sim;
     }
 
-    [Theory(Timeout = 10_000)]
+    // How long a lookup may take before it counts as never ending. Each lookup runs on a thread of its own and the test
+    // joins it, so neither the lookup nor the wait needs the thread pool, which other tests keep busy on a small CI
+    // runner (xUnit's Timeout and Task.Run both wait in that pool, which made these tests time out on Windows CI, #113).
+    private static readonly TimeSpan AtOnce = TimeSpan.FromSeconds(10);
+
+    [Theory]
     [MemberData(nameof(FarOff))]
-    public async Task A_point_far_off_the_map_is_in_no_pit(double x, double y)
+    public void A_point_far_off_the_map_is_in_no_pit(double x, double y)
     {
         var sim = WithAPit();
 
-        var pit = await Task.Run(() => sim.PitAt(new Vec2(x, y)));
+        Pit? pit = null;
+        var lookup = new Thread(() => pit = sim.PitAt(new Vec2(x, y))) { IsBackground = true };
+        lookup.Start();
 
+        Assert.True(lookup.Join(AtOnce), $"The lookup did not end within {AtOnce.TotalSeconds} s.");
         Assert.Null(pit);
     }
 
-    [Theory(Timeout = 10_000)]
+    [Theory]
     [MemberData(nameof(FarOff))]
-    public async Task No_pit_lies_around_a_point_far_off_the_map(double x, double y)
+    public void No_pit_lies_around_a_point_far_off_the_map(double x, double y)
     {
         var sim = WithAPit();
 
-        var pits = await Task.Run(() => sim.PitsAt(new Vec2(x, y)));
+        List<Pit>? pits = null;
+        var lookup = new Thread(() => pits = sim.PitsAt(new Vec2(x, y))) { IsBackground = true };
+        lookup.Start();
 
-        Assert.Empty(pits);
+        Assert.True(lookup.Join(AtOnce), $"The lookup did not end within {AtOnce.TotalSeconds} s.");
+        Assert.Empty(pits!);
     }
 }

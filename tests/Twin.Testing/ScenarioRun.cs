@@ -3,6 +3,7 @@ using Twin.Sim.Combat;
 using Twin.Sim.Events;
 using Twin.Sim.Geometry;
 using Twin.Sim.Orders;
+using Twin.Sim.Radio;
 using Twin.Sim.Squads;
 using Twin.Sim.Terrain;
 using Twin.Sim.Units;
@@ -105,6 +106,37 @@ public sealed class ScenarioRun
         Simulation.Issue(unitId, order);
         return this;
     }
+
+    /// <summary>
+    /// Sends a message over <paramref name="senderId"/>'s radio (backlog 0027) and returns it. Fails with a diagnostic if
+    /// the net refuses it; use <see cref="Sim.Simulation.TryTransmit"/> to test a refusal.
+    /// </summary>
+    public RadioMessage Transmit(string senderId, MessageKind kind, object payload)
+    {
+        var result = Simulation.TryTransmit(senderId, kind, payload);
+        return result.Message
+            ?? throw new ScenarioAssertionException(
+                $"Expected the net to accept a {kind} from '{senderId}' at t={TimeSeconds} s, but it refused: " +
+                $"{result.Refusal}.{Environment.NewLine}{Describe()}");
+    }
+
+    /// <summary>The logged receipts of message <paramref name="messageId"/>, in the order they were logged.</summary>
+    public IReadOnlyList<TransmissionReceived> ReceiptsOf(int messageId) =>
+        Events.OfType<TransmissionReceived>().Where(e => e.MessageId == messageId).ToList();
+
+    /// <summary>When message <paramref name="messageId"/> went on the air; fails with a diagnostic if it has not.</summary>
+    public double StartOf(int messageId) =>
+        Events.OfType<TransmissionStarted>().FirstOrDefault(e => e.MessageId == messageId)?.Time
+            ?? throw new ScenarioAssertionException(
+                $"Expected message {messageId} to have gone on the air by t={TimeSeconds} s, but it has not.");
+
+    /// <summary>Runs until message <paramref name="messageId"/> has ended, delivered or cut, within <paramref name="timeout"/>.</summary>
+    public ScenarioRun RunUntilOffTheAir(int messageId, TimeSpan timeout) =>
+        RunUntil(
+            s => s.Events.Any(e => (e is TransmissionEnded ended && ended.MessageId == messageId)
+                || (e is TransmissionCut cut && cut.MessageId == messageId)),
+            timeout,
+            $"message {messageId} off the air");
 
     /// <summary>Runs exactly <paramref name="ticks"/> ticks.</summary>
     public ScenarioRun Step(int ticks = 1)

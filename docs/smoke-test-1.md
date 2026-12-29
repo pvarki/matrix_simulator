@@ -40,7 +40,7 @@ Python tests (preprocessing): `./dev prep python3 -m pytest -p no:cacheprovider 
 | 1–3 | `./dev test` (all tests) or `./dev smoke` (only `Twin.Acceptance.Tests`, with test output shown) |
 | 4 | `./dev docker-test`: builds `docker/test.Dockerfile`, runs the suite in Linux, prints the time against the 2 min limit (60 s until 2026-12-06). CI job `docker-test` does the same |
 | 5 | Manual: open `src/Twin.Client/project.godot` in Godot 4.7.2 .NET |
-| 6 | Preprocessing: time `./dev prep ...`. Pathfinding (P1): measure with `Stopwatch` inside the test (allowed in tests, banned in `src/Twin.Sim`) and print through xUnit's `ITestOutputHelper`; `./dev smoke` shows it. Godot frame rate: run the client with `--print-fps` |
+| 6 | Preprocessing: time `./dev prep ...`. Pathfinding (P1): measure the test thread's CPU time with `ThreadCpuTime` inside the test (clocks are allowed in tests, banned in `src/Twin.Sim`; wall-clock time failed at random on busy CI runners, #139) and print through xUnit's `ITestOutputHelper`; `./dev smoke` shows it. Godot frame rate: run the client with `--print-fps` |
 | 7 | Human review |
 
 ## Differences between the spec draft and this repository
@@ -147,7 +147,9 @@ The viewer draws agents as dots in their side's colour (blue, red; grey for an a
 lower the posture, ringed orange when pinned, red when wounded and yellow when suppressed, grey with a cross when out of
 action; a squad leader has a second ring and its squad's id and formation (or `halted`) next to it. Each agent's watch direction is a short line, its observation sectors translucent wedges, and a small mark above
 it shows that it watches the air. A fresh sighting (`EnemySpotted`) is a dashed line to the enemy for 4 s, a spot report a
-ring of the 30 m voice range, and where each side believes an enemy is a hollow diamond with the enemy's id. For this the
+ring of the 30 m voice range, and, once the belief view is on (key `b`; off by default since backlog 0015), where each side believes an enemy is: a
+marker per kind of contact (seen now, last seen, reported, fired upon), with a circle for its radius and a dotted line to
+where the enemy really is; a key in the corner explains them. For this the
 log records each fighter's side in `AgentPlaced` and its watch in `WatchChanged` (direction, sectors, air watch, logged
 when they change); replay rebuilds both.
 

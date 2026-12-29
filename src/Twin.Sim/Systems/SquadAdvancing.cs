@@ -190,6 +190,36 @@ internal static class SquadAdvancing
     private static bool Immobile(Unit unit) => unit.Health == Health.Pinned || unit.IsHeavilySuppressed;
 
     /// <summary>
+    /// True if a bound to <paramref name="spots"/> would move none of the members of <paramref name="team"/>, a team that
+    /// has bounded in this advance, where it still has to go: each member in action is <see cref="Immobile"/>, still on a
+    /// route, already at its spot, or already where the bound is to take it (level with <paramref name="front"/> at
+    /// assault distance, within the objective's radius at the objective; AD7). Members unable to move do not hold a bound
+    /// up (AD2), so such a bound would count as done at once, and the leader would order it again and again: every tick
+    /// for a team none of whose members can move, at every delivery for one kept short of the objective or of level by a
+    /// member that cannot (at assault distance the others' spots shift a little whenever they move, as the team's place
+    /// does). A bound that
+    /// moves a member where it still has to go is ordered whatever the fire situation (AD6), and so is a team's first bound.
+    /// With every member in action level (or at the objective) the team's place is too, and no bound is looked for.
+    /// </summary>
+    private static bool MovesNobody(
+        Simulation simulation, Squad squad, SquadAdvance advance, string team, SortedDictionary<string, Vec2> spots, double front,
+        bool atObjective)
+    {
+        if (!advance.BoundedTeams.Contains(team))
+        {
+            return false;
+        }
+
+        var rules = simulation.Config.SquadDoctrine.Advance;
+        return TeamMembers(simulation, squad, team).All(m => Immobile(m) || m.FiringRoute is not null || There(m.Position.Xy) ||
+            (spots.TryGetValue(m.Id, out var spot) && m.Position.Xy.DistanceTo(spot) <= 1e-6));
+
+        bool There(Vec2 at) => advance.AtAssaultDistance
+            ? front - advance.Progress(at) <= rules.InLineDepthMeters + 1e-6
+            : atObjective && at.DistanceTo(advance.Objective) <= rules.ObjectiveRadiusMeters + 1e-6;
+    }
+
+    /// <summary>
     /// True if the way from <paramref name="leader"/> to <paramref name="destination"/> lies 90° or more off the bearing to
     /// the middle of the enemies it knows of (a move back, A2e, BC7; a destination at its own place counts). Such a
     /// destination lies no nearer that middle than the leader. False when it knows of none.
@@ -323,6 +353,7 @@ internal static class SquadAdvancing
         simulation.Log(new AdvanceEnded(now, leader.Id, squad.Id, AdvanceEndReason.ContactBroken));
         advance.ContactBroken = true;
         EndBound(advance);
+        advance.BoundedTeams.Clear();
         advance.Request = null;
         advance.SearchAfter = null;
         squad.Deliveries.RemoveAll(d => d.Command is BoundToPosition);
@@ -605,6 +636,8 @@ internal static class SquadAdvancing
 
         var atObjective = frontPlace.DistanceTo(advance.Objective) <= rules.ObjectiveRadiusMeters ||
             front + rules.BoundMinAheadMeters > advance.Progress(advance.Objective);
+        var waitForTeamBehind = false;
+        void TeamBehindWaits() => waitForTeamBehind = true;
 
         // A concealed bound first (A2g, EW1–EW3). Breaking contact or moving back, each team in turn bounds by a concealed
         // way if it has one and otherwise as before A2g (EW6), so the teams keep their turns. In an advance, into the
@@ -612,8 +645,8 @@ internal static class SquadAdvancing
         var leave = !back && advance.ExposedAnswer == LeaderAnswer.Grant;
         var concealed = Concealed(simulation, advance, enemies);
         (int Index, string Team, Vec2 Middle, SortedDictionary<string, Vec2> Spots, TeamRoute? Route)? Find(string? only) =>
-            FindBound(simulation, squad, advance, places, front, atObjective, enemies, concealed, orOpen: back, only) ??
-            (leave ? FindBound(simulation, squad, advance, places, front, atObjective, enemies, concealed: null, only: only) : null);
+            FindBound(simulation, squad, advance, places, front, atObjective, enemies, concealed, orOpen: back, only, TeamBehindWaits) ??
+            (leave ? FindBound(simulation, squad, advance, places, front, atObjective, enemies, concealed: null, only: only, teamBehindWaits: TeamBehindWaits) : null);
 
         // A machine gunner that own troops kept from covering the bound just over: its team bounds next (0016 CF5b).
         var found = GunnerBoundsNext(simulation, squad, finished, Find) ?? Find(null);
@@ -625,13 +658,17 @@ internal static class SquadAdvancing
 
         if (advance.AtAssaultDistance)
         {
-            // At assault distance no team behind has a level point outside it (AB5): the ones that cannot come level stay
-            // where they are, and the advance ends there rather than waiting for ever.
-            End(simulation, squad, leader, AdvanceEndReason.AssaultDistance);
-            return;
-        }
+            if (!waitForTeamBehind)
+            {
+                // At assault distance no team behind has a level point outside it (AB5): the ones that cannot come level
+                // stay where they are, and the advance ends there rather than waiting for ever.
+                End(simulation, squad, leader, AdvanceEndReason.AssaultDistance);
+                return;
+            }
 
-        if (Ask(simulation, squad, leader, advance, places, front, atObjective, enemies))
+            // A team behind still on its way from its last bound, or unable to move for now, is waited for (AD7).
+        }
+        else if (Ask(simulation, squad, leader, advance, places, front, atObjective, enemies))
         {
             return; // asks to bound across a drawn boundary (AC2)
         }
@@ -668,7 +705,8 @@ internal static class SquadAdvancing
             {
                 var team = advance.Turns[(advance.NextTurn + k) % advance.Turns.Count];
                 if (!places.TryGetValue(team, out var place) || advance.CannotBound.ContainsKey(team) ||
-                    Search(simulation, squad, open, team, place, front, atObjective, enemies, requireFire, concealed: null) is not { } found)
+                    Search(simulation, squad, open, team, place, front, atObjective, enemies, requireFire, concealed: null) is not { } found ||
+                    MovesNobody(simulation, squad, advance, team, found.Spots, front, atObjective))
                 {
                     continue;
                 }
@@ -714,7 +752,7 @@ internal static class SquadAdvancing
     {
         var request = advance.Request!;
         var now = simulation.TimeSeconds;
-        var platoonLeader = simulation.Config.Leader;
+        var platoonLeader = simulation.PlatoonLeader?.Reply(new LeaderRequest(LeaderRequestKind.CrossBoundary, leader.Id));
         var timeout = simulation.Config.Permission.TimeoutSeconds;
         var waited = now - request.AskedAt;
         if (platoonLeader is { Answer: not LeaderAnswer.NoAnswer } && platoonLeader.DelaySeconds <= timeout &&
@@ -804,7 +842,7 @@ internal static class SquadAdvancing
     private static bool ExposedAnswered(Simulation simulation, Unit leader, SquadAdvance advance)
     {
         var now = simulation.TimeSeconds;
-        var answer = simulation.Config.Leader?.ExposedBoundAnswer;
+        var answer = simulation.PlatoonLeader?.Reply(new LeaderRequest(LeaderRequestKind.BoundIntoSight, leader.Id));
         var timeout = simulation.Config.Permission.TimeoutSeconds;
         var waited = now - advance.ExposedAskedAt!.Value;
         LeaderAnswer given;
@@ -866,6 +904,7 @@ internal static class SquadAdvancing
         advance.SearchAfter = null;
         advance.LevelChecked = false; // after this bound the leader looks again whether a team must come level (A2g, CL4)
         advance.Bounded = true;
+        advance.BoundedTeams.Add(bound.Team);
         advance.NextTurn = (bound.Index + 1) % advance.Turns.Count;
         SquadSystem.Command(simulation, squad, leader, command);
         CoverFiring.Start(simulation, squad, leader, command); // its machine gunners cover it (backlog 0016)
@@ -876,13 +915,15 @@ internal static class SquadAdvancing
     /// The intermediate point of the first team in turn that has one (AD4): first one from which the team can fire, then
     /// one without (AD5). Concealed ones only with <paramref name="concealed"/> (A2g); otherwise as before A2g. With
     /// <paramref name="orOpen"/> (EW6) a team with no concealed one at all, with or without fire, takes one as before A2g.
-    /// With <paramref name="only"/>, that team's alone (0016 CF5b).
+    /// With <paramref name="only"/>, that team's alone (0016 CF5b). A bound that would move nobody (<see cref="MovesNobody"/>)
+    /// is passed over; <paramref name="teamBehindWaits"/> is told if its team is still behind the front (AD7).
     /// </summary>
     private static (int Index, string Team, Vec2 Middle, SortedDictionary<string, Vec2> Spots, TeamRoute? Route)? FindBound(
         Simulation simulation, Squad squad, SquadAdvance advance, SortedDictionary<string, Vec2> places, double front,
         bool atObjective, IReadOnlyList<FiringPositionSearch.Target> enemies, ConcealedSearch? concealed, bool orOpen = false,
-        string? only = null)
+        string? only = null, Action? teamBehindWaits = null)
     {
+        var rules = simulation.Config.SquadDoctrine.Advance;
         foreach (var requireFire in new[] { true, false })
         {
             for (var k = 0; k < advance.Turns.Count; k++)
@@ -901,10 +942,22 @@ internal static class SquadAdvancing
                     found = Search(simulation, squad, advance, team, place, front, atObjective, enemies, requireFire, concealed: null);
                 }
 
-                if (found is { } bound)
+                if (found is not { } bound)
                 {
-                    return (index, team, bound.Middle, bound.Spots, bound.Route);
+                    continue;
                 }
+
+                if (MovesNobody(simulation, squad, advance, team, bound.Spots, front, atObjective))
+                {
+                    if (front - advance.Progress(place) > rules.InLineDepthMeters + 1e-6)
+                    {
+                        teamBehindWaits?.Invoke();
+                    }
+
+                    continue;
+                }
+
+                return (index, team, bound.Middle, bound.Spots, bound.Route);
             }
         }
 

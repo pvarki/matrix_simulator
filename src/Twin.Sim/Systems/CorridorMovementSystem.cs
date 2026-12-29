@@ -96,7 +96,7 @@ internal sealed class CorridorMovementSystem : ISimSystem
     {
         var now = simulation.TimeSeconds;
         var waited = now - progress.RequestedAt;
-        var leader = simulation.Config.Leader;
+        var leader = simulation.PlatoonLeader?.Reply(new LeaderRequest(LeaderRequestKind.CrossBoundary, unit.Id));
         var timeout = simulation.Config.Permission.TimeoutSeconds;
         var boundary = progress.Request!.BoundaryId;
 

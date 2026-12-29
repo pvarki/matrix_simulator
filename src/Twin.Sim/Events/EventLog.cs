@@ -5,6 +5,8 @@ using Twin.Sim.Belief;
 using Twin.Sim.Combat;
 using Twin.Sim.Command;
 using Twin.Sim.Geometry;
+using Twin.Sim.Orders;
+using Twin.Sim.Radio;
 using Twin.Sim.Squads;
 using Twin.Sim.Units;
 
@@ -173,6 +175,11 @@ public static class EventLog
                 WritePoint(w, "aimPoint", direction.AimPoint);
                 w.WriteNumber("rounds", direction.Rounds);
                 break;
+            case OrderRejected rejected:
+                w.WriteString("order", rejected.Order);
+                w.WriteString("reason", rejected.Reason.ToString());
+                w.WriteString("text", rejected.Text);
+                break;
             case ShotHeard heard:
                 w.WriteString("shooter", heard.ShooterId);
                 WritePoint(w, "shooterPosition", heard.ShooterPosition);
@@ -285,6 +292,16 @@ public static class EventLog
                 w.WriteString("reporter", received.ReporterId);
                 w.WriteString("enemy", received.EnemyId);
                 WritePoint(w, "enemyPosition", received.EnemyPosition);
+                if (received.Radius is { } radius)
+                {
+                    w.WriteNumber("radius", Finite(radius, "radius"));
+                }
+
+                if (received.Actual is { } actual)
+                {
+                    WritePoint(w, "actual", actual);
+                }
+
                 break;
             case SquadHalted halted:
                 w.WriteString("squad", halted.SquadId);
@@ -437,6 +454,31 @@ public static class EventLog
                 w.WriteString("pit", pit.PitId);
                 WritePoint(w, "position", pit.Position);
                 break;
+            case TransmissionQueued queued:
+                w.WriteNumber("messageId", queued.MessageId);
+                w.WriteString("net", queued.Net);
+                w.WriteString("kind", queued.Kind.ToString());
+                break;
+            case TransmissionStarted started:
+                w.WriteNumber("messageId", started.MessageId);
+                w.WriteString("net", started.Net);
+                w.WriteString("kind", started.Kind.ToString());
+                break;
+            case TransmissionEnded ended:
+                w.WriteNumber("messageId", ended.MessageId);
+                break;
+            case TransmissionReceived received:
+                w.WriteNumber("messageId", received.MessageId);
+                w.WriteString("sender", received.SenderId);
+                break;
+            case TransmissionCut cut:
+                w.WriteNumber("messageId", cut.MessageId);
+                break;
+            case TransmissionRefused refused:
+                w.WriteString("kind", refused.Kind.ToString());
+                w.WriteString("reason", refused.Reason.ToString());
+                w.WriteString("text", refused.Text);
+                break;
             default:
                 throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e));
         }
@@ -482,6 +524,8 @@ public static class EventLog
                 j.TryGetProperty("mode", out var mode) ? Enum.Parse<FireMode>(mode.GetString() ?? string.Empty) : FireMode.Aimed,
                 j.TryGetProperty("rounds", out var rounds) ? rounds.GetInt32() : 1),
             Tags.DirectionFired => new DirectionFired(time, agent, Point2(j.GetProperty("aimPoint")), j.GetProperty("rounds").GetInt32()),
+            Tags.OrderRejected => new OrderRejected(
+                time, agent, Text(j, "order"), Enum.Parse<OrderRejectionReason>(Text(j, "reason")), Text(j, "text")),
             Tags.ShotHeard => new ShotHeard(time, agent, Text(j, "shooter"), Point2(j.GetProperty("shooterPosition")),
                 j.TryGetProperty("weaponClass", out var weaponClass) ? Enum.Parse<WeaponClass>(weaponClass.GetString() ?? string.Empty) : WeaponClass.Rifle),
             Tags.EnemyEstimateChanged => new EnemyEstimateChanged(time, agent, Text(j, "squad"), j.GetProperty("fighters").GetInt32(),
@@ -514,7 +558,11 @@ public static class EventLog
             Tags.ContactForgotten => new ContactForgotten(time, agent, Text(j, "enemy")),
             Tags.SpotReported => new SpotReported(time, agent, Text(j, "enemy"), Point2(j.GetProperty("enemyPosition")),
                 Enum.Parse<ReportMethod>(Text(j, "method"))),
-            Tags.SpotReceived => new SpotReceived(time, agent, Text(j, "reporter"), Text(j, "enemy"), Point2(j.GetProperty("enemyPosition"))),
+            Tags.SpotReceived => new SpotReceived(time, agent, Text(j, "reporter"), Text(j, "enemy"), Point2(j.GetProperty("enemyPosition")))
+            {
+                Radius = j.TryGetProperty("radius", out var radius) ? radius.GetDouble() : null,
+                Actual = j.TryGetProperty("actual", out var actual) ? Point2(actual) : null,
+            },
             Tags.SquadHalted => new SquadHalted(time, agent, Text(j, "squad"), Text(j, "enemy")),
             Tags.SquadResumed => new SquadResumed(time, agent, Text(j, "squad")),
             Tags.CannotFireReported => new CannotFireReported(time, agent, Text(j, "leader")),
@@ -557,6 +605,15 @@ public static class EventLog
             Tags.SquadDefencePrepared => new SquadDefencePrepared(time, agent, Text(j, "squad"),
                 j.GetProperty("kinds").EnumerateArray().Select(k => Enum.Parse<PositionKind>(k.GetString() ?? string.Empty)).ToList()),
             Tags.PitDug => new PitDug(time, agent, Text(j, "pit"), Point2(j.GetProperty("position"))),
+            Tags.TransmissionQueued => new TransmissionQueued(time, agent, j.GetProperty("messageId").GetInt32(), Text(j, "net"),
+                Enum.Parse<MessageKind>(Text(j, "kind"))),
+            Tags.TransmissionStarted => new TransmissionStarted(time, agent, j.GetProperty("messageId").GetInt32(), Text(j, "net"),
+                Enum.Parse<MessageKind>(Text(j, "kind"))),
+            Tags.TransmissionEnded => new TransmissionEnded(time, agent, j.GetProperty("messageId").GetInt32()),
+            Tags.TransmissionReceived => new TransmissionReceived(time, agent, j.GetProperty("messageId").GetInt32(), Text(j, "sender")),
+            Tags.TransmissionCut => new TransmissionCut(time, agent, j.GetProperty("messageId").GetInt32()),
+            Tags.TransmissionRefused => new TransmissionRefused(time, agent, Enum.Parse<MessageKind>(Text(j, "kind")),
+                Enum.Parse<TransmitRefusalReason>(Text(j, "reason")), Text(j, "text")),
             _ => throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"Unknown event type '{type}'.")),
         };
     }
@@ -580,6 +637,7 @@ public static class EventLog
         Blocked => Tags.Blocked,
         ShotFired => Tags.ShotFired,
         DirectionFired => Tags.DirectionFired,
+        OrderRejected => Tags.OrderRejected,
         ShotHeard => Tags.ShotHeard,
         EnemyEstimateChanged => Tags.EnemyEstimateChanged,
         HealthChanged => Tags.HealthChanged,
@@ -620,6 +678,12 @@ public static class EventLog
         SquadExchangeSkipped => Tags.SquadExchangeSkipped,
         SquadDefencePrepared => Tags.SquadDefencePrepared,
         PitDug => Tags.PitDug,
+        TransmissionQueued => Tags.TransmissionQueued,
+        TransmissionStarted => Tags.TransmissionStarted,
+        TransmissionEnded => Tags.TransmissionEnded,
+        TransmissionReceived => Tags.TransmissionReceived,
+        TransmissionCut => Tags.TransmissionCut,
+        TransmissionRefused => Tags.TransmissionRefused,
         _ => throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e)),
     };
 
@@ -800,6 +864,8 @@ public static class EventLog
 
         public const string DirectionFired = "DirectionFired";
 
+        public const string OrderRejected = "OrderRejected";
+
         public const string ShotHeard = "ShotHeard";
 
         public const string EnemyEstimateChanged = "EnemyEstimateChanged";
@@ -868,6 +934,12 @@ public static class EventLog
         public const string SquadExchangeSkipped = "SquadExchangeSkipped";
         public const string SquadDefencePrepared = "SquadDefencePrepared";
         public const string PitDug = "PitDug";
+        public const string TransmissionQueued = "TransmissionQueued";
+        public const string TransmissionStarted = "TransmissionStarted";
+        public const string TransmissionEnded = "TransmissionEnded";
+        public const string TransmissionReceived = "TransmissionReceived";
+        public const string TransmissionCut = "TransmissionCut";
+        public const string TransmissionRefused = "TransmissionRefused";
     }
 }
 
@@ -907,10 +979,12 @@ public static class EventReplay
                     Know(known, e, tracked.EnemyId, tracked.EnemyPosition, ContactSource.Observed);
                     break;
                 case SpotReceived received:
-                    // A report of an enemy the agent observes moves its contact, which stays observed (Perceive).
+                    // Since backlog 0015 B4 an agent that observes the enemy hears no report of it; a log written before B4
+                    // may still have one, which moved the contact and left it observed.
                     var observed = known.TryGetValue(e.AgentId, out var told) && told.TryGetValue(received.EnemyId, out var was) &&
                         was.Source == ContactSource.Observed;
-                    Know(known, e, received.EnemyId, received.EnemyPosition, observed ? ContactSource.Observed : ContactSource.Reported);
+                    Know(known, e, received.EnemyId, received.EnemyPosition, observed ? ContactSource.Observed : ContactSource.Reported,
+                        received.Radius ?? 0);
                     break;
                 case ContactLost lost when known.TryGetValue(e.AgentId, out var enemies) && enemies.TryGetValue(lost.EnemyId, out var contact):
                     enemies[lost.EnemyId] = contact with { Source = ContactSource.LastSeen, TimeSeconds = e.Time };
