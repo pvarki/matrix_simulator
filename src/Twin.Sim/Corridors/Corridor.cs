@@ -101,7 +101,7 @@ public sealed record Corridor(
     /// <summary>Adds every field, hard boundaries included, to the state hash.</summary>
     internal void AddTo(StateHasher hash)
     {
-        hash.AddAll(Centerline, hash.Add);
+        hash.AddAll(Centerline ?? [], hash.Add); // can be missing before the order is validated (backlog 0025)
         hash.Add(Width);
         hash.Add(SoftMargin);
         hash.Add(SoftPenalty);

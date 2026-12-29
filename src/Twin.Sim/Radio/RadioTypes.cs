@@ -39,7 +39,9 @@ public sealed record TransmitRefusal(TransmitRefusalReason Reason, string Text);
 /// <param name="SenderId">Who sent it.</param>
 /// <param name="NetId">The net it goes out on: the sender's radio's net.</param>
 /// <param name="Kind">The kind of message, which sets its time on the air.</param>
-/// <param name="Payload">What is said: an order in this version; reports later (backlog 0024).</param>
+/// <param name="Payload">
+/// What is said: a platoon leader's order or an <see cref="Orders.OrderRefusal"/> (backlog 0025); reports later (0024).
+/// </param>
 public sealed record RadioMessage(int Id, string SenderId, string NetId, MessageKind Kind, object Payload);
 
 /// <summary>What <see cref="Simulation.TryTransmit"/> returns: the accepted message, or why it was refused.</summary>

@@ -122,6 +122,10 @@ internal sealed class RadioNets
         {
             sent.AddTo(hash);
         }
+        else if (message.Payload is OrderRefusal refusal)
+        {
+            refusal.AddTo(hash);
+        }
         else
         {
             hash.Add(message.Payload.ToString());

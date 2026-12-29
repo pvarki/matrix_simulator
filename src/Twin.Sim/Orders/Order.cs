@@ -162,7 +162,7 @@ public sealed record MoveThroughCorridor(Corridor Corridor) : Order
     internal override void AddTo(StateHasher hash)
     {
         hash.Add(nameof(MoveThroughCorridor));
-        Corridor.AddTo(hash);
+        Corridor?.AddTo(hash); // hashed before it is validated: a platoon order on its way (backlog 0025) can lack parts
     }
 }
 

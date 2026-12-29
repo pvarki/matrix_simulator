@@ -46,4 +46,14 @@ public sealed record SendOrderResult(int? OrderId, SendOrderRejection? Rejection
 /// <param name="SquadId">The squad that refused it.</param>
 /// <param name="Reason">Why the squad cannot take it.</param>
 /// <param name="Text">The reason as a sentence.</param>
-public sealed record OrderRefusal(int OrderId, string SquadId, OrderRejectionReason Reason, string Text);
+public sealed record OrderRefusal(int OrderId, string SquadId, OrderRejectionReason Reason, string Text)
+{
+    /// <summary>Adds the refusal to the state hash (docs/adr/0005).</summary>
+    internal void AddTo(StateHasher hash)
+    {
+        hash.Add(OrderId);
+        hash.Add(SquadId);
+        hash.Add((long)Reason);
+        hash.Add(Text);
+    }
+}
