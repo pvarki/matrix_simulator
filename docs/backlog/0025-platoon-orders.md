@@ -1,8 +1,8 @@
 # 0025. The platoon leader's orders (what it can command, not how it decides)
 
-**Status:** draft, 2026-12-17. A task of its own in ADR 0020 step 3, beside the leader's picture (backlog 0024). The
-planner engine (backlog 0023, PR #120) leaves the step type open (`PlanStep<TStep>`); this item fills it. The decision
-logic (methods, the situation estimate, the execution monitor) stays in the step 3 item.
+**Status:** reviewed on PR #123, not built (2026-12-29). A task of its own in ADR 0020 step 3, beside the leader's
+picture (backlog 0024). The planner engine (backlog 0023, PR #120) leaves the step type open (`PlanStep<TStep>`); this
+item fills it. The decision logic (methods, the situation estimate, the execution monitor) stays in the step 3 item.
 
 ## Story
 As the platoon leader (JJ), I can give each of my squads an order the simulation understands, and know it reached the
