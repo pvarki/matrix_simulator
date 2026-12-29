@@ -68,15 +68,16 @@ public class SquadDefenceBackupTests
     /// The open field: the squad prepared on both flanks and behind, run on for two minutes after the leader logged that
     /// it is prepared. Shared by every fact that only reads it.
     /// </summary>
-    private static readonly Lazy<ScenarioRun> OpenPrepared = new(() =>
-    {
-        var sim = Ordered(TestMap.Create(widthMeters: 400, heightMeters: 500), OpenSquadAt, DefenceArea.Circle(OpenCentre, OpenRadiusMeters));
-        sim.RunUntilLogged<SquadDefencePrepared>(Preparation, "the squad prepared");
-        return sim.RunFor(TimeSpan.FromMinutes(2));
-    });
+    private static readonly SharedRun OpenPrepared = SharedRun.Start("the squad prepared on the open field", () =>
+        {
+            var sim = Ordered(TestMap.Create(widthMeters: 400, heightMeters: 500), OpenSquadAt, DefenceArea.Circle(OpenCentre, OpenRadiusMeters));
+            sim.RunUntilLogged<SquadDefencePrepared>(Preparation, "the squad prepared");
+            return sim;
+        })
+        .Stage("two minutes after the squad prepared", sim => sim.RunFor(TimeSpan.FromMinutes(2)));
 
     /// <summary>The forest with both flanks held: the squad prepared, stopped on the tick the leader logged it. Shared.</summary>
-    private static readonly Lazy<ScenarioRun> ForestPrepared = new(PrepareInTheForest);
+    private static readonly SharedRun ForestPrepared = SharedRun.Start("the squad prepared in the forest", PrepareInTheForest);
 
     private static ScenarioRun PrepareInTheForest()
     {
@@ -117,7 +118,7 @@ public class SquadDefenceBackupTests
     [Fact]
     public void BU1_after_the_right_exchange_positions_the_leader_places_the_squad_for_its_backup_positions_against_the_primary_threat()
     {
-        var sim = OpenPrepared.Value;
+        var sim = OpenPrepared.Require();
 
         var backup = Assignments(sim, PositionKind.Backup).First();
         var backs = Commands(sim, SpecDefence.ReturnToPositionsCommand);
@@ -132,7 +133,7 @@ public class SquadDefenceBackupTests
     [Fact]
     public void BU1_the_leader_places_the_squad_for_its_backup_positions_only_once_it_is_back_in_its_primary_positions()
     {
-        var sim = OpenPrepared.Value;
+        var sim = OpenPrepared.Require();
 
         var backup = Assignments(sim, PositionKind.Backup).First();
         var before = backup.Time - sim.Simulation.Config.TickSeconds;
@@ -147,7 +148,7 @@ public class SquadDefenceBackupTests
     [Fact]
     public void BU1_the_backup_place_lies_100_to_200_m_behind_the_primary_line()
     {
-        var sim = OpenPrepared.Value;
+        var sim = OpenPrepared.Require();
 
         var backup = Assignments(sim, PositionKind.Backup).First();
         var place = Assert.IsType<DefencePlace>(backup.Place);
@@ -163,7 +164,7 @@ public class SquadDefenceBackupTests
     [Fact]
     public void BU1_across_the_threat_the_backup_place_lies_straight_behind_the_area_and_within_its_width()
     {
-        var sim = OpenPrepared.Value;
+        var sim = OpenPrepared.Require();
 
         var backup = Assignments(sim, PositionKind.Backup).First();
         var place = Assert.IsType<DefencePlace>(backup.Place);
@@ -176,7 +177,7 @@ public class SquadDefenceBackupTests
     [Fact]
     public void BU1_every_member_first_chooses_a_position_in_its_slice_of_the_backup_band()
     {
-        var sim = OpenPrepared.Value;
+        var sim = OpenPrepared.Require();
 
         var backup = Assignments(sim, PositionKind.Backup).First();
         var line = PrimaryLine(sim, OpenCentre);
@@ -198,7 +199,7 @@ public class SquadDefenceBackupTests
     [Fact]
     public void BU2_once_settled_the_members_remember_the_backup_positions()
     {
-        var sim = OpenPrepared.Value;
+        var sim = OpenPrepared.Require();
 
         var remembered = Remembered(sim, PositionKind.Backup);
         var ready = sim.Events.OfType<SquadDefenceReady>().Last(e => e.Kind == PositionKind.Backup);
@@ -217,7 +218,7 @@ public class SquadDefenceBackupTests
     [Fact]
     public void BU2_then_the_squad_goes_back_to_its_primary_positions()
     {
-        var sim = OpenPrepared.Value;
+        var sim = OpenPrepared.Require();
 
         var remembered = Remembered(sim, PositionKind.Backup);
         var backs = Commands(sim, SpecDefence.ReturnToPositionsCommand);
@@ -236,7 +237,7 @@ public class SquadDefenceBackupTests
     [Fact]
     public void BU2_back_in_its_primary_positions_the_leader_logs_once_that_the_squad_is_prepared()
     {
-        var sim = OpenPrepared.Value;
+        var sim = OpenPrepared.Require();
 
         var prepared = Assert.Single(sim.Events.OfType<SquadDefencePrepared>());
         var back = Commands(sim, SpecDefence.ReturnToPositionsCommand)[^1];
@@ -252,7 +253,7 @@ public class SquadDefenceBackupTests
     [Fact]
     public void BU2_the_squad_is_prepared_with_its_primary_left_right_and_backup_positions_in_that_order()
     {
-        var sim = OpenPrepared.Value;
+        var sim = OpenPrepared.Require();
 
         var prepared = Assert.Single(sim.Events.OfType<SquadDefencePrepared>());
         Assert.Equal(AllKinds, prepared.Kinds);
@@ -263,7 +264,7 @@ public class SquadDefenceBackupTests
     [Fact]
     public void BU2_once_prepared_the_squad_holds_its_primary_positions_and_nothing_further_follows()
     {
-        var sim = OpenPrepared.Value;
+        var sim = OpenPrepared.Require();
 
         var prepared = Assert.Single(sim.Events.OfType<SquadDefencePrepared>());
         Assert.True(sim.TimeSeconds >= prepared.Time + 119, $"the run ended {sim.TimeSeconds - prepared.Time:0.#} s after the squad was prepared");
@@ -285,7 +286,7 @@ public class SquadDefenceBackupTests
     [Fact]
     public void BU3_with_both_flanks_held_the_leader_skips_both_exchange_positions()
     {
-        var sim = ForestPrepared.Value;
+        var sim = ForestPrepared.Require();
 
         Assert.Equal(
             [(PositionKind.LeftExchange, "n1"), (PositionKind.RightExchange, "n2")],
@@ -296,7 +297,7 @@ public class SquadDefenceBackupTests
     [Fact]
     public void BU3_only_the_backup_positions_follow_the_primary_ones()
     {
-        var sim = ForestPrepared.Value;
+        var sim = ForestPrepared.Require();
 
         PositionKind[] kinds = [PositionKind.Primary, PositionKind.Backup];
         Assert.Equal(kinds, sim.Events.OfType<SquadPositionsRemembered>().Select(e => e.Kind));
@@ -309,7 +310,7 @@ public class SquadDefenceBackupTests
     [Fact]
     public void BU4_behind_a_forest_every_member_remembers_a_backup_spot_in_the_open()
     {
-        var sim = ForestPrepared.Value;
+        var sim = ForestPrepared.Require();
         var world = World(sim);
 
         var line = PrimaryLine(sim, ForestCentre);
@@ -333,7 +334,7 @@ public class SquadDefenceBackupTests
     [Fact]
     public void BU4_no_member_finds_the_backup_band_out_of_reach()
     {
-        var sim = ForestPrepared.Value;
+        var sim = ForestPrepared.Require();
 
         var backup = Assignments(sim, PositionKind.Backup).First();
         Assert.DoesNotContain(sim.Events.OfType<PositionNotFound>(),
@@ -343,7 +344,7 @@ public class SquadDefenceBackupTests
     [Fact]
     public void BU4_every_member_has_walked_out_of_the_forest_when_the_command_to_go_back_reaches_it()
     {
-        var sim = ForestPrepared.Value;
+        var sim = ForestPrepared.Require();
         var world = World(sim);
 
         var back = Assert.Single(Commands(sim, SpecDefence.ReturnToPositionsCommand));
@@ -359,7 +360,7 @@ public class SquadDefenceBackupTests
     [Fact]
     public void BU4_then_every_member_walks_back_into_the_forest_to_its_primary_spot()
     {
-        var sim = ForestPrepared.Value;
+        var sim = ForestPrepared.Require();
         var world = World(sim);
 
         var prepared = Assert.Single(sim.Events.OfType<SquadDefencePrepared>());
@@ -378,7 +379,7 @@ public class SquadDefenceBackupTests
     [Fact]
     public void BU5_the_same_preparation_gives_byte_identical_logs_and_the_same_state_hash()
     {
-        var first = ForestPrepared.Value;
+        var first = ForestPrepared.Require();
         var second = PrepareInTheForest(); // a run of its own
 
         var text = EventLog.ToJsonLines(first.Events);
@@ -390,7 +391,7 @@ public class SquadDefenceBackupTests
     [Fact]
     public void BU5_the_prepared_squad_and_its_backup_placement_survive_a_round_trip_through_the_log()
     {
-        var events = OpenPrepared.Value.Events;
+        var events = OpenPrepared.Require().Events;
         var text = EventLog.ToJsonLines(events);
 
         var read = EventLog.FromJsonLines(text);

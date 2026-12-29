@@ -40,7 +40,7 @@ Python tests (preprocessing): `./dev prep python3 -m pytest -p no:cacheprovider 
 | 1–3 | `./dev test` (all tests) or `./dev smoke` (only `Twin.Acceptance.Tests`, with test output shown) |
 | 4 | `./dev docker-test`: builds `docker/test.Dockerfile`, runs the suite in Linux, prints the time against the 2 min limit (60 s until 2026-12-06). CI job `docker-test` does the same |
 | 5 | Manual: open `src/Twin.Client/project.godot` in Godot 4.7.2 .NET |
-| 6 | Preprocessing: time `./dev prep ...`. Pathfinding (P1): measure with `Stopwatch` inside the test (allowed in tests, banned in `src/Twin.Sim`) and print through xUnit's `ITestOutputHelper`; `./dev smoke` shows it. Godot frame rate: run the client with `--print-fps` |
+| 6 | Preprocessing: time `./dev prep ...`. Pathfinding (P1): measure the test thread's CPU time with `ThreadCpuTime` inside the test (clocks are allowed in tests, banned in `src/Twin.Sim`; wall-clock time failed at random on busy CI runners, #139) and print through xUnit's `ITestOutputHelper`; `./dev smoke` shows it. Godot frame rate: run the client with `--print-fps` |
 | 7 | Human review |
 
 ## Differences between the spec draft and this repository
