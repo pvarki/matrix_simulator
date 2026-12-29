@@ -21,6 +21,9 @@ public static class SpecRadio
     /// <summary>Time on the air of a six-part situation report (tilanneilmoitus): 20 s [PROPOSAL].</summary>
     public static readonly TimeSpan SituationReport = TimeSpan.FromSeconds(20);
 
+    /// <summary>The wait when two or more start at once on a free net, while the senders settle who speaks: 5 s [PROPOSAL].</summary>
+    public static readonly TimeSpan CollisionWait = TimeSpan.FromSeconds(5);
+
     /// <summary>The radio rules with the values above; the simulation's default (<see cref="RadioRules.Default"/>).</summary>
     public static RadioRules Rules { get; } = new(
         AdvanceReportSeconds: AdvanceReport.TotalSeconds,

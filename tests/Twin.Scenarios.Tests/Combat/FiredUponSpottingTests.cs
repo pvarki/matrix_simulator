@@ -19,27 +19,34 @@ public class FiredUponSpottingTests
 
     /// <summary>
     /// The ground of <see cref="FiredUponContactTests"/>: a wall along x = 88–90 hides red at (91, 21) from blue at (41, 21),
-    /// while red, standing, sees blue over it. Red starts west of the wall at (80, 21), in blue's sight.
+    /// while red, standing, sees blue over it. Red starts in the open at (41, 80), 59 m north of blue and 77 m from its
+    /// place behind the wall: more than twice the radius of a guess from there (about 25 m), so the fire cannot have
+    /// come from where blue last saw red, and the guess replaces that sighting (backlog 0015 B4.14).
     /// </summary>
     [Fact]
     public void An_enemy_whose_fired_upon_contact_is_forgotten_is_spotted_again_when_it_comes_into_sight()
     {
         var blue = new Vec2(41, 21);
+        var north = new Vec2(41, 80);
         var open = new Vec2(80, 21);
         var hidden = new Vec2(91, 21);
         var world = TestMap.Create(widthMeters: 120, heightMeters: 100)
             .WithMound(fromX: 87, fromY: 10, toX: 89, toY: 80, height: 1.2).Build();
         var sim = Scenario.ForCombat().WithCombatRules(SpecBelief.Rules).WithTerrain(world)
             .WithFighter("blue", blue, Side.Blue, RulesOfEngagement.HoldFire)
-            .WithFighter("red", open, Side.Red, RulesOfEngagement.HoldFire, SpecSuppression.NeverHits(SpecShooting.Rifle))
+            .WithFighter("red", north, Side.Red, RulesOfEngagement.HoldFire, SpecSuppression.NeverHits(SpecShooting.Rifle))
             .Build()
-            .Order("blue", new Watch(hidden - blue))
-            .Order("red", new Watch(blue - open));
+            .Order("blue", new Watch(north - blue))
+            .Order("red", new Watch(blue - north));
         sim.RunUntil(s => s.Events.OfType<EnemySpotted>().Any(e => e.AgentId == "blue"), OneMinute, "blue spots red");
 
-        // Red goes behind the wall, out of blue's sight, and fires once from there.
+        // Blue turns away, so it last saw red in the north. Red goes behind the wall unseen, and fires once from there.
+        sim.Order("blue", new Watch(new Vec2(-1, 0)));
+        sim.RunUntil(s => SpecTracking.Contact(s, "blue", "red")?.Source == ContactSource.LastSeen, OneMinute, "blue loses sight of red");
         sim.Order("red", new MoveTo(hidden));
         sim.RunUntil(s => s.Unit("red").Position.Xy.DistanceTo(hidden) < 0.1, OneMinute, "red reaches the wall");
+        Assert.Equal(north, SpecTracking.Contact(sim, "blue", "red")?.Position);
+        sim.Order("blue", new Watch(hidden - blue));
         sim.Order("red", new Watch(blue - hidden));
         sim.RunUntil(s => SpecTracking.Contact(s, "red", "blue")?.Source == ContactSource.Observed, OneMinute, "red sees blue");
         sim.Order("red", new FireAt("blue"));
@@ -58,37 +65,43 @@ public class FiredUponSpottingTests
     }
 
     /// <summary>
-    /// The forest of <see cref="SoundAndFlashTests"/>: 90 m of forest (x 20–110) between red at (11, 21) and blue at
-    /// (131, 21), so blue sees red only by its muzzle flash. Red fires at bravo, in the open just east of it at (17, 21);
-    /// the rounds fly on through the forest past blue, which is fired upon too. Red fires one shot at a time, more than its
-    /// flash time apart, so between shots blue has lost sight of it.
+    /// The forest of <see cref="SoundAndFlashTests"/>: 90 m of forest (x 20–110, y 0–40) between red's place at (11, 21)
+    /// and blue at (131, 21), so blue sees red there only by its muzzle flash. Blue first spots red in the open north of
+    /// the forest, at (11, 121), and turns away; red walks to its place unseen, 100 m from where blue last saw it: more
+    /// than twice the radius of a guess from there (about 30 m), so the fire cannot have come from where blue last saw
+    /// red (backlog 0015 B4.14). Red fires at bravo, in the open just east of it at (17, 21); the rounds fly on through
+    /// the forest past blue, which is fired upon too.
     /// </summary>
     [Fact]
     public void A_muzzle_flash_places_an_enemy_known_from_fire_where_it_is()
     {
+        var start = new Vec2(11, 121);
         var red = new Vec2(11, 21);
         var blue = new Vec2(131, 21);
-        var world = TestMap.Create(widthMeters: 200, heightMeters: 40)
+        var world = TestMap.Create(widthMeters: 200, heightMeters: 140)
             .Fill(TerrainClass.Forest, fromX: 20, fromY: 0, toX: 110, toY: 40).Build();
         var sim = Scenario.ForCombat().WithCombatRules(SpecBelief.Rules).WithTerrain(world)
-            .WithFighter("red", red, Side.Red, RulesOfEngagement.HoldFire, SpecSuppression.NeverHits(SpecShooting.Rifle))
+            .WithFighter("red", start, Side.Red, RulesOfEngagement.HoldFire, SpecSuppression.NeverHits(SpecShooting.Rifle))
             .WithFighter("bravo", new Vec2(17, 21), Side.Blue, RulesOfEngagement.HoldFire)
             .WithFighter("blue", blue, Side.Blue, RulesOfEngagement.HoldFire)
             .Build()
-            .Order("blue", new Watch(red - blue))
-            .Order("red", new Watch(new Vec2(1, 0)));
+            .Order("blue", new Watch(start - blue));
+        sim.RunUntil(s => SpecTracking.Contact(s, "blue", "red")?.Source == ContactSource.Observed, OneMinute, "blue spots red in the open");
+
+        // Blue turns away, so it last saw red in the north; red walks to its place behind the forest unseen.
+        sim.Order("blue", new Watch(new Vec2(1, 0)));
+        sim.RunUntil(s => SpecTracking.Contact(s, "blue", "red")?.Source == ContactSource.LastSeen, OneMinute, "blue loses sight of red");
+        sim.Order("red", new MoveTo(red));
+        sim.RunUntil(s => s.Unit("red").Position.Xy.DistanceTo(red) < 0.1, TimeSpan.FromMinutes(3), "red reaches its place");
+        sim.Order("red", new Watch(new Vec2(1, 0)));
+        sim.Order("blue", new Watch(red - blue));
         sim.RunUntil(s => SpecTracking.Contact(s, "red", "bravo")?.Source == ContactSource.Observed, OneMinute, "red sees bravo");
-
-        // The first shot: blue spots red by its flash; then it loses sight of it.
-        sim.Order("red", new FireAt("bravo"));
-        sim.RunUntilNextShot("red");
-        sim.Order("red", new CeaseFire());
-        sim.RunUntil(s => SpecTracking.Contact(s, "blue", "red")?.Source == ContactSource.Observed, TimeSpan.FromSeconds(2),
-            "blue sees red's flash");
         sim.RunFor(TimeSpan.FromSeconds(5));
-        Assert.Equal(ContactSource.LastSeen, SpecTracking.Contact(sim, "blue", "red")?.Source);
+        var lastSeen = SpecTracking.Contact(sim, "blue", "red");
+        Assert.Equal(ContactSource.LastSeen, lastSeen?.Source);
+        Assert.Equal(start, lastSeen?.Position);
 
-        // The second shot: fire gives blue a guess with an error, and the flash shows red where it is.
+        // The shot: fire gives blue a guess with an error, and the flash shows red where it is.
         sim.Order("red", new FireAt("bravo"));
         var shot = sim.RunUntilNextShot("red");
         sim.Order("red", new CeaseFire());

@@ -86,6 +86,9 @@ public sealed class Simulation
     /// <summary>Run parameters.</summary>
     public SimulationConfig Config { get; }
 
+    /// <summary>The leader above the units in play, who replies to their requests (ADR 0020); null if there is none.</summary>
+    internal Command.ILeader? PlatoonLeader => Config.Leader;
+
     /// <summary>Sight lines reused while neither end moves; a memo, not state (not in the state hash).</summary>
     internal SightCache SightLines { get; } = new();
 
@@ -601,12 +604,14 @@ public sealed class Simulation
     }
 
     /// <summary>
-    /// Sends a message over <paramref name="senderId"/>'s radio (backlog 0027). An accepted message waits for its net
-    /// and goes on the air from the next tick, one speaker at a time per net: first queued first, then by the sender's
-    /// id. It reaches every other working radio on the net when its time on the air
-    /// (<see cref="SimulationConfig.Radio"/>) ends, and is lost if its sender goes out of action before then. The net
-    /// does not look inside <paramref name="payload"/>, and arriving does not act on it. Logs
-    /// <see cref="TransmissionQueued"/>, or <see cref="TransmissionRefused"/> and queues nothing.
+    /// Sends a message over <paramref name="senderId"/>'s radio (backlog 0027). An accepted message waits for its net,
+    /// one speaker at a time per net: first queued first, then by the sender's id. On a free net a message queued
+    /// between ticks goes on the air in the next tick, and one a system queues inside a tick in that same tick; two
+    /// queued at the same time first wait (<see cref="RadioRules.CollisionWaitSeconds"/>). It reaches every
+    /// other working radio on the net when its time on the air (<see cref="SimulationConfig.Radio"/>) ends, and is lost
+    /// if its sender goes out of action before then. The net does not look inside <paramref name="payload"/>, and
+    /// arriving does not act on it. Logs <see cref="TransmissionQueued"/>, or <see cref="TransmissionRefused"/> and
+    /// queues nothing.
     /// </summary>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     public TransmitResult TryTransmit(string senderId, MessageKind kind, object payload)

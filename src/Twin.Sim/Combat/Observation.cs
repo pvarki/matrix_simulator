@@ -43,6 +43,8 @@ public sealed record ObservationRules(
         IsOff = true,
         FiredUponBearingErrorDegrees = 0,
         FiredUponRangeErrorFraction = 0,
+        ReportBearingErrorDegrees = 0,
+        ReportRangeErrorFraction = 0,
         RadiusGrowthMetersPerSecond = 0,
         ForgetRadiusMeters = double.PositiveInfinity,
     };
@@ -63,6 +65,18 @@ public sealed record ObservationRules(
     /// ... and within this fraction of its true range either way, uniformly (ADR 0019 Q1). **[PROPOSAL]** 0.4.
     /// </summary>
     public double FiredUponRangeErrorFraction { get; init; } = 0.4;
+
+    /// <summary>
+    /// A first-hand report, of an enemy the speaker sees or has seen, places it within this many degrees either side of
+    /// where the speaker believes it, uniformly (backlog 0015 B4, ADR 0019 Q1). **[PROPOSAL]** 10.
+    /// </summary>
+    public double ReportBearingErrorDegrees { get; init; } = 10;
+
+    /// <summary>
+    /// ... and within this fraction of the range from the speaker to where it believes the enemy, either way, uniformly
+    /// (backlog 0015 B4, ADR 0019 Q1). **[PROPOSAL]** 0.2.
+    /// </summary>
+    public double ReportRangeErrorFraction { get; init; } = 0.2;
 
     /// <summary>
     /// How fast a contact's radius grows while nothing new arrives, in meters a second; one value for every enemy for now
@@ -89,13 +103,42 @@ public sealed record ObservationRules(
     public bool IsOff { get; private init; }
 
     /// <summary>
-    /// The radius a fired-upon contact starts with at <paramref name="rangeMeters"/>: the larger of the bearing error's
-    /// sideways reach and the range error, each scaled by <paramref name="errorFactor"/>. It is the size of the error, not
-    /// a bound: both errors together can put the believed point farther off (ADR 0019, Q1).
+    /// The farthest a bearing error of up to <paramref name="bearingErrorDegrees"/> and a range error of up to
+    /// <paramref name="rangeErrorFraction"/> can together put a point from the true one, <paramref name="rangeMeters"/>
+    /// away: both at their largest, <c>r · √(s² + 1 − 2s · cos θ)</c> with <c>s = 1 + range error</c> (ADR 0019 Q1).
+    /// </summary>
+    public static double ErrorBound(double rangeMeters, double bearingErrorDegrees, double rangeErrorFraction)
+    {
+        var stretch = 1 + rangeErrorFraction;
+        var turn = bearingErrorDegrees * Math.PI / 180;
+        return rangeMeters * Math.Sqrt((stretch * stretch) + 1 - (2 * stretch * Math.Cos(turn)));
+    }
+
+    /// <summary>
+    /// The radius a fired-upon contact starts with at <paramref name="rangeMeters"/>: the farthest the guess can lie from
+    /// the shooter (<see cref="ErrorBound"/>), with both errors scaled by <paramref name="errorFactor"/>. An upper bound
+    /// (Hugo, 2026-12-19; ADR 0019 Q1).
     /// </summary>
     public double FiredUponRadius(double rangeMeters, double errorFactor = 1) =>
-        Math.Max(rangeMeters * Math.Sin(errorFactor * FiredUponBearingErrorDegrees * Math.PI / 180),
-            errorFactor * FiredUponRangeErrorFraction * rangeMeters);
+        ErrorBound(rangeMeters, errorFactor * FiredUponBearingErrorDegrees, errorFactor * FiredUponRangeErrorFraction);
+
+    /// <summary>
+    /// The radius a first-hand report gives its hearers, <paramref name="rangeMeters"/> from the speaker to where it believes
+    /// the enemy: the farthest the report error can put the enemy from there (<see cref="ErrorBound"/>; backlog 0015 B4).
+    /// </summary>
+    public double ReportRadius(double rangeMeters) => ErrorBound(rangeMeters, ReportBearingErrorDegrees, ReportRangeErrorFraction);
+
+    /// <summary>
+    /// The radius of a fired-upon contact after a new shot from the same shooter is fused into it (backlog 0015 FC2):
+    /// the old belief and the new guess are each weighted by <c>1/radius²</c>, so the result is
+    /// <c>1/√(1/before² + 1/shot²)</c>, smaller than both. <paramref name="beforeMeters"/> is the old radius grown to the
+    /// time of the shot (<see cref="RadiusAt"/>), <paramref name="shotMeters"/> the radius the shot alone gives
+    /// (<see cref="FiredUponRadius"/>). A radius of 0 is exact and wins: if either is 0 the result is 0.
+    /// </summary>
+    public static double FusedRadius(double beforeMeters, double shotMeters) =>
+        beforeMeters <= 0 || shotMeters <= 0
+            ? 0
+            : 1 / Math.Sqrt((1 / (beforeMeters * beforeMeters)) + (1 / (shotMeters * shotMeters)));
 
     /// <summary>
     /// True if <paramref name="contact"/> is forgotten at <paramref name="timeSeconds"/>: a fired-upon contact whose
@@ -110,12 +153,14 @@ public sealed record ObservationRules(
 
     /// <summary>
     /// The radius of <paramref name="contact"/> at <paramref name="timeSeconds"/>: its radius when last refreshed, grown at
-    /// <see cref="RadiusGrowthMetersPerSecond"/> since. An observed contact does not age.
+    /// <see cref="RadiusGrowthMetersPerSecond"/> since. An observed contact does not age, and a reported contact's
+    /// radius does not grow for now: its growth comes with forgetting (backlog 0015 B4.4; Hugo, 2026-12-19). A last-seen
+    /// contact's radius is 0 in the belief, but this grows it by its age; only a first-hand report of it reads that.
     /// </summary>
     public double RadiusAt(Belief.Contact contact, double timeSeconds)
     {
         ArgumentNullException.ThrowIfNull(contact);
-        return contact.Source == Belief.ContactSource.Observed
+        return contact.Source is Belief.ContactSource.Observed or Belief.ContactSource.Reported
             ? contact.Radius
             : contact.Radius + (RadiusGrowthMetersPerSecond * Math.Max(0, timeSeconds - contact.TimeSeconds));
     }

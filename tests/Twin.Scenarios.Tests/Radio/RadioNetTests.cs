@@ -318,7 +318,7 @@ public class RadioNetTests
         sim.RunUntilOffTheAir(next.Id, Plenty);
 
         var cutAt = sim.Events.OfType<TransmissionCut>().Single().Time;
-        Assert.InRange(sim.StartOf(next.Id), cutAt, cutAt + Tick);
+        Assert.Equal(cutAt, sim.StartOf(next.Id), precision: 9);
     }
 
     // --- Criterion 6: fire does not hold a message back ---
@@ -334,9 +334,14 @@ public class RadioNetTests
             .Order("red", new FireAt("rj1"));
         sim.RunUntil(s => s.Unit("rj1").IsSuppressed, Plenty, "rj1 suppressed");
 
+        var queuedAt = sim.TimeSeconds;
         var message = sim.Transmit("rj1", MessageKind.AdvanceReport, Payload);
-        sim.RunUntilOffTheAir(message.Id, Plenty);
+        sim.Step();
 
+        Assert.Equal(queuedAt + Tick, sim.StartOf(message.Id), precision: 9);
+        Assert.True(sim.Unit("rj1").IsSuppressed, "rj1 is still suppressed when its message goes on the air");
+
+        sim.RunUntilOffTheAir(message.Id, Plenty);
         Assert.Equal(sim.StartOf(message.Id) + SpecRadio.AdvanceReport.TotalSeconds, sim.ReceiptsOf(message.Id)[0].Time, precision: 9);
         Assert.Equal(["pl", "rj2"], Listeners(sim, message).Order(StringComparer.Ordinal));
     }

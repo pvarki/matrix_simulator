@@ -17,7 +17,8 @@ namespace Twin.Headless;
 /// not about casualties.
 /// <list type="number">
 /// <item>Red fires at <c>b-hold</c> (holds fire, so it runs no drill and stays put) for <see cref="FirstBurstSeconds"/>.
-/// Each shot sets a new <c>FiredUpon</c> contact: the believed position jumps around red's true one, within the error.</item>
+/// Each shot is fused into the <c>FiredUpon</c> contact: the believed position settles toward red's true one and the
+/// radius shrinks (backlog 0015, sprint task 2a).</item>
 /// <item>Red ceases fire, gets up, walks <see cref="ShiftMeters"/> west along the rise and lies down again.
 /// <c>b-hold</c>'s contact stays where the last shot put it; its radius grows in the simulation (the log keeps only the
 /// radius at the last shot), and it is forgotten once that passes the forget radius, but not before the memory time.</item>

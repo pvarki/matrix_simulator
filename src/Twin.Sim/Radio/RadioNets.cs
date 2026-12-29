@@ -164,7 +164,9 @@ internal sealed class RadioNets
     {
         var net = _radios[senderId].NetId;
         var message = new RadioMessage(++_lastMessageId, senderId, net, kind, payload, relayOf);
-        var netFree = !_onAir.ContainsKey(net) && !_waiting.Any(w => w.Message.NetId == net && !w.OnFreeNet);
+        // Free: nothing on the air and nothing waiting, apart from messages queued on the free net at this same moment.
+        var netFree = !_onAir.ContainsKey(net)
+            && _waiting.Where(w => w.Message.NetId == net).All(w => w.OnFreeNet && w.QueuedAt == now);
         _waiting.Add(new Waiting(message, now, netFree));
         return message;
     }
@@ -324,21 +326,22 @@ internal sealed class RadioNets
 
     private void StartNext(Simulation simulation, string net, double now)
     {
+        // One already waiting out a collision stays first: a message queued right after that tick has the same time.
         var onNet = _waiting.Where(w => w.Message.NetId == net)
-            .OrderBy(w => w.QueuedAt)
+            .OrderBy(w => w.EarliestStart is null)
+            .ThenBy(w => w.QueuedAt)
             .ThenBy(w => w.Message.SenderId, StringComparer.Ordinal)
             .ThenBy(w => w.Message.Id)
             .ToList();
         var next = onNet[0];
         if (next.EarliestStart is null)
         {
-            // Two or more queued on a free net in the same whole second: the senders settle who speaks first.
-            var second = Math.Floor(next.QueuedAt + TimeEpsilon);
-            var collided = next.OnFreeNet && onNet.Skip(1).Any(w => w.OnFreeNet && Math.Floor(w.QueuedAt + TimeEpsilon) == second);
+            // Two or more queued on a free net at the same time: the senders settle who speaks first.
+            var collided = onNet.Count(w => w.OnFreeNet) > 1;
             next.EarliestStart = collided ? now + simulation.Config.Radio.CollisionWaitSeconds : now;
-            foreach (var other in onNet.Skip(1))
+            foreach (var waiting in onNet)
             {
-                other.OnFreeNet = false; // settled once: if the first falls during the wait, the next does not wait again
+                waiting.OnFreeNet = false; // settled once: if the first falls during the wait, the next does not wait again
             }
         }
 
@@ -353,8 +356,8 @@ internal sealed class RadioNets
         simulation.Log(new TransmissionStarted(now, message.SenderId, message.Id, net, message.Kind));
     }
 
-    // A message waiting for its net. OnFreeNet: nothing was on the air or waiting behind a busy net when it was queued,
-    // so it can collide with another queued in the same second. EarliestStart: set when it first heads the queue.
+    // A message waiting for its net. OnFreeNet: the net was free when it was queued, so it can collide with another
+    // queued at the same time; cleared once that is settled. EarliestStart: set when it first heads the queue.
     private sealed class Waiting(RadioMessage message, double queuedAt, bool onFreeNet)
     {
         public RadioMessage Message { get; } = message;

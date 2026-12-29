@@ -292,6 +292,16 @@ public sealed class Scenario
         return this;
     }
 
+    /// <summary>
+    /// Sets the radio net's times (backlog 0027): time on the air per kind of message and the wait when two start at
+    /// once. Tests use the defaults (<see cref="SpecRadio"/>) unless a test needs two runs that differ only in these.
+    /// </summary>
+    public Scenario WithRadioRules(RadioRules rules)
+    {
+        _config = _config with { Radio = rules ?? throw new ArgumentNullException(nameof(rules)) };
+        return this;
+    }
+
     /// <summary>Sets the random seed.</summary>
     public Scenario WithSeed(ulong seed)
     {
