@@ -13,7 +13,8 @@ squad crosses open ground or assaults, so that the enemy keeps its head down als
 - The machine gunner can fire at a place where it sees nobody (direction fire, 0016), but only while another team **of
   its own squad** bounds. Another squad's move starts nothing.
 - Riflemen fire only at enemies they have spotted.
-- Nobody fires with an own fighter within 30° of the line of fire, out to the weapon's range (0003 LF).
+- Nobody fires with an own fighter within 30° of the line of fire, out to the weapon's range (0003 LF). A fallen one
+  counts too.
 - The gun has 500 rounds in bursts of 5 and keeps 20 % in reserve: 80 bursts. That is 2 min 40 s at a burst every 2 s
   and 6 min 40 s at one every 5 s, the two rates of 0016.
 - An order takes 15 s on the air (0027), so fire cannot be stopped at once by radio.
@@ -46,9 +47,10 @@ squad crosses open ground or assaults, so that the enemy keeps its head down als
   aimed (CF11).
 - **SF6 The fighter comes first.** Return fire and the drill under fire (P1) go before the support, as in 0016 CF2.
 - **SF7 Rate [PROPOSAL].** A burst every 2 s for the first minute after opening, then every 5 s: 30 + 50 bursts, a bit
-  over 5 min.
+  over 5 min. The crossing uses some of the dense minute, see "The delay before the crossing".
 - **SF8 Own troops [PROPOSAL].** The 30° rule stands. As own troops come into the line of fire, the fire shifts to the
-  part of the target that is still clear, and lifts when none is. It starts again when a part is clear.
+  part of the target that is still clear, and lifts when none is. It starts again when a part is clear. Whether a fallen
+  fighter counts is open question 7.
 - **SF9 A new target [PROPOSAL].** A new `SupportByFire` from the same position shifts the fire, and the squad does not
   move. Fire that is open stays open. `Defend` at the same position lifts it: the squad holds and fires only at what it
   sees.
@@ -75,6 +77,18 @@ at right angles to the line of fire:
 
 So the farther the support stands, the earlier it goes quiet, and the assault runs the last stretch without it. A
 supporting squad right behind the assault cannot fire at all. See open question 2.
+
+## The delay before the crossing
+The crossing starts when the platoon leader has heard "firing" and its order has reached the other squad. The dense fire
+of SF7 lasts 60 s from the opening.
+
+| Links | Report | Order | Dense fire left when the crossing squad gets its order |
+|---|---|---|---|
+| Direct, the normal case at platoon distances | 5 s | 15 s | about 40 s |
+| Both messages relayed (0027 task 2) | 15 s | 35 s | about 10 s |
+
+A busy net adds to this. Fine for the first version (Hugo, PR #176), but it is to be measured. If it matters, the
+crossing squad could get its order in advance and start when it hears the support open fire.
 
 ## With other items
 - **0016.** This is its "ordered direction fire" (D3). The walk over the target, the pressure and the small hit chance
@@ -116,16 +130,21 @@ The same pull request updates the order tables in `docs/squad-behaviour.md` and 
 ## Open questions
 1. **What if the word never comes** (developer, Hugo)? The platoon leader falls, or the radio fails. Proposal: the squad
    goes on waiting. Or does it open fire on its own, for example when the other squad comes under fire?
+   Hugo agrees with the proposal (PR #176): the squad has an instruction and may fire back (SF4b). If the word is lost
+   on the way, the platoon leader notices that no "firing" report comes (0026's answer limit).
 2. **Is 30° right for support by fire** (product owner; also 0016 Q1)? A smaller angle keeps the fire up longer but
    brings it closer to own troops. The simulation has no hits on own troops, so it cannot show the risk.
 3. **How does the platoon leader lift the fire in time** (developer, Hugo)? An order takes 15 s on the air. SF8 does it
    without an order. Is that enough, or is an agreed signal needed? The same 15 s delays the opening, so the planner has
-   to give that order early.
+   to give that order early. Hugo (PR #176): SF8 is enough for the first version, since it needs no order.
 4. **How many squads support, and with what** (Oskari, Roope)? Are two guns on one target ordered as two orders, one per
    squad?
 5. **Rate and length** (someone who knows the subject): is a minute of dense fire and then a slower rate right, and
    should the platoon leader choose it?
 6. **Do riflemen fire at the area too** (product owner; 0016 D2)? Proposal: no, not in the first version.
+7. **Does a fallen own fighter stop the support** (developer; Hugo, PR #176)? By 0003 it does. One who falls in the line
+   of fire during the assault then keeps the support quiet in that direction for good, just when it is needed most. The
+   answer needs a criterion of its own.
 
 ## Out of scope
 - Choosing the position, the target and the moment (0026).
