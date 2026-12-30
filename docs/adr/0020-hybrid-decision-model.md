@@ -69,11 +69,13 @@ paragraph above holds. A squad with no planning platoon leader keeps today's rul
 - **Output: a plan.** A list of today's orders, each for one unit, each with start conditions that refer to earlier
   steps (`done(1)`, `active(2)`) or to belief facts (`at(squad-2, release line)`), plus the **assumptions** the plan
   rests on (believed, not observed). This is a new format; it is logged with the plan so a replay can show it.
-  Because a condition can only name an earlier step, a plan cannot form a cycle. A step can still wait for ever (a
-  belief fact that never becomes true, or an earlier step that never finishes), so every step has a time limit, a
-  doctrine value: a step that has not started or finished by then counts as failed.
+  Because a condition can only name an earlier step, a plan cannot form a cycle. A step can still wait for ever, so a
+  step whose squad goes silent counts as failed (developer, 2026-12-30): one that does not report that it starts, or
+  that does not answer when the leader asks, within a doctrine value. A step has no limit on how long it may take, which
+  would be a guess: a squad that reports is not late, and a halt it reports is a trigger. A belief fact that never becomes
+  true is still open (backlog 0026).
 - **Execution monitor.** Gives each step to the order path when its conditions hold, and watches the assumptions, the
-  results of the orders it gave and the steps' time limits.
+  results of the orders it gave and how long each squad has been silent.
 - **Replanning.** A plan stands until a trigger: a new mission, an order rejected (section 5), a step failed or timed
   out, a subordinate squad halted (under P5 the main trigger), a reflex ended, an assumption broken, or a periodic
   check. No plan is swapped for another without a trigger. The target is local repair: the lowest broken part is

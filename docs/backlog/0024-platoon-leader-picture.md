@@ -87,6 +87,9 @@ Setup: a platoon of a platoon leader, holding a place behind, and two squads on 
   seen itself: an enemy only a squad sees, and has not reported yet, is not in the picture.
 - **R9 Log.** Sending and receiving a report are events (ADR 0014: new event types, no version bump; one golden line
   each). A replay shows what the platoon leader knew and when.
+- **R10 Asked for its situation [PROPOSAL, Hugo, 2026-12-30, for muzard].** The platoon leader can ask a squad for its
+  situation over the net. Whoever leads the squad answers with a situation report (R5). The execution monitor (0026) asks a
+  squad it has not heard from for 15 min. A new kind of message for 0027.
 - Determinism: reports in a tick are sent and received in a fixed order (squad id, then report kind).
 
 ## The leader view (agreed with Hugo on PR #120, 2026-12-17)
