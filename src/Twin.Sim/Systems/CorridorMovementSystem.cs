@@ -146,8 +146,16 @@ internal sealed class CorridorMovementSystem : ISimSystem
         var respecting = Pathfinder.FindPath(world, profile, from, to, new PathOptions(corridor, progress.Permits));
 
         // The pathfinder checks arcs between cell centers; the legs from the agent to its cell center and from the
-        // goal cell center to B are checked here, so a boundary inside those cells is not crossed unasked.
+        // goal cell center to B are checked here, so a boundary inside those cells is not crossed unasked and the
+        // corridor is not left round the inside of a bend.
         var respectingRoute = FullRoute(from, respecting.Waypoints, to);
+        if (respecting.Found && !StaysInCorridor(respectingRoute, corridor))
+        {
+            // The reference route starts and ends in the same cells, so its end legs leave the corridor too.
+            Block(simulation, unit, progress, "no route to the destination inside the corridor");
+            return;
+        }
+
         var respectingUsable = respecting.Found && !Pathfinder.CrossesCliff(world, profile, respectingRoute) &&
             Pathfinder.FirstUnpermittedCrossing(world, respectingRoute, corridor, progress.Permits) is null;
 
@@ -155,14 +163,14 @@ internal sealed class CorridorMovementSystem : ISimSystem
         {
             var reference = Pathfinder.FindPath(world, profile, from, to,
                 new PathOptions(corridor, progress.Permits, IgnoreHardBoundaries: true));
-            if (!reference.Found || Pathfinder.CrossesCliff(world, profile, FullRoute(from, reference.Waypoints, to)))
+            var referenceRoute = FullRoute(from, reference.Waypoints, to);
+            if (!reference.Found || Pathfinder.CrossesCliff(world, profile, referenceRoute) || !StaysInCorridor(referenceRoute, corridor))
             {
                 Block(simulation, unit, progress, "no route to the destination inside the corridor");
                 return;
             }
 
             var threshold = simulation.Config.Permission.Threshold;
-            var referenceRoute = FullRoute(from, reference.Waypoints, to);
             if ((!respectingUsable || respecting.CostSeconds > threshold * reference.CostSeconds) &&
                 Pathfinder.FirstUnpermittedCrossing(world, referenceRoute, corridor, progress.Permits) is { } crossing)
             {
@@ -184,7 +192,7 @@ internal sealed class CorridorMovementSystem : ISimSystem
             return;
         }
 
-        progress.Route = FullRoute(from, respecting.Waypoints, to);
+        progress.Route = respectingRoute;
         progress.Next = 1;
         progress.State = CorridorState.Moving;
         progress.Deployment = null; // on its way: a squad deployed at the edge re-forms
@@ -308,6 +316,10 @@ internal sealed class CorridorMovementSystem : ISimSystem
 
         return route;
     }
+
+    /// <summary>True if every leg of <paramref name="route"/> stays within the corridor's outer limit.</summary>
+    private static bool StaysInCorridor(List<Vec2> route, Corridor corridor) =>
+        route.Zip(route.Skip(1)).All(leg => Segments.StaysWithin(leg.First, leg.Second, corridor.Centerline, corridor.OuterLimit));
 
     private static void Block(Simulation simulation, Unit unit, CorridorProgress progress, string reason)
     {

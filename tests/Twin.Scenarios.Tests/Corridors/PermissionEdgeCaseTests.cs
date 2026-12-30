@@ -11,7 +11,8 @@ namespace Twin.Scenarios.Tests.Corridors;
 
 /// <summary>
 /// Edge cases of the permission flow and corridor orders found while implementing C4–C7: several boundaries in a
-/// row, a leader slower than the timeout, a boundary inside the start cell, and orders the agent could never carry out.
+/// row, a leader slower than the timeout, a boundary or the corridor's limit inside the start cell, and orders the agent
+/// could never carry out.
 /// </summary>
 public class PermissionEdgeCaseTests
 {
@@ -79,6 +80,28 @@ public class PermissionEdgeCaseTests
 
         Assert.Equal("tape", sim.Events.OfType<PermissionRequested>().Single().BoundaryId);
         Assert.Empty(TestGeometry.Crossings(sim.Trail("alpha"), corridor.HardBoundaries[0].Line));
+    }
+
+    [Fact]
+    public void An_agent_whose_way_to_its_cell_center_leaves_the_corridor_is_blocked_inside_it()
+    {
+        // The corridor runs east along y = 30.5, then north along x = 70.9; its outer limit is 20 m. Round the inside of
+        // the bend the limit has a corner at (50.9, 50.5): beyond it (west of x = 50.9 and north of y = 50.5) is outside.
+        // The agent stands inside, south of that corner, in cell (25, 25); its center (51, 51) is inside too, east of it.
+        // The straight step between them cuts the corner up to 0.27 m outside the limit. The route always starts at the
+        // agent's own cell center, so the agent does not take it and blocks, as when the search finds no route at all.
+        var start = new Vec2(50.1, 50.45);
+        var corridor = new Corridor([new(10, 30.5), new(70.9, 30.5), new(70.9, 95)], Width: 20, SoftMargin: 10,
+            SoftPenalty: SpecV01.SoftPenalty, HardBoundaries: []);
+        var sim = Ordered(corridor, LeaderAnswer.Grant, TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(60), start);
+
+        sim.RunUntil(s => s.Unit("alpha").IsIdle || s.Unit("alpha").Activity == UnitActivity.Blocked,
+            TimeSpan.FromMinutes(5), "alpha idle or blocked");
+
+        var farthest = sim.Trail("alpha").Max(p => TestGeometry.DistanceToPolyline(p, corridor.Centerline));
+        Assert.True(farthest <= corridor.OuterLimit + 1e-6,
+            $"alpha went {farthest:0.###} m from the centerline (outer limit {corridor.OuterLimit} m)");
+        Assert.Equal("no route to the destination inside the corridor", Assert.Single(sim.Events.OfType<Blocked>()).Reason);
     }
 
     [Fact]
