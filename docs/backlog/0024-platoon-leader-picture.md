@@ -1,8 +1,9 @@
 # 0024. The platoon leader's picture (reports from squads)
 
-**Status:** reviewed on PR #121, not built (2026-12-29). ADR 0020 open question Q6, a task of its own in ADR 0020
-step 3. The planner engine (backlog 0023, merged in #120) leaves the leader's picture out on purpose. Builds the
-platoon leader as a fighter on the map; Oskari details its movement later (pm#111).
+**Status:** reviewed on PR #121; the leader view's types are built, nothing fills them yet (2026-12-30).
+ADR 0020 open question Q6, a task of its own in ADR 0020 step 3. The planner engine (backlog 0023, merged in #120)
+leaves the leader's picture out on purpose. Builds the platoon leader as a fighter on the map; Oskari details its
+movement later (pm#111).
 
 ## Story
 As the platoon leader (JJ), I know what my squads are doing and what they see, from their reports, so I can decide
@@ -105,7 +106,8 @@ In `Twin.Sim.Decisions`:
 - `IReadOnlyList<SquadReport> Squads`, ordered by squad id: per squad, the latest reported state. Every squad of the
   platoon is there; one that has not reported yet has the stage `NoReport`, so it is never missing.
 - `SquadReport`: `SquadId`, `LeaderId`, `Position` and `PositionAt` (time), `OrderId` and `Task` (the order's type
-  name), `Stage` (`NoReport`, `Starting`, `Underway`, `Done` with its reason, `Halted`, `HoldsLevel`, `CannotMove`)
+  name), `Stage` (`NoReport`, `Starting`, `Underway`, `Done` with its reason,
+  `Interrupted` with its reason, `Halted`, `HoldsLevel`, `CannotMove`)
   with `StageAt`, `Contact` (`None`, `Reconnaissance`, `Combat`), the enemy estimate (fighters, heavy machine gun,
   strong or weak; marked as an estimate; it names the ids of the contacts in `Contacts` it is about), own state (fit,
   wounded, killed), the ammunition colour, `CanCarryOut` (an estimate), and `ReportedAt`.
@@ -141,6 +143,23 @@ In `Twin.Sim.Decisions`:
     sender lives, and the sender does not learn of it. The picture catches up from the squad's next report; nothing is
     sent again. The spec tests of this item stay within reach. Whether reports and orders need an acknowledgement is
     decided only if a scenario shows a lost one doing real harm; it would belong to pm#113.
+- **Built first, on its own (2026-12-30).** The types alone, so that backlog 0026 can start its situation estimate from a
+  hand-made view. The spec is `LeaderViewTests` (`tests/Twin.Architecture.Tests`). It settles what was left open here
+  **[PROPOSAL, for the test review]**:
+  - An order id is an `int`, a counter as a radio message's id is (0027). 0025 decides who gives it.
+  - Each of the six parts has its own time: `PositionAt`, `EnemyAt` (contact and estimate together), `StageAt`,
+    `StrengthAt`, `AmmunitionAt`, `CanCarryOutAt`. A part not reported yet is null.
+  - `OrderEnd` says how an order ended: the reasons of `AdvanceEndReason`, and `Arrived` for a movement order.
+  - An order that was rejected or lapsed (0025) is not in the view yet: the squad never took it up, so it is not a
+    `LastEnded`. 0025 adds its place when it builds the refusal.
+- **Decided for the reports (developer, 2026-12-30):**
+  - A squad that is ready in defence (R5, `DefendArea`) reports `Done` with `ObjectiveHeld`.
+  - A squad that breaks off its order before finishing it, such as a strike stopped because the enemy is too strong,
+    reports a stage of its own, `Interrupted`. `LastEnded` has the reason (`EnemyStrong`). So `Done` means that the squad
+    finished the order, and `HoldsLevel` that the order still stands.
+- **`LeaderId` can be out of date (developer, 2026-12-30).** It is the squad leader the platoon leader last knew of. After
+  a takeover nobody has reported it still names the fallen leader (R8). So the planner and the monitor (0026) address an
+  order to `SquadId`, as `PlatoonOrder` does (0025), never to `LeaderId`.
 - Facts the situation estimate could make of it, for example: `squad(s1)`, `stage(s1, done)`, `halted(s1)`,
   `contact(s1, combat)`, `ammo(s1, red)`, `unable(s1)`, `enemy(E1)`, `strong(E1)`.
 
