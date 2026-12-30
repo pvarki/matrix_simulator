@@ -141,6 +141,33 @@ public class LeaderViewTests
         AssertEnum("OrderEnd", "Arrived", "ObjectiveHeld", "AssaultDistance", "EnemyDefeated", "EnemyStrong", "ContactBroken", "NewOrder");
     }
 
+    /// <summary>
+    /// An order the squad never took up is not a <c>LastEnded</c>, so it has a place of its own, with the order's id, why,
+    /// and both times (Hugo, PR #171). The monitor of backlog 0026 fails the step the id belongs to.
+    /// </summary>
+    [Fact]
+    public void SquadReport_keeps_the_last_order_the_squad_did_not_take_up_with_the_reason_and_both_times()
+    {
+        var notTaken = RequiredRecord("OrderNotTaken");
+
+        AssertProperty(RequiredRecord("SquadReport"), "LastNotTaken", notTaken);
+        AssertProperty(notTaken, "OrderId", typeof(int));
+        AssertProperty(notTaken, "Reason", RequiredType("OrderNotTakenReason"));
+        AssertProperty(notTaken, "Rejection", typeof(Twin.Sim.Orders.OrderRejectionReason?)); // only for a refused order
+        AssertProperty(notTaken, "SaidAt", typeof(double));
+        AssertProperty(notTaken, "ReportedAt", typeof(double));
+    }
+
+    /// <summary>
+    /// Refused on arrival; still waiting for a drill at the time limit; cancelled by a person's order (backlog 0025). An
+    /// order replaced by a newer one from the platoon leader is not here: it gave the newer one itself.
+    /// </summary>
+    [Fact]
+    public void OrderNotTakenReason_names_why_a_squad_did_not_take_up_an_order()
+    {
+        AssertEnum("OrderNotTakenReason", "Refused", "WaitTimedOut", "Cancelled");
+    }
+
     /// <summary>A squad that has not reported is in the view and says so; it is never missing (Hugo, PR #120).</summary>
     [Fact]
     public void A_squad_that_has_not_reported_has_the_stage_no_report_and_no_other_part()
