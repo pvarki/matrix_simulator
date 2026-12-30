@@ -52,9 +52,9 @@ rules, unchanged.
 **Decided (development team, 2026-12-19): a squad under a platoon mission does not strike on its own.** While a squad
 carries out an order from its platoon leader's plan, its leader halts and reports on contact as today, but does not
 make the strike decision itself: that is the platoon leader's. This is a behaviour change (P5 and the decision table
-"On a new enemy"), so it gets a backlog item of its own in step 3 or 4 (section 6), with scenario tests, and ADR
+"On a new enemy"), so it has a backlog item of its own (0028) in step 4 (section 6), with scenario tests, and ADR
 0017's table changes in the same pull request. That item also says what counts as the squad's own strike (an order
-such as `Attack` prescribes one), whether P9 stays, and what a squad does when no order comes. Until then the
+such as `Attack` prescribes one), whether P9 stays, and what a squad does when no order comes. Until it is built the
 paragraph above holds. A squad with no planning platoon leader keeps today's rules.
 
 ### 2. The planner
