@@ -1,6 +1,6 @@
 # 0025. The platoon leader's orders (what it can command, not how it decides)
 
-**Status:** reviewed on PR #123, not built (2026-12-29). A task of its own in ADR 0020 step 3, beside the leader's
+**Status:** reviewed on PR #123; the order's trip over the net is built (2026-12-30), waiting for a drill is not. A task of its own in ADR 0020 step 3, beside the leader's
 picture (backlog 0024). The planner engine (backlog 0023, PR #120) leaves the step type open (`PlanStep<TStep>`); this
 item fills it. The decision logic (methods, the situation estimate, the execution monitor) stays in the step 3 item.
 
@@ -114,6 +114,27 @@ The rule is ADR 0020 open point 9. The mechanism belongs to the order path, so i
 - Orders from the company commander to the platoon leader.
 - The radio net (0027); radio failure, range and runners (pm#113).
 - Support by fire, a new squad order: its own backlog item.
+
+## Built first: the order's trip (2026-12-30)
+Criteria 1, 2, 4 and 6, and of 3 what needs no platoon. The spec is `PlatoonOrderTripTests`
+(`tests/Twin.Scenarios.Tests/PlatoonOrders`) and `PlatoonOrderSetTests` (`tests/Twin.Sim.Tests/Orders`). It settles
+(developer, test review 2026-12-30):
+- `Simulation.TrySendOrder(senderId, PlatoonOrder)` sends an order; `Issue` stays as it is. The id is an `int` counting
+  from 1; an order that is not sent uses none.
+- **The order is for the squad, not its leader.** It arrives when any working radio of the squad receives it, and is
+  given to whoever leads the squad then. So the sender need not know that a leader has fallen (0024, `LeaderId`).
+- **What can be given:** `MoveTo`, `MoveThroughCorridor`, `TakeObjective`, `Attack`, `Defend`, `DefendArea`,
+  `Reconnoitre`, `BreakContact`, `ResumeMovement`, `Stop`, `SetSquadFormation`, `SetSquadPosture`. A new order must be
+  placed in or out.
+- Sending checks only the squad and the kind of order. Everything else is checked on arrival.
+- A refusal goes back as an advance report with an `OrderRefusal`: the order's id, the squad, the reason. The leader
+  sends it, or the member who heard the order if the leader has no radio.
+- New events: `PlatoonOrderSent`, `PlatoonOrderArrived`, `PlatoonOrderRefused`.
+
+Later: any radio carrier can send for now; that the sender is the squad's own platoon leader (criterion 3) waits for the
+platoon (#132). Criterion 5 is a test of its own. Waiting for a drill comes after, with what happens to an order that
+arrives while the squad has no leader: for now it is lost and the sender is not told. Until then an order that arrives
+during a drill ends it (P2), as one given with `Issue` does.
 
 ## Doctrine
 To be filled from *Jääkärijoukkueen ja -ryhmän käsikirja* (2018) and *Johtajan käsikirja* (2022), as in backlog

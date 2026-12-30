@@ -18,8 +18,8 @@ public sealed record DefendArea(DefenceArea Area, ObservationSector Threat) : Or
     internal override void AddTo(StateHasher hash)
     {
         hash.Add(nameof(DefendArea));
-        Area.AddTo(hash);
-        hash.Add(Threat.Centre);
-        hash.Add(Threat.WidthDegrees);
+        Area?.AddTo(hash); // hashed before it is validated: a platoon order on its way (backlog 0025) can lack parts
+        hash.Add(Threat?.Centre);
+        hash.Add(Threat?.WidthDegrees);
     }
 }

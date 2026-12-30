@@ -45,11 +45,12 @@ internal sealed class RadioNets
 
     /// <summary>
     /// One tick of the nets: ends or cuts what is on the air, then puts the next waiting message on each free net on the
-    /// air. Nets are handled in id order, listeners in id order.
+    /// air. Nets are handled in id order, listeners in id order. Returns what was received in this tick, in that order.
     /// </summary>
-    public void Update(Simulation simulation)
+    public IReadOnlyList<(string ListenerId, RadioMessage Message)> Update(Simulation simulation)
     {
         var now = simulation.TimeSeconds;
+        var received = new List<(string ListenerId, RadioMessage Message)>();
         foreach (var (net, onAir) in _onAir.ToList())
         {
             var sender = onAir.Message.SenderId;
@@ -61,7 +62,7 @@ internal sealed class RadioNets
             else if (now >= onAir.EndsAt - TimeEpsilon)
             {
                 simulation.Log(new TransmissionEnded(now, sender, onAir.Message.Id));
-                Deliver(simulation, onAir.Message, now);
+                Deliver(simulation, onAir.Message, now, received);
                 _onAir.Remove(net);
             }
         }
@@ -74,6 +75,8 @@ internal sealed class RadioNets
                 StartNext(simulation, net, now);
             }
         }
+
+        return received;
     }
 
     /// <summary>Adds the radio state to the state hash (docs/adr/0005).</summary>
@@ -115,6 +118,14 @@ internal sealed class RadioNets
         {
             hash.Add(order);
         }
+        else if (message.Payload is SentOrder sent)
+        {
+            sent.AddTo(hash);
+        }
+        else if (message.Payload is OrderRefusal refusal)
+        {
+            refusal.AddTo(hash);
+        }
         else
         {
             hash.Add(message.Payload.ToString());
@@ -124,7 +135,8 @@ internal sealed class RadioNets
     private static bool OutOfAction(Simulation simulation, string unitId) =>
         simulation.GetUnit(unitId).Health == Health.OutOfAction;
 
-    private void Deliver(Simulation simulation, RadioMessage message, double now)
+    private void Deliver(
+        Simulation simulation, RadioMessage message, double now, List<(string ListenerId, RadioMessage Message)> received)
     {
         foreach (var (listener, net) in _netOfCarrier)
         {
@@ -141,6 +153,7 @@ internal sealed class RadioNets
             }
 
             list.Add(message);
+            received.Add((listener, message));
         }
     }
 
