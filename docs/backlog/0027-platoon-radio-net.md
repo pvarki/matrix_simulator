@@ -1,8 +1,8 @@
 # 0027. The platoon's radio net
 
-**Status:** task 1 implemented on `feature/0027-radio-net` (2026-12-17), not merged; task 2 implemented on `feature/0027-radio-propagation` (2026-12-19), not merged. The radio that carries the squads' reports up (backlog 0024, PR #121) and the platoon
-leader's orders down (0025, PR #123). Both build on this item instead of defining a radio of their own. Radio range,
-moving a radio, radio silence and runners extend it later (pm#113).
+**Status:** task 1 merged (PR #128, 2026-12-29); task 2 implemented (PR #130). The radio that carries the squads' reports
+up (backlog 0024, PR #121) and the platoon leader's orders down (0025, PR #123). Both build on this item instead of
+defining a radio of their own. Moving a radio, radio silence and runners extend it later (pm#113).
 
 ## Story
 As the platoon leader (JJ) and its squad leaders (RJ), we talk on one platoon net. A message takes time to say, only
@@ -47,8 +47,9 @@ Sources: *Jääkärijoukkueen ja -ryhmän käsikirja* (2018), pp. 19, 28, 51; *J
   not be tested and is dropped (developer, 2026-12-19). One sender's own messages do not collide with each other: it
   has no one to settle with, so it says them one after the other without the wait (Hugo, PR #128, 2026-12-29).
 - **When a message goes on the air.** `RadioNetSystem` runs last in the tick (ADR 0013). A message queued between
-  ticks goes on the air in the next tick; one queued by a system inside a tick (0024, 0025) goes on the air in that
-  same tick. An order acted on at receipt takes effect one tick after it arrives, like any order through `Issue`.
+  ticks goes on the air in the next tick; one queued by a system inside a tick (0024) goes on the air in that same
+  tick, except a refusal (0025), which this system queues itself and which goes on the air in the next tick. An order
+  acted on at receipt takes effect one tick after it arrives, like any order through `Issue`.
 - **A carrier can always speak,** under fire and suppressed too. Fire does not hold a message back.
 - **A message cut short is lost.** If the sender falls or is put out of action while on the air, no one gets the
   message, the log shows the cut, and the net is free at once.

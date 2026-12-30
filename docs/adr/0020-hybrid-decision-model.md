@@ -36,7 +36,8 @@ work it builds on (see Sources).
 The planner **gives orders through the existing order path**: `Simulation.Issue` and `OrderValidator`, the same as a
 person or a scenario file. The simulation sees a planning leader as one more source of orders. No new order path
 and no back door into unit or squad state. A new squad order is added like any other: an `Order` record validated in
-`OrderValidator`, with its own backlog item and scenario tests (backlog 0025).
+`OrderValidator`, with its own backlog item and scenario tests (backlog 0025). A platoon leader's order goes over the
+radio net first (`Simulation.TrySendOrder`, 0025); on arrival it takes this same path.
 
 The first planner is the **platoon leader**, a level that does not exist yet, so the first step changes no existing
 behaviour. The squad leader's decisions stay the rules they are today; they count as one fixed plan, and move onto
@@ -145,7 +146,10 @@ set by the backlog item that adds it, with the table and `SystemOrderTests` chan
   - Not every drill is known to reach `ReturningFire` (a pinned fighter, for example), so the wait has a time limit, a
     doctrine value. After it the order lapses, and the platoon leader is told with the order's id and a reason, the way
     a rejected order returns (open point 10). The step then counts as failed, which is a replanning trigger.
-  - A new order from the platoon leader to the same squad replaces a waiting one, so a waiting order cannot go stale.
+  - A new mission order (or `Stop`) from the platoon leader to the same squad replaces a waiting mission order, so a
+    waiting order cannot go stale. A posture or formation command does not (2026-12-30, Hugo, PR #123).
+  - The order waits at the squad, so it passes to the successor if the squad leader falls. A mission order from a person
+    or a scenario file cancels it, and the platoon leader is told that it lapsed (2026-12-30, Hugo, PR #123).
   - The first version holds every planner order, also those P2 lets through without ending a drill (`SetPosture`,
     `SetSquadPosture`, `DirectSquadFire`, `SquadCeaseFire`, and a `Rejoin` by a member that already follows).
   - Orders from a person or a scenario file keep P2 as it is: a person may still cut a drill short. So the order path
@@ -165,8 +169,8 @@ set by the backlog item that adds it, with the table and `SystemOrderTests` chan
   - `Simulation.Issue` throws with the same reason (`OrderRejectedException.Reason`).
   - An accepted order whose unit goes out of action before it takes effect is dropped and logged as rejected, whichever
     call gave it. Today this is only a guard and never happens: units go out of action only in the fire system, after
-    `OrderSystem`, and orders are given between ticks, so existing event logs do not change. It becomes a real case
-    once orders take time to arrive.
+    `OrderSystem`, and orders are given between ticks, so existing event logs do not change. An order that takes time
+    to arrive (backlog 0025) is validated on arrival, at the end of a tick, so it is still only a guard.
   - The two limits of the defence position search (area side, distance) are invalid values for now. They guard the
     search's cost and are not military reasons; dropping the distance limit, and letting the platoon leader bound the
     area, are follow-ups.

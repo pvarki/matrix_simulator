@@ -1,6 +1,6 @@
 # 0025. The platoon leader's orders (what it can command, not how it decides)
 
-**Status:** reviewed on PR #123, not built (2026-12-29). A task of its own in ADR 0020 step 3, beside the leader's
+**Status:** reviewed on PR #123; the order's trip over the net is built (2026-12-30), waiting for a drill is not. A task of its own in ADR 0020 step 3, beside the leader's
 picture (backlog 0024). The planner engine (backlog 0023, PR #120) leaves the step type open (`PlanStep<TStep>`); this
 item fills it. The decision logic (methods, the situation estimate, the execution monitor) stays in the step 3 item.
 
@@ -45,8 +45,8 @@ know which orders exist and what each one asks of a squad.
 - **The order id.** Who gives it (the simulation, at `Issue`), its form (a counter per run, so a replay stays the
   same), and whether orders from a person also get an id in the log.
 - **Validation on arrival.** An order is validated when it arrives from the net (0027), so a squad that went out of
-  action meanwhile drops it as ADR 0020 section 5 describes ("an accepted order dropped before it takes effect"). Open:
-  whether an order that waited for a drill is validated again when the wait ends.
+  action meanwhile drops it as ADR 0020 section 5 describes ("an accepted order dropped before it takes effect"). An
+  order that waited for a drill is validated again when it takes effect (below).
 - **The sender.** Whether `Issue` gets an optional sender, or the platoon leader gives orders through a call of its
   own that checks the receiver is one of its squads (a new rejection reason, for example `NotSubordinate`). Either
   way the order path must know the sender: only a platoon leader's order waits for a drill (below).
@@ -79,7 +79,21 @@ The rule is ADR 0020 open point 9. The mechanism belongs to the order path, so i
   only after it anyway (ADR 0017, P3); the squad fire commands start later than P2 would let them.
 - **The wait has a time limit.** After it the order lapses, and the platoon leader is told with the order's id and a
   reason, the way a rejected order returns.
-- **A new order replaces a waiting one** from the same platoon leader to the same squad.
+- **Only a new mission order replaces a waiting mission order** (2026-12-30, Hugo, PR #123). A mission order is one that
+  ends a squad's defence today (ADR 0017, P15), `Stop` included: a `Stop` must not leave an `Attack` waiting behind it.
+  `SetSquadPosture`, `SetSquadFormation` and `ResumeMovement` are not mission orders: they replace nothing and are not
+  replaced. What waits takes effect in the order it arrived, as orders given through `Issue` do.
+- **A waiting order passes to the successor** (2026-12-30, Hugo, PR #123). It waits at the squad, not with its leader, so
+  a successor takes it up without asking for it again, unlike a movement order it never heard (0004, SU3). If the
+  leader's place is empty when the drill is over, the order waits until the successor has taken command. The time limit
+  runs from the order's arrival and does not start again. The order is validated again when it takes effect, against
+  whoever leads the squad then.
+- **A person's mission order cancels every waiting order** (2026-12-30, Hugo, PR #123). It ends the drill (P2), so a
+  waiting order would otherwise take effect right after it and override it. The same goes for an order from a scenario
+  file. The cancelled order lapses, and the platoon leader is told with its id and a reason of its own, not the time
+  limit's. Any other order from a person cancels nothing.
+- **If no one in the squad has a working radio,** the platoon leader is not told of a lapsed order. The step's time
+  limit (0026) covers that until pm#113 lets a radio change hands.
 - **The squad does not report that an order is waiting.** The monitor has the step's time limit, and the net carries
   less traffic.
 - **Orders from a person keep P2.**
@@ -105,7 +119,14 @@ The rule is ADR 0020 open point 9. The mechanism belongs to the order path, so i
 7. A platoon leader's order that arrives during a drill under fire takes effect only when every unit it reaches is at
    `ReturningFire` or out of the drill. The same order given through `Issue` ends the drill as today (P2).
 8. An order still waiting at its time limit lapses: it never takes effect, and the platoon leader gets its id and the
-   reason. A newer order to the same squad replaces a waiting one, which then never takes effect.
+   reason.
+9. A newer mission order or `Stop` from the platoon leader replaces a waiting mission order, which then never takes
+   effect. A `SetSquadPosture` that arrives while an `Attack` waits does not: both take effect, in the order they
+   arrived.
+10. The squad leader falls while an order waits: the successor carries the order out once it has taken command and the
+    drill is over, without asking for it again. The time limit still runs from the order's arrival.
+11. A person's mission order or `Stop` during the wait takes effect at once, and the waiting order never does; the
+    platoon leader gets its id and the reason. A person's `SetSquadPosture` leaves it waiting.
 
 ## Out of scope
 - How the platoon leader chooses its orders: methods, the situation estimate, the execution monitor (ADR 0020 step 3).
@@ -114,6 +135,27 @@ The rule is ADR 0020 open point 9. The mechanism belongs to the order path, so i
 - Orders from the company commander to the platoon leader.
 - The radio net (0027); radio failure, range and runners (pm#113).
 - Support by fire, a new squad order: its own backlog item.
+
+## Built first: the order's trip (2026-12-30)
+Criteria 1, 2, 4 and 6, and of 3 what needs no platoon. The spec is `PlatoonOrderTripTests`
+(`tests/Twin.Scenarios.Tests/PlatoonOrders`) and `PlatoonOrderSetTests` (`tests/Twin.Sim.Tests/Orders`). It settles
+(developer, test review 2026-12-30):
+- `Simulation.TrySendOrder(senderId, PlatoonOrder)` sends an order; `Issue` stays as it is. The id is an `int` counting
+  from 1; an order that is not sent uses none.
+- **The order is for the squad, not its leader.** It arrives when any working radio of the squad receives it, and is
+  given to whoever leads the squad then. So the sender need not know that a leader has fallen (0024, `LeaderId`).
+- **What can be given:** `MoveTo`, `MoveThroughCorridor`, `TakeObjective`, `Attack`, `Defend`, `DefendArea`,
+  `Reconnoitre`, `BreakContact`, `ResumeMovement`, `Stop`, `SetSquadFormation`, `SetSquadPosture`. A new order must be
+  placed in or out.
+- Sending checks only the squad and the kind of order. Everything else is checked on arrival.
+- A refusal goes back as an advance report with an `OrderRefusal`: the order's id, the squad, the reason. The leader
+  sends it, or the member who heard the order if the leader has no radio.
+- New events: `PlatoonOrderSent`, `PlatoonOrderArrived`, `PlatoonOrderRefused`.
+
+Later: any radio carrier can send for now; that the sender is the squad's own platoon leader (criterion 3) waits for the
+platoon (#132). Criterion 5 is a test of its own. Waiting for a drill comes after, with what happens to an order that
+arrives while the squad has no leader: for now it is lost and the sender is not told. Until then an order that arrives
+during a drill ends it (P2), as one given with `Issue` does.
 
 ## Doctrine
 To be filled from *Jääkärijoukkueen ja -ryhmän käsikirja* (2018) and *Johtajan käsikirja* (2022), as in backlog

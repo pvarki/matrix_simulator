@@ -120,6 +120,26 @@ public sealed class ScenarioRun
                 $"{result.Refusal}.{Environment.NewLine}{Describe()}");
     }
 
+    /// <summary>
+    /// Sends a platoon leader's order to a squad over <paramref name="senderId"/>'s radio (backlog 0025) and returns its
+    /// id. Fails with a diagnostic if it is not sent; use <see cref="Sim.Simulation.TrySendOrder"/> to test that.
+    /// </summary>
+    public int SendOrder(string senderId, string squadId, Order order)
+    {
+        var result = Simulation.TrySendOrder(senderId, new PlatoonOrder(squadId, order));
+        return result.OrderId
+            ?? throw new ScenarioAssertionException(
+                $"Expected '{senderId}' to send {order} to squad '{squadId}' at t={TimeSeconds} s, but it was not sent: " +
+                $"{result.Rejection?.Text ?? result.Refusal?.Text}.{Environment.NewLine}{Describe()}");
+    }
+
+    /// <summary>
+    /// Runs until order <paramref name="orderId"/> reaches its squad (backlog 0025), within <paramref name="timeout"/>, and
+    /// returns its arrival. The order takes effect on the next tick.
+    /// </summary>
+    public PlatoonOrderArrived RunUntilOrderArrives(int orderId, TimeSpan timeout) =>
+        RunUntilLogged<PlatoonOrderArrived>(e => e.OrderId == orderId, timeout, $"order {orderId} arrives");
+
     /// <summary>The logged receipts of message <paramref name="messageId"/>, in the order they were logged.</summary>
     public IReadOnlyList<TransmissionReceived> ReceiptsOf(int messageId) =>
         Events.OfType<TransmissionReceived>().Where(e => e.MessageId == messageId).ToList();

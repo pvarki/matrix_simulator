@@ -13,7 +13,11 @@ name: Merge conflict ping
 # Draft PRs and bot PRs do not ping. PRs into other branches, such as stacked PRs, are not checked.
 # GitHub computes mergeability lazily, so the job polls up to 10 times, 10 s apart. A PR that is
 # still UNKNOWN after that gets a warning and is skipped until the next run.
-# Without DISCORD_WEBHOOK the job changes no labels, so a later run with the secret still pings.
+# The run fails, before it changes any labels, when DISCORD_WEBHOOK is missing, when
+# DISCORD_USER_MAP is missing or not a JSON object, or when the PR query returns no list. It also
+# fails when a Discord post or a label change fails; the next run tries the rest again.
+# The log has one line per open PR into main (first 100): its number, merge state and what the job did.
+# It names no GitHub logins or Discord IDs, because this repository's logs are public.
 #
 # Setup:
 # - Label merge-conflict: create it once with `gh label create merge-conflict`.
@@ -54,13 +58,15 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           if [ -z "$WEBHOOK" ]; then
-            echo "::warning::DISCORD_WEBHOOK is not set or not available to this run, so no ping is sent and no label changes"
-            exit 0
+            echo "::error::DISCORD_WEBHOOK is not set, so no ping can be sent"
+            exit 1
           fi
           if [ -z "$USER_MAP" ]; then
-            echo "::warning::DISCORD_USER_MAP is not set or not available to this run, so nobody is pinged"
+            echo "::error::DISCORD_USER_MAP is not set, so nobody would be pinged"
+            exit 1
           elif ! jq -en --arg map "$USER_MAP" '$map | try fromjson catch null | type == "object"' > /dev/null; then
-            echo "::warning::DISCORD_USER_MAP is not a JSON object, so nobody is pinged"
+            echo "::error::DISCORD_USER_MAP is not a JSON object, so nobody would be pinged"
+            exit 1
           fi
           # shellcheck disable=SC2016 # $owner and $name are GraphQL variables.
           query='query($owner: String!, $name: String!) {
@@ -77,23 +83,32 @@ jobs:
           for _ in $(seq 10); do
             prs=$(gh api graphql -f query="$query" -f owner="${REPO%/*}" -f name="${REPO#*/}" \
               --jq '.data.repository.pullRequests.nodes')
+            if ! jq -e 'type == "array"' <<< "$prs" > /dev/null; then
+              echo "::error::The PR query returned no list of PRs"
+              exit 1
+            fi
             jq -e 'any(.[]; .mergeable == "UNKNOWN")' <<< "$prs" > /dev/null || break
             sleep 10
           done
+          echo "Open PRs into main: $(jq length <<< "$prs")"
           while read -r pr; do
             read -r n state draft labeled bot login < <(jq -r '[.number, .mergeable, .isDraft,
               any(.labels.nodes[]; .name == "merge-conflict"),
               .author.__typename == "Bot", .author.login // "ghost"] | @tsv' <<< "$pr")
+            # Logs PR numbers and states only: no logins or Discord IDs.
             if [ "$state" = UNKNOWN ]; then
               echo "::warning::GitHub has not computed whether PR #$n can merge, so it is skipped"
               continue
             fi
             if [ "$state" = MERGEABLE ] && [ "$labeled" = true ]; then
               gh api -X DELETE "repos/$REPO/issues/$n/labels/merge-conflict" --silent
-            fi
-            if [ "$state" != CONFLICTING ] || [ "$draft" = true ] || [ "$bot" = true ] || [ "$labeled" = true ]; then
+              echo "PR #$n: $state, removed the merge-conflict label"
               continue
             fi
+            if [ "$state" != CONFLICTING ]; then echo "PR #$n: $state"; continue; fi
+            if [ "$labeled" = true ]; then echo "PR #$n: $state, already pinged"; continue; fi
+            if [ "$draft" = true ]; then echo "PR #$n: $state, draft, not pinged"; continue; fi
+            if [ "$bot" = true ]; then echo "PR #$n: $state, bot author, not pinged"; continue; fi
             # Prints the first non-empty string ID for the login, or "" when there is none.
             id=$(jq -rn --arg login "$login" --arg map "$USER_MAP" '
               [$map | fromjson? | objects | to_entries[]
@@ -108,8 +123,14 @@ jobs:
                   content: "\($who) your PR on \($repo) has merge conflicts with main. Please resolve them: [\($title)](\(.url))",
                   allowed_mentions: {users: (if $id == "" then [] else [$id] end)}
                 }' <<< "$pr" > payload.json
-            curl --fail-with-body -sS --max-time 15 --retry 3 -H 'Content-Type: application/json' \
+            # -o /dev/null: an error body from Discord can repeat a Discord ID, and the log is public.
+            curl --fail -sS -o /dev/null --max-time 15 --retry 3 -H 'Content-Type: application/json' \
               --data @payload.json "$WEBHOOK"
             # Label after the post: a failed post fails the run, and the next run tries again.
             gh api -X POST "repos/$REPO/issues/$n/labels" -f "labels[]=merge-conflict" --silent
+            if [ -n "$id" ]; then
+              echo "PR #$n: $state, pinged the author and added the merge-conflict label"
+            else
+              echo "PR #$n: $state, the author has no valid Discord ID in DISCORD_USER_MAP, so posted without a ping and added the label"
+            fi
           done < <(jq -c '.[]' <<< "$prs")

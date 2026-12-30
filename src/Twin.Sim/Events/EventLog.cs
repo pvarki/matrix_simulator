@@ -479,6 +479,23 @@ public static class EventLog
                 w.WriteString("reason", refused.Reason.ToString());
                 w.WriteString("text", refused.Text);
                 break;
+            case PlatoonOrderSent orderSent:
+                w.WriteNumber("orderId", orderSent.OrderId);
+                w.WriteString("squad", orderSent.SquadId);
+                w.WriteString("order", orderSent.Order);
+                break;
+            case PlatoonOrderArrived orderArrived:
+                w.WriteNumber("orderId", orderArrived.OrderId);
+                w.WriteString("squad", orderArrived.SquadId);
+                w.WriteString("sender", orderArrived.SenderId);
+                w.WriteString("order", orderArrived.Order);
+                break;
+            case PlatoonOrderRefused orderRefused:
+                w.WriteNumber("orderId", orderRefused.OrderId);
+                w.WriteString("squad", orderRefused.SquadId);
+                w.WriteString("reason", orderRefused.Reason.ToString());
+                w.WriteString("text", orderRefused.Text);
+                break;
             default:
                 throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e));
         }
@@ -617,6 +634,11 @@ public static class EventLog
                 j.GetProperty("relayOf").GetInt32()),
             Tags.TransmissionRefused => new TransmissionRefused(time, agent, Enum.Parse<MessageKind>(Text(j, "kind")),
                 Enum.Parse<TransmitRefusalReason>(Text(j, "reason")), Text(j, "text")),
+            Tags.PlatoonOrderSent => new PlatoonOrderSent(time, agent, j.GetProperty("orderId").GetInt32(), Text(j, "squad"), Text(j, "order")),
+            Tags.PlatoonOrderArrived => new PlatoonOrderArrived(time, agent, j.GetProperty("orderId").GetInt32(), Text(j, "squad"),
+                Text(j, "sender"), Text(j, "order")),
+            Tags.PlatoonOrderRefused => new PlatoonOrderRefused(time, agent, j.GetProperty("orderId").GetInt32(), Text(j, "squad"),
+                Enum.Parse<OrderRejectionReason>(Text(j, "reason")), Text(j, "text")),
             _ => throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"Unknown event type '{type}'.")),
         };
     }
@@ -687,6 +709,9 @@ public static class EventLog
         TransmissionReceived => Tags.TransmissionReceived,
         TransmissionCut => Tags.TransmissionCut,
         TransmissionRefused => Tags.TransmissionRefused,
+        PlatoonOrderSent => Tags.PlatoonOrderSent,
+        PlatoonOrderArrived => Tags.PlatoonOrderArrived,
+        PlatoonOrderRefused => Tags.PlatoonOrderRefused,
         TransmissionMissed => Tags.TransmissionMissed,
         TransmissionRelayed => Tags.TransmissionRelayed,
         _ => throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e)),
@@ -945,6 +970,9 @@ public static class EventLog
         public const string TransmissionReceived = "TransmissionReceived";
         public const string TransmissionCut = "TransmissionCut";
         public const string TransmissionRefused = "TransmissionRefused";
+        public const string PlatoonOrderSent = "PlatoonOrderSent";
+        public const string PlatoonOrderArrived = "PlatoonOrderArrived";
+        public const string PlatoonOrderRefused = "PlatoonOrderRefused";
         public const string TransmissionMissed = "TransmissionMissed";
         public const string TransmissionRelayed = "TransmissionRelayed";
     }
