@@ -1,6 +1,7 @@
 # 0024. The platoon leader's picture (reports from squads)
 
-**Status:** reviewed on PR #121; the leader view's types are built, nothing fills them yet (2026-12-30).
+**Status:** reviewed on PR #121; the leader view's types are built, nothing fills them yet (2026-12-30); the squads' reports about
+the start and end of an order are built (2026-12-31).
 ADR 0020 open question Q6, a task of its own in ADR 0020 step 3. The planner engine (backlog 0023, merged in #120)
 leaves the leader's picture out on purpose. Builds the platoon leader as a fighter on the map; Oskari details its
 movement later (pm#111).
@@ -160,9 +161,10 @@ In `Twin.Sim.Decisions`:
 - **`LeaderId` can be out of date (developer, 2026-12-30).** It is the squad leader the platoon leader last knew of. After
   a takeover nobody has reported it still names the fallen leader (R8). So the planner and the monitor (0026) address an
   order to `SquadId`, as `PlatoonOrder` does (0025), never to `LeaderId`.
-- **Specified second: what a squad reports about an order (2026-12-31).** R1, and of R5 when the report on an order's end is
+- **Built second: what a squad reports about an order (2026-12-31).** R1, and of R5 when the report on an order's end is
   sent and how the order ended. The spec is `PlatoonOrderReportTests` and `PlatoonOrderReportInContactTests`
-  (`tests/Twin.Scenarios.Tests/PlatoonOrders`). It needs no platoon: the report goes to the net the squad is on.
+  (`tests/Twin.Scenarios.Tests/PlatoonOrders`), with edge cases in `PlatoonOrderReportEdgeTests`; the code is
+  `SquadOrderReports`. It needs no platoon: the report goes to the net the squad is on.
   - Decided (developer, 2026-12-31):
     - **Every platoon order is reported as `Starting`,** when it takes effect. An order that waits at the squad, or never
       takes effect, is not. The end is reported only of a task to finish: a movement, an attack, a defence, breaking contact.
@@ -176,7 +178,20 @@ In `Twin.Sim.Decisions`:
     - Breaking contact is `Done` when the contact is broken, not at the rally point.
     - The start goes as an advance report, the end as a situation report. It carries the leader's position, the order's type
       and the time it was said. The six parts come later.
-  - Open: a movement order taken up again with `ResumeMovement` after it was reported `Interrupted`.
+  - **[PROPOSAL, chosen while building]**
+    - A defence that stops at assault distance, short of its place, is `Interrupted`; an objective order that does is `Done`.
+    - A reconnaissance the leader broke off to break contact is `Interrupted` with `ContactBroken`.
+    - Breaking contact that ends at the rally point still in contact (0006, BC3b) is `Interrupted` with `ObjectiveHeld`.
+    - Only a newer mission of the platoon leader's replaces an order without a report. Any other order that ends it counts as
+      `Interrupted` with `NewOrder`, also the platoon leader's own: `ResumeMovement` while the squad advances by bounds, or
+      `FireAt` to its leader.
+    - A report nobody in the squad has a working radio for is logged but not sent, and not said again later.
+  - Open:
+    - A movement order taken up again with `ResumeMovement` after it was reported `Interrupted`: its arrival is not reported.
+    - These have no end to report while they last, so the platoon leader hears only the start: a defence of an area while the
+      leader knows of an enemy before the squad is ready; a leader that finds no way through its corridor; a movement held for
+      a pinned or fallen member; a successor that never heard the order and gets no answer. The situation report (R2, R4)
+      should tell of them.
   - New event: `OrderReported`.
 - Facts the situation estimate could make of it, for example: `squad(s1)`, `stage(s1, done)`, `halted(s1)`,
   `contact(s1, combat)`, `ammo(s1, red)`, `unable(s1)`, `enemy(E1)`, `strong(E1)`.

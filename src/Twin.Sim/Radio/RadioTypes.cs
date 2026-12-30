@@ -41,7 +41,7 @@ public sealed record TransmitRefusal(TransmitRefusalReason Reason, string Text);
 /// <param name="Kind">The kind of message, which sets its time on the air.</param>
 /// <param name="Payload">
 /// What is said: a platoon leader's order, an <see cref="Orders.OrderRefusal"/> or an <see cref="Orders.OrderLapse"/>
-/// (backlog 0025); reports later (0024).
+/// (backlog 0025), or a squad leader's <see cref="Orders.OrderReport"/> (0024).
 /// </param>
 /// <param name="RelayOf">
 /// For a relayed message (task 2), the original it passes on; its sender is then the relay. Null for an original.

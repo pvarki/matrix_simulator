@@ -539,7 +539,7 @@ internal static class SquadDefending
     /// True if <paramref name="point"/> lies in the ordered area or no farther outside it than the free margin a fighter's
     /// position may take (0008): a leader holding its position there is at the area already.
     /// </summary>
-    private static bool AtTheArea(DefendArea order, Vec2 point) => order.Area.DistanceOutside(point) <= InPlaceMarginMeters;
+    internal static bool AtTheArea(DefendArea order, Vec2 point) => order.Area.DistanceOutside(point) <= InPlaceMarginMeters;
 
     /// <summary>True if <paramref name="point"/> lies in <paramref name="place"/>, or no farther outside it than the free margin.</summary>
     private static bool InPlace(DefendArea order, DefencePlace place, Vec2 point)
