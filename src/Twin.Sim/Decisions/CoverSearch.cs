@@ -48,6 +48,17 @@ internal static class CoverSearch
             new Context(view, attackers).CanFireFrom(here, view.Rules.Crouching.EyeHeight, target => LineClear(view, weapon, here, target));
     }
 
+    /// <summary>
+    /// True if no attacker in the agent's sight can see the agent crouching where it is (backlog 0029, SP4). One out of sight
+    /// (its posture unknown) does not count: it must show itself to see the agent, which can then fire back.
+    /// </summary>
+    public static bool UnseenHere(IAgentView view, IReadOnlyList<Contact> attackers)
+    {
+        var aim = view.OwnPosition + new Vec3(0, 0, view.Rules.Crouching.AimHeight);
+        return attackers.All(a => a.Posture is null ||
+            !LineOfSight.Between(view.Map, EyeOf(view, a), aim, view.Rules).IsVisible(view.Rules));
+    }
+
     /// <summary>True if no living fighter of the agent's side blocks a shot at <paramref name="target"/> (backlog 0024 D3).</summary>
     private static bool LineClear(IAgentView view, WeaponProfile weapon, Vec2 from, Vec2 target)
     {

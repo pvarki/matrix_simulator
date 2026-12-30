@@ -76,19 +76,14 @@ request or a refusal (a new event, as in part 2).
 - **SP1** A soldier fired upon in a dug-in pit from which it can fire stays in it and fires back from there.
 - **SP2** If its own block its fire from the pit, it moves to a firing position, as today.
 - **SP3** From a shallower pit it moves, as today.
+- **SP4** It also stays when no attacker can see it there (decided 2026-12-30).
 
 As implemented: this holds for the drill under fire (0003). "Can fire" means that crouching in the pit it sees an attacker
 in range and no living team mate is within 1 m of the line of fire (0024 D3).
 
-**Proposed, SP4:** a soldier also stays in its dug-in pit when no attacker can see it there. On `st1` most soldiers still
-leave their pits seconds into the fight, because the attackers in the forest are in sight only for moments. Measured as in
-"Why" (one squad against 27, four seeds, averages; a trial, not implemented):
-
-| Rules | Blue out of 9 | Red out of 27 | Hits on blue outside a pit |
-|---|---|---|---|
-| 0024 | 8.5 | 1.75 | 57 % |
-| Parts 2 to 4 | 7.5 | 2.25 | 48 % |
-| Parts 2 to 4 and SP4 | 7 | 7 | none |
+SP4 counts only attackers in the soldier's sight. One out of sight must show itself to see the soldier, which can then fire
+back from the pit. Without SP4 most soldiers on `st1` left their pits seconds into the fight, as the attackers in the
+forest were in sight only for moments.
 
 ## Acceptance, after the parts
 One dug-in squad against a platoon, over several seeds, holds or costs the platoon at least a third of its strength
