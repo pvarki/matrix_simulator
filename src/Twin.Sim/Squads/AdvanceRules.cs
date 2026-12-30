@@ -41,6 +41,10 @@ namespace Twin.Sim.Squads;
 /// </param>
 /// <param name="RushMaxSeconds">...and at most this long (A4, BF2).</param>
 /// <param name="RushSpeedFactor">A rush runs at this times the member's walking speed on the ground it crosses (A4, BF2).</param>
+/// <param name="BreakOffShare">
+/// An attacking squad with this share of its members out of action asks its platoon leader for leave to break off (backlog
+/// 0029, BO1). **[PROPOSAL]**
+/// </param>
 public sealed record AdvanceRules(
     double BoundMinAheadMeters = 10,
     double BoundMaxMeters = 100,
@@ -59,7 +63,8 @@ public sealed record AdvanceRules(
     double DetourMaxMeters = 200,
     double RushMinSeconds = 3,
     double RushMaxSeconds = 5,
-    double RushSpeedFactor = 2.5)
+    double RushSpeedFactor = 2.5,
+    double BreakOffShare = 1.0 / 3)
 {
     /// <summary>How near a route this long an enemy must be to count as on or near it (AW14).</summary>
     public double NearRouteMeters(double routeLengthMeters) => Math.Min(NearRouteFraction * routeLengthMeters, NearRouteMaxMeters);

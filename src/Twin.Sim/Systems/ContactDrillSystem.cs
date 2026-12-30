@@ -19,6 +19,7 @@ namespace Twin.Sim.Systems;
 /// covered firing position, to the nearest point with a clear sector;</item>
 /// <item>returns fire: crouching at a covered firing position, prone elsewhere.</item>
 /// </list>
+/// In a dug-in pit from which it can fire at an attacker it stays, and returns fire crouching there (backlog 0029, SP1).
 /// It moves rushing (crouching) when not suppressed, crawling when lightly suppressed, and not at all when more heavily
 /// suppressed or pinned. From its contact report it waits for orders; any new order ends the drill (a squad posture
 /// command does not). In a squad the contact report is spoken to its squad mates like a spot report (backlog 0004 S5a2).

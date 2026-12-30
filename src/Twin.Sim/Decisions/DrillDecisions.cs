@@ -28,11 +28,16 @@ internal static class DrillDecisions
 
     /// <summary>
     /// Stage 2: the route to cover if an attacker, where the agent believes it, can see the agent; null to go on to a firing
-    /// position.
+    /// position. An agent that can fire from its dug-in pit needs no other cover (<see cref="FiresFromItsPit"/>).
     /// </summary>
     public static List<Vec2>? CoverRoute(IAgentView view)
     {
         var attackers = Attackers(view);
+        if (FiresFromItsPit(view, attackers))
+        {
+            return null;
+        }
+
         var rules = view.Rules;
         var aim = view.OwnPosition + new Vec3(0, 0, rules.For(view.Posture).AimHeight);
         return attackers.Any(a => LineOfSight.Between(view.Map, CoverSearch.EyeOf(view, a), aim, rules).IsVisible(rules)) &&
@@ -42,12 +47,18 @@ internal static class DrillDecisions
     }
 
     /// <summary>
-    /// Stage 3: a covered firing position; or, if the agent's own block its sector toward every attacker and there is no
-    /// covered firing position, the nearest point with a clear sector; or nowhere.
+    /// Stage 3: the agent's dug-in pit, if it can fire from it; else a covered firing position; or, if the agent's own block
+    /// its sector toward every attacker and there is no covered firing position, the nearest point with a clear sector; or
+    /// nowhere.
     /// </summary>
     public static FiringChoice FiringPosition(IAgentView view)
     {
         var attackers = Attackers(view);
+        if (FiresFromItsPit(view, attackers))
+        {
+            return new FiringChoice(null, Covered: true);
+        }
+
         if (CoverSearch.FiringPosition(view, attackers) is { } covered)
         {
             return new FiringChoice(Leads(covered) ? covered : null, Covered: true);
@@ -59,6 +70,13 @@ internal static class DrillDecisions
                 ? new FiringChoice(clear, Covered: false)
                 : new FiringChoice(null, Covered: false);
     }
+
+    /// <summary>
+    /// True if the agent is in a dug-in pit from which it can fire at an attacker: it stays there (backlog 0029, SP1), as the
+    /// pit protects it better than the way to another position.
+    /// </summary>
+    private static bool FiresFromItsPit(IAgentView view, IReadOnlyList<Contact> attackers) =>
+        view.InDugInPit && CoverSearch.CanFireFromHere(view, attackers);
 
     private static bool Leads(List<Vec2> route) => route.Count > 1;
 }

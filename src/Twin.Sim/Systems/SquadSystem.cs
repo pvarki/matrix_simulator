@@ -56,6 +56,8 @@ internal sealed class SquadSystem : ISimSystem
                 squad.WatchAssignmentDue = null; // with the leader's place empty it waits for the successor
                 SquadWatch.Reconnaissance(simulation, squad, simulation.GetUnit(watchLeaderId)); // in a reconnaissance contact (0006 RC3)
             }
+
+            AmmunitionSupply.Share(simulation, squad); // in a lull, to members short of rounds (backlog 0029)
         }
     }
 

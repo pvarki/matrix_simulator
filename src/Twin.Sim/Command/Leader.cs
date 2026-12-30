@@ -14,7 +14,7 @@ public enum LeaderAnswer
 }
 
 /// <summary>A leader who answers every permission request the same way after a fixed delay (spec v0.1).</summary>
-/// <param name="Answer">The answer.</param>
+/// <param name="Answer">The answer, also to a squad leader's request to break off an attack (backlog 0029).</param>
 /// <param name="DelaySeconds">Simulated seconds from the request to the answer.</param>
 /// <param name="PermitRadiusMeters">A granted permit is valid within this distance of the requested point.</param>
 public sealed record ScriptedLeader(LeaderAnswer Answer, double DelaySeconds, double PermitRadiusMeters)

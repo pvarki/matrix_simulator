@@ -34,7 +34,7 @@ hold, advance) is listed in [ADR 0017](adr/0017-behaviour-model-and-interrupt-pr
 | `MoveThroughCorridor(corridor)` | Move along a corridor, respecting its boundaries | As `MoveTo`; the route is the rest of the centerline |
 | `TakeObjective(point)` | Take a point; bounds (caterpillar) in contact | Goes on to the objective; strikes a weak enemy on or near the route first (AW17); ends at assault distance |
 | `Defend(position)` | Hold or defend a point | Never strikes on its own, never chases (AW10) |
-| `Attack(point)` | Attack toward a point, strike everything met | Strikes every enemy met, weak or strong, to the end (AW11, AW13), then goes on |
+| `Attack(point)` | Attack toward a point, strike everything met | Strikes every enemy met, weak or strong, to the end (AW11, AW13), then goes on; with a third of the squad out of action, breaks contact on the platoon leader's leave (0029 BO1) |
 | `Reconnoitre(point)` | Go there and observe, staying quiet | A reconnaissance contact on any enemy: halt, no strike, no fire distribution, watch the main direction and the enemy's by team (0006 RC1–RC3) |
 | `BreakContact(rally point)` | Break contact (*irti*) and go to the rally point | By bounds back, the others firing, until out of contact for 60 s; then to the rally point in formation, and hold; the contact is dropped (0006 A2e, BC1–BC4) |
 | `Stop`, `Watch(direction)` | Hold where it is (and watch) | A hold: no strike until the next movement order (AW8) |
@@ -191,6 +191,7 @@ order.
 | `RushMinSeconds` | 3 | A rush of a bound under fire lasts at least this long, getting up and lying down included (0006 A4, BF2) |
 | `RushMaxSeconds` | 5 | ... and at most this long |
 | `RushSpeedFactor` | 2.5 | A rush runs at this times walking speed (BF2) |
+| `BreakOffShare` | 1/3 | An attacking squad with this share out of action asks to break off (0029 BO1) |
 
 ### `ObservationRules` (0004 S5a1, accepted starting values)
 | Name | Value | Meaning |
@@ -219,7 +220,8 @@ order.
 
 Others: `FiringPositionRules` (0005: search distances, cover and concealment weights, fire superiority),
 `ContactDrillRules` (the drill under fire), `SuppressionRules` (0002/0003), `PermissionRules` (crossing a boundary),
-`CoverFireRules` (0016: the machine gunner's cover fire during a bound and its two rates; off by default).
+`CoverFireRules` (0016: the machine gunner's cover fire during a bound and its two rates; off by default),
+`AmmunitionSharingRules` (0029: who is short of rounds, how near a team mate must be, how long a lull is).
 
 ## Open questions
 

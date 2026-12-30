@@ -17,6 +17,8 @@ namespace Twin.Sim.Combat;
 /// <param name="MarkerProtection">From this protection on, a pit is dug in: logged once (<see cref="Events.PitDug"/>) and
 /// marked in the replay (decided 2026-12-07). Above 0 and below <see cref="MaxProtection"/>, so that a pit can cross it.</param>
 /// <param name="ScoreWeight">The weight of a pit in the score of a spot, as cover's (stage P2). **[PROPOSAL]**</param>
+/// <param name="StockLoads">A dug-in pit (<paramref name="MarkerProtection"/>) holds this many full loads of ammunition for
+/// the soldier in it, besides what it carries (backlog 0029, AM1). **[PROPOSAL]**</param>
 public sealed record DiggingRules(
     bool Enabled = true,
     double MaxProtection = 0.9,
@@ -24,7 +26,8 @@ public sealed record DiggingRules(
     double PitRadiusMeters = 1.0,
     double QuietAfterShotSeconds = 30,
     double MarkerProtection = 0.5,
-    double ScoreWeight = 0.4)
+    double ScoreWeight = 0.4,
+    int StockLoads = 2)
 {
     /// <summary>The values of backlog 0014, switched on.</summary>
     public static DiggingRules Default { get; } = new();

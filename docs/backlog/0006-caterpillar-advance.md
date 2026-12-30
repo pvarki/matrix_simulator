@@ -197,7 +197,8 @@ squads met one or two enemies and waited; those tests were wrong under this rule
 - **AW11 Attack** (hyökkää ja lyö). A new squad order `Attack(objective)`: attack toward a point and strike any enemy
   met. In effect it takes the objective (as `TakeObjective`), but breaking off is not wanted: every enemy the RJ knows
   of on the way is struck to the end, weak or strong (no `EnemyStrong` stop, AW7), and then the squad goes on to the
-  objective.
+  objective. Changed by 0029 (BO1): after losing a third of its members the squad breaks off, on the platoon leader's
+  leave.
 - **AW12 Taking an objective goes on.** While the squad bounds toward an objective (`TakeObjective`), a weak enemy met on
   the way does not divert it: it goes on to the objective (decided), its bounds' fire dealing with the enemy. Once the
   objective is held, the squad defends it (AW9). Changed by AW17: a weak enemy on or near the route is struck first.

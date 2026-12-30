@@ -128,6 +128,8 @@ internal static class SquadAdvancing
             TargetIds = targetIds ?? new SortedSet<string>(StringComparer.Ordinal),
             ExposedAskedAt = advance.ExposedAskedAt, // the platoon leader's leave (A2g, EW5) is for the rest of the advance
             ExposedAnswer = advance.ExposedAnswer,
+            BreakOffAskedAt = advance.BreakOffAskedAt, // so is its answer to breaking off (0029, BO3)
+            BreakOffAnswer = advance.BreakOffAnswer,
             CannotMoveReported = advance.CannotMoveReported, // a new target does not free a team that cannot rush (A4, BF3-BF4)
         };
         foreach (var (team, at) in advance.CannotBound)
@@ -368,6 +370,11 @@ internal static class SquadAdvancing
             return; // in contact with no enemy left in action: it bounds no more and waits until it is out of contact (BC3)
         }
 
+        if (advance.Mode == AdvanceMode.Attack && BreaksOff(simulation, squad, leader, advance))
+        {
+            return;
+        }
+
         CanBoundAgain(simulation, squad, advance);
         var finished = advance.Bound; // a machine gunner that own troops kept from covering it may bound next (0016 CF5b)
         if (advance.Bound is { } bound)
@@ -478,6 +485,11 @@ internal static class SquadAdvancing
         if (advance.Request is not null && !Answered(simulation, squad, leader, advance))
         {
             return; // waiting for the platoon leader's answer: the squad holds and fires
+        }
+
+        if (advance is { BreakOffAskedAt: not null, BreakOffAnswer: null })
+        {
+            return; // waiting for leave to break off (0029): the squad holds and fires (0012 WT2)
         }
 
         if (advance.ExposedAskedAt is not null)
@@ -803,30 +815,93 @@ internal static class SquadAdvancing
     /// </summary>
     private static bool ExposedAnswered(Simulation simulation, Unit leader, SquadAdvance advance)
     {
-        var now = simulation.TimeSeconds;
-        var answer = simulation.Config.Leader?.ExposedBoundAnswer;
-        var timeout = simulation.Config.Permission.TimeoutSeconds;
-        var waited = now - advance.ExposedAskedAt!.Value;
-        LeaderAnswer given;
-        if (answer is { Answer: not LeaderAnswer.NoAnswer } && answer.DelaySeconds <= timeout &&
-            waited >= answer.DelaySeconds - CombatQueries.TimeEpsilon)
-        {
-            given = answer.Answer;
-        }
-        else if (waited >= timeout - CombatQueries.TimeEpsilon)
-        {
-            given = LeaderAnswer.NoAnswer;
-        }
-        else
+        if (AnswerTo(simulation, simulation.Config.Leader?.ExposedBoundAnswer, advance.ExposedAskedAt!.Value) is not { } given)
         {
             return false;
         }
 
-        simulation.Log(new ExposedBoundAnswered(now, leader.Id, given));
+        simulation.Log(new ExposedBoundAnswered(simulation.TimeSeconds, leader.Id, given));
         advance.ExposedAnswer = given;
         advance.ExposedAskedAt = null;
         advance.SearchAfter = null;
         return true;
+    }
+
+    /// <summary>
+    /// The platoon leader's answer by now to a request made at <paramref name="askedAt"/>: <paramref name="scripted"/> after
+    /// its delay, <see cref="LeaderAnswer.NoAnswer"/> once the permission timeout has run out, or null while waiting.
+    /// </summary>
+    private static LeaderAnswer? AnswerTo(Simulation simulation, ScriptedAnswer? scripted, double askedAt)
+    {
+        var timeout = simulation.Config.Permission.TimeoutSeconds;
+        var waited = simulation.TimeSeconds - askedAt;
+        if (scripted is { Answer: not LeaderAnswer.NoAnswer } && scripted.DelaySeconds <= timeout &&
+            waited >= scripted.DelaySeconds - CombatQueries.TimeEpsilon)
+        {
+            return scripted.Answer;
+        }
+
+        return waited >= timeout - CombatQueries.TimeEpsilon ? LeaderAnswer.NoAnswer : null;
+    }
+
+    /// <summary>
+    /// An attack after heavy losses (backlog 0029, BO1 to BO3): with <see cref="AdvanceRules.BreakOffShare"/> of the squad out
+    /// of action the leader, knowing of an enemy, asks its platoon leader for leave to break off, once per attack. Until the
+    /// answer the squad finishes the bound under way and begins no other (<see cref="Update"/>); after a refusal, or with no
+    /// answer in time, the attack goes on. On its leave the squad breaks contact as soon as the leader knows of an enemy to
+    /// break it from. True if it broke off this tick.
+    /// </summary>
+    private static bool BreaksOff(Simulation simulation, Squad squad, Unit leader, SquadAdvance advance)
+    {
+        var enemies = KnownEnemies(simulation, leader);
+        if (advance.BreakOffAskedAt is null)
+        {
+            if (enemies.Count == 0)
+            {
+                return false;
+            }
+
+            var lost = squad.Members.Count(m => simulation.GetUnit(m.UnitId).Health == Health.OutOfAction);
+            if (lost < (simulation.Config.SquadDoctrine.Advance.BreakOffShare * squad.Members.Count) - Tolerance.Epsilon)
+            {
+                return false;
+            }
+
+            advance.BreakOffAskedAt = simulation.TimeSeconds;
+        }
+
+        var scripted = simulation.Config.Leader is { } platoonLeader
+            ? new ScriptedAnswer(platoonLeader.Answer, platoonLeader.DelaySeconds)
+            : null;
+        advance.BreakOffAnswer ??= AnswerTo(simulation, scripted, advance.BreakOffAskedAt.Value);
+        if (advance.BreakOffAnswer != LeaderAnswer.Grant || enemies.Count == 0)
+        {
+            return false;
+        }
+
+        BreakAwayFrom(simulation, squad, leader, enemies);
+        return true;
+    }
+
+    /// <summary>
+    /// The squad breaks contact with no rally point: by bounds straight away from the middle of the enemies its leader knows
+    /// of; out of contact it holds and waits (backlog 0006 A2e, BC5). A member on its way forward, on a bound or coming
+    /// level, stops first.
+    /// </summary>
+    private static void BreakAwayFrom(Simulation simulation, Squad squad, Unit leader, List<FiringPositionSearch.Target> enemies)
+    {
+        var from = Middle(enemies);
+        var away = (leader.Position.Xy - from).Length > Tolerance.Epsilon ? (leader.Position.Xy - from).Normalized() : new Vec2(0, -1);
+        var rules = simulation.Config.SquadDoctrine.Advance;
+        var length = OwnBreakContactBounds * rules.BoundMaxMeters;
+        while (length > 0 && !simulation.Terrain.Contains(leader.Position.Xy + (away * length)))
+        {
+            length -= rules.BoundMinAheadMeters; // a point on the map: the bounds stop at its edge
+        }
+
+        InAction(simulation, squad).Where(m => m.FiringRoute is not null).ToList().ForEach(StopOnTheWay);
+        var far = leader.Position.Xy + (away * Math.Max(0, length));
+        Start(simulation, squad, leader, far, new BreakContact(far), AdvanceMode.BreakContact, holdWhenOutOfContact: true);
     }
 
     /// <summary>
@@ -1129,20 +1204,9 @@ internal static class SquadAdvancing
         var weak = Weak(squad, leader, enemies);
         if (squad.FiredOn && !weak)
         {
-            // A reconnoitring squad fired on by a strong enemy breaks contact on its own (A2e, BC5): by bounds straight away
-            // from the middle of the enemies it knows of, with no rally point; out of contact it holds and waits. A weak one
-            // it strikes as in any contact (A2, RC2b), below.
-            var from = Middle(enemies);
-            var away = (leader.Position.Xy - from).Length > Tolerance.Epsilon ? (leader.Position.Xy - from).Normalized() : new Vec2(0, -1);
-            var rules = simulation.Config.SquadDoctrine.Advance;
-            var length = OwnBreakContactBounds * rules.BoundMaxMeters;
-            while (length > 0 && !simulation.Terrain.Contains(leader.Position.Xy + (away * length)))
-            {
-                length -= rules.BoundMinAheadMeters; // a point on the map: the bounds stop at its edge
-            }
-
-            var far = leader.Position.Xy + (away * Math.Max(0, length));
-            Start(simulation, squad, leader, far, new BreakContact(far), AdvanceMode.BreakContact, holdWhenOutOfContact: true);
+            // A reconnoitring squad fired on by a strong enemy breaks contact on its own (A2e, BC5). A weak one it strikes as
+            // in any contact (A2, RC2b), below.
+            BreakAwayFrom(simulation, squad, leader, enemies);
             return;
         }
 
@@ -1385,14 +1449,7 @@ internal static class SquadAdvancing
     /// </summary>
     private static void StopBound(Simulation simulation, Squad squad, SquadAdvance advance, BoundToPosition bound, List<Unit> stuck)
     {
-        foreach (var unit in stuck)
-        {
-            unit.FiringRoute = null;
-            unit.FileAhead = null;
-            unit.RushStage = RushStage.None;
-            unit.Velocity = Vec3.Zero;
-            CombatQueries.SetActivity(unit, UnitActivity.Idle);
-        }
+        stuck.ForEach(StopOnTheWay);
 
         var team = TeamMembers(simulation, squad, bound.Team);
         if (team.Any(BoundRushes.CanRush))
@@ -1411,6 +1468,16 @@ internal static class SquadAdvancing
         simulation.Log(new BoundImpossible(now, reporter, bound.Team));
         advance.CannotBound[bound.Team] = now;
         EndBound(advance);
+    }
+
+    /// <summary>The member drops its way to its spot and stops where it is.</summary>
+    private static void StopOnTheWay(Unit unit)
+    {
+        unit.FiringRoute = null;
+        unit.FileAhead = null;
+        unit.RushStage = RushStage.None;
+        unit.Velocity = Vec3.Zero;
+        CombatQueries.SetActivity(unit, UnitActivity.Idle);
     }
 
     /// <summary>The bound under way is over: done, or stopped.</summary>

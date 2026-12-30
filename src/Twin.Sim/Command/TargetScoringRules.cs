@@ -1,3 +1,5 @@
+using Twin.Sim.Geometry;
+
 namespace Twin.Sim.Command;
 
 /// <summary>
@@ -15,7 +17,7 @@ namespace Twin.Sim.Command;
 /// <item>Ammunition (<see cref="Ammunition"/>): (rounds left / rounds carried)^<see cref="AmmunitionExponent"/>, and 1 for
 /// an enemy within <see cref="CloseRangeMeters"/>: that one is shot down to the last round. It replaces the fixed
 /// reserve.</item>
-/// <item>Friendly factor (<see cref="Friendly"/>): only living own fighters in front of the shooter, within its weapon's
+/// <item>Friendly factor (<see cref="Friendly(double)"/>): only living own fighters in front of the shooter, within its weapon's
 /// range, count; the one nearest the line of fire. Less than <see cref="FriendlyBlockMeters"/> to the side it is 0 (no
 /// shot), rising linearly to 1 at <see cref="ClearSidewaysMeters"/> or more. An enemy closer than
 /// <see cref="CloseEnemyMeters"/> is shot regardless. A <c>FireAt</c> order is not scored: it fires whenever the factor is
@@ -85,6 +87,22 @@ public sealed record TargetScoringRules(
     /// </summary>
     public double Ammunition(double distance, int roundsLeft, int roundsCarried) =>
         distance <= CloseRangeMeters || roundsCarried <= 0 ? 1 : Math.Pow((double)roundsLeft / roundsCarried, AmmunitionExponent);
+
+    /// <summary>
+    /// The friendly factor of one living own fighter for a shot along the unit vector <paramref name="direction"/>:
+    /// <see cref="Friendly(double)"/> by how far it is to the side, and 1 for one beside or behind the shooter or beyond
+    /// <paramref name="rangeMeters"/>.
+    /// </summary>
+    /// <param name="direction">The direction of fire, a unit vector.</param>
+    /// <param name="toFriend">From the shooter to the own fighter.</param>
+    /// <param name="rangeMeters">The weapon's maximum range.</param>
+    public double Friendly(Vec2 direction, Vec2 toFriend, double rangeMeters)
+    {
+        var along = direction.Dot(toFriend);
+        return along <= 0 || along > rangeMeters
+            ? 1
+            : Friendly(Math.Abs((direction.X * toFriend.Y) - (direction.Y * toFriend.X)));
+    }
 
     /// <summary>
     /// The friendly factor of one own fighter <paramref name="sideways"/> meters to the side of the line of fire: 0 below

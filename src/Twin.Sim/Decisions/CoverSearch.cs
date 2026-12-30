@@ -38,6 +38,26 @@ internal static class CoverSearch
         Search(view, attackers, forward: true, (ctx, p) => ctx.CanFireFrom(p, view.Rules.Prone.EyeHeight));
 
     /// <summary>
+    /// True if the agent can fire at an attacker from where it is, crouching: in sight, in range, and no living fighter of its
+    /// side blocks the shot by the rule a shot is fired by (backlog 0024 D3), narrower than <see cref="SectorClear"/>.
+    /// </summary>
+    public static bool CanFireFromHere(IAgentView view, IReadOnlyList<Contact> attackers)
+    {
+        var here = view.OwnPosition.Xy;
+        return view.Weapon is { } weapon &&
+            new Context(view, attackers).CanFireFrom(here, view.Rules.Crouching.EyeHeight, target => LineClear(view, weapon, here, target));
+    }
+
+    /// <summary>True if no living fighter of the agent's side blocks a shot at <paramref name="target"/> (backlog 0024 D3).</summary>
+    private static bool LineClear(IAgentView view, WeaponProfile weapon, Vec2 from, Vec2 target)
+    {
+        var rules = view.Rules.Doctrine.Targeting;
+        var aim = target - from;
+        return aim.Length < rules.CloseEnemyMeters ||
+            view.LivingFriendPositions.All(f => rules.Friendly(aim.Normalized(), f - from, weapon.MaxRangeMeters) > 0);
+    }
+
+    /// <summary>
     /// True if no other agent of the agent's side is in its fire sector from <paramref name="from"/> towards
     /// <paramref name="target"/>: within the doctrine's half angle of that direction, in front of it, within the weapon's
     /// range (backlog 0003). Exactly at the half angle counts as outside.
@@ -126,14 +146,20 @@ internal static class CoverSearch
             return attackers.All(a => !LineOfSight.Between(_map, EyeOf(view, a), aim, _rules).IsVisible(_rules));
         }
 
-        /// <summary>From the point, with its eyes at <paramref name="eyeHeight"/>, the agent may fire at an attacker.</summary>
-        public bool CanFireFrom(Vec2 p, double eyeHeight)
+        /// <summary>
+        /// From the point, with its eyes at <paramref name="eyeHeight"/>, the agent may fire at an attacker, with a clear fire
+        /// sector.
+        /// </summary>
+        public bool CanFireFrom(Vec2 p, double eyeHeight) => CanFireFrom(p, eyeHeight, target => SectorClear(view, p, target));
+
+        /// <summary>As above, <paramref name="clear"/> telling whether its own side lets it fire at an attacker's place.</summary>
+        public bool CanFireFrom(Vec2 p, double eyeHeight, Func<Vec2, bool> clear)
         {
             var eye = p.WithZ(_map.GroundHeight(p.X, p.Y) + eyeHeight);
             return attackers.Any(a =>
                 eye.DistanceTo(AimAt(view, a)) <= view.Weapon!.MaxRangeMeters &&
                 LineOfSight.Between(_map, eye, AimAt(view, a), _rules).IsVisible(_rules) &&
-                SectorClear(view, p, a.Position));
+                clear(a.Position));
         }
     }
 }

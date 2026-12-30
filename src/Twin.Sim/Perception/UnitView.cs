@@ -34,6 +34,10 @@ internal sealed class UnitView : IAgentView
         FriendPositions = side is null
             ? []
             : [.. simulation.Units.Where(u => u != unit && u.Combatant?.Side == side).Select(u => u.Position.Xy)];
+        LivingFriendPositions = side is null
+            ? []
+            : [.. simulation.Units.Where(u => u != unit && u.Combatant?.Side == side && u.Health != Health.OutOfAction).Select(u => u.Position.Xy)];
+        InDugInPit = simulation.PitAt(unit.Position.Xy) is { } pit && pit.IsDugIn(simulation.Config.Digging);
     }
 
     /// <inheritdoc />
@@ -71,4 +75,10 @@ internal sealed class UnitView : IAgentView
 
     /// <inheritdoc />
     public IReadOnlyList<Vec2> FriendPositions { get; }
+
+    /// <inheritdoc />
+    public IReadOnlyList<Vec2> LivingFriendPositions { get; }
+
+    /// <inheritdoc />
+    public bool InDugInPit { get; }
 }

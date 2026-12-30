@@ -1,7 +1,8 @@
 # 0029. Fire and ammunition in a defence
 
-**Status:** draft, tests written for review (2026-12-30). Nothing is implemented. Values marked **[PROPOSAL]** are
-starting values to confirm with someone who knows the subject. Builds on [0024 target scoring](0024-target-scoring.md),
+**Status:** parts 2, 3 and 4 implemented (2026-12-30). Part 1 has tests but waits for approval to change the existing
+tests listed below. Values marked **[PROPOSAL]** are starting values to confirm with someone who knows the subject.
+Builds on [0024 target scoring](0024-target-scoring.md),
 [0014](0014-digging-in.md) and [0012](0012-squad-withdrawal.md).
 
 ## Why
@@ -48,6 +49,16 @@ Replaces 0024 D5 (full rate for 10 s, then a fifth).
 - **AM5** Rifles and the machine gun do not share rounds.
 - **AM6** A member short of rounds takes those of a fallen team mate beside it.
 
+As implemented:
+- The stock is made when a soldier is first in the pit once it is dug in, for that soldier's side and class of weapon. A
+  soldier in the pit fills up from it at once.
+- "Short" is under a fifth of a full load, "beside" within 10 m and "a lull" 30 s without firing or being fired on, for
+  both soldiers, all **[PROPOSAL]** (`AmmunitionSharingRules`). Sharing is within the squad.
+- A living team mate gives half the difference and keeps at least a fifth of its own load. If it is in a pit it fills up
+  again, so rounds from a pit's stock can reach a team mate beside it.
+- The event log does not show rounds taken from a pit or a team mate, so the replay's rounds left are too low after that.
+  A new event needs a line in the golden log, which is an existing test file.
+
 ## Part 3: an attack breaks off
 Follows 0012: the squad leader asks the platoon leader, and withdraws on its leave.
 - **BO1** An attacking squad with a third **[PROPOSAL]** of its members out of action asks to break off. Granted, it breaks
@@ -57,10 +68,27 @@ Follows 0012: the squad leader asks the platoon leader, and withdraws on its lea
 
 Changes 0006 AW11 ("no breaking off"), which otherwise stands.
 
+As implemented: the leader asks once per attack. While it waits, the squad finishes the bound under way, begins no other
+and fires (0012 WT2). No answer in time counts as a refusal (Q5). The log shows the break-contact command, but not the
+request or a refusal (a new event, as in part 2).
+
 ## Part 4: staying in the pit
 - **SP1** A soldier fired upon in a dug-in pit from which it can fire stays in it and fires back from there.
 - **SP2** If its own block its fire from the pit, it moves to a firing position, as today.
 - **SP3** From a shallower pit it moves, as today.
+
+As implemented: this holds for the drill under fire (0003). "Can fire" means that crouching in the pit it sees an attacker
+in range and no living team mate is within 1 m of the line of fire (0024 D3).
+
+**Proposed, SP4:** a soldier also stays in its dug-in pit when no attacker can see it there. On `st1` most soldiers still
+leave their pits seconds into the fight, because the attackers in the forest are in sight only for moments. Measured as in
+"Why" (one squad against 27, four seeds, averages; a trial, not implemented):
+
+| Rules | Blue out of 9 | Red out of 27 | Hits on blue outside a pit |
+|---|---|---|---|
+| 0024 | 8.5 | 1.75 | 57 % |
+| Parts 2 to 4 | 7.5 | 2.25 | 48 % |
+| Parts 2 to 4 and SP4 | 7 | 7 | none |
 
 ## Acceptance, after the parts
 One dug-in squad against a platoon, over several seeds, holds or costs the platoon at least a third of its strength
@@ -76,5 +104,8 @@ Not touched yet. Each needs approval:
 - **Q1** Which squad order asks for more fire? FD5 uses `FireAt`, given to one member. A squad order does not exist.
 - **Q2** BO1 counts a third out of action. 0012 WT1 has 2 members wounded or out of action **[PROPOSAL]**. One rule for
   both, or a higher one for an attack? The tests hold for either.
-- **Q3** Who brings the stock to the pit, and when? AM1 has it there once the pit is dug in.
+- **Q3** Who brings the stock to the pit, and when? AM1 has it there once the pit is dug in. So every dug-in pit has its
+  own, a soldier's exchange and backup pits too.
 - **Q4** Does the machine gun follow FD1, or keep the rates of 0016 (CF8)?
+- **Q5** No answer to the request to break off: 0012 Q2 proposes to withdraw anyway. Here the attack goes on.
+- **Q6** After breaking off, may the squad strike a weak new enemy on its own? Today it does (0006 BC4b).

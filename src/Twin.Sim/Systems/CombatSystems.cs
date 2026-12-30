@@ -101,6 +101,7 @@ internal sealed class CombatStatusSystem : ISimSystem
 /// under-fire distance starts the drill of an agent that may return fire. A shot may hit, less often when the target stands still in a pit (backlog 0014: the pit's
 /// protection, <see cref="CombatQueries.HitProbability"/>): the first hit pins the target, a second puts it out of action.
 /// Each shot sets the shooter's <see cref="Unit.LastShotAt"/>, so it does not dig for a while (<see cref="DiggingSystem"/>).
+/// A soldier in a dug-in pit fills up from its stock before it fires (<see cref="AmmunitionSupply"/>, backlog 0029).
 /// Units act in id order and every shot draws one number, so a run is deterministic. Shots keep the weapon's rate on average at any
 /// tick rate: a shot fired on schedule (on the first tick at or after it was due) counts the next one from when it was due,
 /// not from the tick, so the lateness does not build up; fire that starts or resumes counts from now, with no catch-up
@@ -130,6 +131,7 @@ internal sealed class FireSystem : ISimSystem
             }
 
             TrackContact(simulation, shooter, now);
+            AmmunitionSupply.TakeFromPit(simulation, shooter);
             if (shooter.Combatant is not { } combatant || shooter.Health is Health.OutOfAction or Health.Pinned ||
                 shooter.IsHeavilySuppressed || shooter.PostureChangeUntil is not null || shooter.RoundsLeft <= 0 ||
                 now < shooter.NextShotTime - CombatQueries.TimeEpsilon)
@@ -639,7 +641,7 @@ internal static class CombatQueries
     /// <summary>
     /// How much living own fighters let <paramref name="shooter"/> fire towards <paramref name="target"/> (backlog 0024,
     /// D3): of the living fighters of its side in front of it within its weapon's range, the one nearest the line of fire
-    /// counts (<see cref="Command.TargetScoringRules.Friendly"/>): 0 less than
+    /// counts (<see cref="Command.TargetScoringRules.Friendly(double)"/>): 0 less than
     /// <see cref="Command.TargetScoringRules.FriendlyBlockMeters"/> to the side, rising linearly to 1 at
     /// <see cref="Command.TargetScoringRules.ClearSidewaysMeters"/> or more. 1 with none, and for a target closer than
     /// <see cref="Command.TargetScoringRules.CloseEnemyMeters"/>. Fallen fighters never count.
@@ -664,20 +666,7 @@ internal static class CombatQueries
                 continue;
             }
 
-            var toOther = other.Position.Xy - from;
-            var along = direction.Dot(toOther);
-            if (along <= 0 || along > combatant.Weapon.MaxRangeMeters)
-            {
-                continue; // beside or behind the shooter, or beyond the rounds' reach
-            }
-
-            var sideways = Math.Abs((direction.X * toOther.Y) - (direction.Y * toOther.X));
-            if (sideways >= rules.ClearSidewaysMeters)
-            {
-                continue;
-            }
-
-            factor = Math.Min(factor, rules.Friendly(sideways));
+            factor = Math.Min(factor, rules.Friendly(direction, other.Position.Xy - from, combatant.Weapon.MaxRangeMeters));
             if (factor <= 0)
             {
                 return 0;

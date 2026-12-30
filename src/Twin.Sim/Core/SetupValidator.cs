@@ -57,6 +57,7 @@ internal static class SetupValidator
         }
 
         NotNegative(nameof(digging.ScoreWeight), digging.ScoreWeight);
+        NotNegative(nameof(digging.StockLoads), digging.StockLoads);
     }
 
     /// <summary>Checks the maximum speed of a unit without a movement profile.</summary>

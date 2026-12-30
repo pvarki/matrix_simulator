@@ -165,6 +165,18 @@ internal sealed class SquadAdvance(
     /// </summary>
     public LeaderAnswer? ExposedAnswer { get; set; }
 
+    /// <summary>
+    /// When the squad leader asked its platoon leader for leave to break off the attack (backlog 0029, BO1); null until it
+    /// asks.
+    /// </summary>
+    public double? BreakOffAskedAt { get; set; }
+
+    /// <summary>
+    /// The platoon leader's answer to that request, for the rest of the attack; null until answered.
+    /// <see cref="LeaderAnswer.NoAnswer"/> when the permission timeout ran out first.
+    /// </summary>
+    public LeaderAnswer? BreakOffAnswer { get; set; }
+
     /// <summary>When the squad leader commanded <see cref="Bound"/>; null between bounds.</summary>
     public double? BoundAt { get; set; }
 
@@ -259,6 +271,8 @@ internal sealed class SquadAdvance(
 
         hash.Add(ExposedAskedAt);
         hash.Add(ExposedAnswer is { } answer ? (long)answer : null);
+        hash.Add(BreakOffAskedAt);
+        hash.Add(BreakOffAnswer is { } breakOff ? (long)breakOff : null);
         hash.Add(BoundAt);
         hash.Add(BoundUnderFire);
         hash.Add(Rusher);

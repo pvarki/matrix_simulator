@@ -62,8 +62,8 @@ public sealed record Defend(Vec2 Position) : Order
 /// <summary>
 /// A squad order (backlog 0006 A2, AW11): attack toward <paramref name="Objective"/> and strike any enemy met (hyökkää ja
 /// lyö). The squad takes the objective as on <see cref="TakeObjective"/>, but every enemy the leader knows of on the way is
-/// struck to the end, weak or strong, with no breaking off; then the squad goes on to the objective. Accepted only by the
-/// leader of a squad, for a point on the map.
+/// struck to the end, weak or strong; then the squad goes on to the objective. It breaks off only after heavy losses, on
+/// its platoon leader's leave (backlog 0029, BO1). Accepted only by the leader of a squad, for a point on the map.
 /// </summary>
 /// <param name="Objective">The point to attack toward, in map coordinates.</param>
 public sealed record Attack(Vec2 Objective) : Order

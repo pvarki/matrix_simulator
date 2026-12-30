@@ -52,4 +52,10 @@ public interface IAgentView
 
     /// <summary>Where the other agents of its own side are, out of action or not. Exact in v1.</summary>
     IReadOnlyList<Vec2> FriendPositions { get; }
+
+    /// <summary>Those of <see cref="FriendPositions"/> that are in action. Exact in v1.</summary>
+    IReadOnlyList<Vec2> LivingFriendPositions => FriendPositions;
+
+    /// <summary>True if the agent is in a pit that is dug in (<see cref="DiggingRules.MarkerProtection"/>, backlog 0029).</summary>
+    bool InDugInPit => false;
 }

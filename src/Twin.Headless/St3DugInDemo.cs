@@ -184,8 +184,8 @@ internal static class St3DugInDemo
 
     /// <summary>
     /// How the fight stood when the run ended, so a standoff explains itself: why the run ended, how many of those in action
-    /// were still in a dug-in pit (the contact drill takes a soldier out of its pit to a firing position) or out of rounds
-    /// (nobody is resupplied), the rounds each side had left of what it carried, and how close red came to the hilltop and
+    /// were still in a dug-in pit (the contact drill takes a soldier that cannot fire from its pit to a firing position) or
+    /// out of rounds (besides its own, a soldier has its pit's stock and what its squad mates share), the rounds each side had left of what it carried, and how close red came to the hilltop and
     /// to blue.
     /// </summary>
     private static string AtTheEnd(Simulation simulation)
