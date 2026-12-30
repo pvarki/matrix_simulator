@@ -40,7 +40,8 @@ public sealed record TransmitRefusal(TransmitRefusalReason Reason, string Text);
 /// <param name="NetId">The net it goes out on: the sender's radio's net.</param>
 /// <param name="Kind">The kind of message, which sets its time on the air.</param>
 /// <param name="Payload">
-/// What is said: a platoon leader's order or an <see cref="Orders.OrderRefusal"/> (backlog 0025); reports later (0024).
+/// What is said: a platoon leader's order, an <see cref="Orders.OrderRefusal"/> or an <see cref="Orders.OrderLapse"/>
+/// (backlog 0025); reports later (0024).
 /// </param>
 public sealed record RadioMessage(int Id, string SenderId, string NetId, MessageKind Kind, object Payload);
 

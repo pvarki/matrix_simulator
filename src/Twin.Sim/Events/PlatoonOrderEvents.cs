@@ -12,10 +12,11 @@ public sealed record PlatoonOrderSent(double Time, string AgentId, int OrderId, 
 
 /// <summary>
 /// A platoon leader's order reached its squad (backlog 0025): a radio of the squad received it. It takes effect on the
-/// next tick, unless <see cref="PlatoonOrderRefused"/> follows.
+/// next tick, or waits for the squad's drill under fire or for a new leader, unless <see cref="PlatoonOrderRefused"/> or
+/// <see cref="PlatoonOrderLapsed"/> follows.
 /// </summary>
 /// <param name="Time">Simulated time.</param>
-/// <param name="AgentId">Who got it: the squad's leader now.</param>
+/// <param name="AgentId">Who got it: the squad's leader now; while nobody leads the squad, the member who heard it.</param>
 /// <param name="OrderId">The order.</param>
 /// <param name="SquadId">The squad.</param>
 /// <param name="SenderId">Who gave the order.</param>
@@ -24,8 +25,8 @@ public sealed record PlatoonOrderArrived(double Time, string AgentId, int OrderI
     : SimEvent(Time, AgentId);
 
 /// <summary>
-/// A squad could not take a platoon leader's order when it arrived (backlog 0025), so the order has no effect. The squad
-/// tells the sender over the net.
+/// A squad could not take a platoon leader's order when it arrived, when a successor took command or when its wait for a
+/// drill under fire was over (backlog 0025), so the order has no effect. The squad tells the sender over the net.
 /// </summary>
 /// <param name="Time">Simulated time.</param>
 /// <param name="AgentId">The squad's leader.</param>
@@ -34,4 +35,16 @@ public sealed record PlatoonOrderArrived(double Time, string AgentId, int OrderI
 /// <param name="Reason">Why the squad cannot take it.</param>
 /// <param name="Text">The reason as a sentence.</param>
 public sealed record PlatoonOrderRefused(double Time, string AgentId, int OrderId, string SquadId, OrderRejectionReason Reason, string Text)
+    : SimEvent(Time, AgentId);
+
+/// <summary>
+/// A platoon leader's order lapsed while it waited at its squad (backlog 0025): it never takes
+/// effect. The squad tells the sender over the net, if anyone in it has a working radio.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The squad's leader; while nobody leads the squad, the member who heard the order.</param>
+/// <param name="OrderId">The order.</param>
+/// <param name="SquadId">The squad.</param>
+/// <param name="Reason">Why it lapsed.</param>
+public sealed record PlatoonOrderLapsed(double Time, string AgentId, int OrderId, string SquadId, OrderLapseReason Reason)
     : SimEvent(Time, AgentId);

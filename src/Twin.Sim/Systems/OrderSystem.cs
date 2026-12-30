@@ -7,8 +7,8 @@ namespace Twin.Sim.Systems;
 /// <summary>
 /// Applies the orders issued since the last tick, in issue order (ADR 0005), before every other system runs (ADR 0013).
 /// <see cref="Simulation.Issue"/> and <see cref="Simulation.TryIssue"/> validate an order and queue it here, and so does a
-/// platoon leader's order when it arrives over the net (backlog 0025); an order whose unit has gone out of action since
-/// is dropped and logged as <see cref="Events.OrderRejected"/>. A new order ends the drill under fire, takes a
+/// platoon leader's order when it has arrived over the net and need not wait (backlog 0025); an order whose unit has gone
+/// out of action since is dropped and logged as <see cref="Events.OrderRejected"/>. A new order ends the drill under fire, takes a
 /// member out of its squad's movement and replaces the unit's current order; posture, squad posture, squad formation,
 /// squad fire (S5b) and cease-fire orders keep it.
 /// </summary>
@@ -94,7 +94,7 @@ internal sealed class OrderSystem : ISimSystem
                     SquadAlerts.TakeBackWatch(simulation, ordered);
                 }
 
-                if (order is MoveTo or MoveThroughCorridor or Stop or Watch or TakeObjective or Defend or Attack or Reconnoitre or BreakContact or DefendArea)
+                if (PlatoonOrder.IsMission(order))
                 {
                     // Another mission order or a stop ends a defence of an area (backlog 0009); a new DefendArea replaces it.
                     // An order for the leader alone (FireAt, its own DefendPosition) leaves the squad's defence standing.

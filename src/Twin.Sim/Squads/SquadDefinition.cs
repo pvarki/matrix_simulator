@@ -163,6 +163,13 @@ public sealed record SquadDoctrine(
     public double TrackReportMeters { get; init; } = 10;
 
     /// <summary>
+    /// How long a platoon leader's order waits at the squad, from its arrival, for a drill under fire to be over and
+    /// for someone to lead the squad; then it lapses (backlog 0025). It must be clearly longer than an ordinary move into
+    /// cover. **[PROPOSAL]**
+    /// </summary>
+    public double PlatoonOrderWaitSeconds { get; init; } = 120;
+
+    /// <summary>
     /// A move out of the forest more than this many degrees from the direction of movement (the corridor centerline's
     /// direction there) is sideways: no member's slot is put outside the forest sideways, permit or not, so the formation
     /// narrows to the forest (backlog 0004, decided 2026-11-19). The squad's forest-edge permit itself covers crossings in
