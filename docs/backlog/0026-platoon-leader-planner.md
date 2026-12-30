@@ -21,7 +21,7 @@ out, and logs why it chose what it chose.
    - **Effects that depend on the state.** The stand-in needs none: its effects are fixed facts. The state is passed
      to `Effects` when a pm#111 method needs it.
 2. **The situation estimate.** Turns `ILeaderView` (0024) and terrain into the facts the methods read:
-   `stage(s1, done)`, `halted(s1)`, `ammo(s1, red)`, `strong(E1)`, `covered-route(right)`. Decided in 0024: it belongs
+   `stage(s1, done)`, `ammo(s1, red)`, `strong(E1)`, `weak(E1)`, `covered-route(right)`. Decided in 0024: it belongs
    here, because only the methods know which facts they need.
 3. **The terrain service.** Firing positions, routes and cover for the methods, sorted by score and then id. The
    planner does no geometry (ADR 0020 section 2).
@@ -80,6 +80,14 @@ out, and logs why it chose what it chose.
   `PlanChosen` on top. The estimate can start before 0024 and 0025 are built.
 - **ADR 0017 open point 8 is decided by the development team** (2026-12-19, PR #133): the platoon leader's orders stand
   over the squad leader's own ideas.
+
+- **The situation estimate's facts** (2026-12-30, Hugo; spec in `SituationEstimateTests`):
+  - What the platoon leader does not know gives no fact. So `strong(E1)` and `weak(E1)` are separate facts: with
+    neither, the strength is not known. `weak` means not too strong for the squad that made the estimate.
+  - When squads disagree about an enemy, the latest estimate (`EnemyAt`) counts; at the same time, `strong` does.
+  - A halt is `stage(s1, halted)`, with no fact of its own.
+  - `covered-route` comes with the terrain service, not in the first spec PR.
+  - `squad(s1)` is there for every squad, also one that has not reported **[PROPOSAL, for the test review]**.
 
 ## For the spec
 - Code under `src/Twin.Sim/Decisions/` does not use the names `Unit`, `Squad`, `Simulation` or `EventLog` (0023,
