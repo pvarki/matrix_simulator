@@ -159,13 +159,13 @@ public class LeaderViewTests
     }
 
     /// <summary>
-    /// Refused on arrival; still waiting for a drill at the time limit; cancelled by a person's order (backlog 0025). An
-    /// order replaced by a newer one from the platoon leader is not here: it gave the newer one itself.
+    /// Refused on arrival or after a wait; still waiting for a drill at the time limit; cancelled by a person's order
+    /// (backlog 0025). An order replaced by a newer one from the platoon leader is not here: it gave the newer one itself.
     /// </summary>
     [Fact]
     public void OrderNotTakenReason_names_why_a_squad_did_not_take_up_an_order()
     {
-        AssertEnum("OrderNotTakenReason", "Refused", "WaitTimedOut", "Cancelled");
+        AssertEnum("OrderNotTakenReason", "Refused", "WaitTimedOut", "CancelledByPerson");
     }
 
     /// <summary>A squad that has not reported is in the view and says so; it is never missing (Hugo, PR #120).</summary>
