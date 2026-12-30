@@ -21,10 +21,10 @@ fire, so that it fixes the enemy, goes on, strikes or breaks contact as my plan 
 ## Decided (developer, 2026-12-30)
 - **Four actions:** fix, go on, strike, break contact. An order that names none works as today.
 - **Two situations, each with an action of its own:** an enemy is sighted, and the squad is under fire.
-- **Strike is for a weak enemy.** Against a strong one the squad fixes it and reports. `Attack` stays the order to strike
-  a strong enemy.
+- **Strike is for a weak enemy.** Against a strong one the squad fixes it and reports, both at once: no wait, as its
+  leader's own judgement would end in the same (Hugo, PR #174). `Attack` stays the order to strike a strong enemy.
 - **When a fixing squad has beaten every enemy it knows of,** it reports and asks its platoon leader how to go on. It
-  does not take up the move by itself.
+  does not take up the move by itself. With no answer, see CA12.
 - **Breaking contact goes to a rally point given in the order,** or without one away from the enemy. It does not go
   straight back, so that the enemy cannot simply pursue (*Sotilaan käsikirja*).
 - **In a platoon move, when the leading squad fixes an enemy, the other squads halt and wait** for the platoon leader.
@@ -52,9 +52,13 @@ fire, so that it fixes the enemy, goes on, strikes or breaks contact as my plan 
 - **CA5 Only one given** (decided). With no action for under fire, the one for a sighting goes on. With none for a
   sighting, the leader decides as today until the squad is under fire.
 - **CA6 The fighter comes first.** The drill under fire (P1) is unchanged. The action is the squad's, not the fighter's.
-- **CA7 Enemies already known** (decided). The actions are for a new contact. An enemy the leader knew of when the
-  order or a `ResumeMovement` came does not start them, neither when seen nor when it fires: the squad goes on by bounds
-  past it. Otherwise a squad told to fix could never be moved on.
+- **CA7 Enemies already known** (decided; changed after Hugo's review of PR #174).
+  - The action for a sighting is for a new enemy. One the leader knew of when the order took effect does not start it: the
+    squad goes on by bounds past it.
+  - The action for under fire covers known enemies too. It starts when the squad is fired on, or at once if the squad is
+    under fire when the order takes effect. An order takes 15 s on the air and can wait 120 s for a drill (0025), and the
+    squad may learn of the enemy in that time.
+  - After `ResumeMovement` a known enemy starts neither. Otherwise a squad told to fix could never be moved on.
 - **CA8 Hold fire [PROPOSAL].** `HoldFire` stops the strike (AW18): the squad holds. The other three are carried out
   without firing.
 - **CA9 How long.** The actions belong to the order and end with it. A new mission order replaces them; a posture or
@@ -64,22 +68,31 @@ fire, so that it fixes the enemy, goes on, strikes or breaks contact as my plan 
   new event says which action the leader took and why (sighted or under fire).
 - **CA11 A rally point off the map** rejects the order. That it lies straight back is not checked **[PROPOSAL]**: the one
   who gives the order answers for it.
+- **CA12 No answer** (decided). A squad that has asked how to go on waits 5 min **[PROPOSAL]** and keeps trying to reach
+  its platoon leader or the other squads. If it reaches no one, it goes to the platoon leader's last known position and
+  holds there. It does not go on with the task alone, as a squad normally cannot. A squad that has no platoon leader
+  at all takes up its movement order again **[PROPOSAL]**.
+- **CA13 No time limit on fixing** (decided; Hugo, PR #174). A squad that still fixes its enemy goes on doing so, also
+  when its platoon leader has fallen. A timer would turn the fixing into a strike nobody ordered.
 
 ## With other items
 - **0028 (no own strike).** An action given in the order is the platoon leader's decision, so carrying it out is not the
-  squad's own strike. 0028's wait is for orders that name no action. See open question 1.
+  squad's own strike. 0028's wait of 60 s is for a situation the order names no action for (decided; Hugo, PR #174): if
+  the order only says what to do under fire, 0028 applies to a sighting.
 - **0024 (reports).** "Reports" above means its advance and situation reports. Asking how to go on is new there. Until
-  it is built, the squad logs an event, as with `SquadCannotMoveReported`.
+  it is built, the squad logs an event, as with `SquadCannotMoveReported`. CA12 also needs the platoon leader on the map
+  and a squad leader that knows where it last was; neither exists today.
 - **PR #132 (platoon movement).** The platoon's order passes its actions to every squad **[PROPOSAL]**. The squad leader
   must know its whole route, or "near the route" goes wrong.
 - **0026 (planner).** The planner chooses the actions, for example one squad fixes while another goes on. A person or a
-  scenario can give them without it.
+  scenario can give them without it. Whether a squad that reaches no one should go on alone could be a planner choice of
+  its own, see open question 1.
 
 ## Acceptance criteria (sketch)
 1. Fix: a squad that sights a weak enemy near its route holds and fires, and does not strike.
 2. When that enemy is out of action, the squad stays, reports and asks how to go on. `ResumeMovement` takes it on.
 3. Go on: a squad that sights a strong enemy near its route goes on by bounds and reaches its destination.
-4. Strike: the squad strikes a weak enemy near its route. Against a strong one it holds, fires and reports.
+4. Strike: the squad strikes a weak enemy near its route. Against a strong one it holds, fires and reports, with no wait.
 5. Break contact with a rally point: the squad goes there by bounds and holds.
 6. Break contact without one: the squad gets out of contact, and does not go straight back from the enemy.
 7. Go on when sighted, fix under fire: the squad bounds past an enemy that does not fire, and holds when fired on.
@@ -91,14 +104,18 @@ fire, so that it fixes the enemy, goes on, strikes or breaks contact as my plan 
 13. A member under fire does its drill as today, with each action.
 14. Orders with no action: existing tests and event logs do not change.
 15. In a platoon move the leading squad fixes an enemy: the other squads halt and wait.
+16. A squad that knows of an enemy gets an order to break contact under fire: it does so when that enemy fires on it, and
+    at once if it is under fire when the order takes effect.
+17. A squad has beaten the enemy it fixed and gets no answer for 5 min: it goes to the platoon leader's last known position
+    and holds. An answer in that time is followed instead.
+18. The platoon leader falls while a squad fixes a weak enemy: the squad goes on fixing and does not strike.
 
 The same pull request updates ADR 0017 (P5) and the table in `docs/squad-behaviour.md`.
 
 ## Open questions
-1. **When the squad cannot do what the order says** (developer: to be looked at later, with Hugo and 0028). One solution:
-   the squad starts on the order's action at once. If something prevents it, for example the order says strike and the
-   enemy is strong, it tells its platoon leader, waits 60 s and then acts on its own judgement. Does the same time limit
-   hold for a squad that has asked how to go on, and for one that fixes while its platoon leader has fallen?
+1. **When should a squad that reaches no one go on alone** (developer, Hugo)? CA12 sends it back, but sometimes going on
+   works and is the better choice. That depends on the platoon leader's intent and on the rest of the platoon, so it may
+   be a planner task of its own (0026). Also open: what the squad does if only another squad answers.
 2. **The other squads in a platoon move** (Oskari, Roope): halt and wait, or something else? What does the platoon do
    when a squad other than the leading one is in contact, or when the leading squad breaks contact toward it?
 3. **Which way is "not straight back"?** The least angle from the enemy's direction, and what decides the side (cover,
