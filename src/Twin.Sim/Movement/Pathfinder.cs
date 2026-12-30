@@ -381,8 +381,9 @@ public static class Pathfinder
         }
 
         /// <summary>
-        /// Both cell centers are within the outer limit (their factor is finite). Near the limit the arc itself is
-        /// sampled too, because the limit is not convex where the centerline bends.
+        /// Both cell centers are within the outer limit (their factor is finite). Near the limit the whole arc is checked
+        /// too, exactly, because the limit is not convex where the centerline bends: sampled, an arc could leave it
+        /// between two samples.
         /// </summary>
         private bool StaysInCorridor(int a, int b, Vec2 pa, Vec2 pb, Corridor corridor)
         {
@@ -392,17 +393,7 @@ public static class Pathfinder
                 return true;
             }
 
-            const int Samples = 16;
-            for (var s = 1; s < Samples; s++)
-            {
-                var p = pa + ((pb - pa) * ((double)s / Samples));
-                if (Segments.DistanceToPolyline(p, corridor.Centerline) > limit)
-                {
-                    return false;
-                }
-            }
-
-            return true;
+            return Segments.StaysWithin(pa, pb, corridor.Centerline, limit);
         }
 
         private bool Open(int i) => _speed[i] > 0 && !double.IsPositiveInfinity(_factor[i]);

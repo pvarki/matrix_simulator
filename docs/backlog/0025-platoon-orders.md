@@ -91,7 +91,10 @@ The rule is ADR 0020 open point 9. The mechanism belongs to the order path, so i
 - **A person's mission order cancels every waiting order** (2026-12-30, Hugo, PR #123). It ends the drill (P2), so a
   waiting order would otherwise take effect right after it and override it. The same goes for an order from a scenario
   file. The cancelled order lapses, and the platoon leader is told with its id and a reason of its own, not the time
-  limit's. Any other order from a person cancels nothing.
+  limit's. Any other order from a person cancels nothing, except `ResumeMovement`:
+- **A person's `ResumeMovement` cancels every waiting order too** (2026-12-30, Hugo, PR #169). It is not a mission order,
+  but it ends the leader's drill (P2) and sends the squad on, and a waiting `Attack` would override it at once. It does so
+  also when the squad is not halted. From the platoon leader it cancels nothing: it waits in its turn.
 - **If no one in the squad has a working radio,** the platoon leader is not told of a lapsed order. The step's time
   limit (0026) covers that until pm#113 lets a radio change hands.
 - **The squad does not report that an order is waiting.** The monitor has the step's time limit, and the net carries
@@ -125,8 +128,8 @@ The rule is ADR 0020 open point 9. The mechanism belongs to the order path, so i
    arrived.
 10. The squad leader falls while an order waits: the successor carries the order out once it has taken command and the
     drill is over, without asking for it again. The time limit still runs from the order's arrival.
-11. A person's mission order or `Stop` during the wait takes effect at once, and the waiting order never does; the
-    platoon leader gets its id and the reason. A person's `SetSquadPosture` leaves it waiting.
+11. A person's mission order, `Stop` or `ResumeMovement` during the wait takes effect at once, and the waiting order never
+    does; the platoon leader gets its id and the reason. A person's `SetSquadPosture` leaves it waiting.
 
 ## Out of scope
 - How the platoon leader chooses its orders: methods, the situation estimate, the execution monitor (ADR 0020 step 3).
@@ -150,6 +153,8 @@ Criteria 1, 2, 4 and 6, and of 3 what needs no platoon. The spec is `PlatoonOrde
 - Sending checks only the squad and the kind of order. Everything else is checked on arrival.
 - A refusal goes back as an advance report with an `OrderRefusal`: the order's id, the squad, the reason. The leader
   sends it, or the member who heard the order if the leader has no radio.
+- **Simplification: from the radio to the leader takes no time** (Hugo, PR #171). A member who hears the order gives it to
+  the leader in the same tick, however far apart they are. A refusal goes back to the radio the same way.
 - New events: `PlatoonOrderSent`, `PlatoonOrderArrived`, `PlatoonOrderRefused`.
 
 Later: any radio carrier can send for now; that the sender is the squad's own platoon leader (criterion 3) waits for the

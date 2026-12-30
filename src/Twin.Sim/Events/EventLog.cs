@@ -465,6 +465,15 @@ public static class EventLog
             case TransmissionCut cut:
                 w.WriteNumber("messageId", cut.MessageId);
                 break;
+            case TransmissionMissed missed:
+                w.WriteNumber("messageId", missed.MessageId);
+                w.WriteString("sender", missed.SenderId);
+                w.WriteString("reason", missed.Reason.ToString());
+                break;
+            case TransmissionRelayed relayed:
+                w.WriteNumber("messageId", relayed.MessageId);
+                w.WriteNumber("relayOf", relayed.RelayOfId);
+                break;
             case TransmissionRefused refused:
                 w.WriteString("kind", refused.Kind.ToString());
                 w.WriteString("reason", refused.Reason.ToString());
@@ -624,6 +633,10 @@ public static class EventLog
             Tags.TransmissionEnded => new TransmissionEnded(time, agent, j.GetProperty("messageId").GetInt32()),
             Tags.TransmissionReceived => new TransmissionReceived(time, agent, j.GetProperty("messageId").GetInt32(), Text(j, "sender")),
             Tags.TransmissionCut => new TransmissionCut(time, agent, j.GetProperty("messageId").GetInt32()),
+            Tags.TransmissionMissed => new TransmissionMissed(time, agent, j.GetProperty("messageId").GetInt32(), Text(j, "sender"),
+                Enum.Parse<MissReason>(Text(j, "reason"))),
+            Tags.TransmissionRelayed => new TransmissionRelayed(time, agent, j.GetProperty("messageId").GetInt32(),
+                j.GetProperty("relayOf").GetInt32()),
             Tags.TransmissionRefused => new TransmissionRefused(time, agent, Enum.Parse<MessageKind>(Text(j, "kind")),
                 Enum.Parse<TransmitRefusalReason>(Text(j, "reason")), Text(j, "text")),
             Tags.PlatoonOrderSent => new PlatoonOrderSent(time, agent, j.GetProperty("orderId").GetInt32(), Text(j, "squad"), Text(j, "order")),
@@ -706,6 +719,8 @@ public static class EventLog
         PlatoonOrderSent => Tags.PlatoonOrderSent,
         PlatoonOrderArrived => Tags.PlatoonOrderArrived,
         PlatoonOrderRefused => Tags.PlatoonOrderRefused,
+        TransmissionMissed => Tags.TransmissionMissed,
+        TransmissionRelayed => Tags.TransmissionRelayed,
         PlatoonOrderLapsed => Tags.PlatoonOrderLapsed,
         _ => throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e)),
     };
@@ -966,6 +981,8 @@ public static class EventLog
         public const string PlatoonOrderSent = "PlatoonOrderSent";
         public const string PlatoonOrderArrived = "PlatoonOrderArrived";
         public const string PlatoonOrderRefused = "PlatoonOrderRefused";
+        public const string TransmissionMissed = "TransmissionMissed";
+        public const string TransmissionRelayed = "TransmissionRelayed";
         public const string PlatoonOrderLapsed = "PlatoonOrderLapsed";
     }
 }

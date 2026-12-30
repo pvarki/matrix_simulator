@@ -56,3 +56,25 @@ public sealed record TransmissionCut(double Time, string AgentId, int MessageId)
 /// <param name="Text">The refusal as a sentence.</param>
 public sealed record TransmissionRefused(double Time, string AgentId, MessageKind Kind, TransmitRefusalReason Reason, string Text)
     : SimEvent(Time, AgentId);
+
+/// <summary>
+/// A radio on the net missed a message when its time on the air ended (backlog 0027 task 2): the signal was too weak
+/// where the listener was, or jammed there.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The listener, who carries the radio that missed it.</param>
+/// <param name="MessageId">The message.</param>
+/// <param name="SenderId">Who sent it.</param>
+/// <param name="Reason">Why it was missed.</param>
+public sealed record TransmissionMissed(double Time, string AgentId, int MessageId, string SenderId, MissReason Reason)
+    : SimEvent(Time, AgentId);
+
+/// <summary>
+/// A radio that got a message queues it again for radios on the net that missed it (backlog 0027 task 2). A
+/// <see cref="TransmissionQueued"/> for the relayed message follows.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The relay.</param>
+/// <param name="MessageId">The relayed message, a new message.</param>
+/// <param name="RelayOfId">The original message it passes on.</param>
+public sealed record TransmissionRelayed(double Time, string AgentId, int MessageId, int RelayOfId) : SimEvent(Time, AgentId);

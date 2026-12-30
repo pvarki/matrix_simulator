@@ -98,7 +98,7 @@ leaves forest) needs the leader's permission.
 |---|---|---|---|
 | C1 | With no penalty, the route may use the soft side zones for free. | Covered | `C1_with_zero_penalty_…` |
 | C2 | With a penalty, the route stays in the inner zone when the detour is short enough. | Covered | `C2_with_a_penalty_…` |
-| C3 | The route never goes beyond the corridor's outer limit; if the only way is outside it, there is no route. | Covered | both `C3_…` tests |
+| C3 | The route never goes beyond the corridor's outer limit; if the only way is outside it, there is no route. The legs from the agent to its cell center and from the last cell center to the destination count too. | Covered | both `C3_…` tests, `An_agent_whose_way_to_its_cell_center_leaves_the_corridor_is_blocked_inside_it` |
 | C3a | Without a permit the route never crosses a hard boundary; the unrestricted reference route does cross it. | Covered | `Without_a_permit_the_path_does_not_cross_a_hard_boundary`, `Reference_path_that_ignores_hard_boundaries_crosses_them` |
 | C3b | Leaving forest counts as crossing a hard boundary; entering forest does not. | Covered | `Leaving_forest_crosses_a_hard_boundary_but_entering_forest_does_not` |
 | C4 | If the detour that avoids the boundary is short (within 1.5 × the direct route), the agent takes the detour and does not ask. This also holds for the forest edge. | Covered | `C4_without_a_permit_…`, `C4_the_forest_edge_is_a_hard_boundary_…` |

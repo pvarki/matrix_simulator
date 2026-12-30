@@ -46,6 +46,14 @@ internal static class SetupValidator
         Positive(nameof(radio.OrderSeconds), radio.OrderSeconds);
         Positive(nameof(radio.SituationReportSeconds), radio.SituationReportSeconds);
         NotNegative(nameof(radio.CollisionWaitSeconds), radio.CollisionWaitSeconds);
+        Positive(nameof(radio.PathLossExponent), radio.PathLossExponent);
+        Positive(nameof(radio.ReferenceDistanceMeters), radio.ReferenceDistanceMeters);
+        Positive(nameof(radio.ProfileStepMeters), radio.ProfileStepMeters);
+        NotNegative(nameof(radio.RelayDelaySeconds), radio.RelayDelaySeconds);
+        if (!double.IsFinite(radio.JammingMarginDb))
+        {
+            throw Invalid(nameof(radio.JammingMarginDb), radio.JammingMarginDb, "must be finite");
+        }
 
         var digging = config.Digging ?? throw new ArgumentNullException(nameof(config), "The digging rules are missing.");
         if (!double.IsFinite(digging.MaxProtection) || digging.MaxProtection < 0 || digging.MaxProtection > 1)
