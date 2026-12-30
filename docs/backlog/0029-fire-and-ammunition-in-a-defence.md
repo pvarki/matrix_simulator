@@ -1,7 +1,7 @@
 # 0029. Fire and ammunition in a defence
 
-**Status:** parts 2, 3 and 4 implemented (2026-12-30). Part 1 has tests but waits for approval to change the existing
-tests listed below. Values marked **[PROPOSAL]** are starting values to confirm with someone who knows the subject.
+**Status:** implemented (2026-12-30). Values marked **[PROPOSAL]** are starting values to confirm with someone who knows
+the subject.
 Builds on [0024 target scoring](0024-target-scoring.md),
 [0014](0014-digging-in.md) and [0012](0012-squad-withdrawal.md).
 
@@ -39,7 +39,20 @@ hilltop, one squad against three (27), four seeds each, averages:
 - **FD5** On a `FireAt` order it fires at its weapon's full rate at any range.
 - **FD6** Ten minutes against an enemy crouching 200 m off leave a rifleman at least half its rounds **[PROPOSAL]**.
 
-Replaces 0024 D5 (full rate for 10 s, then a fifth).
+Replaces 0024 D5 (full rate for 10 s, then a fifth), except for cover fire (Q4).
+
+As implemented (`TargetScoringRules.RateShare`, all values **[PROPOSAL]**):
+- The rate follows a power of the hit chance: full from 0.7 (standing, 50 m), a fifth at 0.37 (150 m), never under 1 %
+  (a round every 200 s). Within 25 m always full. A rifle at a standing enemy 300 m off: a round every two minutes.
+- The chance is relative to a point-blank shot and leaves out the shooter's own state (suppressed, wounded, experience).
+- "Too far off" to open fire is where a standing enemy in the open would draw under 5 % of the rate: about 235 m for a
+  rifle. Posture, pits and forest thin out the fire but do not hold it back.
+- Of several enemies a soldier picks the one with the best score (0024) times rate. An attacker still comes first, unless
+  it draws under 5 % of the rate and another enemy more.
+- The fire fight has begun once the soldier or its squad has fired or been fired on. It is over after 5 minutes without.
+- Slow fire leaves pauses of over 30 s, in which a soldier may dig (0014) or share rounds (AM4).
+- The drill's three snap shots keep the weapon's rate.
+- `SlowFireShare = 1` means full rate at any enemy. The test kit uses it for tests that are not about fire density.
 
 ## Part 2: ammunition
 - **AM1** A dug-in pit (0014: marked, protection 50 % or more) holds two extra loads **[PROPOSAL]** for the soldier in it.
@@ -89,11 +102,22 @@ forest were in sight only for moments.
 One dug-in squad against a platoon, over several seeds, holds or costs the platoon at least a third of its strength
 **[PROPOSAL]**. Not written as a test yet: it runs on the real map.
 
+Measured as in "Why" (one squad against 27), seeds 1 to 12, averages:
+
+| Rules | Blue out of 9 | Red out of 27 | Rounds fired, blue / red | Hits on blue outside a pit |
+|---|---|---|---|---|
+| 0024 | 7.9 | 2.5 | 830 / 2570 | 62 % |
+| 0029 | 4.4 | 7.4 | 475 / 980 | 2 % |
+| 0029, but red keeps the rate of 0024 | 8.25 | 1.1 | 160 / 2160 | none |
+
+In 8 of the 12 runs blue lost fewer than half or red lost a third. With 0024 in none. The last row shows why: the squad
+holds because the attackers fire less too, not because its own fire is better (Q7).
+
 ## Existing tests this changes
-Not touched yet. Each needs approval:
-- `FireRateAfterContactTests`: specifies D5, which part 1 replaces.
-- `TargetScoringFollowUpTests.A_soldier_with_all_its_rounds_fires_at_an_enemy_three_hundred_meters_away`: says the
-  opposite of FD4.
+- `FireRateAfterContactTests` (approved 2026-12-30): the test of the full rate in the first 10 s now says the opposite. The
+  other two stand.
+- `TargetScoringFollowUpTests.A_soldier_with_all_its_rounds_fires_at_an_enemy_three_hundred_meters_away` stays as it is:
+  it is about the ammunition factor and runs with the full rate at any enemy, where FD4 does not apply.
 
 ## Open questions
 - **Q1** Which squad order asks for more fire? FD5 uses `FireAt`, given to one member. A squad order does not exist.
@@ -101,6 +125,9 @@ Not touched yet. Each needs approval:
   both, or a higher one for an attack? The tests hold for either.
 - **Q3** Who brings the stock to the pit, and when? AM1 has it there once the pit is dug in. So every dug-in pit has its
   own, a soldier's exchange and backup pits too.
-- **Q4** Does the machine gun follow FD1, or keep the rates of 0016 (CF8)?
+- **Q4** Does the machine gun follow FD1, or keep the rates of 0016 (CF8)? For now its fire at an enemy follows FD1, and
+  its cover fire (off by default) keeps CF8 and 0024 D5.
 - **Q5** No answer to the request to break off: 0012 Q2 proposes to withdraw anyway. Here the attack goes on.
 - **Q6** After breaking off, may the squad strike a weak new enemy on its own? Today it does (0006 BC4b).
+- **Q7** Should an attacker fire more densely than FD1 to keep the defenders' heads down? If so, a squad does not hold
+  with these values.

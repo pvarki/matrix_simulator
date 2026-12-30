@@ -5,10 +5,10 @@ using Twin.Testing;
 namespace Twin.Scenarios.Tests.Combat;
 
 /// <summary>
-/// Fire slows after the first seconds of contact (backlog 0024 follow-up, decided 2026-12-20). For the first 10 s after a
-/// soldier first sees an enemy it fires at its weapon's rate; after that at a fifth of it (its time between shots five
-/// times as long), so most of its rounds are not spent in the first minutes. An enemy within 25 m is still fired at at the
-/// full rate. A soldier that has seen no enemy for 5 minutes gets a new 10 s of full fire at its next sighting.
+/// The rate of fire at a far and at a near enemy, from the first shot on. At a standing enemy 150 m off a soldier fires at a
+/// fifth of its weapon's rate, so most of its rounds are not spent in the first minutes; at one within 25 m at the full
+/// rate. Backlog 0029 part 1 (decided 2026-12-30) replaced the full rate of the first 10 s of contact (backlog 0024 D5): the
+/// rate follows the chance to hit from the start (<see cref="FireDensityTests"/>).
 /// <para>
 /// Blue stands at (50, 100) on open flat ground under free fire, alone; red holds fire. Observation is off, so blue sees red
 /// from the start. Blue's rifle never hits (hit chance 0 at any range, which scoring ignores), so red stays in the fight
@@ -33,14 +33,14 @@ public class FireRateAfterContactTests
         sim.ShotsBy("blue").Count(s => s.Time >= from && s.Time < to);
 
     [Fact]
-    public void A_soldier_fires_at_the_full_rate_for_the_first_ten_seconds_of_contact()
+    public void The_first_ten_seconds_of_contact_are_no_denser_than_the_rest()
     {
         var sim = Fight(redMeters: 150);
 
         sim.RunFor(TimeSpan.FromSeconds(10));
 
-        // One shot every 2 s: 5 in 10 s, give or take one at either end.
-        Assert.InRange(ShotsBetween(sim, 0, 10), 4, 6);
+        // One shot every 10 s: the first at once, the next when the 10 s are over, give or take a tick.
+        Assert.InRange(ShotsBetween(sim, 0, 10), 1, 2);
     }
 
     [Fact]

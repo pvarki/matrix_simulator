@@ -198,7 +198,14 @@ public sealed class Unit
 
     internal double PinnedUntil { get; set; }
 
+    /// <summary>The earliest time of the next shot at the weapon's own rate; cover fire may put it later.</summary>
     internal double NextShotTime { get; set; }
+
+    /// <summary>When the last shot was due: the wait for the next one counts from here (backlog 0029).</summary>
+    internal double LastShotDue { get; set; }
+
+    /// <summary>The seconds between shots at the weapon's own rate after the last shot (backlog 0029).</summary>
+    internal double LastShotInterval { get; set; }
 
     internal double FlashUntil { get; set; } = double.NegativeInfinity;
 
@@ -448,6 +455,8 @@ public sealed class Unit
         hash.Add(PostureChangeUntil);
         hash.Add(PinnedUntil);
         hash.Add(NextShotTime);
+        hash.Add(LastShotDue);
+        hash.Add(LastShotInterval);
         hash.Add(FlashUntil);
         hash.Add(LastShotAt);
         hash.Add(ContactStartedAt);

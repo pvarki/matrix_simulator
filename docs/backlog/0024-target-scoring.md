@@ -59,7 +59,8 @@ within 25 m. Return fire at the tenth bar: an attacker 500 m off with all rounds
 of the rounds is not. A machine gun (30 rounds) covering a zone about 245 m off stops with 5–10 rounds left.
 
 ## Follow-up decisions (2026-12-20)
-- **D5** Fire slows after the opening of a contact. For 10 s after a soldier first sees an enemy it fires at its weapon's
+- **D5** *Replaced by [0029](0029-fire-and-ammunition-in-a-defence.md) part 1, except for cover fire.*
+  Fire slows after the opening of a contact. For 10 s after a soldier first sees an enemy it fires at its weapon's
   rate; after that its time between shots is five times as long (a fifth of the rate). An enemy within 25 m is still
   fired at at the full rate. A soldier that has seen no enemy for 5 minutes gets a new 10 s of full fire. Cover fire
   slows too (its distance is to the aim point). Why: soldiers spent 80 % of their rounds in the first 4 minutes, at
@@ -143,7 +144,7 @@ New for D5, `FireRateAfterContactTests.cs` (rifle that never hits, red 150 m or 
 
 | Test | Expected |
 |---|---|
-| `A_soldier_fires_at_the_full_rate_for_the_first_ten_seconds_of_contact` | 4–6 shots in 0–10 s |
+| `The_first_ten_seconds_of_contact_are_no_denser_than_the_rest` | 1–2 shots in 0–10 s (0029; was 4–6, the full rate) |
 | `After_ten_seconds_a_soldier_fires_at_a_far_enemy_at_a_fifth_of_the_rate` | 5–8 shots in 10–70 s, not 30 |
 | `After_ten_seconds_a_soldier_still_fires_at_an_enemy_within_25_m_at_the_full_rate` | 28–31 shots in 10–70 s |
 

@@ -55,24 +55,68 @@ public sealed record TargetScoringRules(
         ClearSidewaysMeters: 2, CloseEnemyMeters: 10, FireAreaBonus: 3, Threshold: 0.008, ReturnFireShare: 0.1);
 
     /// <summary>
-    /// How long after a fighter first sees an enemy it fires at its weapon's full rate (follow-up of 2026-12-20): 10 s.
-    /// After that it fires at <see cref="SlowFireShare"/> of the rate, except at an enemy within
-    /// <see cref="CloseRangeMeters"/>.
+    /// The share of its weapon's rate a fighter fires at at an enemy of the hit chance <see cref="SlowFireHitChance"/>: a
+    /// fifth. The other shares follow from it (<see cref="RateShare"/>), so 1 means the full rate at any enemy. Cover fire
+    /// slows to this share after its opening (<see cref="CoverIntervalFactor"/>).
     /// </summary>
-    public double OpeningFireSeconds { get; init; } = 10;
-
-    /// <summary>The share of its weapon's rate a fighter fires at after the opening fire: a fifth.</summary>
     public double SlowFireShare { get; init; } = 0.2;
 
-    /// <summary>A fighter that has seen no enemy for this long gets a new opening fire at its next sighting: 5 minutes.</summary>
-    public double NewContactAfterSeconds { get; init; } = 300;
+    /// <summary>The hit chance fired at at <see cref="SlowFireShare"/> of the rate: a standing enemy 150 m from a rifle.</summary>
+    public double SlowFireHitChance { get; init; } = 0.37;
+
+    /// <summary>The hit chance from which a fighter fires at its weapon's full rate: a standing enemy 50 m from a rifle.</summary>
+    public double FullFireHitChance { get; init; } = 0.7;
 
     /// <summary>
-    /// The factor on a fighter's time between shots: 1 within <see cref="OpeningFireSeconds"/> of its contact starting
-    /// (<paramref name="contactStartedAt"/>) or at an enemy within <see cref="CloseRangeMeters"/>
+    /// The least share of its weapon's rate a fighter fires at, once its fire fight has begun: a rifle fires a round every
+    /// 200 s. Such fire only deters.
+    /// </summary>
+    public double DeterrentShare { get; init; } = 0.01;
+
+    /// <summary>
+    /// Fire at less than this share of the weapon's rate only deters. Before its fire fight has begun, a fighter does not open
+    /// fire at an enemy so far off that one standing in the open there would draw no more: about 235 m for a rifle. Later an
+    /// attacker that draws no more comes after a better target.
+    /// </summary>
+    public double OpenFireShare { get; init; } = 0.05;
+
+    /// <summary>
+    /// A fire fight is over for a fighter once neither it nor its squad has fired or been fired on for this long: 5 minutes.
+    /// Also, a machine gunner that has seen no enemy for this long gets a new opening of its cover fire.
+    /// </summary>
+    public double NewContactAfterSeconds { get; init; } = 300;
+
+    /// <summary>How long after a machine gunner first sees an enemy its cover fire keeps its full rate: 10 s.</summary>
+    public double OpeningFireSeconds { get; init; } = 10;
+
+    /// <summary>
+    /// The share of its weapon's rate a fighter fires at an enemy at (backlog 0029, FD1): the better the hit chance, the
+    /// denser the fire. A power of <paramref name="hitChance"/>: 1 from <see cref="FullFireHitChance"/> up,
+    /// <see cref="SlowFireShare"/> at <see cref="SlowFireHitChance"/>, never less than <see cref="DeterrentShare"/>. At an
+    /// enemy within <see cref="CloseRangeMeters"/> (<paramref name="targetMeters"/>) always 1.
+    /// </summary>
+    /// <param name="hitChance">
+    /// The chance to hit relative to a point-blank shot, by range, the enemy's posture and pit, and the forest in between.
+    /// </param>
+    /// <param name="targetMeters">How far off the enemy is.</param>
+    public double RateShare(double hitChance, double targetMeters)
+    {
+        if (SlowFireShare is <= 0 or >= 1 || targetMeters <= CloseRangeMeters || hitChance >= FullFireHitChance)
+        {
+            return 1;
+        }
+
+        var exponent = Math.Log(SlowFireShare) / Math.Log(SlowFireHitChance / FullFireHitChance);
+        return Math.Max(DeterrentShare, Math.Pow(hitChance / FullFireHitChance, exponent));
+    }
+
+    /// <summary>
+    /// The factor on a machine gunner's time between bursts of cover fire (backlog 0024 D5; whether it should follow
+    /// <see cref="RateShare"/> is open, 0029 Q4): 1 within <see cref="OpeningFireSeconds"/> of its contact starting
+    /// (<paramref name="contactStartedAt"/>) or at an aim point within <see cref="CloseRangeMeters"/>
     /// (<paramref name="targetMeters"/>), otherwise 1 / <see cref="SlowFireShare"/>.
     /// </summary>
-    public double FireIntervalFactor(double now, double contactStartedAt, double targetMeters) =>
+    public double CoverIntervalFactor(double now, double contactStartedAt, double targetMeters) =>
         now - contactStartedAt <= OpeningFireSeconds + 1e-9 || targetMeters <= CloseRangeMeters || SlowFireShare <= 0
             ? 1
             : 1 / SlowFireShare;

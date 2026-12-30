@@ -201,7 +201,9 @@ internal static class CoverFiring
     {
         task.Bursts++;
         task.Aimed++;
-        FireSystem.Fire(simulation, shooter, combatant, target, FireSystem.ModeFor(simulation, shooter, target, FireMode.Aimed), now);
+        var mode = FireSystem.ModeFor(simulation, shooter, target, FireMode.Aimed);
+        FireSystem.Fire(simulation, shooter, combatant, target, mode, now, shooter.NextShotTime,
+            FireSystem.CoverFactor(simulation, shooter, now, shooter.Position.Xy.DistanceTo(target.Position.Xy)));
     }
 
     /// <summary>
@@ -346,7 +348,8 @@ internal static class CoverFiring
     {
         var rules = simulation.Config.Combat;
         var weapon = combatant.Weapon;
-        var rounds = FireSystem.Spend(simulation, shooter, combatant, FireMode.Snap, now, shooter.Position.Xy.DistanceTo(aim));
+        var rounds = FireSystem.Spend(simulation, shooter, combatant, FireMode.Snap, now, shooter.NextShotTime,
+            FireSystem.CoverFactor(simulation, shooter, now, shooter.Position.Xy.DistanceTo(aim)));
         simulation.Log(new DirectionFired(now, shooter.Id, aim, rounds));
         FireSystem.Heard(simulation, shooter, combatant, weapon, now);
 
