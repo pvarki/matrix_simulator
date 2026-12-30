@@ -35,7 +35,7 @@ interrupt one another (drill, halt, hold, advance) is listed in
 | `MoveThroughCorridor(corridor)` | Move along a corridor, respecting its boundaries | As `MoveTo`; the route is the rest of the centerline |
 | `TakeObjective(point)` | Take a point; bounds (caterpillar) in contact | Goes on to the objective; strikes a weak enemy on or near the route first (AW17); ends at assault distance |
 | `Defend(position)` | Hold or defend a point | Never strikes on its own, never chases (AW10) |
-| `Attack(point)` | Attack toward a point, strike everything met | Strikes every enemy met, weak or strong, to the end (AW11, AW13), then goes on; with a third of the squad out of action, breaks contact on the platoon leader's leave (0029 BO1) |
+| `Attack(point)` | Attack toward a point, strike everything met | Strikes every enemy met, weak or strong, to the end (AW11, AW13), then goes on; with a third of the squad out of action, goes back to where the attack started, on the platoon leader's leave (0029 BO1, BO4) |
 | `Reconnoitre(point)` | Go there and observe, staying quiet | A reconnaissance contact on any enemy: halt, no strike, no fire distribution, watch the main direction and the enemy's by team (0006 RC1–RC3) |
 | `BreakContact(rally point)` | Break contact (*irti*) and go to the rally point | By bounds back, the others firing, until out of contact for 60 s; then to the rally point in formation, and hold; the contact is dropped (0006 A2e, BC1–BC4) |
 | `Stop`, `Watch(direction)` | Hold where it is (and watch) | A hold: no strike until the next movement order (AW8) |

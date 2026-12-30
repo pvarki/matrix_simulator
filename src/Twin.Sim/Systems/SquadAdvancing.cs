@@ -24,7 +24,7 @@ internal static class SquadAdvancing
     /// <summary>The leader takes the objective (AD1): moves there in formation, or, knowing of an enemy, starts the bounds.</summary>
     public static void Start(
         Simulation simulation, Squad squad, Unit leader, Vec2 objective, Order brief, AdvanceMode mode = AdvanceMode.Take,
-        Vec2? final = null, bool holdWhenOutOfContact = false, bool back = false)
+        Vec2? final = null, bool holdWhenOutOfContact = false, bool back = false, bool brokenOff = false)
     {
         squad.StrikeDecisionAt = null;
         squad.Deliveries.RemoveAll(d => d.Command is BoundToPosition); // a new objective replaces any bound on its way
@@ -49,6 +49,7 @@ internal static class SquadAdvancing
         {
             HoldWhenOutOfContact = holdWhenOutOfContact,
             Back = back,
+            BrokenOff = brokenOff,
             Intent = brief is BreakContact breakContact ? breakContact.Intent : BreakContactIntent.ToPoint,
         };
         CombatQueries.EndOrder(leader);
@@ -130,6 +131,7 @@ internal static class SquadAdvancing
             ExposedAnswer = advance.ExposedAnswer,
             BreakOffAskedAt = advance.BreakOffAskedAt, // so is its answer to breaking off (0029, BO3)
             BreakOffAnswer = advance.BreakOffAnswer,
+            StartedAt = advance.StartedAt,
             CannotMoveReported = advance.CannotMoveReported, // a new target does not free a team that cannot rush (A4, BF3-BF4)
         };
         foreach (var (team, at) in advance.CannotBound)
@@ -157,13 +159,15 @@ internal static class SquadAdvancing
     /// <summary>
     /// With no enemy about, the squad that has come to the objective in formation closes up on it: each team takes a line
     /// across the axis at the squad interval, the first team in the turn order ahead of the objective, the next on it, the
-    /// last behind it, so the whole squad is within the objective's radius (AD7).
+    /// last behind it, so the whole squad is within the objective's radius (AD7). A squad that has broken contact closes up on
+    /// its rally point from farther off: there a member whose spot cannot be used takes the nearest that can.
     /// </summary>
     private static void CloseUp(Simulation simulation, Squad squad, Unit leader, SquadAdvance advance)
     {
         advance.ClosedUp = true;
         var interval = simulation.Config.SquadDoctrine.IntervalMeters;
         var across = new Vec2(-advance.AxisDirection.Y, advance.AxisDirection.X);
+        var taken = new List<Vec2>();
         for (var k = 0; k < advance.Turns.Count; k++)
         {
             var team = advance.Turns[k];
@@ -178,14 +182,44 @@ internal static class SquadAdvancing
             for (var i = 0; i < members.Count; i++)
             {
                 // A spot off the map, on ground the member cannot stand on, or outside the objective's radius is not taken:
-                // that member stays where it is.
+                // that member stays where it is, or, out of contact, takes the nearest spot at the rally point it can use.
                 var spot = middle + (across * ((i - ((members.Count - 1) / 2.0)) * interval));
-                spots[members[i].Id] = spot.DistanceTo(advance.Objective) <= simulation.Config.SquadDoctrine.Advance.ObjectiveRadiusMeters &&
-                    SquadSlots.CanStand(simulation, members[i], advance.Corridor, spot) ? spot : members[i].Position.Xy;
+                bool Usable(Vec2 at) => at.DistanceTo(advance.Objective) <= simulation.Config.SquadDoctrine.Advance.ObjectiveRadiusMeters &&
+                    SquadSlots.CanStand(simulation, members[i], advance.Corridor, at);
+                var chosen = Usable(spot) ? spot
+                    : advance.ContactBroken ? NearestUsable(simulation, advance, spot, taken, Usable) ?? members[i].Position.Xy
+                    : members[i].Position.Xy;
+                spots[members[i].Id] = chosen;
+                taken.Add(chosen);
             }
 
             SquadSystem.Command(simulation, squad, leader, new BoundToPosition(team, middle, spots, CloseUp: true));
         }
+    }
+
+    /// <summary>
+    /// The usable spot nearest <paramref name="spot"/> within the objective's radius, on a grid of half the squad interval
+    /// around the objective and at least that far from the spots <paramref name="taken"/>; null if there is none.
+    /// </summary>
+    private static Vec2? NearestUsable(Simulation simulation, SquadAdvance advance, Vec2 spot, List<Vec2> taken, Func<Vec2, bool> usable)
+    {
+        var step = simulation.Config.SquadDoctrine.IntervalMeters / 2;
+        var steps = (int)Math.Floor(simulation.Config.SquadDoctrine.Advance.ObjectiveRadiusMeters / step);
+        Vec2? nearest = null;
+        for (var x = -steps; x <= steps; x++)
+        {
+            for (var y = -steps; y <= steps; y++)
+            {
+                var at = advance.Objective + new Vec2(x * step, y * step);
+                if ((nearest is not { } best || at.DistanceTo(spot) < best.DistanceTo(spot) - Tolerance.Epsilon) &&
+                    taken.TrueForAll(t => t.DistanceTo(at) >= step - Tolerance.Epsilon) && usable(at))
+                {
+                    nearest = at;
+                }
+            }
+        }
+
+        return nearest;
     }
 
     /// <summary>A member that cannot move: pinned, or heavily suppressed (it does not hold a bound up, AD2).</summary>
@@ -364,9 +398,9 @@ internal static class SquadAdvancing
         {
             End(simulation, squad, leader, AdvanceEndReason.ContactBroken); // holds where it is and waits (BC5)
         }
-        else if (advance.BeyondRallyPoint)
+        else if (advance.BeyondRallyPoint || advance.BrokenOff)
         {
-            CloseUp(simulation, squad, leader, advance); // on to the next point in team lines, and hold there (A2e2, BC3b)
+            CloseUp(simulation, squad, leader, advance); // on in team lines, and hold there (A2e2, BC3b; 0029, BO4)
         }
         else
         {
@@ -502,10 +536,10 @@ internal static class SquadAdvancing
                 return;
             }
 
-            if (advance is { ContactBroken: true, BeyondRallyPoint: true })
+            if (advance.ContactBroken && (advance.BeyondRallyPoint || advance.BrokenOff))
             {
-                // Closed up at the next point out of the enemy's sight (A2e2, BC3b): the leader has reached its destination,
-                // as it does at a rally point it moved to in formation (BC3).
+                // Closed up where its attack started (0029, BO4) or at the next point out of the enemy's sight (A2e2, BC3b):
+                // the leader has reached its destination, as it does at a rally point it moved to in formation (BC3).
                 simulation.Log(new Arrived(simulation.TimeSeconds, leader.Id, leader.Position.Xy));
             }
 
@@ -916,29 +950,60 @@ internal static class SquadAdvancing
             return false;
         }
 
-        BreakAwayFrom(simulation, squad, leader, enemies);
+        BreakOff(simulation, squad, leader, advance, enemies);
         return true;
     }
 
     /// <summary>
     /// The squad breaks contact with no rally point: by bounds straight away from the middle of the enemies its leader knows
-    /// of; out of contact it holds and waits (backlog 0006 A2e, BC5). A member on its way forward, on a bound or coming
-    /// level, stops first.
+    /// of; out of contact it holds and waits (backlog 0006 A2e, BC5).
     /// </summary>
     private static void BreakAwayFrom(Simulation simulation, Squad squad, Unit leader, List<FiringPositionSearch.Target> enemies)
     {
+        var far = AwayFrom(simulation, leader, Middle(enemies), OwnBreakContactBounds);
+        Start(simulation, squad, leader, far, new BreakContact(far), AdvanceMode.BreakContact, holdWhenOutOfContact: true);
+    }
+
+    /// <summary>
+    /// The squad breaks off its attack (backlog 0029, BO4): it breaks contact entirely, back to where the attack started, and
+    /// goes on there also once it is out of contact, leaving its fallen (0004, decision 18). If the leader is there already, or
+    /// the start lies no farther from the enemies it knows of, it goes straight away from them instead. A member on its way
+    /// forward, on a bound or coming level, stops first.
+    /// </summary>
+    private static void BreakOff(
+        Simulation simulation, Squad squad, Unit leader, SquadAdvance advance, List<FiringPositionSearch.Target> enemies)
+    {
         var from = Middle(enemies);
-        var away = (leader.Position.Xy - from).Length > Tolerance.Epsilon ? (leader.Position.Xy - from).Normalized() : new Vec2(0, -1);
+        var back = advance.StartedAt.DistanceTo(from) - leader.Position.Xy.DistanceTo(from);
+        var rally = back >= simulation.Config.SquadDoctrine.Advance.ObjectiveRadiusMeters
+            ? advance.StartedAt
+            : AwayFrom(simulation, leader, from, NextPointBounds);
+        InAction(simulation, squad).Where(m => m.FiringRoute is not null).ToList().ForEach(StopOnTheWay);
+        Start(simulation, squad, leader, rally, new BreakContact(rally, BreakContactIntent.Entirely), AdvanceMode.BreakContact,
+            brokenOff: true);
+        if (rally.DistanceTo(leader.Position.Xy) <= Tolerance.Epsilon)
+        {
+            // The map ends behind the leader: the squad holds where it is, and does not look for its next point toward the enemy.
+            squad.Advance!.AxisDirection = Away(leader, from);
+        }
+    }
+
+    /// <summary>The direction straight away from <paramref name="from"/> where <paramref name="leader"/> stands, a unit vector.</summary>
+    private static Vec2 Away(Unit leader, Vec2 from) =>
+        (leader.Position.Xy - from).Length > Tolerance.Epsilon ? (leader.Position.Xy - from).Normalized() : new Vec2(0, -1);
+
+    /// <summary>The point <paramref name="bounds"/> longest bounds straight away from <paramref name="from"/>, or as far as the map goes.</summary>
+    private static Vec2 AwayFrom(Simulation simulation, Unit leader, Vec2 from, double bounds)
+    {
+        var away = Away(leader, from);
         var rules = simulation.Config.SquadDoctrine.Advance;
-        var length = OwnBreakContactBounds * rules.BoundMaxMeters;
+        var length = bounds * rules.BoundMaxMeters;
         while (length > 0 && !simulation.Terrain.Contains(leader.Position.Xy + (away * length)))
         {
             length -= rules.BoundMinAheadMeters; // a point on the map: the bounds stop at its edge
         }
 
-        InAction(simulation, squad).Where(m => m.FiringRoute is not null).ToList().ForEach(StopOnTheWay);
-        var far = leader.Position.Xy + (away * Math.Max(0, length));
-        Start(simulation, squad, leader, far, new BreakContact(far), AdvanceMode.BreakContact, holdWhenOutOfContact: true);
+        return leader.Position.Xy + (away * Math.Max(0, length));
     }
 
     /// <summary>
@@ -1153,6 +1218,11 @@ internal static class SquadAdvancing
             squad.SuspendedOrder = null;
             foreach (var member in InAction(simulation, squad))
             {
+                if (member.FiringRoute is not null)
+                {
+                    StopOnTheWay(member); // on its way to close up on the rally point
+                }
+
                 SquadAlerts.Alert(member); // everyone stops where it is: only the bounding team moves (AD2)
             }
 

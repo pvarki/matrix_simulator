@@ -57,8 +57,17 @@ internal sealed class SquadAdvance(
     /// <summary>Where the squad leader was when the order arrived: the start of the axis.</summary>
     public Vec2 AxisStart { get; } = axisStart;
 
-    /// <summary>The axis's direction, from <see cref="AxisStart"/> toward <see cref="Objective"/>, a unit vector (north if they coincide).</summary>
-    public Vec2 AxisDirection { get; } = (objective - axisStart).Length > Tolerance.Epsilon ? (objective - axisStart).Normalized() : new Vec2(0, 1);
+    /// <summary>
+    /// Where the squad leader was when the order for the whole advance arrived, also on a later leg of an attack: a squad that
+    /// breaks off its attack goes back there (backlog 0029, BO4).
+    /// </summary>
+    public Vec2 StartedAt { get; init; } = axisStart;
+
+    /// <summary>
+    /// The axis's direction, from <see cref="AxisStart"/> toward <see cref="Objective"/>, a unit vector. North if they
+    /// coincide, unless set: a squad that breaks off its attack with nowhere to go faces away from the enemy (0029, BO4).
+    /// </summary>
+    public Vec2 AxisDirection { get; set; } = (objective - axisStart).Length > Tolerance.Epsilon ? (objective - axisStart).Normalized() : new Vec2(0, 1);
 
     /// <summary>The teams in the order they take turns: point, command, support (AD4).</summary>
     public IReadOnlyList<string> Turns { get; } = turns;
@@ -144,6 +153,12 @@ internal sealed class SquadAdvance(
     /// laid along the trail back toward the enemy would bring members into its sight again.
     /// </summary>
     public bool BeyondRallyPoint { get; private set; }
+
+    /// <summary>
+    /// True when the squad breaks off its attack (backlog 0029, BO4). Out of contact its teams then go to the rally point each
+    /// on its own, not in formation: a formation would not move, as an out-of-action member halts it (0004 SM9).
+    /// </summary>
+    public bool BrokenOff { get; init; }
 
     /// <summary>
     /// Breaking contact entirely, at a rally point still in contact (BC3b): <paramref name="next"/>, the next point past
@@ -248,6 +263,8 @@ internal sealed class SquadAdvance(
     {
         hash.Add(Objective);
         hash.Add(AxisStart);
+        hash.Add(AxisDirection);
+        hash.Add(StartedAt);
         hash.Add((long)Mode);
         hash.Add(Final);
         hash.AddAll(TargetIds, hash.Add);
@@ -267,6 +284,7 @@ internal sealed class SquadAdvance(
         hash.Add(ContactBroken);
         hash.Add((long)Intent);
         hash.Add(BeyondRallyPoint);
+        hash.Add(BrokenOff);
         hash.Add(Request is not null);
         if (Request is { } request)
         {
@@ -324,7 +342,8 @@ internal enum AdvanceMode
 
     /// <summary>
     /// Break contact (<see cref="Orders.BreakContact"/>, A2e): by bounds back toward the rally point, the others firing,
-    /// until out of contact; then on to the rally point in formation, and hold.
+    /// until out of contact; then on to the rally point in formation (each team on its own after breaking off an attack,
+    /// 0029 BO4), and hold.
     /// </summary>
     BreakContact,
 }

@@ -83,12 +83,25 @@ Follows 0012: the squad leader asks the platoon leader, and withdraws on its lea
   contact (0006 BC) away from the enemy.
 - **BO2** With one member out of action it goes on.
 - **BO3** Refused, it goes on.
+- **BO4** Every member in action goes back to where the attack started, also once the squad is out of contact
+  (decided 2026-12-30). It does not strike again on its way **[PROPOSAL]** (Q6).
 
 Changes 0006 AW11 ("no breaking off"), which otherwise stands.
 
 As implemented: the leader asks once per attack. While it waits, the squad finishes the bound under way, begins no other
 and fires (0012 WT2). No answer in time counts as a refusal (Q5). The log shows the break-contact command, but not the
 request or a refusal (a new event, as in part 2).
+
+BO4 breaks contact *entirely* (0006 BC8). Until BO4 the squad held where it got out of contact (0006 BC5), so in forest part
+of it stayed 40 m from the defenders.
+- Out of contact each team goes back on its own. A squad in formation would not move, as an out-of-action member halts it
+  (0004 SM9).
+- The fallen are left behind until casualty care exists (0004 CC, 0012 WT4).
+- Still in contact at the start, the squad goes on to the next point out of sight (0006 BC3b).
+- If the leader is within 30 m of the start, or the start is no farther from the enemy, it goes up to 200 m straight away
+  from the enemy instead. With the map edge behind it, it holds where it is.
+- A member whose place at the start is in water or off the map takes the nearest usable one there.
+- On its way back each member walks straight to its place, also across a drawn boundary, without asking leave (Q8).
 
 ## Part 4: staying in the pit
 - **SP1** A soldier fired upon in a dug-in pit from which it can fire stays in it and fires back from there.
@@ -115,11 +128,17 @@ Measured as in "Why" (one squad against 27), seeds 1 to 12, averages:
 | 0029, first values (cover counts in full, at least 1 %) | 4.4 | 7.4 | 475 / 980 | 2 % |
 | 0029, denser fire (FD7, FD8) | 5.8 | 7.5 | 910 / 1680 | 1 % |
 | 0029, first values, but red keeps the rate of 0024 | 8.25 | 1.1 | 160 / 2160 | none |
+| 0029, denser fire, after merging main | 5.3 | 6.1 | 960 / 1590 | 0 % |
+| 0029, the same with BO4 | 5.0 | 6.1 | 1030 / 1750 | 0 % |
 
-A normal load is 1700 rounds a squad, 5100 a platoon: the denser fire takes 54 % of blue's and 33 % of red's.
+A normal load is 1700 rounds a squad, 5100 a platoon: the last row takes 61 % of blue's and 34 % of red's.
 
-Blue lost fewer than half or red lost a third in 6 of the 12 runs, with the first values in 8, with 0024 in none. The last
-row shows why: the squad holds because the attackers fire less too, not because its own fire is better (Q7).
+Blue lost fewer than half or red lost a third in 5 of the 12 runs, before the merge in 6, with the first values in 8, with
+0024 in none. The row where red keeps its rate shows why: the squad holds because the attackers fire less too, not because
+its own fire is better (Q7).
+
+BO4 changes the losses little, but clears the ground: of the members of squads that broke off, none ended up nearer than
+208 m to a defender. Without it 16 of 66 were within 110 m, the nearest at 23 m.
 
 ## Existing tests this changes
 - `FireRateAfterContactTests` (approved 2026-12-30): the test of the full rate in the first 10 s now says the opposite. The
@@ -136,6 +155,8 @@ row shows why: the squad holds because the attackers fire less too, not because 
 - **Q4** Does the machine gun follow FD1, or keep the rates of 0016 (CF8)? For now its fire at an enemy follows FD1, and
   its cover fire (off by default) keeps CF8 and 0024 D5.
 - **Q5** No answer to the request to break off: 0012 Q2 proposes to withdraw anyway. Here the attack goes on.
-- **Q6** After breaking off, may the squad strike a weak new enemy on its own? Today it does (0006 BC4b).
+- **Q6** After breaking off, may the squad strike a weak new enemy on its own? Since BO4 it does not: it breaks contact
+  again. To confirm.
 - **Q7** Should an attacker fire more densely than FD1 to keep the defenders' heads down? If so, a squad does not hold
   with these values.
+- **Q8** Does a squad that breaks off need leave to cross a drawn boundary on its way back?
