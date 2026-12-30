@@ -56,7 +56,7 @@ know which orders exist and what each one asks of a squad.
 - **A new squad order is allowed.** ADR 0020 section 1 gets a clause (in this PR, #123): no new order path and no back door
   into unit or squad state; a new squad order is added like any other, an `Order` record validated in
   `OrderValidator`, with its own backlog item and scenario tests.
-- **Support by fire is its own backlog item** (not written yet). This item adds no new squad order.
+- **Support by fire is its own backlog item** (0031). This item adds no new squad order.
 - **"Move to a line and wait" is `Defend(L)` in the first version.** `Defend` goes to the point and holds it, and the
   squad leader neither strikes on its own nor chases; the difference is that the squad fires at an enemy it sees. The
   first attack replay shows whether that matters; if it does, a new order goes beside `Defend`. `Defend` stays as its
