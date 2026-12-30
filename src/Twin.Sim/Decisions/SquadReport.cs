@@ -202,7 +202,7 @@ public enum OrderNotTakenReason
     WaitTimedOut,
 
     /// <summary>A mission order from a person or a scenario file cancelled it while it waited.</summary>
-    Cancelled,
+    CancelledByPerson,
 }
 
 /// <summary>How a squad's order ended.</summary>

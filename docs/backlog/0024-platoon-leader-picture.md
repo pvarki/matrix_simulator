@@ -156,7 +156,7 @@ In `Twin.Sim.Decisions`:
   - An order that was rejected or lapsed (0025) is not a `LastEnded`: the squad never took it up. It has a place of its own,
     below.
 - **An order the squad did not take up (Hugo, PR #171, 2026-12-30).** `SquadReport.LastNotTaken` holds the last one, an
-  `OrderNotTaken`: the order's id, the reason (`Refused`, `WaitTimedOut`, `Cancelled`), for a refused order why it was
+  `OrderNotTaken`: the order's id, the reason (`Refused`, `WaitTimedOut`, `CancelledByPerson`), for a refused order why it was
   rejected (`OrderRejectionReason`), and both times. The types came with backlog 0026. Filling it from the `OrderRefusal`
   message (0025) belongs to this item's reports. An order replaced by the platoon leader's own newer order is not
   reported.
