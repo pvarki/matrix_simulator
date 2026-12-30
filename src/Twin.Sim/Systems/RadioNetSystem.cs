@@ -5,7 +5,7 @@ namespace Twin.Sim.Systems;
 /// air whose sender fell is cut, and the net is free at once. Then it ends what has had its time on the air, delivering
 /// it to every other working radio on the net, and puts the next waiting message on each free net on the air. Last, it
 /// gives the squads the platoon leaders' orders their radios received in this tick, and those whose wait for a drill under
-/// fire is over (backlog 0025); a refusal or lapse they report then goes on the air on the next tick at the earliest.
+/// fire or a new leader is over (backlog 0025); a refusal or lapse they report then goes on the air on the next tick at the earliest.
 /// </summary>
 internal sealed class RadioNetSystem : ISimSystem
 {

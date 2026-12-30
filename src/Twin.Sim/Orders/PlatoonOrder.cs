@@ -80,8 +80,8 @@ public enum OrderLapseReason
 }
 
 /// <summary>
-/// A squad's message over the net that an order it had received lapsed while it waited for a drill under fire (backlog
-/// 0025): the payload of the message the platoon leader receives.
+/// A squad's message over the net that an order it had received lapsed while it waited there (backlog 0025): the
+/// payload of the message the platoon leader receives.
 /// </summary>
 /// <param name="OrderId">The order.</param>
 /// <param name="SquadId">The squad it waited at.</param>
