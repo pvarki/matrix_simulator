@@ -496,6 +496,11 @@ public static class EventLog
                 w.WriteString("reason", orderRefused.Reason.ToString());
                 w.WriteString("text", orderRefused.Text);
                 break;
+            case PlatoonOrderLapsed orderLapsed:
+                w.WriteNumber("orderId", orderLapsed.OrderId);
+                w.WriteString("squad", orderLapsed.SquadId);
+                w.WriteString("reason", orderLapsed.Reason.ToString());
+                break;
             default:
                 throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e));
         }
@@ -639,6 +644,8 @@ public static class EventLog
                 Text(j, "sender"), Text(j, "order")),
             Tags.PlatoonOrderRefused => new PlatoonOrderRefused(time, agent, j.GetProperty("orderId").GetInt32(), Text(j, "squad"),
                 Enum.Parse<OrderRejectionReason>(Text(j, "reason")), Text(j, "text")),
+            Tags.PlatoonOrderLapsed => new PlatoonOrderLapsed(time, agent, j.GetProperty("orderId").GetInt32(), Text(j, "squad"),
+                Enum.Parse<OrderLapseReason>(Text(j, "reason"))),
             _ => throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"Unknown event type '{type}'.")),
         };
     }
@@ -714,6 +721,7 @@ public static class EventLog
         PlatoonOrderRefused => Tags.PlatoonOrderRefused,
         TransmissionMissed => Tags.TransmissionMissed,
         TransmissionRelayed => Tags.TransmissionRelayed,
+        PlatoonOrderLapsed => Tags.PlatoonOrderLapsed,
         _ => throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e)),
     };
 
@@ -975,6 +983,7 @@ public static class EventLog
         public const string PlatoonOrderRefused = "PlatoonOrderRefused";
         public const string TransmissionMissed = "TransmissionMissed";
         public const string TransmissionRelayed = "TransmissionRelayed";
+        public const string PlatoonOrderLapsed = "PlatoonOrderLapsed";
     }
 }
 

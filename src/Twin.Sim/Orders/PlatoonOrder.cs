@@ -15,6 +15,14 @@ public sealed record PlatoonOrder(string SquadId, Order Order)
     internal static bool MayGive(Order order) => order is
         MoveTo or MoveThroughCorridor or TakeObjective or Attack or Defend or DefendArea or Reconnoitre or BreakContact or
         ResumeMovement or Stop or SetSquadFormation or SetSquadPosture;
+
+    /// <summary>
+    /// True if <paramref name="order"/> gives a squad a new mission or stops it, so that it ends the squad's defence of an
+    /// area (ADR 0017, P15). Such an order also replaces a waiting one (backlog 0025).
+    /// </summary>
+    internal static bool IsMission(Order order) => order is
+        MoveTo or MoveThroughCorridor or Stop or Watch or TakeObjective or Defend or Attack or Reconnoitre or BreakContact or
+        DefendArea;
 }
 
 /// <summary>Why an order was not sent (backlog 0025). That a squad cannot take an order shows only when it arrives.</summary>
@@ -57,3 +65,25 @@ public sealed record OrderRefusal(int OrderId, string SquadId, OrderRejectionRea
         hash.Add(Text);
     }
 }
+
+/// <summary>Why an order that waited at its squad lapsed (backlog 0025).</summary>
+public enum OrderLapseReason
+{
+    /// <summary>
+    /// The drill under fire, or the squad's time without a leader, went on past the wait's time limit
+    /// (<see cref="Squads.SquadDoctrine.PlatoonOrderWaitSeconds"/>).
+    /// </summary>
+    WaitTimedOut,
+
+    /// <summary>A person or a scenario file gave the squad a mission order, a stop or <see cref="ResumeMovement"/>.</summary>
+    CancelledByPerson,
+}
+
+/// <summary>
+/// A squad's message over the net that an order it had received lapsed while it waited there (backlog 0025): the
+/// payload of the message the platoon leader receives.
+/// </summary>
+/// <param name="OrderId">The order.</param>
+/// <param name="SquadId">The squad it waited at.</param>
+/// <param name="Reason">Why it lapsed.</param>
+public sealed record OrderLapse(int OrderId, string SquadId, OrderLapseReason Reason);

@@ -496,7 +496,7 @@ public sealed class Simulation
             throw new OrderRejectedException(rejection);
         }
 
-        _orders.Enqueue(unitId, order);
+        Accept(unitId, order);
     }
 
     /// <summary>
@@ -515,8 +515,15 @@ public sealed class Simulation
             return rejection;
         }
 
-        _orders.Enqueue(unitId, order);
+        Accept(unitId, order);
         return null;
+    }
+
+    // An order from a person, a scenario file or a test: it can cancel the platoon leader's orders that wait at the squad.
+    private void Accept(string unitId, Order order)
+    {
+        PlatoonOrders.CancelWaiting(this, unitId, order);
+        _orders.Enqueue(unitId, order);
     }
 
     /// <summary>Queues an order <see cref="OrderValidator"/> has accepted; it takes effect on the next tick.</summary>
@@ -529,8 +536,15 @@ public sealed class Simulation
     /// an <see cref="OrderRefusal"/> over the net. An order no radio of the squad hears is lost, and the sender is not
     /// told. Logs <see cref="PlatoonOrderSent"/>; if the order is not sent, nothing is queued and no id is used.
     /// <para>
-    /// For now: any carrier of a radio can send (that the squad is the sender's own is checked once platoons exist), and an
-    /// order that arrives during a drill under fire ends the drill, as any order does (waiting for the drill comes later).
+    /// An order that arrives while a member of the squad is in the drill under fire, before
+    /// <see cref="ContactDrillStage.ReturningFire"/>, waits at the squad until none is, and is then validated again. One
+    /// that arrives while nobody leads the squad waits for the successor, who validates it on taking command. A newer mission order
+    /// replaces a waiting one. If the wait reaches <see cref="SquadDoctrine.PlatoonOrderWaitSeconds"/>, or a mission order or
+    /// <see cref="ResumeMovement"/> is given to the squad's leader with <see cref="Issue"/>, the waiting order lapses and the
+    /// squad answers with an <see cref="OrderLapse"/>.
+    /// </para>
+    /// <para>
+    /// For now any carrier of a radio can send: that the squad is the sender's own is checked once platoons exist.
     /// </para>
     /// </summary>
     /// <exception cref="ArgumentNullException">An argument, or the order's squad id or order, is null.</exception>
@@ -634,7 +648,7 @@ public sealed class Simulation
     /// Sends a message over <paramref name="senderId"/>'s radio (backlog 0027). An accepted message waits for its net,
     /// one speaker at a time per net: first queued first, then by the sender's id. On a free net a message queued
     /// between ticks goes on the air in the next tick, and one a system queues inside a tick in that same tick (a squad's
-    /// refusal of an order, queued by the net's own system, in the next); when
+    /// refusal or lapse of an order, queued by the net's own system, in the next); when
     /// two or more senders queue at the same time, the first waits (<see cref="RadioRules.CollisionWaitSeconds"/>). It
     /// reaches every other working radio on the net when its time on the air (<see cref="SimulationConfig.Radio"/>) ends, and is lost
     /// if its sender goes out of action before then. The net does not look inside <paramref name="payload"/>, and
@@ -771,7 +785,7 @@ public sealed class Simulation
     public ulong ComputeStateHash()
     {
         // Meant to be taken between steps: orders issued but not yet applied (_pendingOrders) are not hashed. A platoon
-        // order that has just arrived waits there too, but its message and its arrival are hashed (backlog 0025). Each
+        // order given to its squad's leader waits there too, but its message and its arrival are hashed (backlog 0025). Each
         // unit and squad adds its own fields; configuration and the event log are not state.
         var hash = new StateHasher();
         hash.Add(Tick);

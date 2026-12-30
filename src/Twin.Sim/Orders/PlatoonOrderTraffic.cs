@@ -1,17 +1,26 @@
+using Twin.Sim.Combat;
 using Twin.Sim.Events;
 using Twin.Sim.Radio;
+using Twin.Sim.Squads;
 
 namespace Twin.Sim.Orders;
 
 /// <summary>
 /// The platoon leaders' orders between sending and taking effect (backlog 0025): gives an order its id, hands it to the
 /// radio net, and gives it to the squad when one of the squad's radios has received it. An order is validated on arrival;
-/// one the squad cannot take is refused, and the refusal goes back over the net.
+/// one the squad cannot take is refused, and the refusal goes back over the net. An order that arrives while the squad is
+/// in the drill under fire, or has no leader, waits at the squad.
 /// </summary>
 internal sealed class PlatoonOrderTraffic
 {
+    // Tolerance for comparing simulated times built from tick counts.
+    private const double TimeEpsilon = 1e-9;
+
     // The orders that have reached their squad: another radio of the squad can hear the same order, now or later.
     private readonly SortedSet<int> _arrived = [];
+
+    // The orders at their squads that have not been given to the squad's leader yet, in the order they arrived.
+    private readonly List<WaitingOrder> _waiting = [];
     private int _lastOrderId;
 
     /// <summary>Sends an order; see <see cref="Simulation.TrySendOrder"/>.</summary>
@@ -41,32 +50,80 @@ internal sealed class PlatoonOrderTraffic
 
     /// <summary>
     /// <paramref name="listenerId"/>'s radio has received <paramref name="message"/>. If it is an order for the listener's
-    /// squad that has not reached the squad yet, the squad's leader gets it: it takes effect on the next tick, as an order
-    /// given with <see cref="Simulation.Issue"/> now would, or is refused. While the leader's place is empty nobody gets
-    /// it and it is lost (backlog 0025: what happens then is settled with the other waits).
+    /// squad that has not reached the squad yet, it is now at the squad. <see cref="UpdateWaiting"/> gives it to the leader,
+    /// in the same tick if nothing holds it.
     /// </summary>
     public void Receive(Simulation simulation, string listenerId, RadioMessage message)
     {
         if (message.Payload is not SentOrder sent || simulation.SquadOf(listenerId) is not { } squad ||
-            squad.Id != sent.Order.SquadId || squad.LeaderId is not { } leaderId || !_arrived.Add(sent.Id))
+            squad.Id != sent.Order.SquadId || !_arrived.Add(sent.Id))
         {
             return;
         }
 
-        var order = sent.Order.Order;
         simulation.Log(new PlatoonOrderArrived(
-            simulation.TimeSeconds, leaderId, sent.Id, squad.Id, sent.SenderId, order.GetType().Name));
-        if (OrderValidator.Check(simulation, leaderId, order) is not { } rejection)
+            simulation.TimeSeconds, squad.LeaderId ?? listenerId, sent.Id, squad.Id, sent.SenderId, sent.Order.Order.GetType().Name));
+        _waiting.Add(new WaitingOrder(sent, listenerId, message.NetId, simulation.TimeSeconds));
+    }
+
+    /// <summary>
+    /// The orders at their squads, once a tick. A squad's leader takes up each order that has arrived; while nobody leads the
+    /// squad, the successor does so on taking command. If then no member is in the drill under fire before
+    /// <see cref="ContactDrillStage.ReturningFire"/>, the orders are given to the leader in the order they arrived. They take
+    /// effect on the next tick, as orders given with <see cref="Simulation.Issue"/> now would, or are refused if the leader
+    /// can no longer take them. An order still waiting at the time limit lapses.
+    /// </summary>
+    public void UpdateWaiting(Simulation simulation)
+    {
+        foreach (var waiting in _waiting.Where(w => !w.IsTakenUp).ToList())
         {
-            simulation.Queue(leaderId, order);
+            var squad = simulation.GetSquad(waiting.Sent.Order.SquadId);
+            if (squad.LeaderId is { } leaderId)
+            {
+                TakeUp(simulation, squad, leaderId, waiting);
+            }
+        }
+
+        var limit = simulation.Config.SquadDoctrine.PlatoonOrderWaitSeconds;
+        foreach (var waiting in _waiting.ToList())
+        {
+            var squad = simulation.GetSquad(waiting.Sent.Order.SquadId);
+            if (squad.LeaderId is { } leaderId && !IsInDrill(simulation, squad))
+            {
+                _waiting.Remove(waiting);
+                var order = waiting.Sent.Order.Order;
+                if (OrderValidator.Check(simulation, leaderId, order) is { } rejection)
+                {
+                    Refuse(simulation, squad, leaderId, waiting, rejection);
+                }
+                else
+                {
+                    simulation.Queue(leaderId, order);
+                }
+            }
+            else if (simulation.TimeSeconds >= waiting.ArrivedAt + limit - TimeEpsilon)
+            {
+                Lapse(simulation, squad, waiting, OrderLapseReason.WaitTimedOut);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A person, a scenario file or a test gives <paramref name="unitId"/> an order. If the unit leads a squad and the order
+    /// is a mission or takes up the halted movement, the orders waiting at the squad lapse: they would override it.
+    /// </summary>
+    public void CancelWaiting(Simulation simulation, string unitId, Order order)
+    {
+        if (!(PlatoonOrder.IsMission(order) || order is ResumeMovement) ||
+            simulation.SquadOf(unitId) is not { } squad || squad.LeaderId != unitId)
+        {
             return;
         }
 
-        simulation.Log(new PlatoonOrderRefused(
-            simulation.TimeSeconds, leaderId, sent.Id, squad.Id, rejection.Reason, rejection.Text));
-        var speaker = simulation.Radio.NetOf(leaderId) == message.NetId ? leaderId : listenerId;
-        simulation.TryTransmit(
-            speaker, MessageKind.AdvanceReport, new OrderRefusal(sent.Id, squad.Id, rejection.Reason, rejection.Text));
+        foreach (var waiting in _waiting.Where(w => w.Sent.Order.SquadId == squad.Id).ToList())
+        {
+            Lapse(simulation, squad, waiting, OrderLapseReason.CancelledByPerson);
+        }
     }
 
     /// <summary>Adds the orders' state to the state hash (docs/adr/0005); an order on its way is hashed with its message.</summary>
@@ -74,10 +131,94 @@ internal sealed class PlatoonOrderTraffic
     {
         hash.Add(_lastOrderId);
         hash.AddAll(_arrived, id => hash.Add(id));
+        hash.AddAll(_waiting, waiting =>
+        {
+            waiting.Sent.AddTo(hash);
+            hash.Add(waiting.HeardBy);
+            hash.Add(waiting.NetId);
+            hash.Add(waiting.ArrivedAt);
+            hash.Add(waiting.IsTakenUp);
+        });
     }
+
+    // The leader refuses an order it cannot take; a mission order it can take replaces the one that waits.
+    private void TakeUp(Simulation simulation, Squad squad, string leaderId, WaitingOrder arrived)
+    {
+        if (OrderValidator.Check(simulation, leaderId, arrived.Sent.Order.Order) is { } rejection)
+        {
+            _waiting.Remove(arrived);
+            Refuse(simulation, squad, leaderId, arrived, rejection);
+            return;
+        }
+
+        if (arrived.IsMission)
+        {
+            _waiting.RemoveAll(w => w.IsTakenUp && w.IsMission && w.Sent.Order.SquadId == squad.Id);
+        }
+
+        arrived.IsTakenUp = true;
+    }
+
+    private static void Refuse(Simulation simulation, Squad squad, string leaderId, WaitingOrder order, OrderRejection rejection)
+    {
+        simulation.Log(new PlatoonOrderRefused(
+            simulation.TimeSeconds, leaderId, order.Sent.Id, squad.Id, rejection.Reason, rejection.Text));
+        Answer(simulation, squad, order, new OrderRefusal(order.Sent.Id, squad.Id, rejection.Reason, rejection.Text));
+    }
+
+    private void Lapse(Simulation simulation, Squad squad, WaitingOrder order, OrderLapseReason reason)
+    {
+        _waiting.Remove(order);
+        var agentId = squad.LeaderId ?? order.HeardBy;
+        simulation.Log(new PlatoonOrderLapsed(simulation.TimeSeconds, agentId, order.Sent.Id, squad.Id, reason));
+        Answer(simulation, squad, order, new OrderLapse(order.Sent.Id, squad.Id, reason));
+    }
+
+    /// <summary>
+    /// The squad answers on the net the order came over: its leader if it has a working radio there, else the member who
+    /// heard the order, else any other member who has one. With none, the sender is not told.
+    /// </summary>
+    private static void Answer(Simulation simulation, Squad squad, WaitingOrder order, object payload)
+    {
+        var speaker = squad.Members.Select(m => m.UnitId)
+            .Where(id => simulation.Radio.NetOf(id) == order.NetId && IsInAction(simulation, id))
+            .OrderBy(id => id == squad.LeaderId ? 0 : id == order.HeardBy ? 1 : 2)
+            .FirstOrDefault();
+        if (speaker is not null)
+        {
+            simulation.TryTransmit(speaker, MessageKind.AdvanceReport, payload);
+        }
+    }
+
+    private static bool IsInAction(Simulation simulation, string unitId) =>
+        simulation.GetUnit(unitId).Health != Health.OutOfAction;
+
+    private static bool IsInDrill(Simulation simulation, Squad squad) =>
+        squad.Members.Any(m => simulation.GetUnit(m.UnitId).DrillStage is not (ContactDrillStage.None or ContactDrillStage.ReturningFire));
 
     private static SendOrderResult Rejected(SendOrderRejectionReason reason, string text) =>
         new(null, new SendOrderRejection(reason, text), null);
+
+    /// <summary>An order at its squad, not yet given to the squad's leader.</summary>
+    /// <param name="sent">The order.</param>
+    /// <param name="heardBy">The member whose radio received it.</param>
+    /// <param name="netId">The net it came over; the squad answers on it.</param>
+    /// <param name="arrivedAt">When it arrived.</param>
+    private sealed class WaitingOrder(SentOrder sent, string heardBy, string netId, double arrivedAt)
+    {
+        public SentOrder Sent { get; } = sent;
+
+        public string HeardBy { get; } = heardBy;
+
+        public string NetId { get; } = netId;
+
+        public double ArrivedAt { get; } = arrivedAt;
+
+        /// <summary>True once a leader of the squad has found that it can take the order.</summary>
+        public bool IsTakenUp { get; set; }
+
+        public bool IsMission => PlatoonOrder.IsMission(Sent.Order.Order);
+    }
 }
 
 /// <summary>
