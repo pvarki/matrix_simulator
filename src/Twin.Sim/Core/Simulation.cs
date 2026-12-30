@@ -539,7 +539,8 @@ public sealed class Simulation
     /// An order that arrives while a member of the squad is in the drill under fire, before
     /// <see cref="ContactDrillStage.ReturningFire"/>, waits at the squad until none is, and is then validated again. One
     /// that arrives while nobody leads the squad waits for the successor, who validates it on taking command. A newer mission order
-    /// replaces a waiting one. If the wait reaches <see cref="SquadDoctrine.PlatoonOrderWaitSeconds"/>, or a mission order or
+    /// replaces a waiting one, and a newer <see cref="ResumeMovement"/> one that is not a movement. A mission order or
+    /// <see cref="ResumeMovement"/> that arrives after the squad has taken a newer one is ignored. If the wait reaches <see cref="SquadDoctrine.PlatoonOrderWaitSeconds"/>, or a mission order or
     /// <see cref="ResumeMovement"/> is given to the squad's leader with <see cref="Issue"/>, the waiting order lapses and the
     /// squad answers with an <see cref="OrderLapse"/>.
     /// </para>

@@ -23,6 +23,12 @@ public sealed record PlatoonOrder(string SquadId, Order Order)
     internal static bool IsMission(Order order) => order is
         MoveTo or MoveThroughCorridor or Stop or Watch or TakeObjective or Defend or Attack or Reconnoitre or BreakContact or
         DefendArea;
+
+    /// <summary>
+    /// True if <paramref name="order"/> is a mission that is itself a movement: a later <see cref="ResumeMovement"/> leaves it
+    /// as it is, and would end any other mission (backlog 0025).
+    /// </summary>
+    internal static bool IsMovement(Order order) => order is MoveTo or MoveThroughCorridor or Reconnoitre;
 }
 
 /// <summary>Why an order was not sent (backlog 0025). That a squad cannot take an order shows only when it arrives.</summary>

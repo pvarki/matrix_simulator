@@ -21,6 +21,9 @@ internal sealed class PlatoonOrderTraffic
 
     // The orders at their squads that have not been given to the squad's leader yet, in the order they arrived.
     private readonly List<WaitingOrder> _waiting = [];
+
+    // By squad: the id of the newest mission order or ResumeMovement its leader has taken up. An older one comes too late.
+    private readonly SortedDictionary<string, int> _newestTakenUp = new(StringComparer.Ordinal);
     private int _lastOrderId;
 
     /// <summary>Sends an order; see <see cref="Simulation.TrySendOrder"/>.</summary>
@@ -67,11 +70,12 @@ internal sealed class PlatoonOrderTraffic
     }
 
     /// <summary>
-    /// The orders at their squads, once a tick. A squad's leader takes up each order that has arrived; while nobody leads the
-    /// squad, the successor does so on taking command. If then no member is in the drill under fire before
-    /// <see cref="ContactDrillStage.ReturningFire"/>, the orders are given to the leader in the order they arrived. They take
-    /// effect on the next tick, as orders given with <see cref="Simulation.Issue"/> now would, or are refused if the leader
-    /// can no longer take them. An order still waiting at the time limit lapses.
+    /// The orders at their squads, once a tick. A squad's leader takes up each order that has arrived, unless it is older than
+    /// one that stands instead (<see cref="TakeUp"/>); while nobody leads the squad, the successor does so on taking command.
+    /// If then no member is in the drill under fire before <see cref="ContactDrillStage.ReturningFire"/>, the orders are given
+    /// to the leader in the order they arrived. They take effect on the next tick, as orders given with
+    /// <see cref="Simulation.Issue"/> now would, or are refused if the leader can no longer take them. An order still waiting
+    /// at the time limit lapses.
     /// </summary>
     public void UpdateWaiting(Simulation simulation)
     {
@@ -139,11 +143,26 @@ internal sealed class PlatoonOrderTraffic
             hash.Add(waiting.ArrivedAt);
             hash.Add(waiting.IsTakenUp);
         });
+        hash.AddAll(_newestTakenUp, newest =>
+        {
+            hash.Add(newest.Key);
+            hash.Add(newest.Value);
+        });
     }
 
-    // The leader refuses an order it cannot take; a mission order it can take replaces the one that waits.
+    // A mission order or ResumeMovement older than the last one taken up is dropped: a relay brought it late. The leader refuses
+    // an order it cannot take. A mission order it can take replaces the one that waits; ResumeMovement does so unless that is
+    // a movement, since it would end any other mission in the tick in which both take effect.
     private void TakeUp(Simulation simulation, Squad squad, string leaderId, WaitingOrder arrived)
     {
+        var resumes = arrived.Sent.Order.Order is ResumeMovement;
+        var decidesMission = arrived.IsMission || resumes;
+        if (decidesMission && arrived.Sent.Id < _newestTakenUp.GetValueOrDefault(squad.Id))
+        {
+            _waiting.Remove(arrived);
+            return;
+        }
+
         if (OrderValidator.Check(simulation, leaderId, arrived.Sent.Order.Order) is { } rejection)
         {
             _waiting.Remove(arrived);
@@ -151,9 +170,11 @@ internal sealed class PlatoonOrderTraffic
             return;
         }
 
-        if (arrived.IsMission)
+        if (decidesMission)
         {
-            _waiting.RemoveAll(w => w.IsTakenUp && w.IsMission && w.Sent.Order.SquadId == squad.Id);
+            _newestTakenUp[squad.Id] = arrived.Sent.Id;
+            _waiting.RemoveAll(w => w.IsTakenUp && w.IsMission && w.Sent.Order.SquadId == squad.Id &&
+                !(resumes && PlatoonOrder.IsMovement(w.Sent.Order.Order)));
         }
 
         arrived.IsTakenUp = true;

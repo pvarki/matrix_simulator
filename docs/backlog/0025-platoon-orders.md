@@ -81,8 +81,14 @@ The rule is ADR 0020 open point 9. The mechanism belongs to the order path, so i
   reason, the way a rejected order returns.
 - **Only a new mission order replaces a waiting mission order** (2026-12-30, Hugo, PR #123). A mission order is one that
   ends a squad's defence today (ADR 0017, P15), `Stop` included: a `Stop` must not leave an `Attack` waiting behind it.
-  `SetSquadPosture`, `SetSquadFormation` and `ResumeMovement` are not mission orders: they replace nothing and are not
-  replaced. What waits takes effect in the order it arrived, as orders given through `Issue` do.
+  `SetSquadPosture`, `SetSquadFormation` and `ResumeMovement` are not mission orders: they are not replaced, and the first
+  two replace nothing. What waits takes effect in the order it arrived, as orders given through `Issue` do.
+- **`ResumeMovement` replaces a waiting mission order that is not a movement** (2026-12-30, Hugo, PR #175; which orders:
+  developer). It would otherwise end the attack in the tick it starts, and leave the squad with neither. A waiting `MoveTo`,
+  `MoveThroughCorridor` or `Reconnoitre` stands: it is the movement the squad then takes up.
+- **An order that comes late does not override a newer one** (2026-12-30, Hugo, PR #130). A relay can bring an old `Attack`
+  after a newer `Stop`. A squad ignores a mission order or `ResumeMovement` with a lower id than the last one it took. A
+  refused order, a posture, a formation and an order to another squad do not count.
 - **A waiting order passes to the successor** (2026-12-30, Hugo, PR #123). It waits at the squad, not with its leader, so
   a successor takes it up without asking for it again, unlike a movement order it never heard (0004, SU3). If the
   leader's place is empty when the drill is over, the order waits until the successor has taken command. The time limit
@@ -94,7 +100,7 @@ The rule is ADR 0020 open point 9. The mechanism belongs to the order path, so i
   limit's. Any other order from a person cancels nothing, except `ResumeMovement`:
 - **A person's `ResumeMovement` cancels every waiting order too** (2026-12-30, Hugo, PR #169). It is not a mission order,
   but it ends the leader's drill (P2) and sends the squad on, and a waiting `Attack` would override it at once. It does so
-  also when the squad is not halted. From the platoon leader it cancels nothing: it waits in its turn.
+  also when the squad is not halted. From the platoon leader it waits in its turn, and replaces as above.
 - **If no one in the squad has a working radio,** the platoon leader is not told of a lapsed order. The step's time
   limit (0026) covers that until pm#113 lets a radio change hands.
 - **The squad does not report that an order is waiting.** The monitor has the step's time limit, and the net carries
@@ -158,7 +164,7 @@ Criteria 1, 2, 4 and 6, and of 3 what needs no platoon. The spec is `PlatoonOrde
 - New events: `PlatoonOrderSent`, `PlatoonOrderArrived`, `PlatoonOrderRefused`.
 
 Later: any radio carrier can send for now; that the sender is the squad's own platoon leader (criterion 3) waits for the
-platoon (#132). Criterion 5 is a test of its own.
+platoon (#132).
 
 ## Built second: waiting for the drill (2026-12-30)
 Criteria 7 to 11. The spec is `PlatoonOrderWaitTests` (`tests/Twin.Scenarios.Tests/PlatoonOrders`). It settles (developer,
@@ -173,15 +179,18 @@ test review 2026-12-30):
   it on taking command, so a refusal comes only then. The log names the member who heard it.
 - New event: `PlatoonOrderLapsed`.
 
+## Built third: a plan of orders, and late orders (2026-12-30)
+Criterion 5: the spec is `PlatoonOrderPlanTests`; a refused or lapsed order fails the scripted leader's run. The two rules on
+`ResumeMovement` and late orders: `PlatoonOrderResumeTests` and `PlatoonOrderAgeTests`.
+
 Still open:
-- **A waiting `Attack` and the platoon leader's `ResumeMovement`** take effect in the same tick, and the second ends the
-  attack, as the same two orders given with `Issue` do.
+- **An old posture or formation** that a relay brings late still overrides a newer one.
 - **A person's `FireAt` or `DefendPosition` to the squad leader** ends the drill and cancels nothing, so a waiting mission
   order overrides it a tick later.
 - **A person's mission order to the successor before it has taken command** is an order to one member, so it cancels
   nothing, and a waiting order overrides it once the successor leads.
-- **A replaced order** is not reported and leaves no event. The platoon leader replaced it itself, but the log does not
-  show it.
+- **A replaced or ignored order** is not reported and leaves no event of its own. The platoon leader itself gave the newer
+  one, but the log does not show it.
 
 ## Doctrine
 To be filled from *Jääkärijoukkueen ja -ryhmän käsikirja* (2018) and *Johtajan käsikirja* (2022), as in backlog
