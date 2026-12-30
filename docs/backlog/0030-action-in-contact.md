@@ -26,7 +26,7 @@ fire, so that it fixes the enemy, goes on, strikes or breaks contact as my plan 
 - **When a fixing squad has beaten every enemy it knows of,** it reports and asks its platoon leader how to go on. It
   does not take up the move by itself.
 - **Breaking contact goes to a rally point given in the order,** or without one away from the enemy. It does not go
-  straight back, so that the enemy cannot simply pursue (*Sotilaan käsikirja*; edition and page to be added).
+  straight back, so that the enemy cannot simply pursue (*Sotilaan käsikirja*).
 - **In a platoon move, when the leading squad fixes an enemy, the other squads halt and wait** for the platoon leader.
   Oskari and Roope decide this if they have another view of it (open question 2).
 
