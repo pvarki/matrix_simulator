@@ -1,6 +1,6 @@
 # 0026. The platoon leader on the planner (estimate, monitor, planning step)
 
-**Status:** reviewed on PR #126, not built (2026-12-29). The rest of ADR 0020 step 3: the frame in which the platoon
+**Status:** reviewed on PR #126; the situation estimate is built, without terrain (2026-12-30), the rest is not. The rest of ADR 0020 step 3: the frame in which the platoon
 leader decides. Builds on the planner engine (backlog 0023, merged in #120) and on two items not built yet: the
 leader's picture (0024, PR #121) and its orders (0025, PR #123). The attack methods themselves, and JJ's movement, are
 Oskari's and Roope's (pm#111).
