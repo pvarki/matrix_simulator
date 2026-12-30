@@ -95,7 +95,7 @@ out, and logs why it chose what it chose.
 - **The wait at the squad is always shorter than the answer limit** (2026-12-30, Hugo): the limit is worked out as the
   wait (0025, 120 s) + 90 s for a relayed order, a relayed report and the queue. So an order lapses at the squad before its
   step fails, unless the net holds it up for longer than that.
-- **"No contact" is not "destroyed" [PROPOSAL].** The platoon leader knows only that it cannot reach the squad, which may
+- **"No contact" is not "destroyed"** (2026-12-30, Hugo). The platoon leader knows only that it cannot reach the squad, which may
   still be carrying out its order. Until step 4 the plan ends. In step 4 the new plan gives the squad no task, but still
   counts with it on the map (last known position and order), so that no one fires or moves into it. A report from the squad
   makes it available again.
