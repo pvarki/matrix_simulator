@@ -6,7 +6,7 @@ namespace Twin.Sim.Tests.Radio;
 
 /// <summary>
 /// The link budget of backlog 0027 task 2: received power is the sender's power plus both antenna gains minus the
-/// log-distance path loss over the distance between the antennas, minus the knife-edge loss of the worst ridge above
+/// log-distance path loss over the distance between the antennas, minus the knife-edge loss that the worst ridge adds to
 /// the ground line between them. Expectations come from the formulas in <see cref="SpecRadio"/>.
 /// </summary>
 public class RadioPropagationTests
@@ -42,8 +42,9 @@ public class RadioPropagationTests
     {
         const double ridge = 30;
         var map = TestMap.Create(widthMeters: 1200, heightMeters: 100).WithRidge(590, 610, ridge);
-        var expectedLoss = SpecRadio.KnifeEdgeLossDb(
-            SpecRadio.FresnelParameter(ridge - SpecRadio.HandheldAntennaHeightMeters, 500, 500));
+        var expectedLoss =
+            SpecRadio.KnifeEdgeLossDb(SpecRadio.FresnelParameter(ridge - SpecRadio.HandheldAntennaHeightMeters, 500, 500)) -
+            SpecRadio.KnifeEdgeLossDb(SpecRadio.FresnelParameter(-SpecRadio.HandheldAntennaHeightMeters, 500, 500));
 
         var loss = SpecRadio.HandheldPowerDbm - SpecRadio.FlatPathLossDb(To.X - From.X) - Received(map);
 

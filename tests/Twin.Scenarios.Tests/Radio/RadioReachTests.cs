@@ -106,8 +106,9 @@ public class RadioReachTests
     public void A_ridge_between_sender_and_listener_cuts_the_link()
     {
         var flatMargin = SpecRadio.HandheldPowerDbm - SpecRadio.FlatPathLossDb(RidgeDistance) - SpecRadio.HandheldSensitivityDbm;
-        var ridgeLoss = SpecRadio.KnifeEdgeLossDb(SpecRadio.FresnelParameter(
-            RidgeHeight - SpecRadio.HandheldAntennaHeightMeters, RidgeDistance / 2, RidgeDistance / 2));
+        static double LossAt(double heightAboveLine) =>
+            SpecRadio.KnifeEdgeLossDb(SpecRadio.FresnelParameter(heightAboveLine, RidgeDistance / 2, RidgeDistance / 2));
+        var ridgeLoss = LossAt(RidgeHeight - SpecRadio.HandheldAntennaHeightMeters) - LossAt(-SpecRadio.HandheldAntennaHeightMeters);
         Assert.True(flatMargin > 0 && ridgeLoss > flatMargin + 3,
             $"precondition: flat ground keeps the link ({flatMargin:0.0} dB to spare) and the ridge takes more ({ridgeLoss:0.0} dB).");
         var sim = SenderAnd(RidgeMap(withRidge: true), ("rj1", RidgeDistance)).Build();

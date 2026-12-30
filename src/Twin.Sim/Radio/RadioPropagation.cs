@@ -7,15 +7,13 @@ namespace Twin.Sim.Radio;
 /// The link budget of backlog 0027 task 2, from the radio-coverage digest: received power is
 /// <c>P_TX + G_TX + G_RX − L_path</c>, where the path loss is the log-distance model
 /// <c>PL(d0) + 10 n log10(d / d0)</c> over the distance between the antennas, plus the knife-edge loss of the worst ridge
-/// on the height profile between them. Only ground above the straight line between the two antennas' ground points
-/// counts as a ridge; flat or evenly sloping ground adds none. No forest depth and no random shadowing yet.
+/// on the height profile between them. The log-distance model already stands for the ground along the straight line between
+/// the two antennas' ground points, so a ridge costs only what it adds to that ground: flat or evenly sloping ground adds
+/// nothing, and a small bump next to nothing. No forest depth and no random shadowing yet.
 /// </summary>
 public static class RadioPropagation
 {
     private const double SpeedOfLight = 299_792_458;
-
-    // Ground less than this above the ground line is not a ridge: it absorbs float32 heights and interpolation.
-    private const double RidgeToleranceMeters = 1e-3;
 
     /// <summary>
     /// The power in dBm with which <paramref name="listener"/>'s radio at <paramref name="to"/> receives
@@ -68,7 +66,8 @@ public static class RadioPropagation
         return logDistance + RidgeLossDb(terrain, from, to, across, groundFrom, groundTo, antennaFrom, antennaTo, frequencyMHz, rules);
     }
 
-    // The knife-edge loss of the worst ridge: the profile point above the ground line with the largest Fresnel parameter.
+    // The loss of the worst ridge: the most that a profile point above the ground line adds to the knife-edge loss the ground
+    // line itself would have there.
     private static double RidgeLossDb(
         ITerrain terrain, Vec2 from, Vec2 to, double across, double groundFrom, double groundTo, double antennaFrom,
         double antennaTo, double frequencyMHz, RadioRules rules)
@@ -80,26 +79,25 @@ public static class RadioPropagation
         }
 
         var wavelength = SpeedOfLight / (frequencyMHz * 1e6);
-        double? worst = null;
+        var worst = 0.0;
         for (var k = 1; k < steps; k++)
         {
             var t = (double)k / steps;
             var ground = terrain.HeightAt(from + ((to - from) * t));
-            if (ground - (groundFrom + (t * (groundTo - groundFrom))) <= RidgeToleranceMeters)
+            var groundLine = groundFrom + (t * (groundTo - groundFrom));
+            if (ground <= groundLine)
             {
                 continue;
             }
 
-            var h = ground - (antennaFrom + (t * (antennaTo - antennaFrom)));
+            var antennaLine = antennaFrom + (t * (antennaTo - antennaFrom));
             var d1 = t * across;
             var d2 = (1 - t) * across;
-            var v = h * Math.Sqrt(2 * (d1 + d2) / (wavelength * d1 * d2));
-            if (worst is null || v > worst)
-            {
-                worst = v;
-            }
+            var perMeter = Math.Sqrt(2 * (d1 + d2) / (wavelength * d1 * d2)); // Fresnel parameter per meter of height
+            var added = KnifeEdgeLossDb((ground - antennaLine) * perMeter) - KnifeEdgeLossDb((groundLine - antennaLine) * perMeter);
+            worst = Math.Max(worst, added);
         }
 
-        return worst is { } w ? KnifeEdgeLossDb(w) : 0;
+        return worst;
     }
 }

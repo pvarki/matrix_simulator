@@ -144,11 +144,12 @@ Sources: *Jääkärijoukkueen ja -ryhmän käsikirja* (2018), pp. 19, 28, 51; *J
   - *Note:* this breaks the truth boundary. The relay is chosen from exact link margins that no one in the field
     knows. Radio operators do have a feel for who hears whom, so it stands for that until a belief model exists.
 
-- **Only a ridge above the ground counts.** Of the profile points above the straight line between the two antennas'
-  ground points, the worst ridge is the one with the largest Fresnel parameter `v` (a lower ridge near an antenna can
-  outweigh a higher one in the middle); flat or evenly sloping ground adds none (the exponent `n` already stands for
-  the ground near the antennas). For each point, `h` is its height above the line between the antennas, as in the
-  formula.
+- **A ridge costs only what it adds to the ground** (Hugo, PR #130, 2026-12-30). The exponent `n` already stands for the
+  ground along the straight line between the two antennas' ground points. So a profile point above that line costs
+  `J(v) − J(v_ground)`, where `v_ground` is for the ground line at the same point, and the worst ridge is the point that
+  costs most (a lower ridge near an antenna can outweigh a higher one in the middle). Flat or evenly sloping ground adds
+  nothing, a small bump next to nothing: at 1000 m, 0.01 dB for 1 cm halfway and 17.6 dB for 30 m. For each point, `h`
+  is its height above the line between the antennas, as in the formula.
 - **A relay that falls before its relay is due drops it;** no other radio takes it over.
 - **Several jammers on one net add up** (in watts) at the listener.
 
