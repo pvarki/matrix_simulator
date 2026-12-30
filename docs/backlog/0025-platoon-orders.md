@@ -1,6 +1,6 @@
 # 0025. The platoon leader's orders (what it can command, not how it decides)
 
-**Status:** reviewed on PR #123; the order's trip over the net is built (2026-12-30), waiting for a drill is not. A task of its own in ADR 0020 step 3, beside the leader's
+**Status:** reviewed on PR #123; the order's trip over the net and its wait for a drill are built (2026-12-30). A task of its own in ADR 0020 step 3, beside the leader's
 picture (backlog 0024). The planner engine (backlog 0023, PR #120) leaves the step type open (`PlanStep<TStep>`); this
 item fills it. The decision logic (methods, the situation estimate, the execution monitor) stays in the step 3 item.
 
@@ -50,7 +50,7 @@ know which orders exist and what each one asks of a squad.
 - **The sender.** Whether `Issue` gets an optional sender, or the platoon leader gives orders through a call of its
   own that checks the receiver is one of its squads (a new rejection reason, for example `NotSubordinate`). Either
   way the order path must know the sender: only a platoon leader's order waits for a drill (below).
-- **The wait's time limit.** A doctrine value, not set yet.
+- **The wait's time limit.** 120 s **[PROPOSAL]** (`SquadDoctrine.PlatoonOrderWaitSeconds`), see "Built second" below.
 
 ## Decided (developer, after Hugo's review on PR #123, 2026-12-17)
 - **A new squad order is allowed.** ADR 0020 section 1 gets a clause (in this PR, #123): no new order path and no back door
@@ -153,9 +153,30 @@ Criteria 1, 2, 4 and 6, and of 3 what needs no platoon. The spec is `PlatoonOrde
 - New events: `PlatoonOrderSent`, `PlatoonOrderArrived`, `PlatoonOrderRefused`.
 
 Later: any radio carrier can send for now; that the sender is the squad's own platoon leader (criterion 3) waits for the
-platoon (#132). Criterion 5 is a test of its own. Waiting for a drill comes after, with what happens to an order that
-arrives while the squad has no leader: for now it is lost and the sender is not told. Until then an order that arrives
-during a drill ends it (P2), as one given with `Issue` does.
+platoon (#132). Criterion 5 is a test of its own.
+
+## Built second: waiting for the drill (2026-12-30)
+Criteria 7 to 11. The spec is `PlatoonOrderWaitTests` (`tests/Twin.Scenarios.Tests/PlatoonOrders`). It settles (developer,
+test review 2026-12-30):
+- **The time limit is 120 s [PROPOSAL].** In the tests' scenario a fighter pinned on its way to cover returns fire 25 to
+  31 s after the fire on it ends.
+- An order the squad cannot take is refused on arrival, also during a drill. It does not wait and replaces nothing.
+- A lapse goes back as an advance report with an `OrderLapse`: the order's id, the squad, the reason (`WaitTimedOut` or
+  `CancelledByPerson`). The leader sends it, or another member with a working radio on the net the order came over.
+- **An order that arrives while the squad has no leader waits for the successor,** with the same time limit. Lost, it
+  could leave a countermanded order in force: a `Stop` would leave an `Attack` waiting behind it. The successor validates
+  it on taking command, so a refusal comes only then. The log names the member who heard it.
+- New event: `PlatoonOrderLapsed`.
+
+Still open:
+- **A waiting `Attack` and the platoon leader's `ResumeMovement`** take effect in the same tick, and the second ends the
+  attack, as the same two orders given with `Issue` do.
+- **A person's `FireAt` or `DefendPosition` to the squad leader** ends the drill and cancels nothing, so a waiting mission
+  order overrides it a tick later.
+- **A person's mission order to the successor before it has taken command** is an order to one member, so it cancels
+  nothing, and a waiting order overrides it once the successor leads.
+- **A replaced order** is not reported and leaves no event. The platoon leader replaced it itself, but the log does not
+  show it.
 
 ## Doctrine
 To be filled from *Jääkärijoukkueen ja -ryhmän käsikirja* (2018) and *Johtajan käsikirja* (2022), as in backlog

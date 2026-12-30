@@ -148,8 +148,8 @@ set by the backlog item that adds it, with the table and `SystemOrderTests` chan
     a rejected order returns (open point 10). The step then counts as failed, which is a replanning trigger.
   - A new mission order (or `Stop`) from the platoon leader to the same squad replaces a waiting mission order, so a
     waiting order cannot go stale. A posture or formation command does not (2026-12-30, Hugo, PR #123).
-  - The order waits at the squad, so it passes to the successor if the squad leader falls. A mission order from a person
-    or a scenario file cancels it, and the platoon leader is told that it lapsed (2026-12-30, Hugo, PR #123).
+  - The order waits at the squad, so it passes to the successor if the squad leader falls. A mission order or
+    `ResumeMovement` from a person or a scenario file cancels it, and the platoon leader is told that it lapsed (2026-12-30, Hugo, PR #123).
   - The first version holds every planner order, also those P2 lets through without ending a drill (`SetPosture`,
     `SetSquadPosture`, `DirectSquadFire`, `SquadCeaseFire`, and a `Rejoin` by a member that already follows).
   - Orders from a person or a scenario file keep P2 as it is: a person may still cut a drill short. So the order path
