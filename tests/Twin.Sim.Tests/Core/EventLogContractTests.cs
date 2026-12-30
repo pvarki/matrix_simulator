@@ -62,12 +62,9 @@ namespace Twin.Sim.Tests.Core;
 /// Backlog 0027 appends the platoon radio net: blue2 queues advance report 1 on net p1 (80), it goes on the air (81),
 /// ends (82) and reaches the platoon leader pl1 (83; pl1 is not placed: radio events change no agent's replayed
 /// state); blue2's message 2 is cut short (84); red1, who carries no radio, is refused an order message (85).
-<<<<<<< e7fa4c4ba663af62d69f6de43920cd7ace689e8f
-/// Its task 2 appends: pl1 misses blue2's message 3, jammed (86), and blue3 relays it as message 4 (87).
-=======
 /// Backlog 0025 appends: pl1 sends order 1, to take an objective, to squad s1 (86); it reaches blue2, who leads the squad
 /// (87), and blue2 refuses it, as the objective is off the map (88).
->>>>>>> 8eebcf7983f257ba958ed9a119d2850bcb56b73e
+/// Backlog 0027's task 2 appends: pl1 misses blue2's message 3, jammed (89), and blue3 relays it as message 4 (90).
 /// </para>
 /// </summary>
 public class EventLogContractTests
