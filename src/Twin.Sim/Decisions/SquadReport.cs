@@ -195,13 +195,13 @@ public sealed record OrderNotTaken(
 /// <summary>Why a squad did not take up an order.</summary>
 public enum OrderNotTakenReason
 {
-    /// <summary>The squad could not take the order when it arrived.</summary>
+    /// <summary>The squad could not take the order when it arrived, or when it was to take effect after a wait.</summary>
     Refused,
 
     /// <summary>The order waited for a drill under fire to end, and its time limit ran out.</summary>
     WaitTimedOut,
 
-    /// <summary>A person's order cancelled it while it waited.</summary>
+    /// <summary>A mission order from a person or a scenario file cancelled it while it waited.</summary>
     Cancelled,
 }
 

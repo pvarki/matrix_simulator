@@ -150,11 +150,11 @@ In `Twin.Sim.Decisions`:
   - Each of the six parts has its own time: `PositionAt`, `EnemyAt` (contact and estimate together), `StageAt`,
     `StrengthAt`, `AmmunitionAt`, `CanCarryOutAt`. A part not reported yet is null.
   - `OrderEnd` says how an order ended: the reasons of `AdvanceEndReason`, and `Arrived` for a movement order.
-  - An order that was rejected or lapsed (0025) is not in the view yet: the squad never took it up, so it is not a
-    `LastEnded`. It gets a place of its own, below.
+  - An order that was rejected or lapsed (0025) is not a `LastEnded`: the squad never took it up. It has a place of its own,
+    below.
 - **An order the squad did not take up (Hugo, PR #171, 2026-12-30).** `SquadReport.LastNotTaken` holds the last one, an
   `OrderNotTaken`: the order's id, the reason (`Refused`, `WaitTimedOut`, `Cancelled`), for a refused order why it was
-  rejected (`OrderRejectionReason`), and both times. Backlog 0026 adds the types. Filling it from the `OrderRefusal`
+  rejected (`OrderRejectionReason`), and both times. The types came with backlog 0026. Filling it from the `OrderRefusal`
   message (0025) belongs to this item's reports. An order replaced by the platoon leader's own newer order is not
   reported.
 - **Decided for the reports (developer, 2026-12-30):**
@@ -165,7 +165,7 @@ In `Twin.Sim.Decisions`:
 - **`LeaderId` can be out of date (developer, 2026-12-30).** It is the squad leader the platoon leader last knew of. After
   a takeover nobody has reported it still names the fallen leader (R8). So the planner and the monitor (0026) address an
   order to `SquadId`, as `PlatoonOrder` does (0025), never to `LeaderId`.
-- Facts the situation estimate could make of it, for example: `squad(s1)`, `stage(s1, done)`, `halted(s1)`,
+- Facts the situation estimate could make of it, for example: `squad(s1)`, `stage(s1, done)`, `stage(s1, halted)`,
   `contact(s1, combat)`, `ammo(s1, red)`, `unable(s1)`, `enemy(E1)`, `strong(E1)`.
 
 ## Out of scope

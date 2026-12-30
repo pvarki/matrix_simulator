@@ -1,8 +1,9 @@
 # 0026. The platoon leader on the planner (estimate, monitor, planning step)
 
-**Status:** reviewed on PR #126; the situation estimate is built, without terrain (2026-12-30), the rest is not. The rest of ADR 0020 step 3: the frame in which the platoon
-leader decides. Builds on the planner engine (backlog 0023, merged in #120) and on two items not built yet: the
-leader's picture (0024, PR #121) and its orders (0025, PR #123). The attack methods themselves, and JJ's movement, are
+**Status:** reviewed on PR #126; the situation estimate is built, without terrain (2026-12-30), the rest is not.
+The rest of ADR 0020 step 3: the frame in which the platoon leader decides. Builds on the planner engine (backlog 0023,
+merged in #120) and on two items built in part: the leader's picture (0024: its types, nothing fills them yet) and its
+orders (0025: the trip over the net, not the wait for a drill). The attack methods themselves, and JJ's movement, are
 Oskari's and Roope's (pm#111).
 
 ## Story
@@ -81,18 +82,19 @@ out, and logs why it chose what it chose.
   `PlanChosen` on top. The estimate can start before 0024 and 0025 are built.
 - **ADR 0017 open point 8 is decided by the development team** (2026-12-19, PR #133): the platoon leader's orders stand
   over the squad leader's own ideas.
-
 - **The situation estimate's facts** (2026-12-30, Hugo; spec in `SituationEstimateTests`):
   - What the platoon leader does not know gives no fact. So `strong(E1)` and `weak(E1)` are separate facts: with
     neither, the strength is not known. `weak` means not too strong for the squad that made the estimate.
   - When squads disagree about an enemy, the latest estimate (`EnemyAt`) counts; at the same time, `strong` does.
   - A halt is `stage(s1, halted)`, with no fact of its own.
   - `covered-route` comes with the terrain service, not in the first spec PR.
-  - `squad(s1)` is there for every squad, also one that has not reported **[PROPOSAL, for the test review]**.
+  - `squad(s1)` is there for every squad, also one that has not reported.
 
 ## For the spec
 - Code under `src/Twin.Sim/Decisions/` does not use the names `Unit`, `Squad`, `Simulation` or `EventLog` (0023,
   "For later items"): the ADR 0019 check looks for them.
+- `stage(s1, done)` does not say which order is done: it stays until the squad reports `Starting` on the next one. So the
+  monitor reads a step's "done" and "active" from `OrderId` and `LastEnded` (0024), not from the fact.
 
 ## Open questions
 - **Step time limit.** From when it runs, and one value for all steps, one per kind of task, or worked out from the
