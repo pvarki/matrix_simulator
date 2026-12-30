@@ -29,10 +29,12 @@ public class PlatoonOrderPlanTests
     private static readonly PlanTask Approach = PlanTask.Of("approach", "s2");
     private static readonly PlanTask Close = PlanTask.Of("close", "s2");
 
-    private static readonly IReadOnlyList<PlanStep<PlatoonOrder>> HandBuiltPlan =
+    private static readonly IReadOnlyList<PlanStep<PlatoonOrder>> HandBuiltPlan = PlanWith(Position, WaitingPlace);
+
+    private static IReadOnlyList<PlanStep<PlatoonOrder>> PlanWith(Vec2 position, Vec2 waitingPlace) =>
     [
-        new(1, Support, new PlatoonOrder("s1", new MoveTo(Position)), []),
-        new(2, Approach, new PlatoonOrder("s2", new MoveTo(WaitingPlace)), [StepCondition.Active(1)]),
+        new(1, Support, new PlatoonOrder("s1", new MoveTo(position)), []),
+        new(2, Approach, new PlatoonOrder("s2", new MoveTo(waitingPlace)), [StepCondition.Active(1)]),
         new(3, Close, new PlatoonOrder("s2", new MoveTo(Line)), [StepCondition.Done(1), StepCondition.Done(2)]),
     ];
 
@@ -96,17 +98,34 @@ public class PlatoonOrderPlanTests
         new ScriptedPlanLeader(sim, "jj", HandBuiltPlan).RunUntilSent(2, TenMinutes);
 
         Assert.Equal("s1", Assert.Single(sim.Events.OfType<PlatoonOrderArrived>()).SquadId);
-        Assert.True(MetersFrom(sim, "s1-rj", Position) > 50, "s1 should still be on its way");
+        sim.RunUntilLogged<PlatoonOrderArrived>(e => e.SquadId == "s2", TenMinutes);
+        Assert.InRange(MetersFrom(sim, "s1-rj", Position), 10, 59); // it started 60 m away: still on its way
     }
 
-    [Fact]
-    public void A_step_that_waits_for_done_steps_starts_when_both_squads_are_where_they_were_sent()
+    /// <summary>In the first case s1 is the last to arrive, in the second s2: the step waits for both.</summary>
+    [Theory]
+    [InlineData(161, 131)]
+    [InlineData(111, 171)]
+    public void A_step_that_waits_for_done_steps_starts_when_both_squads_are_where_they_were_sent(double positionY, double waitingPlaceY)
     {
+        var position = Position with { Y = positionY };
+        var waitingPlace = WaitingPlace with { Y = waitingPlaceY };
         var sim = TwoSquads();
 
-        new ScriptedPlanLeader(sim, "jj", HandBuiltPlan).RunUntilSent(3, TenMinutes);
+        new ScriptedPlanLeader(sim, "jj", PlanWith(position, waitingPlace)).RunUntilSent(3, TenMinutes);
 
-        Assert.InRange(MetersFrom(sim, "s1-rj", Position), 0, AtPlaceMeters);
-        Assert.InRange(MetersFrom(sim, "s2-rj", WaitingPlace), 0, AtPlaceMeters);
+        Assert.InRange(MetersFrom(sim, "s1-rj", position), 0, AtPlaceMeters);
+        Assert.InRange(MetersFrom(sim, "s2-rj", waitingPlace), 0, AtPlaceMeters);
+    }
+
+    /// <summary>The scripted leader itself: a squad that refuses its order stands still, which must not count as done.</summary>
+    [Fact]
+    public void A_refused_order_fails_the_run_instead_of_counting_as_done()
+    {
+        var leader = new ScriptedPlanLeader(TwoSquads(), "jj", PlanWith(new Vec2(101, 9000), WaitingPlace));
+
+        var failure = Assert.Throws<ScenarioAssertionException>(() => leader.RunUntilPlanDone(TenMinutes));
+
+        Assert.Contains(nameof(OrderRejectionReason.OffTheMap), failure.Message, StringComparison.Ordinal);
     }
 }

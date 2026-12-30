@@ -8,9 +8,11 @@ namespace Twin.Testing;
 /// A platoon leader that carries out a given plan of platoon orders (backlog 0025, criterion 5): it sends each step's order
 /// over its radio as soon as the step's start conditions hold, in step order. It decides nothing itself.
 /// <para>
-/// It is a test tool, not the execution monitor of backlog 0026: it reads the true state of the squads, and knows no time
-/// limits, refusals or lapsed orders. A step is active once its order has arrived at the squad, and done when the squad has
-/// then settled (<see cref="SquadMovementAssertions.SquadSettled"/>). A condition on a fact is not supported.
+/// It is a test tool, not the execution monitor of backlog 0026: it reads the true state of the squads. A step is active
+/// once its order has arrived at the squad, and done when the squad has then settled
+/// (<see cref="SquadMovementAssertions.SquadSettled"/>). That fits movement orders without contact, one at a time for each
+/// squad: an order that waits for a drill, or that a later step replaces, can look done too early. A refused order fails
+/// the run. A condition on a fact is not supported.
 /// </para>
 /// </summary>
 public sealed class ScriptedPlanLeader
@@ -55,6 +57,13 @@ public sealed class ScriptedPlanLeader
     // Once a tick: notes what has arrived and what is done, then sends the orders that may go.
     private void Act()
     {
+        if (_sim.Events.OfType<PlatoonOrderRefused>().FirstOrDefault(e => _orderIds.ContainsValue(e.OrderId)) is { } refused)
+        {
+            throw new ScenarioAssertionException(
+                $"Expected {refused.SquadId} to take every order of the plan, but it refused order {refused.OrderId} at " +
+                $"t={refused.Time:0.##} s: {refused.Reason}.{Environment.NewLine}{_sim.Describe()}");
+        }
+
         var tick = _sim.Simulation.Tick;
         foreach (var step in _steps)
         {
