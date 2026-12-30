@@ -261,7 +261,8 @@ internal sealed class FireSystem : ISimSystem
         return targeting.SlowFireShare is <= 0 or >= 1
             ? 1 // the full rate at any enemy: no sight line needed
             : targeting.RateShare(
-                CombatQueries.TargetHitChance(simulation, shooter, target), shooter.Position.Xy.DistanceTo(target.Position.Xy));
+                CombatQueries.OpenHitChance(simulation, shooter, target), CombatQueries.Exposure(simulation, shooter, target),
+                shooter.Position.Xy.DistanceTo(target.Position.Xy));
     }
 
     /// <summary>True if <paramref name="target"/> is worth more than deterrent fire (backlog 0029).</summary>
@@ -276,10 +277,8 @@ internal sealed class FireSystem : ISimSystem
     private static bool InOpeningRange(Simulation simulation, Unit shooter, Unit target)
     {
         var targeting = simulation.Config.Combat.Doctrine.Targeting;
-        var chance = HitModel.RelativeProbability(
-            shooter.Combatant!.Weapon, simulation.Config.Combat, shooter.EyePosition.DistanceTo(target.AimPoint), Posture.Standing,
-            shooterSuppressed: false, shooterWounded: false, Experience.Regular, FireMode.Aimed, targetPitProtection: 0);
-        return targeting.RateShare(chance, shooter.Position.Xy.DistanceTo(target.Position.Xy)) >= targeting.OpenFireShare - Tolerance.Epsilon;
+        var chance = CombatQueries.OpenHitChance(simulation, shooter, target);
+        return targeting.RateShare(chance, exposure: 1, shooter.Position.Xy.DistanceTo(target.Position.Xy)) >= targeting.OpenFireShare - Tolerance.Epsilon;
     }
 
     /// <summary>
@@ -717,15 +716,25 @@ internal static class CombatQueries
             target.Velocity == Vec3.Zero && simulation.PitAt(target.Position.Xy) is { } pit ? pit.Protection : 0);
 
     /// <summary>
-    /// How easy <paramref name="target"/> is to hit from where the shooter is (backlog 0029, FD1): the chance of an aimed shot
-    /// relative to a point-blank one, by range, the target's posture and pit, and the forest on the sight line. The shooter's
-    /// own state does not count: a suppressed soldier hits less, but does not judge its enemy farther off.
+    /// The chance to hit <paramref name="target"/> from where the shooter is if it stood in the open (backlog 0029, FD1): of an
+    /// aimed shot relative to a point-blank one, by range only. The shooter's own state does not count: a suppressed soldier
+    /// hits less, but does not judge its enemy farther off.
     /// </summary>
-    public static double TargetHitChance(Simulation simulation, Unit shooter, Unit target) =>
-        Sight(simulation, shooter, target).Transmission * HitModel.RelativeProbability(
-            shooter.Combatant!.Weapon, simulation.Config.Combat, shooter.EyePosition.DistanceTo(target.AimPoint), target.Posture,
-            shooterSuppressed: false, shooterWounded: false, Experience.Regular, FireMode.Aimed,
-            target.Velocity == Vec3.Zero && simulation.PitAt(target.Position.Xy) is { } pit ? pit.Protection : 0);
+    public static double OpenHitChance(Simulation simulation, Unit shooter, Unit target) =>
+        HitModel.RelativeProbability(
+            shooter.Combatant!.Weapon, simulation.Config.Combat, shooter.EyePosition.DistanceTo(target.AimPoint), Posture.Standing,
+            shooterSuppressed: false, shooterWounded: false, Experience.Regular, FireMode.Aimed, targetPitProtection: 0);
+
+    /// <summary>
+    /// The share of <see cref="OpenHitChance"/> that the target's posture and pit and the forest on the sight line leave
+    /// (backlog 0029, FD1): 1 for one standing in the open.
+    /// </summary>
+    public static double Exposure(Simulation simulation, Unit shooter, Unit target)
+    {
+        var protection = target.Velocity == Vec3.Zero && simulation.PitAt(target.Position.Xy) is { } pit ? pit.Protection : 0;
+        return Sight(simulation, shooter, target).Transmission *
+            Math.Min(simulation.Config.Combat.For(target.Posture).SizeFactor, 1 - protection);
+    }
 
     /// <summary>
     /// The hit chance a fighter judges a shot at <paramref name="target"/> to have when it scores targets (backlog 0024):

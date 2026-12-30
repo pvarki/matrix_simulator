@@ -28,6 +28,7 @@ hilltop, one squad against three (27), four seeds each, averages:
   so little that it hardly touches its ammunition, unless the squad leader orders more.
 - **Holding fire until the enemy is in effective range follows from this:** before the fire fight has begun, nobody
   opens fire at an enemy that far off.
+- **A platoon's attack on a squad takes about half a normal load** (later the same day; 0029 first took 28 %).
 
 ## Part 1: fire density
 - **FD1** The better the chance to hit, the more shots in the same time. The chance counts range, posture, pit and the
@@ -38,12 +39,16 @@ hilltop, one squad against three (27), four seeds each, averages:
 - **FD4** Before the fire fight has begun, it does not fire at an enemy 300 m off. At 150 m it opens fire.
 - **FD5** On a `FireAt` order it fires at its weapon's full rate at any range.
 - **FD6** Ten minutes against an enemy crouching 200 m off leave a rifleman at least half its rounds **[PROPOSAL]**.
+- **FD7** Cover thins out the fire less than distance does: 100 m off, an enemy behind 30 m of forest draws at least a
+  third of the fire of one in the open **[PROPOSAL]**.
+- **FD8** At a dug-in enemy 80 m off a soldier fires a round a minute or more **[PROPOSAL]**.
 
 Replaces 0024 D5 (full rate for 10 s, then a fifth), except for cover fire (Q4).
 
 As implemented (`TargetScoringRules.RateShare`, all values **[PROPOSAL]**):
-- The rate follows a power of the hit chance: full from 0.7 (standing, 50 m), a fifth at 0.37 (150 m), never under 1 %
-  (a round every 200 s). Within 25 m always full. A rifle at a standing enemy 300 m off: a round every two minutes.
+- By range the rate follows a power of the hit chance in the open: full from 0.7 (50 m), a fifth at 0.37 (150 m).
+- Posture, pit and forest multiply it by the share of the hit chance they leave, to the power 0.7 (`CoverExponent`).
+- Never under 3 % (a rifle: a round every 67 s, also at a standing enemy 300 m off). Within 25 m always full.
 - The chance is relative to a point-blank shot and leaves out the shooter's own state (suppressed, wounded, experience).
 - "Too far off" to open fire is where a standing enemy in the open would draw under 5 % of the rate: about 235 m for a
   rifle. Posture, pits and forest thin out the fire but do not hold it back.
@@ -107,11 +112,14 @@ Measured as in "Why" (one squad against 27), seeds 1 to 12, averages:
 | Rules | Blue out of 9 | Red out of 27 | Rounds fired, blue / red | Hits on blue outside a pit |
 |---|---|---|---|---|
 | 0024 | 7.9 | 2.5 | 830 / 2570 | 62 % |
-| 0029 | 4.4 | 7.4 | 475 / 980 | 2 % |
-| 0029, but red keeps the rate of 0024 | 8.25 | 1.1 | 160 / 2160 | none |
+| 0029, first values (cover counts in full, at least 1 %) | 4.4 | 7.4 | 475 / 980 | 2 % |
+| 0029, denser fire (FD7, FD8) | 5.8 | 7.5 | 910 / 1680 | 1 % |
+| 0029, first values, but red keeps the rate of 0024 | 8.25 | 1.1 | 160 / 2160 | none |
 
-In 8 of the 12 runs blue lost fewer than half or red lost a third. With 0024 in none. The last row shows why: the squad
-holds because the attackers fire less too, not because its own fire is better (Q7).
+A normal load is 1700 rounds a squad, 5100 a platoon: the denser fire takes 54 % of blue's and 33 % of red's.
+
+Blue lost fewer than half or red lost a third in 6 of the 12 runs, with the first values in 8, with 0024 in none. The last
+row shows why: the squad holds because the attackers fire less too, not because its own fire is better (Q7).
 
 ## Existing tests this changes
 - `FireRateAfterContactTests` (approved 2026-12-30): the test of the full rate in the first 10 s now says the opposite. The

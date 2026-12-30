@@ -69,9 +69,16 @@ public sealed record TargetScoringRules(
 
     /// <summary>
     /// The least share of its weapon's rate a fighter fires at, once its fire fight has begun: a rifle fires a round every
-    /// 200 s. Such fire only deters.
+    /// 67 s. Such fire only deters.
     /// </summary>
-    public double DeterrentShare { get; init; } = 0.01;
+    public double DeterrentShare { get; init; } = 0.03;
+
+    /// <summary>
+    /// How much of the fire an enemy's cover takes away: the share of its hit chance that its posture, pit and the forest
+    /// leave counts to this power. Under 1, so cover thins out the fire less than it cuts the hit chance: fire at a covered
+    /// enemy also keeps its head down.
+    /// </summary>
+    public double CoverExponent { get; init; } = 0.7;
 
     /// <summary>
     /// Fire at less than this share of the weapon's rate only deters. Before its fire fight has begun, a fighter does not open
@@ -91,23 +98,26 @@ public sealed record TargetScoringRules(
 
     /// <summary>
     /// The share of its weapon's rate a fighter fires at an enemy at (backlog 0029, FD1): the better the hit chance, the
-    /// denser the fire. A power of <paramref name="hitChance"/>: 1 from <see cref="FullFireHitChance"/> up,
-    /// <see cref="SlowFireShare"/> at <see cref="SlowFireHitChance"/>, never less than <see cref="DeterrentShare"/>. At an
-    /// enemy within <see cref="CloseRangeMeters"/> (<paramref name="targetMeters"/>) always 1.
+    /// denser the fire. A power of <paramref name="openChance"/>, 1 from <see cref="FullFireHitChance"/> up and
+    /// <see cref="SlowFireShare"/> at <see cref="SlowFireHitChance"/>, times <paramref name="exposure"/> to the power
+    /// <see cref="CoverExponent"/>, and never less than <see cref="DeterrentShare"/>. At an enemy within
+    /// <see cref="CloseRangeMeters"/> (<paramref name="targetMeters"/>) always 1.
     /// </summary>
-    /// <param name="hitChance">
-    /// The chance to hit relative to a point-blank shot, by range, the enemy's posture and pit, and the forest in between.
+    /// <param name="openChance">
+    /// The chance to hit an enemy standing in the open that far off, relative to a point-blank shot.
     /// </param>
+    /// <param name="exposure">The share of that chance the enemy's posture and pit and the forest in between leave.</param>
     /// <param name="targetMeters">How far off the enemy is.</param>
-    public double RateShare(double hitChance, double targetMeters)
+    public double RateShare(double openChance, double exposure, double targetMeters)
     {
-        if (SlowFireShare is <= 0 or >= 1 || targetMeters <= CloseRangeMeters || hitChance >= FullFireHitChance)
+        if (SlowFireShare is <= 0 or >= 1 || targetMeters <= CloseRangeMeters)
         {
             return 1;
         }
 
         var exponent = Math.Log(SlowFireShare) / Math.Log(SlowFireHitChance / FullFireHitChance);
-        return Math.Max(DeterrentShare, Math.Pow(hitChance / FullFireHitChance, exponent));
+        var byRange = Math.Min(1, Math.Pow(openChance / FullFireHitChance, exponent));
+        return Math.Max(DeterrentShare, byRange * Math.Pow(exposure, CoverExponent));
     }
 
     /// <summary>
