@@ -25,8 +25,8 @@ public sealed record PlatoonOrder(string SquadId, Order Order)
         DefendArea;
 
     /// <summary>
-    /// True if <paramref name="order"/> is a mission that is itself a movement: a later <see cref="ResumeMovement"/> leaves it
-    /// as it is, and would end any other mission (backlog 0025).
+    /// True if <paramref name="order"/> is a mission that is itself a movement: it stands beside a newer
+    /// <see cref="ResumeMovement"/>, which would end any other mission (backlog 0025).
     /// </summary>
     internal static bool IsMovement(Order order) => order is MoveTo or MoveThroughCorridor or Reconnoitre;
 }

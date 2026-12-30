@@ -22,8 +22,9 @@ internal sealed class PlatoonOrderTraffic
     // The orders at their squads that have not been given to the squad's leader yet, in the order they arrived.
     private readonly List<WaitingOrder> _waiting = [];
 
-    // By squad: the id of the newest mission order or ResumeMovement its leader has taken up. An older one comes too late.
-    private readonly SortedDictionary<string, int> _newestTakenUp = new(StringComparer.Ordinal);
+    // By squad: the ids of the newest mission order and the newest ResumeMovement its leader has taken up, 0 for none. They
+    // decide which orders come too late.
+    private readonly SortedDictionary<string, (int Mission, int Resume)> _newestTakenUp = new(StringComparer.Ordinal);
     private int _lastOrderId;
 
     /// <summary>Sends an order; see <see cref="Simulation.TrySendOrder"/>.</summary>
@@ -146,39 +147,63 @@ internal sealed class PlatoonOrderTraffic
         hash.AddAll(_newestTakenUp, newest =>
         {
             hash.Add(newest.Key);
-            hash.Add(newest.Value);
+            hash.Add(newest.Value.Mission);
+            hash.Add(newest.Value.Resume);
         });
     }
 
-    // A mission order or ResumeMovement older than the last one taken up is dropped: a relay brought it late. The leader refuses
-    // an order it cannot take. A mission order it can take replaces the one that waits; ResumeMovement does so unless that is
-    // a movement, since it would end any other mission in the tick in which both take effect.
+    // The leader drops an order that comes too late and refuses one it cannot take. A mission order it can take replaces the one
+    // that waits. ResumeMovement and a movement order give the movement order, whichever comes first: ResumeMovement then has
+    // nothing to add, and would call off the leader's decision to go on by bounds. It replaces any other mission that waits,
+    // which it would otherwise end in the tick in which both take effect.
     private void TakeUp(Simulation simulation, Squad squad, string leaderId, WaitingOrder arrived)
     {
-        var resumes = arrived.Sent.Order.Order is ResumeMovement;
-        var decidesMission = arrived.IsMission || resumes;
-        if (decidesMission && arrived.Sent.Id < _newestTakenUp.GetValueOrDefault(squad.Id))
+        var order = arrived.Sent.Order.Order;
+        var newest = _newestTakenUp.GetValueOrDefault(squad.Id);
+        if (IsTooLate(arrived, newest))
         {
             _waiting.Remove(arrived);
             return;
         }
 
-        if (OrderValidator.Check(simulation, leaderId, arrived.Sent.Order.Order) is { } rejection)
+        if (OrderValidator.Check(simulation, leaderId, order) is { } rejection)
         {
             _waiting.Remove(arrived);
             Refuse(simulation, squad, leaderId, arrived, rejection);
             return;
         }
 
-        if (decidesMission)
+        if (arrived.IsMission)
         {
-            _newestTakenUp[squad.Id] = arrived.Sent.Id;
-            _waiting.RemoveAll(w => w.IsTakenUp && w.IsMission && w.Sent.Order.SquadId == squad.Id &&
-                !(resumes && PlatoonOrder.IsMovement(w.Sent.Order.Order)));
+            _newestTakenUp[squad.Id] = newest with { Mission = arrived.Sent.Id };
+            _waiting.RemoveAll(w => IsWaitingMission(w, squad));
+        }
+        else if (order is ResumeMovement)
+        {
+            _newestTakenUp[squad.Id] = newest with { Resume = Math.Max(newest.Resume, arrived.Sent.Id) };
+            if (_waiting.Any(w => IsWaitingMission(w, squad) && PlatoonOrder.IsMovement(w.Sent.Order.Order)))
+            {
+                _waiting.Remove(arrived);
+                return;
+            }
+
+            _waiting.RemoveAll(w => IsWaitingMission(w, squad));
         }
 
         arrived.IsTakenUp = true;
     }
+
+    // A relay can bring an order after a newer one. A mission order or ResumeMovement must not override a newer mission, nor a
+    // mission order a newer ResumeMovement, unless it is a movement: that is what the squad would have taken up.
+    private static bool IsTooLate(WaitingOrder arrived, (int Mission, int Resume) newest)
+    {
+        var order = arrived.Sent.Order.Order;
+        return ((arrived.IsMission || order is ResumeMovement) && arrived.Sent.Id < newest.Mission) ||
+            (arrived.IsMission && !PlatoonOrder.IsMovement(order) && arrived.Sent.Id < newest.Resume);
+    }
+
+    private static bool IsWaitingMission(WaitingOrder waiting, Squad squad) =>
+        waiting.IsTakenUp && waiting.IsMission && waiting.Sent.Order.SquadId == squad.Id;
 
     private static void Refuse(Simulation simulation, Squad squad, string leaderId, WaitingOrder order, OrderRejection rejection)
     {

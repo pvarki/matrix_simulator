@@ -1,6 +1,7 @@
 # 0025. The platoon leader's orders (what it can command, not how it decides)
 
-**Status:** reviewed on PR #123; the order's trip over the net and its wait for a drill are built (2026-12-30). A task of its own in ADR 0020 step 3, beside the leader's
+**Status:** reviewed on PR #123; the order's trip over the net, its wait for a drill, a plan of orders and
+the rules on late orders are built (2026-12-30). A task of its own in ADR 0020 step 3, beside the leader's
 picture (backlog 0024). The planner engine (backlog 0023, PR #120) leaves the step type open (`PlanStep<TStep>`); this
 item fills it. The decision logic (methods, the situation estimate, the execution monitor) stays in the step 3 item.
 
@@ -87,8 +88,10 @@ The rule is ADR 0020 open point 9. The mechanism belongs to the order path, so i
   developer). It would otherwise end the attack in the tick it starts, and leave the squad with neither. A waiting `MoveTo`,
   `MoveThroughCorridor` or `Reconnoitre` stands: it is the movement the squad then takes up.
 - **An order that comes late does not override a newer one** (2026-12-30, Hugo, PR #130). A relay can bring an old `Attack`
-  after a newer `Stop`. A squad ignores a mission order or `ResumeMovement` with a lower id than the last one it took. A
-  refused order, a posture, a formation and an order to another squad do not count.
+  after a newer `Stop`. A squad ignores a mission order or `ResumeMovement` with a lower id than the last one it took up.
+  An order refused on arrival, a posture, a formation and an order to another squad do not count; one that then waited and
+  lapsed, was cancelled or was refused does. A late movement order after a newer `ResumeMovement` is carried out
+  (developer): in the order they were given, the two would send the squad to the new place.
 - **A waiting order passes to the successor** (2026-12-30, Hugo, PR #123). It waits at the squad, not with its leader, so
   a successor takes it up without asking for it again, unlike a movement order it never heard (0004, SU3). If the
   leader's place is empty when the drill is over, the order waits until the successor has taken command. The time limit
@@ -131,11 +134,12 @@ The rule is ADR 0020 open point 9. The mechanism belongs to the order path, so i
    reason.
 9. A newer mission order or `Stop` from the platoon leader replaces a waiting mission order, which then never takes
    effect. A `SetSquadPosture` that arrives while an `Attack` waits does not: both take effect, in the order they
-   arrived.
+   arrived. `ResumeMovement` replaces a waiting mission order that is not a movement.
 10. The squad leader falls while an order waits: the successor carries the order out once it has taken command and the
     drill is over, without asking for it again. The time limit still runs from the order's arrival.
 11. A person's mission order, `Stop` or `ResumeMovement` during the wait takes effect at once, and the waiting order never
     does; the platoon leader gets its id and the reason. A person's `SetSquadPosture` leaves it waiting.
+12. A mission order that a relay brings after a newer one is not carried out.
 
 ## Out of scope
 - How the platoon leader chooses its orders: methods, the situation estimate, the execution monitor (ADR 0020 step 3).
@@ -181,10 +185,13 @@ test review 2026-12-30):
 
 ## Built third: a plan of orders, and late orders (2026-12-30)
 Criterion 5: the spec is `PlatoonOrderPlanTests`; a refused or lapsed order fails the scripted leader's run. The two rules on
-`ResumeMovement` and late orders: `PlatoonOrderResumeTests` and `PlatoonOrderAgeTests`.
+`ResumeMovement` and late orders (criteria 9 and 12): `PlatoonOrderResumeTests` and `PlatoonOrderAgeTests`.
 
 Still open:
 - **An old posture or formation** that a relay brings late still overrides a newer one.
+- **A person's order has no id,** so a platoon leader's older order that a relay brings after it still overrides it.
+- **A newer order that lapses while nobody leads the squad** was never taken up, so an older one that still waits is carried
+  out. It takes about two minutes without a leader.
 - **A person's `FireAt` or `DefendPosition` to the squad leader** ends the drill and cancels nothing, so a waiting mission
   order overrides it a tick later.
 - **A person's mission order to the successor before it has taken command** is an order to one member, so it cancels
