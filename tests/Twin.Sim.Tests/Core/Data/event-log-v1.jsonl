@@ -86,3 +86,5 @@
 {"v":1,"type":"PlatoonOrderSent","time":142,"agent":"pl1","orderId":1,"squad":"s1","order":"TakeObjective"}
 {"v":1,"type":"PlatoonOrderArrived","time":157,"agent":"blue2","orderId":1,"squad":"s1","sender":"pl1","order":"TakeObjective"}
 {"v":1,"type":"PlatoonOrderRefused","time":157,"agent":"blue2","orderId":1,"squad":"s1","reason":"OffTheMap","text":"Point (5000, 80) is outside the map."}
+{"v":1,"type":"PlatoonOrderLapsed","time":277,"agent":"blue2","orderId":2,"squad":"s1","reason":"WaitTimedOut"}
+{"v":1,"type":"PlatoonOrderLapsed","time":280,"agent":"blue2","orderId":3,"squad":"s1","reason":"CancelledByPerson"}

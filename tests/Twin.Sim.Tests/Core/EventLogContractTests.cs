@@ -63,7 +63,8 @@ namespace Twin.Sim.Tests.Core;
 /// ends (82) and reaches the platoon leader pl1 (83; pl1 is not placed: radio events change no agent's replayed
 /// state); blue2's message 2 is cut short (84); red1, who carries no radio, is refused an order message (85).
 /// Backlog 0025 appends: pl1 sends order 1, to take an objective, to squad s1 (86); it reaches blue2, who leads the squad
-/// (87), and blue2 refuses it, as the objective is off the map (88).
+/// (87), and blue2 refuses it, as the objective is off the map (88). Two later orders lapse while they wait for a drill
+/// under fire: order 2 at its time limit (89), order 3 because a person gave the squad another order (90).
 /// </para>
 /// </summary>
 public class EventLogContractTests
