@@ -140,6 +140,13 @@ public sealed class ScenarioRun
     public PlatoonOrderArrived RunUntilOrderArrives(int orderId, TimeSpan timeout) =>
         RunUntilLogged<PlatoonOrderArrived>(e => e.OrderId == orderId, timeout, $"order {orderId} arrives");
 
+    /// <summary>
+    /// What squad leaders have reported about platoon orders to <paramref name="unitId"/> over the net (backlog 0024), in the
+    /// order its radio received it.
+    /// </summary>
+    public IReadOnlyList<OrderReport> OrderReportsTo(string unitId) =>
+        [.. Simulation.MessagesReceivedBy(unitId).Select(m => m.Payload).OfType<OrderReport>()];
+
     /// <summary>The logged receipts of message <paramref name="messageId"/>, in the order they were logged.</summary>
     public IReadOnlyList<TransmissionReceived> ReceiptsOf(int messageId) =>
         Events.OfType<TransmissionReceived>().Where(e => e.MessageId == messageId).ToList();
