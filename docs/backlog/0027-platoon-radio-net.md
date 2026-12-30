@@ -62,7 +62,7 @@ Sources: *Jääkärijoukkueen ja -ryhmän käsikirja* (2018), pp. 19, 28, 51; *J
   state hash. Fine for task 1; 0024 needs a way to take messages off it once read (Hugo, PR #128).
 - **What was received is state** (Hugo, PR #128, 2026-12-29). The state hash has the whole received message, its payload
   too, not only its id: 0024 and 0025 will act on it. A payload that is not an `Order` is hashed by its `ToString()`
-  only, so 0024 must give its reports a hash of their own (`AddTo`) before it sends them.
+  only, so 0024 gives its reports a hash of their own (`OrderReport.AddTo`).
 - **An undefined kind of message throws at `TryTransmit`** (Hugo, PR #128, 2026-12-29). It is a fault in the caller, not
   a refusal, and it must not surface later in the tick where the message would go on the air.
 - **Refusal texts name the unit without quotes** (`red1 carries no radio.`): the event log's JSON writer escapes `'`,

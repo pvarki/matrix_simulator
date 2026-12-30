@@ -103,7 +103,7 @@ internal sealed class PlatoonOrderTraffic
                 }
                 else
                 {
-                    simulation.Queue(leaderId, order);
+                    simulation.Queue(leaderId, order, new ReceivedOrder(waiting.Sent.Id, order, waiting.HeardBy, waiting.NetId));
                 }
             }
             else if (simulation.TimeSeconds >= waiting.ArrivedAt + limit - TimeEpsilon)
@@ -209,7 +209,8 @@ internal sealed class PlatoonOrderTraffic
     {
         simulation.Log(new PlatoonOrderRefused(
             simulation.TimeSeconds, leaderId, order.Sent.Id, squad.Id, rejection.Reason, rejection.Text));
-        Answer(simulation, squad, order, new OrderRefusal(order.Sent.Id, squad.Id, rejection.Reason, rejection.Text));
+        Answer(simulation, squad, order.NetId, order.HeardBy, MessageKind.AdvanceReport,
+            new OrderRefusal(order.Sent.Id, squad.Id, rejection.Reason, rejection.Text));
     }
 
     private void Lapse(Simulation simulation, Squad squad, WaitingOrder order, OrderLapseReason reason)
@@ -217,22 +218,22 @@ internal sealed class PlatoonOrderTraffic
         _waiting.Remove(order);
         var agentId = squad.LeaderId ?? order.HeardBy;
         simulation.Log(new PlatoonOrderLapsed(simulation.TimeSeconds, agentId, order.Sent.Id, squad.Id, reason));
-        Answer(simulation, squad, order, new OrderLapse(order.Sent.Id, squad.Id, reason));
+        Answer(simulation, squad, order.NetId, order.HeardBy, MessageKind.AdvanceReport, new OrderLapse(order.Sent.Id, squad.Id, reason));
     }
 
     /// <summary>
-    /// The squad answers on the net the order came over: its leader if it has a working radio there, else the member who
-    /// heard the order, else any other member who has one. With none, the sender is not told.
+    /// The squad answers on <paramref name="netId"/>, the net the order came over: its leader if it has a working radio there,
+    /// else the member who heard the order, else any other member who has one. With none, the sender is not told.
     /// </summary>
-    private static void Answer(Simulation simulation, Squad squad, WaitingOrder order, object payload)
+    internal static void Answer(Simulation simulation, Squad squad, string netId, string heardBy, MessageKind kind, object payload)
     {
         var speaker = squad.Members.Select(m => m.UnitId)
-            .Where(id => simulation.Radio.NetOf(id) == order.NetId && IsInAction(simulation, id))
-            .OrderBy(id => id == squad.LeaderId ? 0 : id == order.HeardBy ? 1 : 2)
+            .Where(id => simulation.Radio.NetOf(id) == netId && IsInAction(simulation, id))
+            .OrderBy(id => id == squad.LeaderId ? 0 : id == heardBy ? 1 : 2)
             .FirstOrDefault();
         if (speaker is not null)
         {
-            simulation.TryTransmit(speaker, MessageKind.AdvanceReport, payload);
+            simulation.TryTransmit(speaker, kind, payload);
         }
     }
 

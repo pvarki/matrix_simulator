@@ -1,3 +1,4 @@
+using Twin.Sim.Decisions;
 using Twin.Sim.Orders;
 
 namespace Twin.Sim.Events;
@@ -48,4 +49,17 @@ public sealed record PlatoonOrderRefused(double Time, string AgentId, int OrderI
 /// <param name="SquadId">The squad.</param>
 /// <param name="Reason">Why it lapsed.</param>
 public sealed record PlatoonOrderLapsed(double Time, string AgentId, int OrderId, string SquadId, OrderLapseReason Reason)
+    : SimEvent(Time, AgentId);
+
+/// <summary>
+/// A squad leader reported about a platoon leader's order (backlog 0024): its squad starts on it, or it has ended. The report
+/// goes over the net as an <see cref="OrderReport"/>, if anyone in the squad has a working radio.
+/// </summary>
+/// <param name="Time">Simulated time.</param>
+/// <param name="AgentId">The squad's leader.</param>
+/// <param name="OrderId">The order.</param>
+/// <param name="SquadId">The squad.</param>
+/// <param name="Stage"><see cref="SquadStage.Starting"/>, <see cref="SquadStage.Done"/> or <see cref="SquadStage.Interrupted"/>.</param>
+/// <param name="End">How the order ended; null for a start.</param>
+public sealed record OrderReported(double Time, string AgentId, int OrderId, string SquadId, SquadStage Stage, OrderEnd? End)
     : SimEvent(Time, AgentId);

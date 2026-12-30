@@ -277,6 +277,7 @@ internal static class SquadAdvancing
         if (!advance.Holding && !advance.ContactBroken)
         {
             simulation.Log(new AdvanceEnded(simulation.TimeSeconds, leader.Id, squad.Id, reason));
+            simulation.OrderReports.AdvanceEnded(squad, leader, advance, reason); // backlog 0024
         }
 
         if (reason == AdvanceEndReason.Order)
@@ -351,6 +352,7 @@ internal static class SquadAdvancing
         }
 
         simulation.Log(new AdvanceEnded(now, leader.Id, squad.Id, AdvanceEndReason.ContactBroken));
+        simulation.OrderReports.AdvanceEnded(squad, leader, advance, AdvanceEndReason.ContactBroken); // backlog 0024
         advance.ContactBroken = true;
         EndBound(advance);
         advance.BoundedTeams.Clear();

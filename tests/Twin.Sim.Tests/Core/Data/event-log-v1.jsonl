@@ -90,3 +90,5 @@
 {"v":1,"type":"TransmissionRelayed","time":155,"agent":"blue3","messageId":4,"relayOf":3}
 {"v":1,"type":"PlatoonOrderLapsed","time":277,"agent":"blue2","orderId":2,"squad":"s1","reason":"WaitTimedOut"}
 {"v":1,"type":"PlatoonOrderLapsed","time":280,"agent":"blue2","orderId":3,"squad":"s1","reason":"CancelledByPerson"}
+{"v":1,"type":"OrderReported","time":281,"agent":"blue2","orderId":4,"squad":"s1","stage":"Starting"}
+{"v":1,"type":"OrderReported","time":320,"agent":"blue2","orderId":4,"squad":"s1","stage":"Done","end":"ObjectiveHeld"}

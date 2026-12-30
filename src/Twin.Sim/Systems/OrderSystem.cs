@@ -14,10 +14,13 @@ namespace Twin.Sim.Systems;
 /// </summary>
 internal sealed class OrderSystem : ISimSystem
 {
-    private readonly List<(string UnitId, Order Order)> _pendingOrders = [];
+    private readonly List<(string UnitId, Order Order, ReceivedOrder? Received)> _pendingOrders = [];
 
-    /// <summary>Queues a validated order for the next tick.</summary>
-    internal void Enqueue(string unitId, Order order) => _pendingOrders.Add((unitId, order));
+    /// <summary>
+    /// Queues a validated order for the next tick. <paramref name="received"/> is the platoon leader's order it came as; null
+    /// if it was given directly.
+    /// </summary>
+    internal void Enqueue(string unitId, Order order, ReceivedOrder? received = null) => _pendingOrders.Add((unitId, order, received));
 
     /// <summary>
     /// True if <paramref name="unitId"/> has a <see cref="DefendPosition"/> order queued that has not taken effect yet: it is
@@ -35,7 +38,7 @@ internal sealed class OrderSystem : ISimSystem
         ArgumentNullException.ThrowIfNull(simulation);
         for (_applying = 0; _applying < _pendingOrders.Count; _applying++)
         {
-            var (unitId, order) = _pendingOrders[_applying];
+            var (unitId, order, received) = _pendingOrders[_applying];
             var unit = simulation.GetUnit(unitId);
             if (OrderValidator.OutOfAction(unit) is { } outOfAction)
             {
@@ -224,6 +227,11 @@ internal sealed class OrderSystem : ISimSystem
                     break;
                 default:
                     throw new InvalidOperationException($"Unhandled order type {order.GetType().Name}.");
+            }
+
+            if (simulation.SquadOf(unitId) is { } taker && taker.LeaderId == unitId)
+            {
+                simulation.OrderReports.TookEffect(taker, unit, order, received); // backlog 0024
             }
         }
 

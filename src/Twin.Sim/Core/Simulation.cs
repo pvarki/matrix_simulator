@@ -141,6 +141,9 @@ public sealed class Simulation
     /// <summary>The platoon leaders' orders on their way to their squads (backlog 0025).</summary>
     internal PlatoonOrderTraffic PlatoonOrders { get; } = new();
 
+    /// <summary>What the squad leaders report about those orders (backlog 0024).</summary>
+    internal SquadOrderReports OrderReports { get; } = new();
+
     /// <summary>Number of ticks completed.</summary>
     public long Tick { get; private set; }
 
@@ -526,8 +529,11 @@ public sealed class Simulation
         _orders.Enqueue(unitId, order);
     }
 
-    /// <summary>Queues an order <see cref="OrderValidator"/> has accepted; it takes effect on the next tick.</summary>
-    internal void Queue(string unitId, Order order) => _orders.Enqueue(unitId, order);
+    /// <summary>
+    /// Queues a platoon leader's order <see cref="OrderValidator"/> has accepted, with how the squad received it; it takes
+    /// effect on the next tick.
+    /// </summary>
+    internal void Queue(string unitId, Order order, ReceivedOrder received) => _orders.Enqueue(unitId, order, received);
 
     /// <summary>
     /// Sends a platoon leader's order to a squad over <paramref name="senderId"/>'s radio (backlog 0025). It arrives when a
@@ -803,6 +809,7 @@ public sealed class Simulation
         hash.AddAll(_pits, pit => pit.AddTo(hash));
         Radio.AddTo(hash);
         PlatoonOrders.AddTo(hash);
+        OrderReports.AddTo(hash);
         return hash.Value;
     }
 }

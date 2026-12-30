@@ -161,6 +161,10 @@ internal sealed class RadioNets
         {
             refusal.AddTo(hash);
         }
+        else if (message.Payload is OrderReport report)
+        {
+            report.AddTo(hash);
+        }
         else
         {
             hash.Add(message.Payload.ToString());

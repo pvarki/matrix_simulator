@@ -4,6 +4,7 @@ using System.Text.Json;
 using Twin.Sim.Belief;
 using Twin.Sim.Combat;
 using Twin.Sim.Command;
+using Twin.Sim.Decisions;
 using Twin.Sim.Geometry;
 using Twin.Sim.Orders;
 using Twin.Sim.Radio;
@@ -501,6 +502,16 @@ public static class EventLog
                 w.WriteString("squad", orderLapsed.SquadId);
                 w.WriteString("reason", orderLapsed.Reason.ToString());
                 break;
+            case OrderReported orderReported:
+                w.WriteNumber("orderId", orderReported.OrderId);
+                w.WriteString("squad", orderReported.SquadId);
+                w.WriteString("stage", orderReported.Stage.ToString());
+                if (orderReported.End is { } orderEnd)
+                {
+                    w.WriteString("end", orderEnd.ToString());
+                }
+
+                break;
             default:
                 throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e));
         }
@@ -646,6 +657,9 @@ public static class EventLog
                 Enum.Parse<OrderRejectionReason>(Text(j, "reason")), Text(j, "text")),
             Tags.PlatoonOrderLapsed => new PlatoonOrderLapsed(time, agent, j.GetProperty("orderId").GetInt32(), Text(j, "squad"),
                 Enum.Parse<OrderLapseReason>(Text(j, "reason"))),
+            Tags.OrderReported => new OrderReported(time, agent, j.GetProperty("orderId").GetInt32(), Text(j, "squad"),
+                Enum.Parse<SquadStage>(Text(j, "stage")),
+                j.TryGetProperty("end", out var orderEnd) ? Enum.Parse<OrderEnd>(orderEnd.GetString() ?? string.Empty) : null),
             _ => throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"Unknown event type '{type}'.")),
         };
     }
@@ -722,6 +736,7 @@ public static class EventLog
         TransmissionMissed => Tags.TransmissionMissed,
         TransmissionRelayed => Tags.TransmissionRelayed,
         PlatoonOrderLapsed => Tags.PlatoonOrderLapsed,
+        OrderReported => Tags.OrderReported,
         _ => throw new ArgumentException($"Unknown event type {e.GetType().Name}.", nameof(e)),
     };
 
@@ -984,6 +999,7 @@ public static class EventLog
         public const string TransmissionMissed = "TransmissionMissed";
         public const string TransmissionRelayed = "TransmissionRelayed";
         public const string PlatoonOrderLapsed = "PlatoonOrderLapsed";
+        public const string OrderReported = "OrderReported";
     }
 }
 

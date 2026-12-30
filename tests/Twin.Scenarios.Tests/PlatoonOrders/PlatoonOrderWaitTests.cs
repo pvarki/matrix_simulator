@@ -1,5 +1,6 @@
 using Twin.Sim.Combat;
 using Twin.Sim.Corridors;
+using Twin.Sim.Decisions;
 using Twin.Sim.Events;
 using Twin.Sim.Geometry;
 using Twin.Sim.Orders;
@@ -420,7 +421,8 @@ public class PlatoonOrderWaitTests
         Assert.Equal((Second, Second), (tookCommand.AgentId, effect.AgentId));
         Assert.Equal(tookCommand.Time + SpecV01.DtSeconds, effect.Time, precision: 9);
         Assert.Single(sim.Events.OfType<PlatoonOrderSent>()); // nobody asked for it again
-        Assert.DoesNotContain(sim.Events.OfType<TransmissionQueued>(), e => e.AgentId == Second);
+        Assert.Single(sim.Events.OfType<TransmissionQueued>(), e => e.AgentId == Second); // only its report that it starts (0024)
+        Assert.Equal((Second, SquadStage.Starting), Assert.Single(sim.Events.OfType<OrderReported>().Select(e => (e.AgentId, e.Stage))));
     }
 
     [Fact]
