@@ -268,7 +268,7 @@ member itself; a member who watched it move kept the old position, and nobody re
 - **ET2 Reporting a move** (decided). A squad member who sees a known enemy more than `TrackReportMeters` from the
   position it last reported or learned reports it as it would a spotting (its command reaction time later, spoken, within
   voice range; logged as `SpotReported`). Every hearer takes the new position (`SpotReceived`). The report is relayed on
-  until the leader knows a position within `TrackReportMeters` of it.
+  until the leader has heard it or newer news (changed by backlog 0015 B4.7).
 - **ET3 Not a new contact** (decided). A known enemy's new position, seen or heard, neither stops nor alerts a member, nor
   halts the squad, nor starts a strike decision, nor ends a hold (AB4 stays for a new enemy).
 - **ET4 An advance acts on it.** A strike leg goes for the enemy's latest known positions (AW13).
@@ -1017,6 +1017,16 @@ API the A4 tests need:
   known (AD1).
 - When no team has anywhere to go, the squad holds and fires, and the RJ looks again after `RetrySeconds`.
 - A member unable to move (pinned, out of action, heavily suppressed) does not hold the next bound up (AD2).
+- The RJ orders no bound that would move nobody where it still has to go: to a team that has bounded in this advance,
+  where each member is pinned, heavily suppressed, still on a route, at its spot, or already level with the front (at
+  assault distance) or within the objective's radius (at the objective). Its turn passes as in AD5, and the RJ looks
+  again later (bug fix, developer, 2026-12-10). Before, such a bound counted as done at once (AD2) and was ordered again
+  and again: every tick on `scenarios/st1`, where an acting squad leader alone in its team could not move while breaking
+  contact, and every few seconds for a team kept short of the objective, or of level, by one member (at assault
+  distance the others' spots shifted a little each time). A bound that moves a member where it still has to go is still ordered whatever the fire
+  situation (AD6), and so is a team's first bound; a team bounds on without a member that cannot move (AD2). A new
+  advance, or a broken contact, starts afresh. At assault distance the squad waits for such a team behind to come level
+  instead of ending the advance (AD7).
 - A completed `MoveTo` now logs `Arrived`, as a corridor move does (AD1's test waits for it). A squad run whose leader
   has a `MoveTo` now ends when the leader arrives (`RunEnd`), as corridor runs already did.
 

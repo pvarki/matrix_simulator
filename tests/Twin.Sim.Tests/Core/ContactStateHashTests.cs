@@ -1,4 +1,5 @@
 using Twin.Sim.Belief;
+using Twin.Sim.Combat;
 using Twin.Sim.Geometry;
 using Twin.Testing;
 
@@ -6,7 +7,7 @@ namespace Twin.Sim.Tests.Core;
 
 /// <summary>
 /// The state hash (docs/adr/0005) sees an agent's contacts (backlog 0015 B2, ADR 0019 "Where the code goes"): adding one,
-/// and changing its position, time, source or radius. Written through <c>AgentBelief.SetContact</c>, the internal write that
+/// and changing its position, time, source, radius or posture. Written through <c>AgentBelief.SetContact</c>, the internal write that
 /// perception uses. Kept apart from <see cref="BreakContactStateHashTests"/>, as its pattern.
 /// </summary>
 public class ContactStateHashTests
@@ -22,6 +23,11 @@ public class ContactStateHashTests
             ["time"] = (s => Set(s, Seen), s => Set(s, Seen with { TimeSeconds = 6 })),
             ["source"] = (s => Set(s, Seen), s => Set(s, Seen with { Source = ContactSource.LastSeen })),
             ["radius"] = (s => Set(s, Seen), s => Set(s, Seen with { Radius = 1 })),
+            // Only the posture changes: the time is not refreshed, so nothing else in the contact moves (backlog 0015, task 6).
+            ["posture"] = (s => Set(s, Seen with { Posture = Posture.Standing }), s => Set(s, Seen with { Posture = Posture.Prone })),
+            // Unknown against Standing (the first posture): a hash that wrote unknown as 0 would miss this one.
+            ["posture-standing"] = (s => Set(s, Seen), s => Set(s, Seen with { Posture = Posture.Standing })),
+            ["posture-known"] = (s => Set(s, Seen), s => Set(s, Seen with { Posture = Posture.Prone })),
         };
 
     /// <summary>Names of the mutation cases, for the theory.</summary>

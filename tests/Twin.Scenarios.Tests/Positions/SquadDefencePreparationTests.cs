@@ -104,13 +104,13 @@ public class SquadDefencePreparationTests
     /// The squad prepared on both flanks and back in its primary positions after the right exchange positions, run once
     /// for every fact that only reads it (they must not order, step or run it on).
     /// </summary>
-    private static readonly Lazy<ScenarioRun> Prepared = new(PrepareBothFlanks);
+    private static readonly SharedRun Prepared = SharedRun.Start("the squad back in its primary positions after the right exchange positions", PrepareBothFlanks);
 
     private static ScenarioRun PrepareBothFlanks() =>
         Ordered().RunUntil(s => BackInPrimary(s, 2), Preparation, "the squad back in its primary positions after the right exchange positions");
 
     /// <summary>A blue fighter, not in the squad, 150 m left (west) of the area's centre: it holds the left flank.</summary>
-    private static readonly Lazy<ScenarioRun> LeftFlankHeld = new(() =>
+    private static readonly SharedRun LeftFlankHeld = SharedRun.Start("with the left flank held, the squad back in its primary positions after the right exchange positions", () =>
         Ordered(more: s => s.WithFighter("n1", Centre + new Vec2(-150, 0), Side.Blue, RulesOfEngagement.HoldFire))
             .RunUntil(s => BackInPrimary(s, 1), Preparation, "the squad back in its primary positions after the right exchange positions"));
 
@@ -119,7 +119,7 @@ public class SquadDefencePreparationTests
     [Fact]
     public void EX1_once_its_primary_positions_are_settled_the_leader_tells_the_squad_to_remember_them()
     {
-        var sim = Prepared.Value;
+        var sim = Prepared.Require();
 
         var remembered = Assert.IsType<SquadPositionsRemembered>(Remembered(sim, PositionKind.Primary));
         var ready = sim.Events.OfType<SquadDefenceReady>().Last(e => e.Kind == PositionKind.Primary);
@@ -135,7 +135,7 @@ public class SquadDefencePreparationTests
     [Fact]
     public void EX1_the_leader_lists_every_member_at_the_spot_it_holds_observing_its_teams_share()
     {
-        var sim = Prepared.Value;
+        var sim = Prepared.Require();
 
         var remembered = Assert.IsType<SquadPositionsRemembered>(Remembered(sim, PositionKind.Primary));
         var assigned = Assignments(sim, PositionKind.Primary).Last();
@@ -151,7 +151,7 @@ public class SquadDefencePreparationTests
     [Fact]
     public void EX1_no_member_moves_from_the_spot_it_remembered_before_the_next_step()
     {
-        var sim = Prepared.Value;
+        var sim = Prepared.Require();
 
         var remembered = Assert.IsType<SquadPositionsRemembered>(Remembered(sim, PositionKind.Primary));
         var next = Assignments(sim, PositionKind.LeftExchange).First();
@@ -161,7 +161,7 @@ public class SquadDefencePreparationTests
     [Fact]
     public void EX1_each_member_remembers_its_spot_when_the_command_reaches_it_with_the_squads_delays()
     {
-        var sim = Prepared.Value;
+        var sim = Prepared.Require();
 
         var command = Commands(sim, SpecDefence.RememberPositionsCommand).First();
         const double Experienced = SpecSquad.ExperiencedReactionSeconds;
@@ -201,7 +201,7 @@ public class SquadDefencePreparationTests
     [Fact]
     public void EX2_the_leader_then_places_the_squad_for_a_threat_turned_60_degrees_to_the_left()
     {
-        var sim = Prepared.Value;
+        var sim = Prepared.Require();
 
         var left = Assignments(sim, PositionKind.LeftExchange).First();
         var remember = Commands(sim, SpecDefence.RememberPositionsCommand).First();
@@ -217,7 +217,7 @@ public class SquadDefencePreparationTests
     [Fact]
     public void EX2_every_member_chooses_a_new_position_in_its_slice_of_the_ordered_area()
     {
-        var sim = Prepared.Value;
+        var sim = Prepared.Require();
 
         var left = Assignments(sim, PositionKind.LeftExchange).First();
         Assert.All(Members, id =>
@@ -236,7 +236,7 @@ public class SquadDefencePreparationTests
     [Fact]
     public void EX3_once_settled_the_members_remember_the_left_exchange_positions()
     {
-        var sim = Prepared.Value;
+        var sim = Prepared.Require();
 
         var remembered = Assert.IsType<SquadPositionsRemembered>(Remembered(sim, PositionKind.LeftExchange));
         var ready = sim.Events.OfType<SquadDefenceReady>().Last(e => e.Kind == PositionKind.LeftExchange);
@@ -253,7 +253,7 @@ public class SquadDefencePreparationTests
     [Fact]
     public void EX3_then_every_member_walks_back_to_its_remembered_primary_spot()
     {
-        var sim = Prepared.Value;
+        var sim = Prepared.Require();
 
         var leftRemembered = Assert.IsType<SquadPositionsRemembered>(Remembered(sim, PositionKind.LeftExchange));
         var back = Commands(sim, SpecDefence.ReturnToPositionsCommand).First();
@@ -272,7 +272,7 @@ public class SquadDefencePreparationTests
     [Fact]
     public void EX3_knowing_of_no_enemy_a_member_walks_back_upright()
     {
-        var sim = Prepared.Value;
+        var sim = Prepared.Require();
 
         var back = Commands(sim, SpecDefence.ReturnToPositionsCommand).First();
         var right = Assignments(sim, PositionKind.RightExchange).First();
@@ -293,7 +293,7 @@ public class SquadDefencePreparationTests
     [Fact]
     public void EX3_back_in_its_primary_spot_each_member_crouches_and_observes_its_primary_sector()
     {
-        var sim = Prepared.Value;
+        var sim = Prepared.Require();
 
         Assert.All(Members, id =>
         {
@@ -310,7 +310,7 @@ public class SquadDefencePreparationTests
     [Fact]
     public void EX4_the_right_exchange_positions_follow_with_the_threat_turned_60_degrees_to_the_right()
     {
-        var sim = Prepared.Value;
+        var sim = Prepared.Require();
 
         var right = Assignments(sim, PositionKind.RightExchange).First();
         var back = Commands(sim, SpecDefence.ReturnToPositionsCommand).First();
@@ -323,7 +323,7 @@ public class SquadDefencePreparationTests
     [Fact]
     public void EX4_the_squad_remembers_primary_left_and_right_positions_in_that_order_and_goes_back_after_each_exchange()
     {
-        var sim = Prepared.Value;
+        var sim = Prepared.Require();
 
         Assert.Equal(
             [PositionKind.Primary, PositionKind.LeftExchange, PositionKind.RightExchange],
@@ -336,7 +336,7 @@ public class SquadDefencePreparationTests
     [Fact]
     public void EX4_every_member_remembers_its_primary_left_and_right_positions()
     {
-        var sim = Prepared.Value;
+        var sim = Prepared.Require();
 
         Assert.All(Members, id => Assert.Equal(
             [PositionKind.Primary, PositionKind.LeftExchange, PositionKind.RightExchange],
@@ -348,7 +348,7 @@ public class SquadDefencePreparationTests
     [Fact]
     public void EX5_a_friendly_fighter_on_the_left_flank_skips_the_left_exchange_positions()
     {
-        var sim = LeftFlankHeld.Value;
+        var sim = LeftFlankHeld.Require();
 
         var skipped = Assert.Single(sim.Events.OfType<SquadExchangeSkipped>());
         Assert.Equal(("rj", "r1", PositionKind.LeftExchange, "n1"), (skipped.AgentId, skipped.SquadId, skipped.Kind, skipped.HeldBy));
@@ -359,7 +359,7 @@ public class SquadDefencePreparationTests
     [Fact]
     public void EX5_the_right_exchange_positions_still_follow()
     {
-        var sim = LeftFlankHeld.Value;
+        var sim = LeftFlankHeld.Require();
 
         Assert.Equal(
             [PositionKind.Primary, PositionKind.RightExchange],
@@ -383,23 +383,27 @@ public class SquadDefencePreparationTests
     /// up the moment the leader tells the squad to remember its primary positions, and the squad then sees it. Both sides
     /// hold fire, so no one shoots and no one goes into the contact drill.
     /// </summary>
-    private static readonly Lazy<ScenarioRun> SeenDuringPreparation = new(() =>
-    {
-        var sim = Ordered(
-            ground: m => m.WithMound(fromX: 100, fromY: 282, toX: 225, toY: 284, height: 0.8),
-            more: s => s.WithFighter("red", new Vec2(162, 290), Side.Red, RulesOfEngagement.HoldFire));
-        sim.Order("red", new SetPosture(Posture.Prone));
-        sim.RunUntil(s => Remembered(s, PositionKind.Primary) is not null, Preparation, "the leader tells the squad to remember");
-        Assert.False(sim.Simulation.KnowsOf("rj", "red"), "the leader saw red before it stood up");
-        sim.Order("red", new SetPosture(Posture.Standing));
-        sim.RunUntil(s => s.Simulation.KnowsOf("rj", "red"), TimeSpan.FromSeconds(30), "the leader knows of red");
-        return sim.RunFor(TimeSpan.FromMinutes(5));
-    });
+    private static readonly SharedRun SeenDuringPreparation = SharedRun.Start("the leader tells the squad to remember", () =>
+        {
+            var sim = Ordered(
+                ground: m => m.WithMound(fromX: 100, fromY: 282, toX: 225, toY: 284, height: 0.8),
+                more: s => s.WithFighter("red", new Vec2(162, 290), Side.Red, RulesOfEngagement.HoldFire));
+            sim.Order("red", new SetPosture(Posture.Prone));
+            sim.RunUntil(s => Remembered(s, PositionKind.Primary) is not null, Preparation, "the leader tells the squad to remember");
+            Assert.False(sim.Simulation.KnowsOf("rj", "red"), "the leader saw red before it stood up");
+            return sim;
+        })
+        .Stage("the leader knows of red", sim =>
+        {
+            sim.Order("red", new SetPosture(Posture.Standing));
+            sim.RunUntil(s => s.Simulation.KnowsOf("rj", "red"), TimeSpan.FromSeconds(30), "the leader knows of red");
+        })
+        .Stage("five minutes after the leader knows of red", sim => sim.RunFor(TimeSpan.FromMinutes(5)));
 
     [Fact]
     public void EX6_an_enemy_seen_during_the_preparation_stops_it()
     {
-        var sim = SeenDuringPreparation.Value;
+        var sim = SeenDuringPreparation.Require();
 
         Assert.DoesNotContain(sim.Events.OfType<SquadDefenceAssigned>(), e => e.Kind != PositionKind.Primary);
         Assert.Single(sim.Events.OfType<SquadPositionsRemembered>());
@@ -409,37 +413,51 @@ public class SquadDefencePreparationTests
     [Fact]
     public void EX6_the_positions_remembered_before_the_enemy_was_seen_are_kept()
     {
-        var sim = SeenDuringPreparation.Value;
+        var sim = SeenDuringPreparation.Require();
 
         Assert.All(Members, id => Assert.True(sim.Unit(id).RememberedPositions.ContainsKey(PositionKind.Primary), $"{id} forgot its primary position"));
     }
 
     // Criterion 7: Stop ends the preparation, and the members forget their positions.
 
+    /// <summary>What <see cref="Stopped"/> records: when <see cref="Stop"/> was given, and who still remembered anything one tick after it.</summary>
+    private static readonly StopRecord AtStop = new();
+
+    private sealed class StopRecord
+    {
+        public double StoppedAt { get; set; }
+
+        public List<string> StillRemembering { get; set; } = [];
+    }
+
+    private const string OneTickAfterStop = "one tick after Stop";
+
     /// <summary>
     /// Stopped once every member remembers its primary position: who still remembered anything one tick after
     /// <see cref="Stop"/>, then the run two minutes on.
     /// </summary>
-    private static readonly Lazy<(ScenarioRun Sim, double StoppedAt, List<string> StillRemembering)> Stopped = new(() =>
-    {
-        var sim = Ordered().RunUntil(
-            s => Members.All(id => s.Unit(id).RememberedPositions.ContainsKey(PositionKind.Primary)), Preparation, "every member remembers");
-        var stoppedAt = sim.TimeSeconds;
-        sim.Order("rj", new Stop()).Step();
-        var still = Members.Where(id => sim.Unit(id).RememberedPositions.Count > 0).ToList();
-        return (sim.RunFor(TimeSpan.FromMinutes(2)), stoppedAt, still);
-    });
+    private static readonly SharedRun Stopped = SharedRun.Start("every member remembers", () => Ordered().RunUntil(
+            s => Members.All(id => s.Unit(id).RememberedPositions.ContainsKey(PositionKind.Primary)), Preparation, "every member remembers"))
+        .Stage(OneTickAfterStop, sim =>
+        {
+            AtStop.StoppedAt = sim.TimeSeconds;
+            sim.Order("rj", new Stop()).Step();
+            AtStop.StillRemembering = Members.Where(id => sim.Unit(id).RememberedPositions.Count > 0).ToList();
+        })
+        .Stage("two minutes after Stop", sim => sim.RunFor(TimeSpan.FromMinutes(2)));
 
     [Fact]
     public void EX7_stop_ends_the_preparation_and_the_members_forget_their_positions()
     {
-        Assert.Empty(Stopped.Value.StillRemembering);
+        Stopped.Require(OneTickAfterStop);
+        Assert.Empty(AtStop.StillRemembering);
     }
 
     [Fact]
     public void EX7_after_stop_the_leader_starts_no_further_step()
     {
-        var (sim, stoppedAt, _) = Stopped.Value;
+        var sim = Stopped.Require();
+        var stoppedAt = AtStop.StoppedAt;
 
         Assert.DoesNotContain(sim.Events.OfType<SquadDefenceAssigned>(), e => e.Time > stoppedAt);
         Assert.DoesNotContain(sim.Events.OfType<CommandIssued>(), e => e.Time > stoppedAt &&
@@ -451,7 +469,7 @@ public class SquadDefencePreparationTests
     [Fact]
     public void EX8_the_same_preparation_gives_byte_identical_logs_and_the_same_state_hash()
     {
-        var first = Prepared.Value;
+        var first = Prepared.Require();
         var second = PrepareBothFlanks(); // a run of its own
 
         var text = EventLog.ToJsonLines(first.Events);
@@ -463,7 +481,7 @@ public class SquadDefencePreparationTests
     [Fact]
     public void EX8_the_remembered_positions_and_the_kinds_survive_a_round_trip_through_the_log()
     {
-        var events = Prepared.Value.Events;
+        var events = Prepared.Require().Events;
         var text = EventLog.ToJsonLines(events);
 
         var read = EventLog.FromJsonLines(text);
@@ -480,7 +498,7 @@ public class SquadDefencePreparationTests
     [Fact]
     public void EX8_a_skipped_flank_survives_a_round_trip_through_the_log()
     {
-        var events = LeftFlankHeld.Value.Events;
+        var events = LeftFlankHeld.Require().Events;
 
         var read = EventLog.FromJsonLines(EventLog.ToJsonLines(events));
 

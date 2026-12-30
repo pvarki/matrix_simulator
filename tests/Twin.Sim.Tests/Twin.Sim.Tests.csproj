@@ -16,6 +16,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Twin.Sim/Twin.Sim.csproj" />
+    <ProjectReference Include="../../src/Twin.Headless/Twin.Headless.csproj" />
     <ProjectReference Include="../Twin.Testing/Twin.Testing.csproj" />
   </ItemGroup>
 </Project>

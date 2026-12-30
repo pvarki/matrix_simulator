@@ -6,6 +6,7 @@ using Twin.Sim.Events;
 using Twin.Sim.Geometry;
 using Twin.Sim.Movement;
 using Twin.Sim.Orders;
+using Twin.Sim.Radio;
 using Twin.Sim.Squads;
 using Twin.Sim.Systems;
 using Twin.Sim.Terrain;
@@ -53,7 +54,7 @@ public sealed class Simulation
     /// <summary>Creates a simulation over the given terrain.</summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// The configuration has a tick rate that is not positive, a scripted leader or permission rules with a negative or
-    /// non-finite value, or an undefined leader answer.
+    /// non-finite value, an undefined leader answer, or a radio time on the air that is not finite and positive.
     /// </exception>
     /// <exception cref="ArgumentNullException">The configuration's run information or one of its fields is null.</exception>
     /// <exception cref="NotSupportedException">The terrain is of a kind <see cref="TerrainChecksum"/> does not know.</exception>
@@ -75,7 +76,7 @@ public sealed class Simulation
             _orders, new CombatStatusSystem(), new SquadFollowSystem(), new SquadCohesionSystem(), new MovementSystem(),
             new CorridorMovementSystem(), new ContactDrillSystem(), new SpottingSystem(), new SpotReportSystem(),
             new FireSystem(), new SquadSystem(), new SquadAdvanceSystem(), new FiringPositionSystem(), new ObservationSystem(),
-            new DiggingSystem(),
+            new DiggingSystem(), new RadioNetSystem(),
         ];
     }
 
@@ -84,6 +85,9 @@ public sealed class Simulation
 
     /// <summary>Run parameters.</summary>
     public SimulationConfig Config { get; }
+
+    /// <summary>The leader above the units in play, who replies to their requests (ADR 0020); null if there is none.</summary>
+    internal Command.ILeader? PlatoonLeader => Config.Leader;
 
     /// <summary>Sight lines reused while neither end moves; a memo, not state (not in the state hash).</summary>
     internal SightCache SightLines { get; } = new();
@@ -130,6 +134,9 @@ public sealed class Simulation
 
         return stream;
     }
+
+    /// <summary>The radio nets (backlog 0027): radios, waiting messages, what is on the air and what was received.</summary>
+    internal RadioNets Radio { get; } = new();
 
     /// <summary>Number of ticks completed.</summary>
     public long Tick { get; private set; }
@@ -473,12 +480,124 @@ public sealed class Simulation
     /// ends the current order and leaves the unit idle where it is, with no current order. Squad orders go only to a
     /// squad's leader. Units out of action take no orders.
     /// </summary>
-    /// <exception cref="OrderRejectedException">The unit does not exist or the order is invalid.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="unitId"/> or <paramref name="order"/> is null.</exception>
+    /// <exception cref="OrderRejectedException">
+    /// The unit does not exist or the order is invalid; <see cref="OrderRejectedException.Reason"/> says why.
+    /// </exception>
     public void Issue(string unitId, Order order)
     {
+        ArgumentNullException.ThrowIfNull(unitId);
         ArgumentNullException.ThrowIfNull(order);
-        OrderValidator.Validate(this, unitId, order);
+        if (OrderValidator.Check(this, unitId, order) is { } rejection)
+        {
+            throw new OrderRejectedException(rejection);
+        }
+
         _orders.Enqueue(unitId, order);
+    }
+
+    /// <summary>
+    /// Issues an order like <see cref="Issue"/>, but returns a rejection instead of throwing (ADR 0020). On null the order
+    /// was accepted and queued exactly as by <see cref="Issue"/>. On a rejection nothing is queued, no state changes, and
+    /// <see cref="OrderRejected"/> is logged.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="unitId"/> or <paramref name="order"/> is null.</exception>
+    public OrderRejection? TryIssue(string unitId, Order order)
+    {
+        ArgumentNullException.ThrowIfNull(unitId);
+        ArgumentNullException.ThrowIfNull(order);
+        if (OrderValidator.Check(this, unitId, order) is { } rejection)
+        {
+            Log(OrderValidator.Rejected(TimeSeconds, unitId, order, rejection));
+            return rejection;
+        }
+
+        _orders.Enqueue(unitId, order);
+        return null;
+    }
+
+    /// <summary>
+    /// Gives a unit on the map a radio on the net <paramref name="netId"/> (backlog 0027). A unit carries at most one
+    /// radio; while it is out of action, its radio neither sends nor receives.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="carrierId"/> or <paramref name="netId"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// No unit has the id <paramref name="carrierId"/>, it already carries a radio, or <paramref name="netId"/> is empty.
+    /// </exception>
+    public void AddRadio(string carrierId, string netId)
+    {
+        ArgumentNullException.ThrowIfNull(carrierId);
+        ArgumentNullException.ThrowIfNull(netId);
+        if (!_units.ContainsKey(carrierId))
+        {
+            throw new ArgumentException($"No unit has the id '{carrierId}' to carry a radio.", nameof(carrierId));
+        }
+
+        if (Radio.NetOf(carrierId) is { } net)
+        {
+            throw new ArgumentException($"'{carrierId}' already carries a radio on the net '{net}'.", nameof(carrierId));
+        }
+
+        if (netId.Length == 0)
+        {
+            throw new ArgumentException("A radio's net needs an id.", nameof(netId));
+        }
+
+        Radio.Add(carrierId, netId);
+    }
+
+    /// <summary>
+    /// Sends a message over <paramref name="senderId"/>'s radio (backlog 0027). An accepted message waits for its net,
+    /// one speaker at a time per net: first queued first, then by the sender's id. On a free net a message queued
+    /// between ticks goes on the air in the next tick, and one a system queues inside a tick in that same tick; when
+    /// two or more senders queue at the same time, the first waits (<see cref="RadioRules.CollisionWaitSeconds"/>). It
+    /// reaches every other working radio on the net when its time on the air (<see cref="SimulationConfig.Radio"/>) ends, and is lost
+    /// if its sender goes out of action before then. The net does not look inside <paramref name="payload"/>, and
+    /// arriving does not act on it. Logs <see cref="TransmissionQueued"/>, or <see cref="TransmissionRefused"/> and
+    /// queues nothing.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is not a defined kind.</exception>
+    public TransmitResult TryTransmit(string senderId, MessageKind kind, object payload)
+    {
+        ArgumentNullException.ThrowIfNull(senderId);
+        ArgumentNullException.ThrowIfNull(payload);
+        if (!Enum.IsDefined(kind))
+        {
+            throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown message kind.");
+        }
+
+        TransmitRefusal? refusal = null;
+        if (!_units.TryGetValue(senderId, out var sender))
+        {
+            refusal = new(TransmitRefusalReason.UnknownSender, $"No unit has the id {senderId}.");
+        }
+        else if (Radio.NetOf(senderId) is null)
+        {
+            refusal = new(TransmitRefusalReason.NoRadio, $"{senderId} carries no radio.");
+        }
+        else if (sender.Health == Health.OutOfAction)
+        {
+            refusal = new(TransmitRefusalReason.CarrierOutOfAction, $"{senderId} is out of action; its radio is out of use.");
+        }
+
+        if (refusal is not null)
+        {
+            Log(new TransmissionRefused(TimeSeconds, senderId, kind, refusal.Reason, refusal.Text));
+            return new TransmitResult(null, refusal);
+        }
+
+        var message = Radio.Queue(senderId, kind, payload, TimeSeconds);
+        Log(new TransmissionQueued(TimeSeconds, senderId, message.Id, message.NetId, kind));
+        return new TransmitResult(message, null);
+    }
+
+    /// <summary>The messages <paramref name="unitId"/>'s radio has received, oldest first; empty if none.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="unitId"/> is null.</exception>
+    public IReadOnlyList<RadioMessage> MessagesReceivedBy(string unitId)
+    {
+        ArgumentNullException.ThrowIfNull(unitId);
+        return Radio.ReceivedBy(unitId);
     }
 
     /// <summary>Advances the simulation by exactly one tick.</summary>
@@ -580,6 +699,7 @@ public sealed class Simulation
         hash.AddAll(_units.Values, unit => unit.AddTo(hash));
         hash.AddAll(_squads.Values, squad => squad.AddTo(hash));
         hash.AddAll(_pits, pit => pit.AddTo(hash));
+        Radio.AddTo(hash);
         return hash.Value;
     }
 }

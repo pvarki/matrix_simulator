@@ -1,5 +1,6 @@
 using Twin.Sim.Combat;
 using Twin.Sim.Command;
+using Twin.Sim.Radio;
 using Twin.Sim.Squads;
 
 namespace Twin.Sim;
@@ -26,6 +27,9 @@ public sealed record SimulationConfig(int TickRateHz = 20, ulong Seed = 1)
 
     /// <summary>How soldiers dig pits that protect them from fire (backlog 0014).</summary>
     public DiggingRules Digging { get; init; } = DiggingRules.Default;
+
+    /// <summary>How long radio messages are on the air, and the wait when two start at once (backlog 0027).</summary>
+    public RadioRules Radio { get; init; } = RadioRules.Default;
 
     /// <summary>How commands travel in a squad: reaction, relay and takeover times (backlog 0004).</summary>
     public SquadDoctrine SquadDoctrine { get; init; } = SquadDoctrine.Default;

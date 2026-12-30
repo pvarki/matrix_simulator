@@ -1,6 +1,6 @@
 # 0017. Behaviour model: ordered rule systems, and how contact interrupts orders
 
-- Status: Proposed (stays Proposed until the product owner confirms the principle in section 2, open point 8)
+- Status: Proposed (until the team has reviewed it). The principle in section 2 is decided (open point 8).
 - Date: 2026-12-04
 
 ## Context
@@ -20,7 +20,8 @@ team should agree on it explicitly, or replace it knowingly. This ADR records th
   [ADR 0019](0019-agents-decide-on-belief.md) and [ADR 0018](0018-keyed-random-streams.md);
 - what decides behaviour in future: hand-written rules only (today), a **hybrid** (rules for the fighter's reflexes, a
   planner for the squad leader's goals that gives orders through the existing order path), or a planner for
-  everything. Still open.
+  everything. Proposed in [ADR 0020](0020-hybrid-decision-model.md): the hybrid, with an HTN planner for leaders,
+  the platoon leader first.
 
 Whatever is chosen, the priority rules in section 3 are today's behaviour, pinned by scenario tests. A new model keeps
 each of them or changes it knowingly, with its changed tests reviewed by a person (golden rule 5).
@@ -58,10 +59,9 @@ As in `docs/squad-behaviour.md`, "How behaviour is layered":
 3. **Decision rules**: the code in the systems.
 4. **Doctrine values**: the numbers in the records above.
 
-The principle, recorded in `docs/squad-behaviour.md` as the product owner's (2026-12-02): **the platoon leader's
-orders stand over the squad leader's own ideas.** Layers 1–2 constrain layer 3, never the other way round. (Backlog 0006,
-"Who decided", notes that older "product owner" marks in 0004–0006 most likely record the developer's decisions; who set
-this one is to be confirmed, open point 8.)
+The principle, recorded in `docs/squad-behaviour.md` (2026-12-02): **the platoon leader's orders stand over the squad
+leader's own ideas.** Layers 1–2 constrain layer 3, never the other way round. Decided by the development team
+(2026-12-19, open point 8); the earlier mark "product owner" was never confirmed.
 
 ### 3. Interrupt and priority rules
 These are the rules the code implements now. Each is pinned by scenario tests of the backlog item named. The "Where"
@@ -101,7 +101,8 @@ request.
 
 ## Alternatives considered
 These are the structures considered for the model this ADR records. They are not rejected for good: the choice of a
-future decision model (rules, hybrid or planner) is open and is decided separately (see Context).
+future decision model (rules, hybrid or planner) is decided separately, in [ADR 0020](0020-hybrid-decision-model.md)
+(see Context).
 
 - **A hybrid: reflex rules plus a planner for the squad leader** (for example a hierarchical task network, HTN, that
   turns a mission into squad orders and plans again when something changes). The current code already has its shape:
@@ -151,10 +152,12 @@ future decision model (rules, hybrid or planner) is open and is decided separate
 1. **An explicit arbitration layer.** Should the priority rules P1–P15 become one place in the code (a small priority
    list, a behaviour tree, or the reflex/planner split of a hybrid), so that a new rule states its place instead of
    adding a flag? Part of the decision on the future decision model (see Context); worth making before a second leader
-   level (platoon) is added.
+   level (platoon) is added. **Proposed in ADR 0020** (section 5): the reflex/planner split; the priority rules
+   stay in the systems, and a planner meets them only through the order path.
 2. **The squad leader as one component.** Gather the leader's decisions behind one interface, so the leader can be a
    rule set, a human or a script. (`ScriptedLeader` in `Command/Leader.cs` already scripts the answers of the leader
-   above the squad.)
+   above the squad.) **Proposed in ADR 0020** (section 5): one leader interface; the platoon leader is built behind it,
+   the squad leader moves behind it when a backlog item touches its decisions.
 3. **Doctrine per squad or per order.** `SquadDoctrine` is one set for the whole simulation and cannot be loaded from a
    scenario file (`ScenarioDefinition.SquadDoctrine`); nor is `Doctrine.Drill` (`ContactDrillRules`), while the rest of
    `Doctrine` is. Different units or experience levels may need their own.
@@ -173,12 +176,15 @@ future decision model (rules, hybrid or planner) is open and is decided separate
    `CeaseFire` end a drill under fire (P2), although elsewhere in the same method it treats both as orders that keep the
    current state (the reconnaissance flags, the watch). Whether that is intended is not recorded; if not, it is a
    behaviour change for a ticket, test first.
-8. **Who set the principle in section 2.** `docs/squad-behaviour.md` attributes it to the product owner; backlog 0006
-   ("Who decided") says such older marks most likely record the developer's decisions. The principle is the basis of
-   the priority table, so the product owner should confirm it before this ADR is accepted.
+8. **Who set the principle in section 2. Decided** (development team, 2026-12-19): the team sets it, and it stands as
+   written. `docs/squad-behaviour.md` attributed it to the product owner; backlog 0006 ("Who decided") says such older
+   marks most likely record the developer's decisions.
 9. **Orders from a planner during a drill.** Under P2 any new order ends a fighter's drill. If a planner (hybrid) starts
    to give orders, it needs a rule: wait until the drill waits for orders, or let some orders through as today's
-   posture and squad fire commands are.
-10. **Refused orders.** `OrderValidator` rejects an invalid order by throwing `OrderRejectedException`. That is enough
-    for a person or a scenario file, but a leader that decides on its own (a planner especially) needs the refusal and
-    its reason back, so it can choose again.
+   posture and squad fire commands are. **Proposed in ADR 0020** (section 5): a planner's order waits at
+   the squad until the drill returns fire (or its short drill ends) in every unit the order reaches, with a time limit;
+   in the first version this holds for the orders P2 lets through too. Orders from a person keep P2.
+10. **Rejected orders.** `OrderValidator` rejects an invalid order by throwing `OrderRejectedException`. That is enough
+    for a person or a scenario file, but a leader that decides on its own (a planner especially) needs the rejection
+    and its reason back, so it can choose again. **Proposed in ADR 0020** (section 5): a call that returns the rejection with
+    a reason from a closed set, logged as an event by that call only; the throwing `Simulation.Issue` stays.
