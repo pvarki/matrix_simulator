@@ -11,8 +11,8 @@ namespace Twin.Testing;
 /// It is a test tool, not the execution monitor of backlog 0026: it reads the true state of the squads. A step is active
 /// once its order has arrived at the squad, and done when the squad has then settled
 /// (<see cref="SquadMovementAssertions.SquadSettled"/>). That fits movement orders without contact, one at a time for each
-/// squad: an order that waits for a drill, or that a later step replaces, can look done too early. A refused order fails
-/// the run. A condition on a fact is not supported.
+/// squad: an order that waits for a drill, or that a later step replaces, can look done too early. A refused or lapsed
+/// order fails the run. A condition on a fact is not supported.
 /// </para>
 /// </summary>
 public sealed class ScriptedPlanLeader
@@ -62,6 +62,13 @@ public sealed class ScriptedPlanLeader
             throw new ScenarioAssertionException(
                 $"Expected {refused.SquadId} to take every order of the plan, but it refused order {refused.OrderId} at " +
                 $"t={refused.Time:0.##} s: {refused.Reason}.{Environment.NewLine}{_sim.Describe()}");
+        }
+
+        if (_sim.Events.OfType<PlatoonOrderLapsed>().FirstOrDefault(e => _orderIds.ContainsValue(e.OrderId)) is { } lapsed)
+        {
+            throw new ScenarioAssertionException(
+                $"Expected {lapsed.SquadId} to carry out every order of the plan, but order {lapsed.OrderId} lapsed at " +
+                $"t={lapsed.Time:0.##} s: {lapsed.Reason}.{Environment.NewLine}{_sim.Describe()}");
         }
 
         var tick = _sim.Simulation.Tick;

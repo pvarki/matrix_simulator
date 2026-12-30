@@ -16,8 +16,9 @@ namespace Twin.Scenarios.Tests.PlatoonOrders;
 /// <para>
 /// The platoon leader jj stands south of two squads of three on open ground, 200 m apart. jj and both squad leaders carry
 /// radios on the platoon net unless a test says otherwise. Not covered yet: that the squad is the sender's own (needs the
-/// platoon) and an order that arrives while the squad has no leader. An order that arrives during a drill is in
-/// <see cref="PlatoonOrderWaitTests"/> (criteria 7 to 11).
+/// platoon). An order that arrives during a drill is in <see cref="PlatoonOrderWaitTests"/> (criteria 7 to 11), one that
+/// arrives while the squad has no leader in <see cref="PlatoonOrderWaitEdgeTests"/>, and one that arrives after a newer
+/// one in <see cref="PlatoonOrderAgeTests"/>.
 /// </para>
 /// </summary>
 public class PlatoonOrderTripTests
