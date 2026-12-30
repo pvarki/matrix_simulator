@@ -27,6 +27,8 @@ squad crosses open ground or assaults, so that the enemy keeps its head down als
 ## Decided (developer, 2026-12-30)
 - **The fire opens on the platoon leader's word,** not when the squad is in position. Then it surprises the enemy just
   as the other squad starts.
+- **A fallen own fighter in the line of fire stops the support in that direction,** as in 0003. The exception is one known
+  to be dead. That is for later: the simulation knows only "out of action", not who is dead (question from Hugo, PR #176).
 
 ## Rules
 - **SF1 The order [PROPOSAL].** `SupportByFire(Position, Target, WidthMeters)`: where to fire from, the middle of the
@@ -49,8 +51,8 @@ squad crosses open ground or assaults, so that the enemy keeps its head down als
 - **SF7 Rate [PROPOSAL].** A burst every 2 s for the first minute after opening, then every 5 s: 30 + 50 bursts, a bit
   over 5 min. The crossing uses some of the dense minute, see "The delay before the crossing".
 - **SF8 Own troops [PROPOSAL].** The 30° rule stands. As own troops come into the line of fire, the fire shifts to the
-  part of the target that is still clear, and lifts when none is. It starts again when a part is clear. Whether a fallen
-  fighter counts is open question 7.
+  part of the target that is still clear, and lifts when none is. It starts again when a part is clear. A fallen fighter
+  counts as own troops (decided).
 - **SF9 A new target [PROPOSAL].** A new `SupportByFire` from the same position shifts the fire, and the squad does not
   move. Fire that is open stays open. `Defend` at the same position lifts it: the squad holds and fires only at what it
   sees.
@@ -116,7 +118,7 @@ crossing squad could get its order in advance and start when it hears the suppor
 9. A member under fire does its drill first, and the support goes on after it.
 10. Own troops in part of the target: the fire shifts to the rest. In all of it: the fire lifts and nobody fires toward
     them.
-11. The fire starts again when own troops have left the line of fire.
+11. The fire starts again when own troops have left the line of fire. It does not while one lies fallen there.
 12. At the reserve the support ends, the squad stays and still fires back.
 13. A new target from the same position shifts the fire, and no one leaves the position.
 14. The squad reports that it is firing, and that it has stopped, with the reason.
@@ -142,9 +144,6 @@ The same pull request updates the order tables in `docs/squad-behaviour.md` and 
 5. **Rate and length** (someone who knows the subject): is a minute of dense fire and then a slower rate right, and
    should the platoon leader choose it?
 6. **Do riflemen fire at the area too** (product owner; 0016 D2)? Proposal: no, not in the first version.
-7. **Does a fallen own fighter stop the support** (developer; Hugo, PR #176)? By 0003 it does. One who falls in the line
-   of fire during the assault then keeps the support quiet in that direction for good, just when it is needed most. The
-   answer needs a criterion of its own.
 
 ## Out of scope
 - Choosing the position, the target and the moment (0026).
@@ -152,6 +151,7 @@ The same pull request updates the order tables in `docs/squad-behaviour.md` and 
 - Opening fire at an agreed time or on a signal other than the order.
 - Picking up a fallen gunner's weapon, and ammunition supply.
 - Hits on own troops.
+- Telling a dead fighter from a wounded one, and firing past the dead.
 
 ## Doctrine
 Not filled yet: nothing above is taken from the manuals. To check: how a squad is ordered to support by fire, when fire
