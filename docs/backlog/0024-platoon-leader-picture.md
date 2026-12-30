@@ -151,7 +151,12 @@ In `Twin.Sim.Decisions`:
     `StrengthAt`, `AmmunitionAt`, `CanCarryOutAt`. A part not reported yet is null.
   - `OrderEnd` says how an order ended: the reasons of `AdvanceEndReason`, and `Arrived` for a movement order.
   - An order that was rejected or lapsed (0025) is not in the view yet: the squad never took it up, so it is not a
-    `LastEnded`. 0025 adds its place when it builds the refusal.
+    `LastEnded`. It gets a place of its own, below.
+- **An order the squad did not take up (Hugo, PR #171, 2026-12-30).** `SquadReport.LastNotTaken` holds the last one, an
+  `OrderNotTaken`: the order's id, the reason (`Refused`, `WaitTimedOut`, `Cancelled`), for a refused order why it was
+  rejected (`OrderRejectionReason`), and both times. Backlog 0026 adds the types. Filling it from the `OrderRefusal`
+  message (0025) belongs to this item's reports. An order replaced by the platoon leader's own newer order is not
+  reported.
 - **Decided for the reports (developer, 2026-12-30):**
   - A squad that is ready in defence (R5, `DefendArea`) reports `Done` with `ObjectiveHeld`.
   - A squad that breaks off its order before finishing it, such as a strike stopped because the enemy is too strong,

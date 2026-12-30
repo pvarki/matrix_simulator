@@ -29,6 +29,7 @@ out, and logs why it chose what it chose.
    reports to steps by order id (0024), and watches each step's time limit and the plan's assumptions. A broken
    assumption ends the plan, as a failed step does. It addresses a step to the squad's `SquadId`, never to
    `SquadReport.LeaderId`: that is the leader last reported, and can name one who has fallen (0024).
+   A step whose order is the squad's `LastNotTaken` (refused, lapsed or cancelled, 0024) fails with that reason.
 5. **The drill rule** (ADR 0020 open point 9), used, not built, here. The monitor gives an order when the step's start
    conditions hold, whatever the squad is doing: it reads only belief, and `ILeaderView` has no drill stage. The order
    waits at the squad until the drill is at `ReturningFire`; that mechanism is backlog 0025's. An order that lapses
