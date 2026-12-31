@@ -91,11 +91,51 @@ internal sealed class SearchGrid
     }
 
     /// <summary>Reached points, nearest to the start first (straight distance), ties by grid order.</summary>
-    public IEnumerable<int> Reached() =>
-        Enumerable.Range(0, _parent.Length)
-            .Where(n => _parent[n] != Unvisited)
-            .OrderBy(n => Math.Sqrt((I(n) * I(n)) + (J(n) * J(n))))
-            .ThenBy(n => n);
+    public IEnumerable<int> Reached()
+    {
+        if (_width > CachedWidthMax)
+        {
+            return Enumerable.Range(0, _parent.Length)
+                .Where(n => _parent[n] != Unvisited)
+                .OrderBy(n => Math.Sqrt((I(n) * I(n)) + (J(n) * J(n))))
+                .ThenBy(n => n);
+        }
+
+        int[]? order;
+        lock (NearestFirst)
+        {
+            if (!NearestFirst.TryGetValue(_width, out order))
+            {
+                order = Order(_width);
+                NearestFirst.Add(_width, order);
+            }
+        }
+
+        return order.Where(n => _parent[n] != Unvisited);
+    }
+
+    /// <summary>
+    /// The widest grid whose order <see cref="Reached"/> keeps: the drill's and the defence's usual searches. Wider ones,
+    /// whose width depends on how far a defence area lies, are sorted on each call, so the kept orders never take more
+    /// than about 2 MB.
+    /// </summary>
+    private const int CachedWidthMax = 151;
+
+    /// <summary>
+    /// Every node of a grid <paramref name="width"/> nodes wide, nearest to the start first (straight distance), ties by
+    /// grid order: the order depends on the width alone.
+    /// </summary>
+    private static int[] Order(int width)
+    {
+        var half = (width - 1) / 2;
+        int I(int node) => (node % width) - half;
+        int J(int node) => (node / width) - half;
+        return [.. Enumerable.Range(0, width * width).OrderBy(n => Math.Sqrt((I(n) * I(n)) + (J(n) * J(n)))).ThenBy(n => n)];
+    }
+
+    // The order of every grid width up to CachedWidthMax met so far, shared by every simulation, so locked: tests run
+    // them in parallel. Looked up, never iterated; no one writes to a kept order.
+    private static readonly SortedDictionary<int, int[]> NearestFirst = [];
 
     /// <summary>The route from the agent's position through the grid to the node.</summary>
     public List<Vec2> RouteTo(int node)
