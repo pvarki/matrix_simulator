@@ -1,7 +1,7 @@
 namespace Twin.Sim;
 
 /// <summary>
-/// Seeded pseudo-random generator (SplitMix64). Used instead of <see cref="System.Random"/>,
+/// Seeded pseudo-random generator (SplitMix64). Used instead of <c>System.Random</c>,
 /// whose algorithm is not guaranteed to stay the same across .NET versions.
 /// Same seed, same sequence, on every machine.
 /// </summary>

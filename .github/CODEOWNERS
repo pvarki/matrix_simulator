@@ -22,3 +22,5 @@
 /prep/requirements.txt @pvarki/aalto-sw-26
 /docker/ @pvarki/aalto-sw-26
 /.github/ @pvarki/aalto-sw-26
+/src/Twin.Sim/BannedSymbols.txt @pvarki/aalto-sw-26
+/src/Twin.Sim/Twin.Sim.csproj @pvarki/aalto-sw-26

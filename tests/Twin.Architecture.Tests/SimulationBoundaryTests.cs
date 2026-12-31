@@ -1,12 +1,12 @@
 using System.Reflection;
-using System.Text.RegularExpressions;
 
 namespace Twin.Architecture.Tests;
 
 /// <summary>
 /// Turns the most important architecture rules into failing tests, so they hold no matter
-/// who (or what) writes the code. Rules: docs/adr/0002-simulation-presentation-separation.md,
-/// docs/adr/0005-determinism.md and docs/adr/0018-keyed-random-streams.md.
+/// who (or what) writes the code. Rules: docs/adr/0002-simulation-presentation-separation.md and
+/// docs/adr/0018-keyed-random-streams.md. Banned non-deterministic APIs (docs/adr/0005-determinism.md) are enforced
+/// by BannedApiAnalyzers on Twin.Sim, not here.
 /// </summary>
 public class SimulationBoundaryTests
 {
@@ -25,44 +25,6 @@ public class SimulationBoundaryTests
         {
             Assert.Fail("Twin.Sim must stay engine-independent, but it references: " + string.Join(", ", offending) +
                         ". Move engine-specific code to Twin.Client (see docs/adr/0002).");
-        }
-    }
-
-    [Fact]
-    public void Simulation_source_uses_no_nondeterministic_apis()
-    {
-        var violations = new List<string>();
-        foreach (var file in Directory.EnumerateFiles(Path.Combine(RepoRoot(), "src", "Twin.Sim"), "*.cs", SearchOption.AllDirectories))
-        {
-            if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            var lines = File.ReadAllLines(file);
-            for (var i = 0; i < lines.Length; i++)
-            {
-                if (lines[i].TrimStart().StartsWith("///", StringComparison.Ordinal) ||
-                    lines[i].TrimStart().StartsWith("//", StringComparison.Ordinal) ||
-                    lines[i].Contains("determinism-ok", StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                foreach (var (pattern, reason) in BannedApis)
-                {
-                    if (pattern.IsMatch(lines[i]))
-                    {
-                        violations.Add($"{Path.GetRelativePath(RepoRoot(), file)}:{i + 1}: {reason}");
-                    }
-                }
-            }
-        }
-
-        if (violations.Count > 0)
-        {
-            Assert.Fail("Non-deterministic API used in the simulation (docs/adr/0005):" + Environment.NewLine +
-                        string.Join(Environment.NewLine, violations));
         }
     }
 
@@ -101,30 +63,5 @@ public class SimulationBoundaryTests
             Assert.Fail("Simulation must not hold a shared DeterministicRandom (docs/adr/0018), but has: " +
                         string.Join(", ", shared) + ". Draw from Simulation.RandomFor(entityId, purpose).");
         }
-    }
-
-    private static readonly (Regex Pattern, string Reason)[] BannedApis =
-    [
-        (new Regex(@"\bDateTime(Offset)?\.(Now|UtcNow|Today)\b"), "wall-clock time; use Simulation.TimeSeconds"),
-        (new Regex(@"\bStopwatch\b"), "wall-clock time; use Simulation.TimeSeconds"),
-        (new Regex(@"\bEnvironment\.TickCount"), "wall-clock time; use Simulation.TimeSeconds"),
-        (new Regex(@"\bnew\s+Random\s*\(|\bRandom\.Shared\b"), "System.Random; use Simulation.RandomFor (docs/adr/0018)"),
-        (new Regex(@"\bnew\s+DeterministicRandom\s*\("),
-            "an unkeyed generator; use Simulation.RandomFor (docs/adr/0018); only the stream factory creates one, marked determinism-ok"),
-        (new Regex(@"\bGuid\.NewGuid\b"), "random ids; derive ids from inputs"),
-        (new Regex(@"\b(Task\.Run|Parallel\.|ThreadPool\.|new\s+Thread\s*\()"), "threads make ordering non-deterministic"),
-        (new Regex(@"\bHashSet<|\bDictionary<"), "unordered iteration; use SortedDictionary/List, or justify with // determinism-ok"),
-        (new Regex(@"\busing\s+Godot\b"), "engine dependency"),
-    ];
-
-    private static string RepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Twin.sln")))
-        {
-            dir = dir.Parent;
-        }
-
-        return dir?.FullName ?? throw new InvalidOperationException("Could not find Twin.sln above " + AppContext.BaseDirectory);
     }
 }

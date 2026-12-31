@@ -5,9 +5,9 @@ namespace Twin.Architecture.Tests;
 
 /// <summary>
 /// Backlog 0015 R1.5 (docs/adr/0018-keyed-random-streams.md): the simulation draws only through
-/// <c>Simulation.RandomFor</c>. These close the ways around <see cref="SimulationBoundaryTests"/>' ban on
-/// <c>new DeterministicRandom(</c>: a target-typed <c>new(</c>, a fresh stream from <c>RandomStreams</c> outside the
-/// simulation's own bookkeeping (and its state hash), and a generator held by any other type.
+/// <c>Simulation.RandomFor</c>. These sit beside the RS0030 ban on <c>DeterministicRandom</c>'s constructor
+/// (src/Twin.Sim/BannedSymbols.txt) and catch a target-typed <c>new(</c>, a fresh stream from <c>RandomStreams</c>
+/// outside the simulation's own bookkeeping (and its state hash), and a generator held by any other type.
 /// </summary>
 public class RandomStreamBoundaryTests
 {

@@ -6,7 +6,7 @@
 |---|---|---|---|
 | `Twin.Scenarios.Tests` | Behaviour of agents in a simulated world | ms each | most tests |
 | `Twin.Sim.Tests` | Pure logic: terrain sampling, math, random | µs each | many |
-| `Twin.Architecture.Tests` | Structural rules (no engine in sim, no non-determinism) | fast | few, stable |
+| `Twin.Architecture.Tests` | Structural rules (no engine in sim, systems internal, no shared random generator; banned APIs are BannedApiAnalyzers' job) | fast | few, stable |
 | `Twin.Acceptance.Tests` | Acceptance tests on real preprocessed maps in `scenarios/` (also alone: `./dev smoke`) | slowest (path search on real maps) | few |
 | Godot client | Manual play-testing for now; GdUnit4 when the client grows logic | slow | very few |
 

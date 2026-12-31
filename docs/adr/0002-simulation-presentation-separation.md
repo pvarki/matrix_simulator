@@ -11,7 +11,7 @@ change faster than those rules. Tests, replays, servers and batch analysis all n
 `src/Twin.Sim` is a plain .NET library with no engine, UI or rendering dependency. The Godot client reads
 simulation state and issues orders; it contains no game rules. A headless runner uses the same library.
 
-Enforced by `tests/Twin.Architecture.Tests` (referenced assemblies and source scan).
+Enforced by `tests/Twin.Architecture.Tests` (referenced assemblies).
 
 ## Alternatives considered
 - Rules inside Godot nodes: fastest to start, but untestable without the engine, tied to Godot forever, and

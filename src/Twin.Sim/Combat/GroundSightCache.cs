@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Twin.Sim.Geometry;
 using Twin.Sim.World;
 
@@ -18,6 +19,8 @@ namespace Twin.Sim.Combat;
 /// <see cref="MaxEntries"/>, which changes only the time it takes.</item>
 /// </list>
 /// </remarks>
+[SuppressMessage("ApiDesign", "RS0030:Do not use banned APIs",
+    Justification = "A memo looked up by key, never iterated (ADR 0005).")]
 internal sealed class GroundSightCache
 {
     /// <summary>The side of a square of ground, in metres.</summary>
@@ -26,7 +29,7 @@ internal sealed class GroundSightCache
     private const int MaxEntries = 1_000_000;
 
     // Looked up, never iterated.
-    private readonly Dictionary<(Vec3 Eye, double AimHeight), Eye> _eyes = []; // determinism-ok
+    private readonly Dictionary<(Vec3 Eye, double AimHeight), Eye> _eyes = [];
     private int _entries;
 
     /// <summary>
@@ -61,7 +64,7 @@ internal sealed class GroundSightCache
         private readonly double _aimHeight;
 
         // Looked up, never iterated.
-        private readonly Dictionary<long, bool> _seen = []; // determinism-ok
+        private readonly Dictionary<long, bool> _seen = [];
 
         internal Eye(GroundSightCache owner, Vec3 eye, double aimHeight) => (_owner, _eye, _aimHeight) = (owner, eye, aimHeight);
 
