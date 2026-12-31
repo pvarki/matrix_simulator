@@ -207,9 +207,15 @@ A key the format does not know is an error, and every error names its JSON path 
 #### The `rules` section (calibration)
 
 Every key is optional; a value the file does not name keeps the simulation's default, and a nested section keeps the
-values it does not name (`"prone": { "eyeHeight": 0.4 }` keeps the other prone values). Numbers must be finite and 0 or
-more, counts (`rounds`, `roundsPerBurst`, `snapShots`, `teamStillFiring`) whole numbers. Key names are the C# names in camel case, pinned
-by `ScenarioRulesTests.The_rules_keys_are_pinned`.
+values it does not name (`"prone": { "eyeHeight": 0.4 }` keeps the other prone values). Numbers must be finite and 0
+or more, counts (`rounds`, `roundsPerBurst`, `snapShots`, `teamStillFiring`) whole numbers. These must be above 0,
+because 0 would hang or crash a run, or leave nobody visible in the open: a weapon's `hitFalloffMeters`,
+`maxRangeMeters`, `secondsPerShot`, `snapSecondsPerShot` and `roundsPerBurst`, `combat.sightSampleMeters`,
+`combat.forestAttenuationMeters`, `combat.suppression.crackRadiusMeters`, and the `searchGridMeters` of
+`combat.doctrine.drill` and `squad.advance`. A weapon's `hitProbabilityAtZero` is at most 1. A movement speed of 0
+makes that terrain impassable, so a unit cannot start, stand in a squad's starting slot or end its corridor there. A
+bad value fails at load with its path and range, checked by `ScenarioRulesRangeTests`. Key names are the C# names in
+camel case, pinned by `ScenarioRulesTests.The_rules_keys_are_pinned`.
 
 ```text
 rules
