@@ -211,7 +211,7 @@ public class ScenarioRulesTests
             "squad",
             "advance, defencePreparation, edgeDeploymentSeconds, edgeInsetMeters, experiencedReactionSeconds, firingPositions, " +
             "forwardCrossingDegrees, frontMarginDegrees, heavilySuppressedDelayFactor, inexperiencedReactionSeconds, intervalMeters, " +
-            "leaderSpeedFactor, localSearchMeters, minimumGapMeters, moveOffShare, openLineIntervalMeters, regroupMeters, relaySeconds, " +
+            "leaderSpeedFactor, localSearchMeters, minimumGapMeters, moveOffShare, openLineIntervalMeters, platoonOrderWaitSeconds, regroupMeters, relaySeconds, " +
             "secondLineDepthMeters, sectorWidthDegrees, stragglerMeters, suppressedDelayFactor, takeoverSeconds, teamShareWidening, " +
             "trackReportMeters, voiceRangeMeters"
         },

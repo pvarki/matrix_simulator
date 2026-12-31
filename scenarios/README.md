@@ -231,7 +231,7 @@ rules
          minimumGapMeters, leaderSpeedFactor, stragglerMeters, regroupMeters, localSearchMeters, edgeInsetMeters,
          edgeDeploymentSeconds, secondLineDepthMeters, sectorWidthDegrees, suppressedDelayFactor,
          heavilySuppressedDelayFactor, frontMarginDegrees, teamShareWidening, voiceRangeMeters, moveOffShare,
-         openLineIntervalMeters, trackReportMeters, forwardCrossingDegrees,
+         openLineIntervalMeters, trackReportMeters, forwardCrossingDegrees, platoonOrderWaitSeconds,
     firingPositions: fighterSearchMeters, teamLeaderSearchMeters, squadLeaderSearchMeters, coverWeight,
                      concealmentWeight, heightWeightPerMeter, distanceWeightPerMeter, openGroundWeightPerMeter,
                      teamStillFiring, retrySeconds, superiorityWindowSeconds, superiorityFactor
