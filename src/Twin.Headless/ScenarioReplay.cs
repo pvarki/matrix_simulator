@@ -4,7 +4,6 @@ using Twin.Sim.Combat;
 using Twin.Sim.Command;
 using Twin.Sim.Events;
 using Twin.Sim.Scenarios;
-using Twin.Sim.Units;
 
 namespace Twin.Headless;
 
@@ -326,26 +325,14 @@ internal static class ScenarioReplay
         }
 
         // The run ends by what the scenario has: a squad, a unit with a corridor order, or only fighters.
-        if (scenario.Squads.Count > 0)
-        {
-            var end = RunEnd.ForSquad(simulation);
-            return RunAndReplay(simulation, end.IsOver, title, outFile, () => SquadOutcome(simulation), every, maxSeconds);
-        }
-
-        if (scenario.Units.Any(u => u.Corridor is not null))
-        {
-            var agent = simulation.GetUnit(scenario.AgentId);
-            return RunAndReplay(
-                simulation, () => agent.IsIdle || agent.Activity == UnitActivity.Blocked, title,
-                outFile, () => $"agent {agent.Id} {agent.Activity}", every, maxSeconds);
-        }
-
-        var fight = RunEnd.ForFireFight(simulation);
-        return RunAndReplay(
-            simulation, fight.IsOver, title, outFile,
-            () => string.Create(CultureInfo.InvariantCulture,
-                $"{simulation.EventLog.OfType<ShotFired>().Count()} shots, {simulation.Units.Count(u => u.Health == Health.OutOfAction)} out of action"),
-            every, maxSeconds);
+        var runEnd = RunEnd.ForScenario(scenario, simulation);
+        Func<string> outcome = scenario.Squads.Count > 0
+            ? () => SquadOutcome(simulation)
+            : scenario.Units.Any(u => u.Corridor is not null)
+                ? () => string.Join(", ", scenario.Units.Where(u => u.Corridor is not null).Select(u => $"agent {u.Id} {simulation.GetUnit(u.Id).Activity}"))
+                : () => string.Create(CultureInfo.InvariantCulture,
+                    $"{simulation.EventLog.OfType<ShotFired>().Count()} shots, {simulation.Units.Count(u => u.Health == Health.OutOfAction)} out of action");
+        return RunAndReplay(simulation, runEnd.IsOver, title, outFile, outcome, every, maxSeconds);
     }
 
     private static int RunAndReplay(

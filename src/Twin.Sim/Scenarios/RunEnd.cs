@@ -19,18 +19,39 @@ public sealed class RunEnd
 
     private readonly Simulation _simulation;
     private readonly bool _squad;
+    private readonly IReadOnlyList<string> _agents;
     private int _seen;
     private double? _lastShot;
     private bool _arrived;
 
-    private RunEnd(Simulation simulation, bool squad)
+    private RunEnd(Simulation simulation, bool squad, IReadOnlyList<string>? agents = null)
     {
         _simulation = simulation;
         _squad = squad;
+        _agents = agents ?? [];
     }
 
     /// <summary>The end of a squad scenario's run. The simulation must have a squad; the first one counts.</summary>
     public static RunEnd ForSquad(Simulation simulation) => new(simulation ?? throw new ArgumentNullException(nameof(simulation)), squad: true);
+
+    /// <summary>
+    /// The end of a run of <paramref name="scenario"/> in <paramref name="simulation"/>, by what the scenario has: with a
+    /// squad, as <see cref="ForSquad"/>; with a unit that has a corridor order, when that unit is idle or blocked; with only
+    /// fighters, as <see cref="ForFireFight"/>.
+    /// </summary>
+    public static RunEnd ForScenario(ScenarioDefinition scenario, Simulation simulation)
+    {
+        ArgumentNullException.ThrowIfNull(scenario);
+        ArgumentNullException.ThrowIfNull(simulation);
+        if (scenario.Squads.Count > 0)
+        {
+            return ForSquad(simulation);
+        }
+
+        return scenario.Units.Any(u => u.Corridor is not null)
+            ? new RunEnd(simulation, squad: false, [scenario.AgentId])
+            : ForFireFight(simulation);
+    }
 
     /// <summary>The end of the fire fight demo.</summary>
     public static RunEnd ForFireFight(Simulation simulation) =>
@@ -55,8 +76,16 @@ public sealed class RunEnd
             }
         }
 
+        if (_agents.Count > 0)
+        {
+            return _agents.All(Done);
+        }
+
         return _squad ? SquadIsOver() : FireFightIsOver();
     }
+
+    /// <summary>True when the unit <paramref name="id"/> has stopped: idle or blocked.</summary>
+    private bool Done(string id) => _simulation.GetUnit(id) is var unit && (unit.IsIdle || unit.Activity == UnitActivity.Blocked);
 
     private bool SquadIsOver()
     {
