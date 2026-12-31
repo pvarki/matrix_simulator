@@ -158,33 +158,110 @@ internal static class FiringPositionSearch
     /// <paramref name="from"/>, the team's place (EW1): straight, or by the team's concealed route (EW2). The score then
     /// counts each member's way by EW3's weights instead of 0005's open-ground weight.
     /// </para>
+    /// <para>
+    /// With <paramref name="kept"/> the lines a team can reach are found once per search key and scored again on later
+    /// calls. <paramref name="accept"/> and <paramref name="targets"/> are not part of the key: every call with one
+    /// <see cref="BoundLines"/> must pass the same ones for the same team and search.
+    /// </para>
     /// </summary>
     public static (Vec2 Middle, SortedDictionary<string, Vec2> Spots, TeamRoute? Route)? BoundSpots(
         Simulation simulation, Squad squad, IReadOnlyList<Unit> members, IReadOnlyList<Target> targets, Vec2 centre, double radius,
         Vec2 from, bool requireFire, Corridor? corridor, Func<Vec2, IReadOnlyDictionary<string, Vec2>, bool> accept,
-        ConcealedSearch? concealed = null)
+        ConcealedSearch? concealed = null, BoundLines? kept = null)
     {
         if (members.Count == 0 || targets.Count == 0 || simulation.Terrain is not IWorldQuery world)
         {
             return null;
         }
 
-        var spacing = simulation.Config.SquadDoctrine.Advance.SearchGridMeters;
-        var interval = simulation.Config.SquadDoctrine.IntervalMeters;
-        var half = (int)Math.Floor(radius / spacing);
         var team = new SortedSet<string>(members.Select(m => m.Id), StringComparer.Ordinal);
-        var others = squad.Members
-            .Where(m => !team.Contains(m.UnitId))
-            .Select(m => simulation.GetUnit(m.UnitId))
-            .Where(u => u.Health != Health.OutOfAction)
-            .Select(u => u.Position.Xy)
-            .ToList();
+        var lines = kept is null
+            ? Lines(simulation, world, squad, members, targets, centre, radius, from, corridor, accept, concealed, team)
+            : kept.Of(members, concealed, centre, radius, from, corridor,
+                () => [.. Lines(simulation, world, squad, members, targets, centre, radius, from, corridor, accept, concealed, team)]);
         (Vec2 Middle, SortedDictionary<string, Vec2> Spots, TeamRoute? Route)? best = null;
         var bestCount = 0;
         var bestScore = double.NegativeInfinity;
         var bestDistance = double.PositiveInfinity;
         var advance = simulation.Config.SquadDoctrine.Advance;
         var weights = simulation.Config.SquadDoctrine.FiringPositions;
+        foreach (var (middle, spots, ways) in lines)
+        {
+            var count = 0;
+            if (requireFire)
+            {
+                foreach (var member in members)
+                {
+                    var spot = spots[member.Id];
+                    var mates = spots.Where(s => s.Key != member.Id).Select(s => s.Value).ToList();
+                    if (FirstTargetFrom(simulation, world, member, spot, targets, team, mates) is not null)
+                    {
+                        count++;
+                    }
+                }
+
+                if (count == 0 || count < bestCount)
+                {
+                    continue;
+                }
+            }
+
+            // Cover needs a line of sight per target, so it is scored last, and only for a line that could still win or
+            // tie: with full cover a line scores the most it can.
+            var parts = new SpotParts[members.Count];
+            var atMost = 0.0;
+            for (var k = 0; k < members.Count; k++)
+            {
+                var member = members[k];
+                parts[k] = ways is { } measured
+                    ? SpotScore(simulation, world, spots[member.Id], targets, measured.Measures[member.Id].Cost(advance))
+                    : BoundScore(simulation, world, member.Position.Xy, spots[member.Id], targets);
+                atMost += parts[k].With(Math.Max(0, weights.CoverWeight));
+            }
+
+            // Below the best by more than the tolerance even then, as the tie test below rounds it: it can neither win nor tie.
+            if (count <= bestCount && atMost - bestScore < -Tolerance.Epsilon)
+            {
+                continue;
+            }
+
+            var score = 0.0;
+            for (var k = 0; k < members.Count; k++)
+            {
+                score += parts[k].With(weights.CoverWeight * Cover(simulation, world, spots[members[k].Id], targets));
+            }
+
+            var distance = middle.DistanceTo(from);
+            if (count > bestCount || score > bestScore + Tolerance.Epsilon || (Math.Abs(score - bestScore) <= Tolerance.Epsilon && distance < bestDistance - Tolerance.Epsilon))
+            {
+                bestCount = count;
+                bestScore = score;
+                bestDistance = distance;
+                best = (middle, spots, ways?.Route);
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// The lines of <see cref="BoundSpots"/> its members can reach, in grid order: each line's middle, its spots, and with
+    /// <paramref name="concealed"/> the members' ways there.
+    /// </summary>
+    private static IEnumerable<BoundLine> Lines(
+        Simulation simulation, IWorldQuery world, Squad squad, IReadOnlyList<Unit> members, IReadOnlyList<Target> targets, Vec2 centre,
+        double radius, Vec2 from, Corridor? corridor, Func<Vec2, IReadOnlyDictionary<string, Vec2>, bool> accept,
+        ConcealedSearch? concealed, SortedSet<string> team)
+    {
+        var spacing = simulation.Config.SquadDoctrine.Advance.SearchGridMeters;
+        var interval = simulation.Config.SquadDoctrine.IntervalMeters;
+        var half = (int)Math.Floor(radius / spacing);
+        var others = squad.Members
+            .Where(m => !team.Contains(m.UnitId))
+            .Select(m => simulation.GetUnit(m.UnitId))
+            .Where(u => u.Health != Health.OutOfAction)
+            .Select(u => u.Position.Xy)
+            .ToList();
         bool Straight(Unit member, Vec2 spot) => Reachable(simulation, world, squad, member, spot, corridor, forestEdgeFree: true);
         for (var j = -half; j <= half; j++)
         {
@@ -196,7 +273,7 @@ internal static class FiringPositionSearch
                 }
 
                 var middle = centre + new Vec2(i * spacing, j * spacing);
-                var target = targets.OrderBy(t => t.Known.DistanceTo(middle)).ThenBy(t => t.Enemy.Id, StringComparer.Ordinal).First();
+                var target = Nearest(targets, middle);
                 var toEnemy = (target.Known - middle).Normalized();
                 if (toEnemy == Vec2.Zero)
                 {
@@ -216,80 +293,38 @@ internal static class FiringPositionSearch
                     continue;
                 }
 
-                (SortedDictionary<string, WayMeasure> Measures, TeamRoute? Route)? ways = null;
                 if (concealed is null)
                 {
-                    if (!members.All(m => Straight(m, spots[m.Id])))
+                    if (members.All(m => Straight(m, spots[m.Id])))
                     {
-                        continue;
+                        yield return new BoundLine(middle, spots, null);
                     }
                 }
-                else if (!members.All(m => world.IsInside(spots[m.Id].X, spots[m.Id].Y) && SquadSlots.CanStand(simulation, m, corridor, spots[m.Id])) ||
-                    concealed.Ways(simulation, world, squad, members, spots, from, middle, corridor, Straight) is not { } found)
+                else if (members.All(m => world.IsInside(spots[m.Id].X, spots[m.Id].Y) && SquadSlots.CanStand(simulation, m, corridor, spots[m.Id])) &&
+                    concealed.Ways(simulation, world, squad, members, spots, from, middle, corridor, Straight) is { } found)
                 {
-                    continue;
-                }
-                else
-                {
-                    ways = found;
-                }
-
-                var count = 0;
-                if (requireFire)
-                {
-                    foreach (var member in members)
-                    {
-                        var spot = spots[member.Id];
-                        var mates = spots.Where(s => s.Key != member.Id).Select(s => s.Value).ToList();
-                        if (FirstTargetFrom(simulation, world, member, spot, targets, team, mates) is not null)
-                        {
-                            count++;
-                        }
-                    }
-
-                    if (count == 0 || count < bestCount)
-                    {
-                        continue;
-                    }
-                }
-
-                // Cover needs a line of sight per target, so it is scored last, and only for a line that could still win or
-                // tie: with full cover a line scores the most it can.
-                var parts = new SpotParts[members.Count];
-                var atMost = 0.0;
-                for (var k = 0; k < members.Count; k++)
-                {
-                    var member = members[k];
-                    parts[k] = ways is { } measured
-                        ? SpotScore(simulation, world, spots[member.Id], targets, measured.Measures[member.Id].Cost(advance))
-                        : BoundScore(simulation, world, member.Position.Xy, spots[member.Id], targets);
-                    atMost += parts[k].With(Math.Max(0, weights.CoverWeight));
-                }
-
-                // Below the best by more than the tolerance even then, as the tie test below rounds it: it can neither win nor tie.
-                if (count <= bestCount && atMost - bestScore < -Tolerance.Epsilon)
-                {
-                    continue;
-                }
-
-                var score = 0.0;
-                for (var k = 0; k < members.Count; k++)
-                {
-                    score += parts[k].With(weights.CoverWeight * Cover(simulation, world, spots[members[k].Id], targets));
-                }
-
-                var distance = middle.DistanceTo(from);
-                if (count > bestCount || score > bestScore + Tolerance.Epsilon || (Math.Abs(score - bestScore) <= Tolerance.Epsilon && distance < bestDistance - Tolerance.Epsilon))
-                {
-                    bestCount = count;
-                    bestScore = score;
-                    bestDistance = distance;
-                    best = (middle, spots, ways?.Route);
+                    yield return new BoundLine(middle, spots, found);
                 }
             }
         }
+    }
 
-        return best;
+    /// <summary>The target known to be nearest <paramref name="point"/>, ties by enemy ID (ordinal), then the first given.</summary>
+    private static Target Nearest(IReadOnlyList<Target> targets, Vec2 point)
+    {
+        var nearest = targets[0];
+        var nearestDistance = nearest.Known.DistanceTo(point);
+        for (var k = 1; k < targets.Count; k++)
+        {
+            var distance = targets[k].Known.DistanceTo(point);
+            if (distance < nearestDistance ||
+                (distance == nearestDistance && string.CompareOrdinal(targets[k].Enemy.Id, nearest.Enemy.Id) < 0))
+            {
+                (nearest, nearestDistance) = (targets[k], distance);
+            }
+        }
+
+        return nearest;
     }
 
     /// <summary>
@@ -472,11 +507,18 @@ internal static class FiringPositionSearch
     {
         var samples = Math.Max(1, (int)Math.Ceiling(from.DistanceTo(spot)));
         var previous = from;
+        double? previousHeight = null; // the start's ground is looked up only once the first sample is passable
         for (var s = 1; s <= samples; s++)
         {
             var point = from + ((spot - from) * ((double)s / samples));
-            if (profile.BaseSpeed(world.ClassAt(point.X, point.Y)) <= 0 ||
-                Math.Abs(world.GroundHeight(point.X, point.Y) - world.GroundHeight(previous.X, previous.Y)) / previous.DistanceTo(point) > profile.MaxSlope)
+            if (profile.BaseSpeed(world.ClassAt(point.X, point.Y)) <= 0)
+            {
+                return false;
+            }
+
+            var height = world.GroundHeight(point.X, point.Y);
+            previousHeight ??= world.GroundHeight(previous.X, previous.Y);
+            if (Math.Abs(height - previousHeight.Value) / previous.DistanceTo(point) > profile.MaxSlope)
             {
                 return false;
             }
@@ -488,6 +530,7 @@ internal static class FiringPositionSearch
             }
 
             previous = point;
+            previousHeight = height;
         }
 
         if (!profile.CanRappel && world.Cliffs.Any(cliff => Segments.FirstIntersection(from, spot, cliff) is not null))
@@ -509,4 +552,41 @@ internal static class FiringPositionSearch
 
     private static Vec3 EyeAt(IWorldQuery world, Target target) =>
         target.Known.WithZ(world.GroundHeight(target.Known.X, target.Known.Y) + (target.Enemy.EyePosition.Z - target.Enemy.Position.Z));
+}
+
+/// <summary>A line of a bound's spots its team can reach: its middle, the spots, and the members' concealed ways there, if looked for.</summary>
+internal readonly record struct BoundLine(
+    Vec2 Middle, SortedDictionary<string, Vec2> Spots, (SortedDictionary<string, WayMeasure> Measures, TeamRoute? Route)? Ways);
+
+/// <summary>
+/// The lines a squad leader's bound search found each team can reach (<see cref="FiringPositionSearch.BoundSpots"/>), kept
+/// for one decision: in it the leader looks at a team's lines more than once (with fire, then without, AD5; concealed, then
+/// as before A2g, EW6), and nothing that decides which lines a team can reach changes in between. The key leaves out the
+/// search's <c>accept</c> test and its targets, which one decision fixes per team and search, so make one per decision,
+/// share it only among searches of the same advance, and do not keep it past that. The searches are kept in a list, in the
+/// order made.
+/// </summary>
+internal sealed class BoundLines
+{
+    private readonly List<(string Team, ConcealedSearch? Concealed, Vec2 Centre, double Radius, Vec2 From, Corridor? Corridor, List<BoundLine> Lines)> _kept = [];
+
+    /// <summary>The lines kept for this team and search, or those <paramref name="find"/> finds, which are kept from then on.</summary>
+    public IReadOnlyList<BoundLine> Of(
+        IReadOnlyList<Unit> members, ConcealedSearch? concealed, Vec2 centre, double radius, Vec2 from, Corridor? corridor,
+        Func<List<BoundLine>> find)
+    {
+        var team = string.Join(",", members.Select(m => m.Id));
+        foreach (var kept in _kept)
+        {
+            if (kept.Team == team && ReferenceEquals(kept.Concealed, concealed) && kept.Centre == centre && kept.Radius == radius &&
+                kept.From == from && ReferenceEquals(kept.Corridor, corridor))
+            {
+                return kept.Lines;
+            }
+        }
+
+        var lines = find();
+        _kept.Add((team, concealed, centre, radius, from, corridor, lines));
+        return lines;
+    }
 }

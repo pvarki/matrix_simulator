@@ -360,16 +360,24 @@ internal sealed class TeamRoutes
     {
         var samples = Math.Max(1, (int)Math.Ceiling(a.DistanceTo(b)));
         var previous = a;
+        double? previousHeight = null; // the start's ground is looked up only once the first sample is passable
         for (var s = 1; s <= samples; s++)
         {
             var point = a + ((b - a) * ((double)s / samples));
-            if (!Passable(point) ||
-                Math.Abs(_world.GroundHeight(point.X, point.Y) - _world.GroundHeight(previous.X, previous.Y)) / previous.DistanceTo(point) > _maxSlope)
+            if (!Passable(point))
+            {
+                return false;
+            }
+
+            var height = _world.GroundHeight(point.X, point.Y);
+            previousHeight ??= _world.GroundHeight(previous.X, previous.Y);
+            if (Math.Abs(height - previousHeight.Value) / previous.DistanceTo(point) > _maxSlope)
             {
                 return false;
             }
 
             previous = point;
+            previousHeight = height;
         }
 
         if (_cliffs is not null && _cliffs.Crosses(a, b))
