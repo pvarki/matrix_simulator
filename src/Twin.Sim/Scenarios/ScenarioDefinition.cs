@@ -216,6 +216,11 @@ public sealed class ScenarioDefinition
             Get(e, path, "weapon", Weapon, WeaponProfile.Rifle),
             Get<string?>(e, path, "unit", Text, null),
             Get(e, path, "experience", Name<Experience>, Experience.Regular));
+        var corridor = Get<Corridor?>(e, path, "corridor", (c, p) => ReadCorridor(c, p, world, local), null);
+        if (corridor is not null)
+        {
+            CheckInside(corridor, position, $"{path}.position", $"unit '{id}'");
+        }
 
         return new ScenarioUnit(
             id,
@@ -224,7 +229,7 @@ public sealed class ScenarioDefinition
             combatant,
             Get(e, path, "posture", Name<Posture>, Posture.Standing),
             Get<Vec2?>(e, path, "watchToward", (w, p) => local(w, p), null),
-            Get<Corridor?>(e, path, "corridor", (c, p) => ReadCorridor(c, p, world, local), null));
+            corridor);
     }
 
     /// <summary>Format v1: one <c>agent</c> or one <c>squad</c>, one <c>corridor</c>, and <c>enemies</c>.</summary>
@@ -266,6 +271,7 @@ public sealed class ScenarioDefinition
             var agentId = Get(agent, "$.agent", "id", Text);
             var agentStart = Get(agent, "$.agent", "start", Local);
             CheckPosition(world, agentStart, "$.agent.start", $"agent '{agentId}'");
+            CheckInside(corridor, agentStart, "$.agent.start", $"agent '{agentId}'");
             CheckUnique(ids, enemyIds.Prepend((agentId, "$.agent.id")));
             var profile = MovementProfile.Infantry with { CanRappel = Get(agent, "$.agent", "canRappel", Flag, false) };
             units.Add(new ScenarioUnit(agentId, agentStart, profile, null, Posture.Standing, null, corridor));
@@ -333,18 +339,30 @@ public sealed class ScenarioDefinition
             (b, p) => Items(b, p).Select(x => ReadBoundary(Section(x.Item, x.Path, "id", "line"), x.Path, Line)).ToArray(),
             []);
         var centerline = Get(e, path, "centerline", Line);
-        if (centerline.Length == 0)
+        if (centerline.Length < 2)
         {
-            throw Error($"{path}.centerline", "needs at least one point.");
+            throw Error($"{path}.centerline", "needs at least two points.");
         }
 
         CheckPosition(world, centerline[^1], $"{path}.centerline[{centerline.Length - 1}]", "the corridor's end B");
         return new Corridor(
             Centerline: centerline,
-            Width: Get(e, path, "width", Number),
-            SoftMargin: Get(e, path, "softMargin", Number),
-            SoftPenalty: Get(e, path, "softPenalty", Number),
+            Width: Get(e, path, "width", (w, p) => Number(w, p) is var width && width > 0 ? width : throw Error(p, "must be above 0.")),
+            SoftMargin: Get(e, path, "softMargin", NonNegative),
+            SoftPenalty: Get(e, path, "softPenalty", NonNegative),
             HardBoundaries: boundaries);
+    }
+
+    /// <summary>
+    /// Checks that <paramref name="start"/> is within <paramref name="corridor"/>'s outer limit, as
+    /// <see cref="Simulation.Issue"/> requires of a corridor order's start.
+    /// </summary>
+    private static void CheckInside(Corridor corridor, Vec2 start, string path, string what)
+    {
+        if (Segments.DistanceToPolyline(start, corridor.Centerline) > corridor.OuterLimit)
+        {
+            throw Error(path, $"{what} at {start} is outside its corridor's outer limit ({corridor.OuterLimit} m from the centerline).");
+        }
     }
 
     /// <summary>One entry of <c>corridor.hardBoundaries</c>.</summary>
@@ -404,6 +422,7 @@ public sealed class ScenarioDefinition
         string path, string corridorPath)
     {
         CheckPosition(world, start, $"{path}.start", $"squad '{squad.Id}' start");
+        CheckInside(corridor, start, $"{path}.start", $"squad '{squad.Id}' start");
 
         if (corridor.Centerline.Count < 2 || corridor.Centerline[0].DistanceTo(corridor.Centerline[1]) < Tolerance.Epsilon)
         {

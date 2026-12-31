@@ -122,6 +122,9 @@ A key the format does not know is an error, and every error names its JSON path 
 - `leader.answer` is `grant`, `deny` or `noAnswer`. `./dev replay` uses it unless `--answer` is given; acceptance
   tests run every variant regardless of this value.
 - `hardBoundaries` are lines from the order. Forest edges need no line (ADR 0009).
+- A corridor's `centerline` needs at least two points, its `width` must be above 0, and `softMargin` and
+  `softPenalty` 0 or more. The agent or squad must start within the outer limit, half the width plus the soft margin
+  from the centerline. Each fails at load with its path.
 - `doctrine` (optional) holds rules decided by people, not by physics (backlog 0002). Any key left out keeps its
   default, which is shown above:
   - `returnFireOverridesFireAt`: true means the duty to return fire beats a `FireAt` order whose target cannot be
