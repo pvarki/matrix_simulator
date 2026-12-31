@@ -9,7 +9,8 @@ namespace Twin.Sim.Scenarios;
 /// arrived (<see cref="Arrived"/>; a leader left idle by a halt on contact has not) or is blocked, when one side has
 /// nobody left in action, or when shots have been fired and nobody has fired for <see cref="QuietSeconds"/>. The fire
 /// fight demo (<see cref="ForFireFight"/>) ends when fewer than two sides are in action, or when nobody has fired for
-/// <see cref="QuietSeconds"/>, counted from the start if nobody has fired at all. Create one per run and call
+/// <see cref="QuietSeconds"/>, counted from the start if nobody has fired at all. The run of a scenario file
+/// (<see cref="ForScenario"/>) waits for everyone with a corridor order. Create one per run and call
 /// <see cref="IsOver"/> after each tick: it reads only the events logged since the last call.
 /// </summary>
 public sealed class RunEnd
@@ -19,15 +20,19 @@ public sealed class RunEnd
 
     private readonly Simulation _simulation;
     private readonly bool _squad;
+    private readonly IReadOnlyList<string>? _squads;
     private readonly IReadOnlyList<string> _agents;
+    private readonly SortedSet<string> _arrivedSquads = new(StringComparer.Ordinal);
+    private readonly SortedSet<string> _arrivedAgents = new(StringComparer.Ordinal);
     private int _seen;
     private double? _lastShot;
     private bool _arrived;
 
-    private RunEnd(Simulation simulation, bool squad, IReadOnlyList<string>? agents = null)
+    private RunEnd(Simulation simulation, bool squad, IReadOnlyList<string>? squads = null, IReadOnlyList<string>? agents = null)
     {
         _simulation = simulation;
         _squad = squad;
+        _squads = squads;
         _agents = agents ?? [];
     }
 
@@ -35,21 +40,18 @@ public sealed class RunEnd
     public static RunEnd ForSquad(Simulation simulation) => new(simulation ?? throw new ArgumentNullException(nameof(simulation)), squad: true);
 
     /// <summary>
-    /// The end of a run of <paramref name="scenario"/> in <paramref name="simulation"/>, by what the scenario has: with a
-    /// squad, as <see cref="ForSquad"/>; with a unit that has a corridor order, when that unit is idle or blocked; with only
-    /// fighters, as <see cref="ForFireFight"/>.
+    /// The end of a run of <paramref name="scenario"/> in <paramref name="simulation"/>. With corridor orders, as
+    /// <see cref="ForSquad"/>, except that everyone with a corridor order must be done: every squad has arrived or has its
+    /// leader blocked, and every unit with a corridor order has arrived (<see cref="Arrived"/>), is blocked or is out of
+    /// action. A unit stopped by fire has not arrived. With only fighters, as <see cref="ForFireFight"/>.
     /// </summary>
     public static RunEnd ForScenario(ScenarioDefinition scenario, Simulation simulation)
     {
         ArgumentNullException.ThrowIfNull(scenario);
         ArgumentNullException.ThrowIfNull(simulation);
-        if (scenario.Squads.Count > 0)
-        {
-            return ForSquad(simulation);
-        }
-
-        return scenario.Units.Any(u => u.Corridor is not null)
-            ? new RunEnd(simulation, squad: false, [scenario.AgentId])
+        var agents = scenario.Units.Where(u => u.Corridor is not null).Select(u => u.Id).ToList();
+        return scenario.Squads.Count > 0 || agents.Count > 0
+            ? new RunEnd(simulation, squad: true, [.. scenario.Squads.Select(s => s.Definition.Id)], agents)
             : ForFireFight(simulation);
     }
 
@@ -68,29 +70,39 @@ public sealed class RunEnd
                 case ShotFired shot:
                     _lastShot = shot.Time;
                     break;
-                case Arrived arrived when _squad && _simulation.Squads.Any(s => s.LeaderId == arrived.AgentId):
-                    _arrived = true;
+                case Arrived arrived when _squad:
+                    if (_simulation.Squads.Any(s => s.LeaderId == arrived.AgentId))
+                    {
+                        _arrived = true;
+                        _arrivedSquads.UnionWith(_simulation.Squads.Where(s => s.LeaderId == arrived.AgentId).Select(s => s.Id));
+                    }
+
+                    if (_agents.Contains(arrived.AgentId, StringComparer.Ordinal))
+                    {
+                        _arrivedAgents.Add(arrived.AgentId);
+                    }
+
                     break;
                 default:
                     break;
             }
         }
 
-        if (_agents.Count > 0)
-        {
-            return _agents.All(Done);
-        }
-
         return _squad ? SquadIsOver() : FireFightIsOver();
     }
 
-    /// <summary>True when the unit <paramref name="id"/> has stopped: idle or blocked.</summary>
-    private bool Done(string id) => _simulation.GetUnit(id) is var unit && (unit.IsIdle || unit.Activity == UnitActivity.Blocked);
+    /// <summary>True when the corridor unit <paramref name="id"/> is done: arrived, blocked or out of action.</summary>
+    private bool Done(string id) =>
+        _arrivedAgents.Contains(id) ||
+        _simulation.GetUnit(id) is { Activity: UnitActivity.Blocked } or { Health: Health.OutOfAction };
 
     private bool SquadIsOver()
     {
-        var squad = _simulation.Squads.First();
-        if (_arrived || (squad.LeaderId is { } leaderId && _simulation.GetUnit(leaderId).Activity == UnitActivity.Blocked))
+        var reached = _squads is null
+            ? _arrived || LeaderBlocked(_simulation.Squads.First())
+            : _squads.All(id => _arrivedSquads.Contains(id) || LeaderBlocked(_simulation.Squads.First(s => s.Id == id))) &&
+              _agents.All(Done);
+        if (reached)
         {
             return true;
         }
@@ -103,6 +115,9 @@ public sealed class RunEnd
 
         return _lastShot is { } time && _simulation.TimeSeconds - time >= QuietSeconds;
     }
+
+    private bool LeaderBlocked(Squads.Squad squad) =>
+        squad.LeaderId is { } leaderId && _simulation.GetUnit(leaderId).Activity == UnitActivity.Blocked;
 
     private bool FireFightIsOver()
     {

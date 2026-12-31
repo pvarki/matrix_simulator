@@ -120,8 +120,8 @@ fighters with a machine gun lie prone in the copse across the field, watching it
 have spotted. It shows what the simulation does today: spotting, spot reports, the squad halting, each fighter's drill
 under fire, the squad leader distributing fire (backlog 0004 S5b), and members that cannot fire moving to firing
 positions, on their own or by team (backlog 0005). Three fighters are a weak enemy, so the squad leader strikes on its
-own (backlog 0006 A2): the teams bound past each other into the copse, caterpillar style. A squad scenario runs until its leader arrives or is blocked, one side has nobody in action, or nobody
-has fired for 120 s after the first shot; the log goes to `replays/st1-ambush-Grant.jsonl`.
+own (backlog 0006 A2): the teams bound past each other into the copse, caterpillar style. A squad scenario runs until every squad leader arrives or is blocked, one side has nobody in action, or
+nobody has fired for 120 s after the first shot; the log goes to `replays/st1-ambush-Grant.jsonl`.
 
 `./dev replay st1-patrol` (add `--godot` to watch it) runs a built-in patrol (`src/Twin.Headless/PatrolDemo.cs`): the
 reference squad walks east across the big field in the middle of st1 in file, crossing the road; past x = 480 m its leader

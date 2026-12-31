@@ -40,9 +40,10 @@ internal static class ScenarioReplay
         "  st1-firedupon a hidden red rifle that never hits fires at two blue riflemen: fired-upon contacts with error, forgetting, the drill (B3).\n" +
         "  Both print each agent's contacts at every step.\n" +
         "  st1-cover a squad attacks a forest edge on st1 by bounds while its machine gunner covers each bound with direction fire (backlog 0016).\n" +
-        "  A squad scenario (e.g. st1-ambush) runs until its leader arrives or is blocked, one side has nobody in action, or nobody\n" +
-        "  has fired for 120 s after the first shot.\n" +
-        "  Exit code 2: the run was not over (agent idle or blocked, fight decided) when --max-seconds ran out.";
+        "  A scenario with corridor orders (e.g. st1-ambush) runs until every squad leader and every unit with a corridor order has\n" +
+        "  arrived, is blocked or (a unit) is out of action, one side has nobody in action, or nobody has fired for 120 s after\n" +
+        "  the first shot.\n" +
+        "  Exit code 2: the run was not over (everyone arrived or blocked, fight decided) when --max-seconds ran out.";
 
     public static int Run(string[] args)
     {
