@@ -124,6 +124,13 @@ public sealed class Squad
     /// </summary>
     internal SortedDictionary<SquadFormation, Systems.FormationTable> FormationTables { get; } = [];
 
+    /// <summary>
+    /// The layout <see cref="Systems.SquadFollowSystem"/> made for the squad this step, with the squad's corridor and number
+    /// of permits it was made with, for <see cref="Systems.SquadCohesionSystem"/> to use again in the same step while those
+    /// still hold. The follow system sets or clears it for every squad on every step, before cohesion runs.
+    /// </summary>
+    internal (Corridors.Corridor? Corridor, int Permits, Systems.SquadLayout Layout)? FollowLayout { get; set; }
+
     /// <summary>The leader the trail belongs to; a new leader starts a new trail.</summary>
     internal string? TrailLeaderId { get; set; }
 

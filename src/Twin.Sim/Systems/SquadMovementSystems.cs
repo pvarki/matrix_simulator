@@ -176,7 +176,13 @@ internal sealed class SquadCohesionSystem : ISimSystem
     private static (bool Held, double Pace) Cohesion(
         Simulation simulation, Squad squad, string leaderId, SquadDoctrine doctrine, bool noOwnMoveOrder)
     {
-        if (SquadSlots.Layout(simulation, squad) is not { } layout)
+        // The follow system's layout of this step, unless taking the leader's order or answering a member's request has
+        // changed the corridor or the permits since: the layout depends on both. Between the two only a permit can be added,
+        // none removed, so a permit count that still matches means the same permits.
+        var followed = squad.FollowLayout is { } made && ReferenceEquals(made.Corridor, squad.Corridor) && made.Permits == squad.Permits.Count
+            ? made.Layout
+            : SquadSlots.Layout(simulation, squad);
+        if (followed is not { } layout)
         {
             return (false, 1); // nothing to follow: the leader is not waiting for anyone
         }
@@ -267,6 +273,7 @@ internal sealed class SquadFollowSystem : ISimSystem
         ArgumentNullException.ThrowIfNull(simulation);
         foreach (var squad in simulation.Squads)
         {
+            squad.FollowLayout = null;
             if (!squad.MovementStarted || squad.LeaderId is not { } leaderId)
             {
                 continue;
@@ -289,6 +296,8 @@ internal sealed class SquadFollowSystem : ISimSystem
                 Hold(simulation, squad, leaderId);
                 continue;
             }
+
+            squad.FollowLayout = (squad.Corridor, squad.Permits.Count, layout);
 
             // While the leader is on its way, a member ahead of its slot waits for it (S2e). Once it has arrived, or while
             // the squad is halted for a casualty (the slot does not come), every member walks to its slot.
