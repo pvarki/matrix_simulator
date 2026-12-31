@@ -149,8 +149,9 @@ internal static class FiringPositionSearch
     /// <paramref name="radius"/> of <paramref name="centre"/> and which <paramref name="accept"/> takes. Every spot must be
     /// reachable (inside <paramref name="corridor"/> and across none of its hard boundaries, when there is one; the forest
     /// edge does not stop a bound, backlog 0006 AB3) and at least the squad interval from every member of another team. With <paramref name="requireFire"/>
-    /// at least one member must be able to fire from its spot; the most members able to fire win, then the highest
-    /// <see cref="BoundScore"/>, then the middle nearest <paramref name="from"/>, then grid order. Null if there is none.
+    /// at least one member must be able to fire from its spot; the most members able to fire win, then the highest score
+    /// (each member's <see cref="Cover"/> and <see cref="BoundScore"/>), then the middle nearest <paramref name="from"/>, then
+    /// grid order. Null if there is none.
     /// <para>
     /// With <paramref name="concealed"/> (backlog 0006 A2g) a line counts only if each member has a way to its spot that
     /// lies in sight for at most <see cref="AdvanceRules.ExposedShare"/> of the bound's progress from
@@ -183,6 +184,7 @@ internal static class FiringPositionSearch
         var bestScore = double.NegativeInfinity;
         var bestDistance = double.PositiveInfinity;
         var advance = simulation.Config.SquadDoctrine.Advance;
+        var weights = simulation.Config.SquadDoctrine.FiringPositions;
         bool Straight(Unit member, Vec2 spot) => Reachable(simulation, world, squad, member, spot, corridor, forestEdgeFree: true);
         for (var j = -half; j <= half; j++)
         {
@@ -251,9 +253,31 @@ internal static class FiringPositionSearch
                     }
                 }
 
-                var score = ways is { } measured
-                    ? members.Sum(m => SpotScore(simulation, world, spots[m.Id], targets) - measured.Measures[m.Id].Cost(advance))
-                    : members.Sum(m => BoundScore(simulation, world, m.Position.Xy, spots[m.Id], targets));
+                // Cover needs a line of sight per target, so it is scored last, and only for a line that could still win or
+                // tie: with full cover a line scores the most it can.
+                var parts = new SpotParts[members.Count];
+                var atMost = 0.0;
+                for (var k = 0; k < members.Count; k++)
+                {
+                    var member = members[k];
+                    parts[k] = ways is { } measured
+                        ? SpotScore(simulation, world, spots[member.Id], targets, measured.Measures[member.Id].Cost(advance))
+                        : BoundScore(simulation, world, member.Position.Xy, spots[member.Id], targets);
+                    atMost += parts[k].With(Math.Max(0, weights.CoverWeight));
+                }
+
+                // Below the best by more than the tolerance even then, as the tie test below rounds it: it can neither win nor tie.
+                if (count <= bestCount && atMost - bestScore < -Tolerance.Epsilon)
+                {
+                    continue;
+                }
+
+                var score = 0.0;
+                for (var k = 0; k < members.Count; k++)
+                {
+                    score += parts[k].With(weights.CoverWeight * Cover(simulation, world, spots[members[k].Id], targets));
+                }
+
                 var distance = middle.DistanceTo(from);
                 if (count > bestCount || score > bestScore + Tolerance.Epsilon || (Math.Abs(score - bestScore) <= Tolerance.Epsilon && distance < bestDistance - Tolerance.Epsilon))
                 {
@@ -269,11 +293,11 @@ internal static class FiringPositionSearch
     }
 
     /// <summary>
-    /// A member's score at a bound's spot (backlog 0006, AD3): 0005's cover, concealment and height above the targets'
-    /// ground, less the open-ground weight per metre of the straight way there that runs over open ground. The length of
-    /// the way itself costs nothing: the terrain decides.
+    /// A member's score at a bound's spot (backlog 0006, AD3), but for cover: 0005's concealment and height above the
+    /// targets' ground, less the open-ground weight per metre of the straight way there that runs over open ground. The
+    /// length of the way itself costs nothing: the terrain decides.
     /// </summary>
-    private static double BoundScore(Simulation simulation, IWorldQuery world, Vec2 from, Vec2 spot, IReadOnlyList<Target> targets)
+    private static SpotParts BoundScore(Simulation simulation, IWorldQuery world, Vec2 from, Vec2 spot, IReadOnlyList<Target> targets)
     {
         var weights = simulation.Config.SquadDoctrine.FiringPositions;
         var length = from.DistanceTo(spot);
@@ -288,23 +312,38 @@ internal static class FiringPositionSearch
             }
         }
 
-        return SpotScore(simulation, world, spot, targets) - (weights.OpenGroundWeightPerMeter * open);
+        return SpotScore(simulation, world, spot, targets, weights.OpenGroundWeightPerMeter * open);
     }
 
     /// <summary>
-    /// A member's score at a bound's spot itself (backlog 0006, AD3): 0005's cover, concealment and height above the
-    /// targets' ground.
+    /// A member's score at a bound's spot itself (backlog 0006, AD3), but for cover: 0005's concealment and height above
+    /// the targets' ground, less <paramref name="way"/>, what the way there costs.
     /// </summary>
-    private static double SpotScore(Simulation simulation, IWorldQuery world, Vec2 spot, IReadOnlyList<Target> targets)
+    private static SpotParts SpotScore(Simulation simulation, IWorldQuery world, Vec2 spot, IReadOnlyList<Target> targets, double way)
     {
         var weights = simulation.Config.SquadDoctrine.FiringPositions;
-        var rules = simulation.Config.Combat;
-        var prone = spot.WithZ(world.GroundHeight(spot.X, spot.Y) + rules.Prone.AimHeight);
-        var cover = targets.All(t => !LineOfSight.Between(world, EyeAt(world, t), prone, rules).IsVisible(rules)) ? 1 : 0;
         var concealment = world.ClassAt(spot.X, spot.Y) == TerrainClass.Forest ? 1 : 0;
         var enemyGround = targets.Min(t => world.GroundHeight(t.Known.X, t.Known.Y));
         var height = Math.Max(0, world.GroundHeight(spot.X, spot.Y) - enemyGround);
-        return (weights.CoverWeight * cover) + (weights.ConcealmentWeight * concealment) + (weights.HeightWeightPerMeter * height);
+        return new SpotParts(weights.ConcealmentWeight * concealment, weights.HeightWeightPerMeter * height, way);
+    }
+
+    /// <summary>1 if no target sees a member lying prone at <paramref name="spot"/> (0005's cover), otherwise 0.</summary>
+    private static int Cover(Simulation simulation, IWorldQuery world, Vec2 spot, IReadOnlyList<Target> targets)
+    {
+        var rules = simulation.Config.Combat;
+        var prone = spot.WithZ(world.GroundHeight(spot.X, spot.Y) + rules.Prone.AimHeight);
+        return targets.All(t => !LineOfSight.Between(world, EyeAt(world, t), prone, rules).IsVisible(rules)) ? 1 : 0;
+    }
+
+    /// <summary>
+    /// A member's score at a bound's spot but for its cover, weighted: <see cref="With"/> adds the weighted cover in the
+    /// order the score has always summed its terms, so the result is the same to the last bit.
+    /// </summary>
+    private readonly record struct SpotParts(double Concealment, double Height, double Way)
+    {
+        /// <summary>The score with <paramref name="cover"/>, the cover term already weighted.</summary>
+        public double With(double cover) => cover + Concealment + Height - Way;
     }
 
     /// <summary>How finely a bound's straight way is sampled for open ground, in metres (the raster cell).</summary>
