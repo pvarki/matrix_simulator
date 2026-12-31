@@ -49,15 +49,14 @@ internal static class SquadSlots
         var leader = simulation.GetUnit(leaderId);
         var doctrine = simulation.Config.SquadDoctrine;
         var corridor = squad.Corridor;
-        var tables = new SortedDictionary<SquadFormation, (SortedDictionary<string, (double Along, double Across)> Slots, SquadFormation Effective)>();
+        var tables = new SortedDictionary<SquadFormation, (IReadOnlyDictionary<string, (double Along, double Across)> Slots, SquadFormation Effective)>();
         var inAction = new SortedSet<SquadFormation>();
         foreach (var member in squad.Members)
         {
             var formation = squad.FormationOf(member.UnitId);
             if (!tables.ContainsKey(formation))
             {
-                var table = Table(squad.Definition, formation, doctrine, corridor, out var effective);
-                tables.Add(formation, (table, effective));
+                tables.Add(formation, TableOf(squad, formation, doctrine, corridor));
             }
 
             // Only the formations of the leader and those who follow it in action set the span: a member out of action
@@ -276,6 +275,24 @@ internal static class SquadSlots
     /// <summary>True if <paramref name="unitId"/> follows the squad's leader and is not out of action.</summary>
     private static bool FollowsInAction(Simulation simulation, Squad squad, string unitId) =>
         squad.IsFollowing(unitId) && simulation.GetUnit(unitId).Health != Health.OutOfAction;
+
+    /// <summary>
+    /// The squad's <see cref="Table"/> for <paramref name="formation"/>, read-only, made again only when the squad's corridor
+    /// or the doctrine is another than the one it was made for.
+    /// </summary>
+    private static (IReadOnlyDictionary<string, (double Along, double Across)> Slots, SquadFormation Effective) TableOf(
+        Squad squad, SquadFormation formation, SquadDoctrine doctrine, Corridor? corridor)
+    {
+        if (!squad.FormationTables.TryGetValue(formation, out var kept) || !ReferenceEquals(kept.Corridor, corridor) ||
+            !ReferenceEquals(kept.Doctrine, doctrine))
+        {
+            var table = Table(squad.Definition, formation, doctrine, corridor, out var effective);
+            kept = new FormationTable(corridor, doctrine, table.AsReadOnly(), effective);
+            squad.FormationTables[formation] = kept;
+        }
+
+        return (kept.Slots, kept.Effective);
+    }
 
     /// <summary>
     /// The formation's slots after compression to the corridor's inner zone; a file if the lateral gap between neighbours
@@ -737,6 +754,10 @@ internal static class SquadSlots
     /// <summary>True if the member is a casualty the squad does not leave: pinned or out of action.</summary>
     public static bool IsCasualty(Unit unit) => unit.Health is Health.Pinned or Health.OutOfAction;
 }
+
+/// <summary>A squad's <see cref="SquadSlots.Table"/> for one formation, read-only, and the corridor and doctrine it was made for.</summary>
+internal sealed record FormationTable(
+    Corridor? Corridor, SquadDoctrine Doctrine, IReadOnlyDictionary<string, (double Along, double Across)> Slots, SquadFormation Effective);
 
 /// <summary>A squad's slots now, with the path's direction at each and the formation each member is really in.</summary>
 internal sealed class SquadLayout(EdgeLine? line)
