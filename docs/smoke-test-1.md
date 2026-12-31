@@ -120,8 +120,8 @@ fighters with a machine gun lie prone in the copse across the field, watching it
 have spotted. It shows what the simulation does today: spotting, spot reports, the squad halting, each fighter's drill
 under fire, the squad leader distributing fire (backlog 0004 S5b), and members that cannot fire moving to firing
 positions, on their own or by team (backlog 0005). Three fighters are a weak enemy, so the squad leader strikes on its
-own (backlog 0006 A2): the teams bound past each other into the copse, caterpillar style. A squad scenario runs until its leader arrives or is blocked, one side has nobody in action, or nobody
-has fired for 120 s after the first shot; the log goes to `replays/st1-ambush-Grant.jsonl`.
+own (backlog 0006 A2): the teams bound past each other into the copse, caterpillar style. A squad scenario runs until every squad leader arrives or is blocked, one side has nobody in action, or
+nobody has fired for 120 s after the first shot; the log goes to `replays/st1-ambush-Grant.jsonl`.
 
 `./dev replay st1-patrol` (add `--godot` to watch it) runs a built-in patrol (`src/Twin.Headless/PatrolDemo.cs`): the
 reference squad walks east across the big field in the middle of st1 in file, crossing the road; past x = 480 m its leader
@@ -153,10 +153,9 @@ where the enemy really is; a key in the corner explains them. For this the
 log records each fighter's side in `AgentPlaced` and its watch in `WatchChanged` (direction, sectors, air watch, logged
 when they change); replay rebuilds both.
 
-`./dev replay st1-combat` (add `--godot` to watch it) runs a built-in fire fight written in code before scenario
-files could hold a squad and enemies (backlog 0004 S2d; `st1-ambush` above is a scenario file):
-two fire teams of three under free fire with the backlog 0002 rifle,
-placed on the field of acceptance test K2 (`src/Twin.Headless/CombatDemo.cs`). Since backlog 0004 S5a1 fighters must
+`./dev replay st1-combat` (add `--godot` to watch it) runs a fire fight from `scenarios/st1-combat/scenario.json`
+(format v2; until then it was a built-in demo, because the v1 format holds one agent): two fire teams of three under
+free fire with the backlog 0002 rifle, placed on the field of acceptance test K2. Since backlog 0004 S5a1 fighters must
 spot an enemy before they fire, so each side starts watching toward the other (`Watch`). It runs until one side has nobody in
 action or nobody has fired for 120 s, and writes `replays/st1-combat.jsonl`.
 

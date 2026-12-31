@@ -4,7 +4,6 @@ using Twin.Sim.Combat;
 using Twin.Sim.Command;
 using Twin.Sim.Events;
 using Twin.Sim.Scenarios;
-using Twin.Sim.Units;
 
 namespace Twin.Headless;
 
@@ -25,8 +24,9 @@ internal static class ScenarioReplay
         "  <scenario> is a directory or a name under scenarios/ (e.g. st1). The log goes to replays/<scenario>-<answer>.jsonl.\n" +
         "  Every log starts with a RunStarted line: scenario, variant (the answer), seed, tick rate, terrain checksum, engine version,\n" +
         "  git commit.\n" +
-        "  --answer defaults to the scenario's leader.answer.\n" +
-        "  st1-combat runs a built-in fire fight on st1 (two fire teams of three) to replays/st1-combat.jsonl.\n" +
+        "  --answer defaults to the scenario's leader.answer. A scenario without a leader (e.g. st1-combat, a fire fight)\n" +
+        "  takes no --answer and logs to replays/<scenario>.jsonl; it runs until one side has nobody in action or nobody has\n" +
+        "  fired for 120 s.\n" +
         "  st1-patrol runs a built-in patrol on st1 (file, then wedge, then an ambush from the flank) to replays/st1-patrol.jsonl;\n" +
         "  st1-hill the same patrol ambushed from the south edge of a wooded rise about 125 m off the route.\n" +
         "  st1-openline a built-in squad in the forest: file, then the open line (backlog 0011), then contact from the front;\n" +
@@ -40,9 +40,10 @@ internal static class ScenarioReplay
         "  st1-firedupon a hidden red rifle that never hits fires at two blue riflemen: fired-upon contacts with error, forgetting, the drill (B3).\n" +
         "  Both print each agent's contacts at every step.\n" +
         "  st1-cover a squad attacks a forest edge on st1 by bounds while its machine gunner covers each bound with direction fire (backlog 0016).\n" +
-        "  A squad scenario (e.g. st1-ambush) runs until its leader arrives or is blocked, one side has nobody in action, or nobody\n" +
-        "  has fired for 120 s after the first shot.\n" +
-        "  Exit code 2: the run was not over (agent idle or blocked, fight decided) when --max-seconds ran out.";
+        "  A scenario with corridor orders (e.g. st1-ambush) runs until every squad leader and every unit with a corridor order has\n" +
+        "  arrived, is blocked or (a unit) is out of action, one side has nobody in action, or nobody has fired for 120 s after\n" +
+        "  the first shot.\n" +
+        "  Exit code 2: the run was not over (everyone arrived or blocked, fight decided) when --max-seconds ran out.";
 
     public static int Run(string[] args)
     {
@@ -266,23 +267,6 @@ internal static class ScenarioReplay
                 () => FiredUponDemo.Outcome(fired), every, maxSeconds, FiredUponDemo.Script(fired), contacts: true);
         }
 
-        if (target == CombatDemo.Name)
-        {
-            if (options.ContainsKey("--answer"))
-            {
-                Console.WriteLine("--answer does not apply to the combat demo: it has no leader.");
-                return 1;
-            }
-
-            var fight = CombatDemo.Create("scenarios");
-            var end = RunEnd.ForFireFight(fight);
-            return RunAndReplay(
-                fight, end.IsOver, CombatDemo.Name, options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{CombatDemo.Name}.jsonl"),
-                () => string.Create(CultureInfo.InvariantCulture,
-                    $"{fight.EventLog.OfType<ShotFired>().Count()} shots, {fight.Units.Count(u => u.Health == Health.OutOfAction)} out of action"),
-                every, maxSeconds);
-        }
-
         var dir = Directory.Exists(target) ? target : Path.Combine("scenarios", target);
         if (!Directory.Exists(dir))
         {
@@ -316,19 +300,40 @@ internal static class ScenarioReplay
             return 1;
         }
 
-        var answer = given ?? scenario.Leader.Answer;
-        var simulation = scenario.CreateSimulation(answer, commit: BuildInfo.Commit, engineVersion: BuildInfo.EngineVersion);
-        var outFile = options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{name}-{answer}.jsonl");
-        if (scenario.Squad is not null)
+        // A scenario without a leader (such as st1-combat) has nobody to answer permission requests.
+        string title;
+        string outFile;
+        Simulation simulation;
+        if (scenario.Config.Leader is null)
         {
-            var end = RunEnd.ForSquad(simulation);
-            return RunAndReplay(simulation, end.IsOver, $"{name} ({answer})", outFile, () => SquadOutcome(simulation), every, maxSeconds);
+            if (given is not null)
+            {
+                Console.WriteLine($"--answer does not apply to '{name}': it has no leader.");
+                return 1;
+            }
+
+            simulation = scenario.CreateSimulation(
+                LeaderAnswer.Grant, commit: BuildInfo.Commit, engineVersion: BuildInfo.EngineVersion); // ignored without a leader
+            title = name;
+            outFile = options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{name}.jsonl");
+        }
+        else
+        {
+            var answer = given ?? scenario.Leader.Answer;
+            simulation = scenario.CreateSimulation(answer, commit: BuildInfo.Commit, engineVersion: BuildInfo.EngineVersion);
+            title = $"{name} ({answer})";
+            outFile = options.GetValueOrDefault("--out") ?? Path.Combine("replays", $"{name}-{answer}.jsonl");
         }
 
-        var agent = simulation.GetUnit(scenario.AgentId);
-        return RunAndReplay(
-            simulation, () => agent.IsIdle || agent.Activity == UnitActivity.Blocked, $"{name} ({answer})",
-            outFile, () => $"agent {agent.Id} {agent.Activity}", every, maxSeconds);
+        // The run ends by what the scenario has: a squad, a unit with a corridor order, or only fighters.
+        var runEnd = RunEnd.ForScenario(scenario, simulation);
+        Func<string> outcome = scenario.Squads.Count > 0
+            ? () => SquadOutcome(simulation)
+            : scenario.Units.Any(u => u.Corridor is not null)
+                ? () => string.Join(", ", scenario.Units.Where(u => u.Corridor is not null).Select(u => $"agent {u.Id} {simulation.GetUnit(u.Id).Activity}"))
+                : () => string.Create(CultureInfo.InvariantCulture,
+                    $"{simulation.EventLog.OfType<ShotFired>().Count()} shots, {simulation.Units.Count(u => u.Health == Health.OutOfAction)} out of action");
+        return RunAndReplay(simulation, runEnd.IsOver, title, outFile, outcome, every, maxSeconds);
     }
 
     private static int RunAndReplay(
