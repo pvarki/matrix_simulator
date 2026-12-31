@@ -24,5 +24,6 @@ No test traits or coverage selection for now.
 ## Consequences
 - Changes that run everything (`src/Twin.Sim`, a `.csproj`, `scenarios/`, build files: 42% of code commits) gain
   nothing; revisit if that gets too slow.
-- The Stop hook (#137) can use this; a rebase during its session can make it select fewer projects.
+- The Stop hook (#137) uses the same rule through `./dev affected`, on the paths changed since its last green stop,
+  so a rebase during its session does not make it select fewer projects.
 - A killed run may leave a small temp `.slnf`.
