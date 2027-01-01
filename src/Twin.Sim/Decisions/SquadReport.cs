@@ -1,4 +1,5 @@
 using Twin.Sim.Geometry;
+using Twin.Sim.Orders;
 
 namespace Twin.Sim.Decisions;
 
@@ -80,6 +81,12 @@ public sealed record SquadReport(string SquadId, string LeaderId)
     /// platoon leader looks.
     /// </summary>
     public EndedOrder? LastEnded { get; init; }
+
+    /// <summary>
+    /// The last of the platoon leader's orders that the squad did not take up. It never became the squad's order, so it is
+    /// in neither <see cref="Stage"/> nor <see cref="LastEnded"/>.
+    /// </summary>
+    public OrderNotTaken? LastNotTaken { get; init; }
 
     /// <summary>A squad the platoon leader has heard nothing from yet.</summary>
     /// <param name="squadId">The squad.</param>
@@ -175,6 +182,28 @@ public sealed record SquadEnemyEstimate(int Fighters, bool HeavyMachineGun, bool
 /// <param name="SaidAt">When the squad leader said so.</param>
 /// <param name="ReportedAt">When the report reached the platoon leader.</param>
 public sealed record EndedOrder(int OrderId, OrderEnd End, double SaidAt, double ReportedAt);
+
+/// <summary>An order a squad did not take up (backlog 0025), so it had no effect.</summary>
+/// <param name="OrderId">The id of the platoon leader's order.</param>
+/// <param name="Reason">Why the squad did not take it up.</param>
+/// <param name="Rejection">Why the order was rejected, if it was <see cref="OrderNotTakenReason.Refused"/>; otherwise null.</param>
+/// <param name="SaidAt">When the squad said so.</param>
+/// <param name="ReportedAt">When the report reached the platoon leader.</param>
+public sealed record OrderNotTaken(
+    int OrderId, OrderNotTakenReason Reason, OrderRejectionReason? Rejection, double SaidAt, double ReportedAt);
+
+/// <summary>Why a squad did not take up an order.</summary>
+public enum OrderNotTakenReason
+{
+    /// <summary>The squad could not take the order when it arrived, or when it was to take effect after a wait.</summary>
+    Refused,
+
+    /// <summary>The order waited for a drill under fire to end, and its time limit ran out.</summary>
+    WaitTimedOut,
+
+    /// <summary>A mission order from a person or a scenario file cancelled it while it waited.</summary>
+    CancelledByPerson,
+}
 
 /// <summary>How a squad's order ended.</summary>
 public enum OrderEnd

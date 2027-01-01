@@ -87,6 +87,9 @@ Setup: a platoon of a platoon leader, holding a place behind, and two squads on 
   seen itself: an enemy only a squad sees, and has not reported yet, is not in the picture.
 - **R9 Log.** Sending and receiving a report are events (ADR 0014: new event types, no version bump; one golden line
   each). A replay shows what the platoon leader knew and when.
+- **R10 Asked for its situation [PROPOSAL, Hugo, 2026-12-30, for muzard].** The platoon leader can ask a squad for its
+  situation over the net. Whoever leads the squad answers with a situation report (R5). The execution monitor (0026) asks a
+  squad it has not heard from for 15 min. A new kind of message for 0027.
 - Determinism: reports in a tick are sent and received in a fixed order (squad id, then report kind).
 
 ## The leader view (agreed with Hugo on PR #120, 2026-12-17)
@@ -150,8 +153,13 @@ In `Twin.Sim.Decisions`:
   - Each of the six parts has its own time: `PositionAt`, `EnemyAt` (contact and estimate together), `StageAt`,
     `StrengthAt`, `AmmunitionAt`, `CanCarryOutAt`. A part not reported yet is null.
   - `OrderEnd` says how an order ended: the reasons of `AdvanceEndReason`, and `Arrived` for a movement order.
-  - An order that was rejected or lapsed (0025) is not in the view yet: the squad never took it up, so it is not a
-    `LastEnded`. 0025 adds its place when it builds the refusal.
+  - An order that was rejected or lapsed (0025) is not a `LastEnded`: the squad never took it up. It has a place of its own,
+    below.
+- **An order the squad did not take up (Hugo, PR #171, 2026-12-30).** `SquadReport.LastNotTaken` holds the last one, an
+  `OrderNotTaken`: the order's id, the reason (`Refused`, `WaitTimedOut`, `CancelledByPerson`), for a refused order why it was
+  rejected (`OrderRejectionReason`), and both times. The types came with backlog 0026. Filling it from the `OrderRefusal`
+  message (0025) belongs to this item's reports. An order replaced by the platoon leader's own newer order is not
+  reported.
 - **Decided for the reports (developer, 2026-12-30):**
   - A squad that is ready in defence (R5, `DefendArea`) reports `Done` with `ObjectiveHeld`.
   - A squad that breaks off its order before finishing it, such as a strike stopped because the enemy is too strong,
@@ -160,7 +168,7 @@ In `Twin.Sim.Decisions`:
 - **`LeaderId` can be out of date (developer, 2026-12-30).** It is the squad leader the platoon leader last knew of. After
   a takeover nobody has reported it still names the fallen leader (R8). So the planner and the monitor (0026) address an
   order to `SquadId`, as `PlatoonOrder` does (0025), never to `LeaderId`.
-- Facts the situation estimate could make of it, for example: `squad(s1)`, `stage(s1, done)`, `halted(s1)`,
+- Facts the situation estimate could make of it, for example: `squad(s1)`, `stage(s1, done)`, `stage(s1, halted)`,
   `contact(s1, combat)`, `ammo(s1, red)`, `unable(s1)`, `enemy(E1)`, `strong(E1)`.
 
 ## Out of scope

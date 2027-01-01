@@ -15,7 +15,7 @@ namespace Twin.Testing;
 /// <param name="Map">The issued map.</param>
 /// <param name="At">Where the agent stands.</param>
 /// <param name="Contacts">The agent's contacts; each is of an enemy that has fired on it.</param>
-public sealed record SpecAgentView(IWorldQuery Map, Vec2 At, IReadOnlyList<Contact> Contacts) : IAgentView
+public record SpecAgentView(IWorldQuery Map, Vec2 At, IReadOnlyList<Contact> Contacts) : IAgentView
 {
     /// <inheritdoc />
     public string AgentId { get; init; } = "blue";
