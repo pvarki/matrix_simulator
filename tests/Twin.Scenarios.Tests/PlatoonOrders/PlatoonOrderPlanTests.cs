@@ -4,6 +4,7 @@ using Twin.Sim.Events;
 using Twin.Sim.Geometry;
 using Twin.Sim.Orders;
 using Twin.Sim.Squads;
+using Twin.Sim.World;
 using Twin.Testing;
 
 namespace Twin.Scenarios.Tests.PlatoonOrders;
@@ -127,5 +128,31 @@ public class PlatoonOrderPlanTests
         var failure = Assert.Throws<ScenarioAssertionException>(() => leader.RunUntilPlanDone(TenMinutes));
 
         Assert.Contains(nameof(OrderRejectionReason.OffTheMap), failure.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>As above for an order that never took effect: s1's leader is pinned on its way to cover past the time limit.</summary>
+    [Fact]
+    public void A_lapsed_order_fails_the_run_instead_of_counting_as_done()
+    {
+        var sim = Scenario.ForSquad()
+            .WithSquadDoctrine(SpecPlatoonOrders.WithWaitLimit(TimeSpan.FromSeconds(20)))
+            .WithTerrain(TestMap.Create(widthMeters: 400, heightMeters: 300)
+                .Fill(TerrainClass.Building, fromX: 92, fromY: 95, toX: 96, toY: 97)
+                .Build())
+            .WithFighter("jj", new Vec2(201, 21), Side.Blue, RulesOfEngagement.HoldFire)
+            .WithSquadPlaced(Pair("s1"), m => m.UnitId == "s1-rj" ? new Vec2(101, 101) : new Vec2(141, 101),
+                rules: RulesOfEngagement.ReturnFire, weapon: SpecSuppression.NeverHits(SpecShooting.Rifle))
+            .WithSquad(Pair("s2"), new Vec2(301, 101))
+            .WithFighter("gun", new Vec2(71, 21), Side.Red, RulesOfEngagement.HoldFire, SpecSuppression.NeverHits(SpecSuppression.MachineGun))
+            .WithRadio("jj").WithRadio("s1-rj").WithRadio("s2-rj")
+            .Build()
+            .Order("s1-rj", new Stop()).Step()
+            .Order("gun", new FireAt("s1-rj"))
+            .RunUntil(s => s.Unit("s1-rj").DrillStage == ContactDrillStage.MovingToCover, TenMinutes, "s1-rj on its way to cover");
+        var leader = new ScriptedPlanLeader(sim, "jj", [HandBuiltPlan[0]]);
+
+        var failure = Assert.Throws<ScenarioAssertionException>(() => leader.RunUntilPlanDone(TenMinutes));
+
+        Assert.Contains(nameof(OrderLapseReason.WaitTimedOut), failure.Message, StringComparison.Ordinal);
     }
 }

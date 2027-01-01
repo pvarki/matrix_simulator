@@ -13,7 +13,8 @@ public sealed record PlatoonOrderSent(double Time, string AgentId, int OrderId, 
 /// <summary>
 /// A platoon leader's order reached its squad (backlog 0025): a radio of the squad received it. It takes effect on the
 /// next tick, or waits for the squad's drill under fire or for a new leader, unless <see cref="PlatoonOrderRefused"/> or
-/// <see cref="PlatoonOrderLapsed"/> follows.
+/// <see cref="PlatoonOrderLapsed"/> follows. An order that a newer one replaces, or that comes after it, has no effect
+/// either, and no event says so.
 /// </summary>
 /// <param name="Time">Simulated time.</param>
 /// <param name="AgentId">Who got it: the squad's leader now; while nobody leads the squad, the member who heard it.</param>

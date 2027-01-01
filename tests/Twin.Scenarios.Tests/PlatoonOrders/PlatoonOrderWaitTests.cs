@@ -321,7 +321,7 @@ public class PlatoonOrderWaitTests
         Assert.Empty(sim.Simulation.MessagesReceivedBy("jj"));
     }
 
-    // ---- Criterion 9: what replaces a waiting order ----
+    // ---- Criterion 9: what replaces a waiting order (ResumeMovement: PlatoonOrderResumeTests) ----
 
     [Fact]
     public void A_newer_mission_order_replaces_a_waiting_mission_order()
@@ -355,8 +355,7 @@ public class PlatoonOrderWaitTests
     [Theory]
     [InlineData(nameof(SetSquadPosture))]
     [InlineData(nameof(SetSquadFormation))]
-    [InlineData(nameof(ResumeMovement))]
-    public void An_order_that_is_no_mission_order_does_not_replace_a_waiting_attack(string later)
+    public void A_squad_posture_or_formation_does_not_replace_a_waiting_attack(string later)
     {
         var sim = UnderFire(Rifleman);
         ArrivesInTheDrill(sim, Assault);
